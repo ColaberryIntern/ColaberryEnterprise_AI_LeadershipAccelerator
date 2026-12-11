@@ -104,9 +104,13 @@ describe('what a lapsed member actually reads', () => {
     expect(html).toMatch(/Pay \$199\.00 for a further month/);
   });
 
-  it('gives a lapsed member a way out that does not require ignoring us', () => {
-    const { text } = renderRenewalReminderEmail(lapsedInput);
-    expect(text).toMatch(/reply with the word "cancel"/i);
+  // 2026-12-11 (Ali): a member who pays by hand is never prompted to cancel in a
+  // payment reminder. They can still reply, and the reply is about fixing payment.
+  it('does not prompt a lapsed member to cancel, and still invites a reply', () => {
+    const { text, html } = renderRenewalReminderEmail(lapsedInput);
+    expect(text).not.toMatch(/cancel|stop here|stop your membership/i);
+    expect(html).not.toMatch(/cancel|stop here|stop your membership/i);
+    expect(text).toMatch(/reply and tell me what you saw/i);
   });
 
   it('leaves the pre-renewal email untouched', () => {

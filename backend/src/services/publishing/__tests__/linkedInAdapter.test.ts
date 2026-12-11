@@ -208,12 +208,11 @@ describe('validate - failing in the composer instead of at 6am', () => {
   });
 
   it('refuses more images than the network allows on this kind of post, and an oversize one', async () => {
-    // linkedin_member: 1 image, 8 MB (providerCapabilities).
-    const two = await adapter(ok()).validate(payload({ media: [
-      { ref: 'media/b/a.png', mimeType: 'image/png', altText: 'A', byteSize: 1000 },
-      { ref: 'media/b/b.png', mimeType: 'image/png', altText: 'B', byteSize: 1000 },
-    ] }));
-    expect((two as { reasons: string[] }).reasons.join(' ')).toMatch(/allows 1 image on this kind of post; this one has 2/);
+    // linkedin_member: 20 images (multiImage, 2 to 20; BE2.4), 8 MB each (providerCapabilities).
+    const pngs = (n: number) => Array.from({ length: n }, (_, i) => ({ ref: `media/b/${i}.png`, mimeType: 'image/png', altText: `Image ${i}`, byteSize: 1000 }));
+    await expect(adapter(ok()).validate(payload({ media: pngs(20) }))).resolves.toEqual({ ok: true });
+    const many = await adapter(ok()).validate(payload({ media: pngs(21) }));
+    expect((many as { reasons: string[] }).reasons.join(' ')).toMatch(/allows 20 images on this kind of post; this one has 21/);
     const big = await adapter(ok()).validate(payload({ media: [{ ref: 'media/b/big.png', mimeType: 'image/png', altText: 'Big', byteSize: 9 * 1024 * 1024 }] }));
     expect((big as { reasons: string[] }).reasons.join(' ')).toMatch(/9\.0 MB; LinkedIn's limit is 8 MB/);
   });

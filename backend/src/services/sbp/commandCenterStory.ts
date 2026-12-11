@@ -19,10 +19,8 @@
  *
  * Pure functions only. No I/O.
  */
-import { story000TruthSection } from './story000Truth';
 import { commandCenterTabSections } from './commandCenterTabs';
 import { enrichmentPromptBlock } from './enrichmentPromptBlock';
-import type { UnderstandingItem } from '../delivery/projectUnderstanding';
 import { BuildPlan, PlanRequirement } from './planContract';
 import type { Schedule } from './buildSchedule';
 import {
@@ -44,7 +42,6 @@ import {
 } from './commandCenterLocation';
 // Type-only, so this module stays pure and pulls in no Sequelize model barrel.
 // `connectionAccess` is itself model-free for the same reason.
-import type { RepoWriteAccess } from './repoConnect/connectionAccess';
 
 const MANIFEST_FILE_PATH = '.colaberry/manifest.json';
 
@@ -1006,215 +1003,22 @@ export function commandCenterProgressSeedBlock(): string {
   );
 }
 
-/**
- * Options for `commandCenterStoryDoc`.
+/*
+ * The document renderer used to live here, below this line.
  *
- * One field, and it is the difference between a true document and a false one.
+ * It moved to `story000Document.ts` on 2026-12-11. This file was ~1,220 lines
+ * against a 500-line hard ceiling, grandfathered only until the next change
+ * touched it, and the change that needed making was to the document: the
+ * three-surface shape shipped with the board row carrying all three surfaces
+ * and the repo document still describing one. CLAUDE.md requires the split
+ * before the new code, so the renderer came out rather than growing a second
+ * copy in place.
+ *
+ * `commandCenterStoryDoc` is exported from `story000Document` with the same
+ * signature and byte-identical output. `CommandCenterDocOptions` is exported
+ * from there too, under the name `Story000DocOptions` with the old name kept as
+ * an alias.
+ *
+ * Nothing re-exports it from here on purpose: `story000Document` imports this
+ * module, so an alias pointing back would be a cycle. Imports run one way.
  */
-export interface CommandCenterDocOptions {
-  /**
-   * The confirmed truth this project was planned from, and its revision.
-   *
-   * OMITTED RENDERS NOTHING, deliberately. A project with no intake gets no
-   * heading promising a section that is not there, which reads as a system that
-   * lost something rather than one that never had it.
-   */
-  truth?: { items: readonly UnderstandingItem[]; revision?: number | null };
-  /**
-   * What the PLATFORM can do with this student's repo, as GitHub reported it —
-   * `writeAccessOf(connection)` from `repoConnect/connectionAccess`.
-   *
-   * `'push'`      we seed `.colaberry/progress.json`, so "already seeded" is TRUE.
-   * `'pull_only'` we cannot write to this repo at all. Nothing is seeded.
-   * `null`        nobody ever asked GitHub. We do not know, so we may not claim.
-   *
-   * Omitted behaves as `null`. That default is deliberate and is the safe
-   * direction: the not-seeded text is true whether or not the file happens to be
-   * there ("if it is already in your repo, flip the booleans; if it is not, here
-   * it is"), whereas the seeded text is false the moment we are wrong. Only a
-   * caller that has positively established `push` may claim the file exists.
-   *
-   * Typed against `writeAccessOf`'s return rather than a boolean so that PR
-   * #1618's `writeBlockReason` — which turns `null` from "assume writable" into
-   * a refusal — changes nothing here: this function already refuses to make the
-   * claim on an unrecorded permission.
-   */
-  writeAccess?: RepoWriteAccess | null;
-}
-
-/**
- * The "opening this file cold" section, told truthfully for THIS student.
- *
- * The two branches differ in what they claim about the repo, never in what they
- * ask of the agent: tick only what genuinely passes, use the platform's exact
- * wording, do not paraphrase. The pull-only branch just has to hand over the
- * wording instead of pointing at it.
- */
-function coldOpenSection(writeAccess: RepoWriteAccess | null): string[] {
-  if (writeAccess === 'push') {
-    return [
-      'Everything you need is here. The full build brief is below, and your',
-      'acceptance criteria are **already seeded** in `.colaberry/progress.json` under',
-      `\`${COMMAND_CENTER_STORY_ID}\` with \`"passed": false\` — the platform has push access to`,
-      'this repo and writes that file on every sync.',
-      '',
-      '**Do not retype the criteria.** Find the story by its `id`, flip `passed` to `true`',
-      'on each line that is genuinely true, and leave the rest `false`. Retyping is how the',
-      'text drifts — a rewritten dash or a changed full stop makes a claim the platform',
-      'cannot match, and the story stays unverified with your work already done. Step 3',
-      'below has the exact procedure.',
-    ];
-  }
-
-  // Everything that is not a confirmed `push`. The lead sentence names which of
-  // the two it is, because "we cannot" and "we never checked" are different
-  // facts and a student is entitled to the accurate one.
-  const lead = writeAccess === 'pull_only'
-    ? [
-      'Everything you need is here, including the criteria themselves — which matters,',
-      'because **the platform cannot write to this repo.** It has read access only, which is',
-      `a perfectly good choice; it just means nothing seeded \`${PROGRESS_FILE_PATH}\` for you.`,
-    ]
-    : [
-      'Everything you need is here, including the criteria themselves. **The platform has not',
-      'confirmed it can write to this repo**, so do not assume anything put',
-      `\`${PROGRESS_FILE_PATH}\` there for you — check, and if it is missing, create it.`,
-    ];
-
-  return [
-    ...lead,
-    '',
-    `**Do not retype the criteria — copy them.** If \`${PROGRESS_FILE_PATH}\` is already in`,
-    `your repo with a \`${COMMAND_CENTER_STORY_ID}\` entry, leave its \`text\` values exactly as`,
-    'they are and flip `passed` to `true` only on the lines that are genuinely true. Otherwise',
-    'use the block below **verbatim**: it is generated from the same constant the platform',
-    'grades against, so a character-for-character copy matches and anything you reword does not.',
-    '',
-    `If the file exists but has no \`${COMMAND_CENTER_STORY_ID}\` entry, paste only the object`,
-    'from the `stories` array into the `stories` array already there. **Do not overwrite a',
-    'progress file that has your other stories in it.**',
-    '',
-    '```json',
-    commandCenterProgressSeedBlock(),
-    '```',
-    '',
-    'Every line starts `false`, which is correct rather than unfinished. Flip one to `true`',
-    'only when it is genuinely true in this repo today. Step 3 below has the exact procedure.',
-    '',
-    '**A paraphrase is not a claim.** The platform matches your `text` against the plan\'s',
-    'wording and ignores anything that does not match, so a criterion you rewrote in your own',
-    'words counts for nothing however true it is — and until now it did that silently.',
-  ];
-}
-
-/**
- * `docs/stories/STORY-000.md` — the story doc that was missing from every
- * student repo.
- *
- * WHY THIS EXISTS. STORY-000 is kept out of `plan.stories` on purpose (gate, XP
- * divisor, materialize ordering), and `renderDocs` iterates `plan.stories` — so
- * this one story was never rendered into any repo. Its prompt lived only on
- * `student_tasks.build`, i.e. the portal. A student's Claude Code session with
- * no chat history therefore had NO local reference for the one story every
- * student builds first: asked to "follow Step 3", it correctly answered that
- * `.colaberry/` held only `connect.txt` and nothing in the repo mentioned
- * progress.json. It then made no claims at all, and verification returned zero
- * of three with an empty `rejected_claims` — the claims were never made.
- *
- * Every other story is a boolean to flip. This makes STORY-000 one too.
- *
- * Deliberately the FULL prompt, not a summary: this is the one story a student
- * runs before they have any of their own code, so the file has to carry the
- * whole picture on its own. It is the same text the portal shows, from the same
- * function, so the two cannot drift.
- *
- * ── IT MUST BE TRUE FOR THE STUDENT READING IT ──────────────────────────────
- *
- * The cold-open section used to state flatly that the criteria were "already
- * seeded" in `.colaberry/progress.json`. That was true for one student in
- * thirteen — the only repo the platform holds `push` on. For the other twelve it
- * described a file that had never been written, and an agent that is told not to
- * retype and then finds nothing to copy writes the criteria out itself. It is
- * the sentence that caused the drift it warned about.
- *
- * `opts.writeAccess` is therefore not decoration. Callers pass what GitHub
- * actually reported; the seeded claim is made only on a confirmed `push` and the
- * criteria are handed over in full otherwise. See `CommandCenterDocOptions`.
- *
- * PURE — same plan, schedule and options in, byte-identical markdown out, which
- * is what lets repoWriter's content-hash idempotency hold. Note that the output
- * now varies with `writeAccess`: two students on different access levels get
- * different bytes, which is the point, and each student's own bytes are stable
- * for as long as their access is.
- */
-export function commandCenterStoryDoc(
-  plan: BuildPlan,
-  schedule?: Schedule | null,
-  opts: CommandCenterDocOptions = {},
-): string {
-  const truthSection = opts.truth
-    ? story000TruthSection({ items: opts.truth.items, revision: opts.truth.revision ?? null })
-    : [];
-
-  return [
-    `# ${COMMAND_CENTER_STORY_ID} — Build your Command Center`,
-    '',
-    COMMAND_CENTER_NARRATIVE,
-    '',
-    '**Release:** ahead of the plan — this is day one, before your own stories',
-    '**Owner:** you, with Claude Code',
-    '**Blocked by:** nothing — this is the first thing you build',
-    '',
-    // Before the mechanics. A student opening this cold should see what the
-    // platform thinks their project IS - and what it admits it does not know -
-    // before being told how to build the window onto it.
-    ...truthSection,
-    ...(truthSection.length ? ['---', ''] : []),
-    '## The requirement this satisfies',
-    '',
-    'None of yours, and that is deliberate. The Command Center is the window onto your',
-    'system rather than a part of it, so it fulfils no requirement in',
-    '`docs/REQUIREMENTS.md` and has no row in `docs/TRACEABILITY.md`. Everything it',
-    'displays is read out of your own plan.',
-    '',
-    '## If you are Claude Code opening this file cold',
-    '',
-    ...coldOpenSection(opts.writeAccess ?? null),
-    '',
-    '**If this repo already has some of the Command Center in it, do not start over.**',
-    'Step 2a below takes stock before anything is written and Step 2b repairs in place;',
-    // "the seeded story" was the old wording, and it asserted the seeding this
-    // change exists to stop asserting. `commandCenterStory.repair.test.ts` reads
-    // the "fewer lines"/"predates" sentence as ONE line, so the rewording stays
-    // on the line above it rather than reflowing the pair apart.
-    `work that is already right is kept, not replaced. And if this story's entry in \`${PROGRESS_FILE_PATH}\` carries`,
-    'fewer lines than the acceptance list at the foot of this file, this build predates a',
-    `criterion that has since been added — there are ${COMMAND_CENTER_ACCEPTANCE.length} now.`,
-    'Copy the missing line in with `"passed": false` and earn it; do not tick it to make',
-    'the two lists the same length.',
-    '',
-    '---',
-    '',
-    commandCenterPrompt(plan, schedule),
-    '',
-    '## Acceptance — your stop condition',
-    '',
-    // The old copy asserted these lines were "already in .colaberry/progress.json
-    // word for word", which is the same false claim as the cold open and had the
-    // same effect one section lower. What is actually true of every student is
-    // that THIS list is the graded wording — so that is what it now says, and it
-    // points at the file rather than vouching for its contents.
-    'These are the exact lines the platform checks, character for character. Tick a box',
-    'here as it genuinely passes, and set the matching `passed` flag in',
-    `\`${PROGRESS_FILE_PATH}\` — the JSON is what the platform reads, this list is for you.`,
-    'If a `text` value in that file does not match its line here, the platform ignores it',
-    'and the story cannot verify; make the JSON match this list rather than the other way',
-    'round.',
-    '',
-    ...COMMAND_CENTER_ACCEPTANCE.map((a) => `- [ ] ${a}`),
-    '',
-    'When every box above is ticked **and** a commit names the story, the platform',
-    'confirms it on its own — within about ten seconds if you did Step 1.',
-    '',
-  ].join('\n');
-}

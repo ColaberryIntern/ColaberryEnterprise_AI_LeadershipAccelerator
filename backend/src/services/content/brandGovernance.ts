@@ -67,6 +67,19 @@ export interface BrandGovernanceRules {
   audienceExclusions: readonly string[];
   allowedLinkDomains: readonly string[];
   requiredApprovers: readonly RequiredApprover[];
+  /**
+   * Optional. Where links may appear in the body. Absent means no link policy, which is how every
+   * rule set published before the Brand Content Engine (BE1.2) behaves, so those brands are unchanged.
+   */
+  linkPolicy?: LinkPolicy;
+}
+
+/**
+ * 'offer_only': a post that does not declare an offer (hasOffer) must carry no link in its body.
+ * BCE-25: only offer posts carry a tracked link; every other post points to the profile.
+ */
+export interface LinkPolicy {
+  bodyLinks: 'any' | 'offer_only';
 }
 
 export interface ContentUnderReview {
@@ -92,7 +105,8 @@ export type ViolationKind =
   | 'link_domain'
   | 'unapproved_cta'
   | 'ai_provenance'
-  | 'ai_unapproved';
+  | 'ai_unapproved'
+  | 'link_policy';
 
 export interface Violation {
   kind: ViolationKind;
@@ -226,6 +240,11 @@ export function checkContent(content: ContentUnderReview, rules: BrandGovernance
     if (!ai?.humanApproved) {
       violations.push({ kind: 'ai_unapproved', ruleId: 'aiProvenance', severity: 'block', message: 'AI-generated content has not been approved by a human.' });
     }
+  }
+
+  // ── Link policy (optional, BE1.2) ─────────────────────────────────────────────────────────
+  if (rules.linkPolicy?.bodyLinks === 'offer_only' && !content.hasOffer && content.links.length > 0) {
+    violations.push({ kind: 'link_policy', ruleId: 'link-offer-posts-only', severity: 'block', message: 'Only offer posts may carry a link in the body. Remove the link; the profile carries the tracked link.' });
   }
 
   // ── Required approvers ────────────────────────────────────────────────────────────────────

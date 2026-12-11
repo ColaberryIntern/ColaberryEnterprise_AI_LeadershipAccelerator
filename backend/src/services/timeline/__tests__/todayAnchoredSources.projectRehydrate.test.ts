@@ -130,7 +130,15 @@ describe('rehydrateProjectItems', () => {
  * frozen with no `points` at all; the tile can only show what this stamps.
  */
 describe('rehydrateProjectItems — the story price tag', () => {
-  const priced = () => mockStoryPoints.mockResolvedValue({ per_story: 57, story_ids: new Set(['STORY-000', 'STORY-014']), stories_in_plan: 14 });
+  const priced = () => mockStoryPoints.mockResolvedValue({
+    per_unit: 57,
+    // The priced map is built by `storyPointsForProject` from `storyPayout`, so a hand-built
+    // StoryPoints has to carry it: `pointsByStoryId` reads it rather than re-multiplying.
+    points_by_story: new Map([['STORY-000', 57], ['STORY-014', 57]]),
+    story_ids: new Set(['STORY-000', 'STORY-014']),
+    stories_in_plan: 14,
+    units_total: 14,
+  });
 
   it('stamps the build rate onto a FROZEN impression of a plan story', async () => {
     const item = mkStale();
@@ -177,7 +185,9 @@ describe('rehydrateProjectItems — the story price tag', () => {
     expect(a.points).toBeNull();
 
     const b = mkStale();
-    mockStoryPoints.mockResolvedValue({ per_story: 0, story_ids: new Set(['STORY-014']), stories_in_plan: 1 });
+    mockStoryPoints.mockResolvedValue({
+      per_unit: 0, points_by_story: new Map(), story_ids: new Set(['STORY-014']), stories_in_plan: 1, units_total: 1,
+    });
     await rehydrateProjectItems([b]);
     expect(b.points).toBeNull();                            // never "+0 pts"
   });

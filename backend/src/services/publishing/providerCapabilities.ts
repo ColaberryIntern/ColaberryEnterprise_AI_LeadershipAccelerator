@@ -182,7 +182,11 @@ export const PROVIDER_CAPABILITIES: Record<ProviderKey, ProviderCapabilities> = 
     asOf: '2026-09-15',
     contentTypes: ['text', 'image', 'video', 'link', 'poll', 'document'],
     text: { maxChars: 3000, maxHashtags: null, maxMentions: null },
-    image: { maxSizeMb: 8, minWidthPx: 552, aspectRatios: ['1.91:1', '1:1', '4:5'], maxPerPost: 1 },
+    // 2026-12-11 (BE2.4): was 1, which refused the brand engine's multi-image posts. LinkedIn's
+    // MultiImage API (Posts API `content.multiImage`, 2 to 20 images) lists w_member_social among
+    // its permissions; its examples are organization-authored only. Unproven on a live member post
+    // until the first one (M2); a refusal there dead-letters with LinkedIn's own reason.
+    image: { maxSizeMb: 8, minWidthPx: 552, aspectRatios: ['1.91:1', '1:1', '4:5'], maxPerPost: 20 },
     video: { maxSizeMb: 200, maxDurationSec: 600, codecs: ['h264'], aspectRatios: ['16:9', '1:1', '9:16'] },
     // Posts API `content.poll`: 2-4 options of 30 characters, question 140, 1/3/7/14 days.
     poll: { minOptions: 2, maxOptions: 4, maxOptionChars: 30, maxQuestionChars: 140, durationsDays: [1, 3, 7, 14] },

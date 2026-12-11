@@ -1,0 +1,163 @@
+import { sequelize } from '../config/database';
+
+/**
+ * Brand Content Engine schema, Release 1 (BE1.1). Additive raw SQL, idempotent, lazy-created at boot.
+ * No existing table is altered; changing one is an escalation (Build Contract).
+ *
+ * - brand_content_programs: the content program for one brand (voice, pillars, the 14-slot grid,
+ *   approver, CTAs, autonomy level, link placement, digest time, daily AI cap). One row per brand.
+ * - brand_content_program_edits: append-only history of program edits (who, when, before and after).
+ * - content_plan_slots: one row per planned slot. UNIQUE (brand_id, local_date, slot_key) is the
+ *   idempotency key that lets the planner run twice and produce the same plan (NF-1).
+ * - brand_ai_usage: drafting and transcription spend per brand per day, for the daily cap (NF-6).
+ *
+ * Why not weekly_live_content_pieces: that table is in use for the four weekly Shorts and is keyed
+ * (session_id, piece_key), which cannot hold a per-brand, per-day plan (REPO_FACTS.md).
+ *
+ * Failure modes: a statement that fails is logged and skipped, as in the other ensure files, and the
+ * postcondition check below reports missing columns as a structured SchemaInvariantViolation.
+ * Not handled: a table that exists with a different shape (CREATE IF NOT EXISTS leaves it alone);
+ * the postcondition check is what surfaces that.
+ */
+
+export const SLOT_STATES = [
+  'open', 'planned', 'drafted', 'needs_media', 'ready_for_review',
+  'approved', 'scheduled', 'published', 'skipped', 'missed',
+] as const;
+
+const stateList = SLOT_STATES.map((s) => `'${s}'`).join(',');
+
+export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS brand_content_programs (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     tenant_id UUID NOT NULL,
+     brand_id UUID NOT NULL REFERENCES brands(id),
+     voice JSONB NOT NULL DEFAULT '{}'::jsonb,
+     pillars JSONB NOT NULL DEFAULT '[]'::jsonb,
+     slot_grid JSONB NOT NULL DEFAULT '{}'::jsonb,
+     series JSONB NOT NULL DEFAULT '[]'::jsonb,
+     ctas JSONB NOT NULL DEFAULT '{}'::jsonb,
+     approver_admin_id UUID,
+     channel_account_id UUID,
+     landing_page_id UUID,
+     link_placement VARCHAR(32) NOT NULL DEFAULT 'end_of_post',
+     autonomy_level SMALLINT NOT NULL DEFAULT 2 CHECK (autonomy_level IN (1, 2)),
+     digest_time_local VARCHAR(5) NOT NULL DEFAULT '18:00',
+     daily_ai_cap_usd NUMERIC(8,2) NOT NULL DEFAULT 5,
+     clip_cutter_enabled BOOLEAN NOT NULL DEFAULT false,
+     enabled BOOLEAN NOT NULL DEFAULT false,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_content_programs_brand ON brand_content_programs (brand_id)`,
+  `CREATE TABLE IF NOT EXISTS brand_content_program_edits (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     program_id UUID NOT NULL REFERENCES brand_content_programs(id),
+     actor_admin_id UUID,
+     diff JSONB NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_brand_content_program_edits_program ON brand_content_program_edits (program_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS content_plan_slots (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     tenant_id UUID NOT NULL,
+     brand_id UUID NOT NULL REFERENCES brands(id),
+     local_date DATE NOT NULL,
+     slot_key VARCHAR(8) NOT NULL,
+     scheduled_for TIMESTAMPTZ NOT NULL,
+     pillar VARCHAR(32) NOT NULL,
+     format VARCHAR(32) NOT NULL,
+     fallback_format VARCHAR(32),
+     cta_audience VARCHAR(16),
+     idea_item_id UUID REFERENCES content_items(id),
+     content_item_id UUID REFERENCES content_items(id),
+     state VARCHAR(24) NOT NULL DEFAULT 'open' CHECK (state IN (${stateList})),
+     reason TEXT,
+     mix_report JSONB,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_content_plan_slots_brand_date_slot ON content_plan_slots (brand_id, local_date, slot_key)`,
+  `CREATE INDEX IF NOT EXISTS idx_content_plan_slots_due ON content_plan_slots (state, scheduled_for)`,
+  `CREATE TABLE IF NOT EXISTS brand_ai_usage (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     brand_id UUID NOT NULL REFERENCES brands(id),
+     usage_date DATE NOT NULL,
+     kind VARCHAR(16) NOT NULL CHECK (kind IN ('draft', 'transcribe')),
+     cost_usd NUMERIC(10,4) NOT NULL DEFAULT 0,
+     calls INTEGER NOT NULL DEFAULT 0,
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_ai_usage_brand_date_kind ON brand_ai_usage (brand_id, usage_date, kind)`,
+];
+
+const REQUIRED_COLUMNS: Record<string, string[]> = {
+  brand_content_programs: ['id', 'brand_id', 'slot_grid', 'autonomy_level', 'daily_ai_cap_usd', 'enabled'],
+  brand_content_program_edits: ['id', 'program_id', 'diff', 'created_at'],
+  content_plan_slots: ['id', 'brand_id', 'local_date', 'slot_key', 'scheduled_for', 'state'],
+  brand_ai_usage: ['id', 'brand_id', 'usage_date', 'kind', 'cost_usd'],
+};
+
+export const REQUIRED_INDEXES = [
+  'uq_brand_content_programs_brand',
+  'uq_content_plan_slots_brand_date_slot',
+  'uq_brand_ai_usage_brand_date_kind',
+];
+
+export interface BrandContentSchemaResult {
+  ok: boolean;
+  missing: Array<{ table: string; columns: string[] }>;
+  missingIndexes: string[];
+}
+
+type Query = (sql: string, opts?: { replacements?: Record<string, unknown> }) => Promise<unknown>;
+
+const violation = (context: Record<string, unknown>) => console.error(JSON.stringify({
+  timestamp: new Date().toISOString(),
+  level: 'error', service: 'backend', event: 'SchemaInvariantViolation',
+  outcome: 'failure', error_class: 'SchemaInvariantViolation', context,
+}));
+
+/** Create the tables (idempotent), then check the postcondition. `query` is injectable for tests. */
+export async function ensureBrandContentSchema(
+  query: Query = (sql, opts) => sequelize.query(sql, opts),
+): Promise<BrandContentSchemaResult> {
+  for (const sql of BRAND_CONTENT_SCHEMA_STATEMENTS) {
+    try {
+      await query(sql);
+    } catch (err: unknown) {
+      console.warn('[DB] brand content schema stmt skipped:', (err as Error)?.message?.split('\n')[0]);
+    }
+  }
+
+  const missing: Array<{ table: string; columns: string[] }> = [];
+  let missingIndexes: string[] = [];
+  try {
+    for (const [table, required] of Object.entries(REQUIRED_COLUMNS)) {
+      const res = (await query(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = :table`,
+        { replacements: { table } },
+      )) as [Array<{ column_name: string }>, unknown];
+      const present = new Set((res?.[0] || []).map((r) => r.column_name));
+      const absent = required.filter((c) => !present.has(c));
+      if (absent.length > 0) {
+        missing.push({ table, columns: absent });
+        violation({ table, missing_columns: absent });
+      }
+    }
+    const idx = (await query(
+      `SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
+         AND tablename IN ('brand_content_programs','content_plan_slots','brand_ai_usage')`,
+    )) as [Array<{ indexname: string }>, unknown];
+    const presentIdx = new Set((idx?.[0] || []).map((r) => r.indexname));
+    missingIndexes = REQUIRED_INDEXES.filter((i) => !presentIdx.has(i));
+    if (missingIndexes.length > 0) {
+      violation({ missing_indexes: missingIndexes, impact: 'the planner could write the same slot twice' });
+    }
+  } catch (err: unknown) {
+    console.warn('[DB] brand content schema verification failed:', (err as Error)?.message);
+  }
+
+  console.log('[DB] Brand content schema ensured');
+  return { ok: missing.length === 0 && missingIndexes.length === 0, missing, missingIndexes };
+}

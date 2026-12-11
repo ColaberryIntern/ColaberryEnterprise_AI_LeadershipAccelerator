@@ -27,6 +27,9 @@ export const PATH_SECTION: Array<[string, SectionKey]> = [
   // never reached. This one is the catalog of connectors a brand can post through, which
   // is brand configuration rather than campaign tooling.
   ['/api/admin/marketing/connectors', 'brands'],
+  // The brand's content program (BE1.4) is brand configuration too, and for the same first-match reason sits above
+  // the broad marketing row.
+  ['/api/admin/marketing/brand-content', 'brands'],
   ['/api/admin/marketing', 'campaigns'], ['/api/admin/visitors', 'campaigns'],
   // Brand administration (brands, their domains, sender profiles, send readiness).
   //

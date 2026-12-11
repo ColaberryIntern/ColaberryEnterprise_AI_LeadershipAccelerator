@@ -42,6 +42,23 @@ export type StoryVerificationState = 'not_started' | 'in_progress' | 'submitted'
 export interface PlanStorySpec {
   id: string;
   acceptance: string[];
+  /**
+   * How many units of the build budget this story is paid, when it is verified.
+   *
+   * ABSENT MEANS ONE, which is every story in a plan and the old one-surface STORY-000. It is
+   * greater than one only where one row deliberately carries work that used to be several rows:
+   * STORY-000 under the three-surface shape is three surfaces' work, so it is three units.
+   *
+   * It exists because the build budget is split across the units the verifier judges
+   * (`storyPoints.ts`). Without it, folding three rows into one row divided the same budget by a
+   * smaller count and paid a third of the credit for the same deliverables — a silent pay cut
+   * expressed as a refactor. `units` keeps the credit attached to the WORK rather than to how
+   * many rows the work happens to be filed under.
+   *
+   * Never read directly. `storyPoints.specUnits` clamps it and `storyPoints.storyPayout` is the
+   * one place it is multiplied, so the tile and the verifier cannot disagree about it.
+   */
+  units?: number;
 }
 
 /**
