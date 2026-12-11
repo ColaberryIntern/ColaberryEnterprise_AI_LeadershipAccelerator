@@ -156,27 +156,30 @@ describe('a manual member still gets what they need', () => {
   });
 });
 
-describe('leaving stays possible, it is only no longer the default', () => {
+describe('who is told how to stop (2026-12-11)', () => {
   it('an auto-pay member is told how to stop before the charge', () => {
     const e = renderRenewalReminderEmail(base({ autopay: true }));
-    expect(e.text).toMatch(/pause, or stop|reply and tell me/i);
+    expect(e.text).toMatch(/pause, or stop before then/i);
   });
 
-  it('a manual member is told how to stop', () => {
+  it('a member who pays by hand is NOT prompted to stop or cancel, but can still reply', () => {
     const e = renderRenewalReminderEmail(base({ autopay: false }));
-    expect(e.text).toMatch(/stop your membership|reply and tell me/i);
+    expect(e.text).not.toMatch(/stop your membership|cancel|stop here/i);
+    expect(e.html).not.toMatch(/stop your membership|cancel|stop here/i);
+    expect(e.text).toMatch(/If anything above looks wrong, reply and tell me/i);
   });
 });
 
-describe('the lapsed branch is unchanged', () => {
-  it('still asks a lapsed member to reply with the word cancel', () => {
+describe('the lapsed branch (changed 2026-12-11)', () => {
+  it('no longer prompts a lapsed member to cancel; it asks what went wrong instead', () => {
     const e = renderRenewalReminderEmail(base({
       day_delta: -3,
       kind: 'after_lapse_1d' as never,
       period_end: new Date(Date.now() - 3 * 86400_000).toISOString(),
     }));
-    // This branch already required an explicit word rather than silence, so it
-    // was never the defect and must not drift while the others change.
-    expect(e.text).toMatch(/reply with the word/i);
+    // It used to ask a lapsed member to reply "cancel". Ali, 2026-12-11: a member
+    // who pays by hand is never prompted to cancel in a payment reminder.
+    expect(e.text).not.toMatch(/reply with the word|cancel/i);
+    expect(e.text).toMatch(/reply and tell me what you saw/i);
   });
 });

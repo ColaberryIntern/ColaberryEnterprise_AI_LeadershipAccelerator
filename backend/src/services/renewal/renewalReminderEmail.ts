@@ -248,11 +248,19 @@ export function renderRenewalReminderEmail(
   // leaving the default and staying the effortful choice. Cancelling is still
   // available and always will be, but it is now something a member SAYS rather
   // than something that happens to them by inaction.
+  //
+  // 2026-12-11 (Ali): a member who pays by hand is no longer told how to cancel
+  // in a payment reminder at all. Nothing charges them without their own click,
+  // so there is no renewal to warn them off, and naming "stop" or "cancel" at the
+  // moment they are deciding whether to pay only plants the idea. Anyone who
+  // wants to leave still replies and says so; we just stop suggesting it. The
+  // auto-pay closer is different and stays: their card is charged on a date
+  // without them acting, so they are told how to stop before that happens.
   const closer = lapsed
-    ? 'If you would rather stop here, reply with the word "cancel" and I will take care of it. If something went wrong at the payment page, reply and tell me what you saw and I will fix it.'
+    ? 'If something went wrong at the payment page, reply and tell me what you saw and I will fix it.'
     : autopay
       ? 'If you need to change the card, pause, or stop before then, reply and tell me and I will take care of it.'
-      : 'If anything above looks wrong, or you want to change or stop your membership, reply and tell me and I will sort it out.';
+      : 'If anything above looks wrong, reply and tell me and I will sort it out.';
 
   // ── WHY A SCHEDULED MEMBER GETS NO PAYMENT LINK ────────────────────────────
   //
