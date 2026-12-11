@@ -49,6 +49,8 @@ function fakeBc() {
   return {
     liveTarget: jest.fn(() => ({ bucket: 49210714, list: 10496600129, assignee: 53082893, mentions: [47335940] })),
     findOrCreateTodo: jest.fn(async () => ({ id: 777, created: true })),
+    findOrCreateTodoWith: jest.fn(async () => ({ id: 888, created: true })),
+    contentAssignees: jest.fn(() => [53082893, 47335940]),
     personSgid: jest.fn(async (id: number) => `sg-${id}`),
     uploadText: jest.fn(async (name: string) => `att-${name}`),
     uploadStream: jest.fn(async () => 'att-video'),
@@ -116,6 +118,63 @@ describe('happy path and idempotency', () => {
     expect((await runHandoff({}, d)).outcomes[0]).toMatchObject({ outcome: 'sent' });
     expect(bc.findOrCreateTodo).toHaveBeenCalledTimes(1);
     expect(bc.postComment).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * WL9.6. Before this, the video arrived the same night and the work order did not arrive at all:
+ * Ep 1 and Ep 2 were written by hand and the Dec 7 class had none until someone noticed a day later.
+ */
+describe('the content work order', () => {
+  it('creates it after the video post, assigned to both people, due a week after class', async () => {
+    const { d, bc } = deps();
+    await runHandoff({}, d);
+    expect(bc.findOrCreateTodoWith).toHaveBeenCalledTimes(1);
+    const arg = (bc.findOrCreateTodoWith.mock.calls[0] as unknown[])[1] as { title: string; due: string; description: string; assigneeIds: number[] };
+    expect(arg.title).toBe('Weekly Live content Nov 30, 2026: long video, Shorts, quote cards and LinkedIn post');
+    expect(arg.due).toBe('2026-12-07');
+    expect(arg.assigneeIds).toEqual([53082893, 47335940]);
+    expect(arg.description).toContain('Weekly Live Ep Nov 30, 2026: class video and transcript');
+  });
+
+  it('only after the video is sent, never before', async () => {
+    const { d, bc } = deps();
+    const order: string[] = [];
+    bc.postComment.mockImplementation(async () => { order.push('comment'); return 999; });
+    bc.findOrCreateTodoWith.mockImplementation(async () => { order.push('content'); return { id: 888, created: true }; });
+    await runHandoff({}, d);
+    expect(order).toEqual(['comment', 'content']);
+  });
+
+  it('a second sweep makes no second work order', async () => {
+    const { d, bc } = deps();
+    await runHandoff({}, d);
+    await runHandoff({}, d);
+    expect(bc.findOrCreateTodoWith).toHaveBeenCalledTimes(1);
+  });
+
+  /** The load-bearing one: a delivered video must never be recorded as failed over this. */
+  it('a Basecamp failure on it leaves the handoff sent, so the video is not posted twice', async () => {
+    const { d, store, bc } = deps();
+    bc.findOrCreateTodoWith.mockRejectedValue(new Error('Basecamp 503'));
+    const r = await runHandoff({}, d);
+    expect(r.outcomes).toEqual([{ session: SESSION.id, outcome: 'sent', todoId: 777, commentId: 999, video: 'attached' }]);
+    expect(store.rows.get(SESSION.id)).toMatchObject({ status: 'sent' });
+    const again = await runHandoff({}, d);
+    expect(again.outcomes).toEqual([]);
+    expect(bc.postComment).toHaveBeenCalledTimes(1);
+  });
+
+  it('the production sandbox check creates nothing', async () => {
+    const { d, bc } = deps();
+    await runHandoff({ sandbox: { bucket: 1, todoId: 2 } }, d);
+    expect(bc.findOrCreateTodoWith).not.toHaveBeenCalled();
+  });
+
+  it('a dry run creates nothing', async () => {
+    const { d, bc } = deps();
+    await runHandoff({ dry: true }, d);
+    expect(bc.findOrCreateTodoWith).not.toHaveBeenCalled();
   });
 });
 

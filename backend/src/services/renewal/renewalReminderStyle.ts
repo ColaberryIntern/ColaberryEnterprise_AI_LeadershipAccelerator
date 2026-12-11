@@ -12,6 +12,8 @@
  * build defect, not a runtime condition, so it throws rather than warning.
  */
 
+import { ALI_TITLE_PATTERN } from '../../config/aliSignature';
+
 export class EmailStyleViolation extends Error {
   readonly error_class = 'ContractViolation';
   readonly violations: string[];
@@ -27,8 +29,18 @@ const INFORMAL_SIGNOFFS = [
   /<p[^>]*>\s*(best|thanks|cheers|regards|sincerely),?\s*<br\s*\/?>\s*ali\s*<\/p>/i,
 ];
 
+/**
+ * A bare /Managing Director/ used to be the first marker, which meant any body merely
+ * mentioning the words counted as signed. ALI_TITLE_PATTERN requires the whole title and
+ * accepts either separator and the retired wording, so an older body still reads as
+ * signed without a loose phrase passing for a signature.
+ *
+ * The Chisholm line stays even though the signature no longer carries it: a body drafted
+ * before 2026-12-10, or one built from a surface this change has not reached, is still a
+ * signed body, and refusing to see it would make this gate demand a second signature.
+ */
 const SIGNATURE_MARKERS = [
-  /Managing Director/i,
+  ALI_TITLE_PATTERN,
   /200 Chisholm Place/i,
   /enterprise\.colaberry\.ai/i,
 ];

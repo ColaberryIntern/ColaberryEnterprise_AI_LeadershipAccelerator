@@ -57,6 +57,34 @@ export const DOCUMENT_ACCEPTED_LABEL =
   'PDF, Word, PowerPoint, Excel, RTF, Text, Markdown, CSV, PNG, JPG, GIF, WEBP';
 
 /**
+ * Extensions that mean the same file as one the mime maps already name.
+ *
+ * The maps hold ONE canonical extension per type - `image/jpeg` maps to `.jpg` -
+ * so deriving the accepted set from `Object.values()` alone silently drops every
+ * alias. That cost a live regression on 2026-12-10: `.jpeg` vanished, and
+ * `ImplementationTask.tsx` offers exactly `['.png', '.jpg', '.jpeg']` in the
+ * screenshot picker on an endpoint this gate guards. The product put `.jpeg` in
+ * the file dialog and the server refused it.
+ *
+ * Every sibling gate in config/upload.ts spells `.jpeg` out by hand
+ * (ROOM_RESOURCE_EXT_FALLBACK, SIGNED_DOC_EXT_FALLBACK, INTAKE_DOC_EXT_FALLBACK).
+ * The derived set is the only one that lost it, which is the hazard of deriving:
+ * it looks like it cannot drift, and instead it drifts by omission.
+ */
+const EXTENSION_ALIASES: readonly string[] = ['.jpeg', '.jfif'];
+
+/** Derive the accepted extensions from a mime map, aliases included. */
+function extensionsFor(mimes: Record<string, string>): ReadonlySet<string> {
+  return new Set([...Object.values(mimes), ...EXTENSION_ALIASES]);
+}
+
+/**
+ * The accepted document extensions, derived from the mime map above so the two
+ * can never list different things, plus the aliases that derivation drops.
+ */
+export const DOCUMENT_EXTENSIONS: ReadonlySet<string> = extensionsFor(DOCUMENT_MIMES);
+
+/**
  * Build Artifact(s) Lab — documents PLUS the recordings and the code the labs
  * now ask for.
  *
@@ -105,8 +133,8 @@ export const BUILD_ARTIFACT_MIMES: Record<string, string> = {
  * string, and a .py or .jsonl almost always as application/octet-stream. A
  * correct file must never be rejected over a header we do not control.
  */
-export const BUILD_ARTIFACT_EXTENSIONS: ReadonlySet<string> = new Set(
-  Object.values(BUILD_ARTIFACT_MIMES),
+export const BUILD_ARTIFACT_EXTENSIONS: ReadonlySet<string> = extensionsFor(
+  BUILD_ARTIFACT_MIMES,
 );
 
 /** The human list, in one place, so the thrown error and the UI cannot drift apart. */
@@ -131,14 +159,69 @@ export const BUILD_ARTIFACT_ACCEPTED_LABEL =
  * at all. And it is the extension that survives onto the uploads volume, because
  * multer's filename builder prefers `path.extname(originalname)`.
  *
- * Nothing legitimate is lost: every type in the label is recognized by its
- * extension, which is the signal we trust in the first place.
+ * WHAT THIS RULE COSTS, stated rather than implied. Trusting the extension is
+ * not free in both directions:
+ *
+ *   - It refuses a correct file whose name has an extension we do not know, where
+ *     the old mime-only rule accepted it: `Report 12.10.2026`, `Strategy.v2`,
+ *     `archive.tar.gz`. The alternative - falling back to the declared type
+ *     whenever the extension is unrecognized - would accept `malware.exe`
+ *     announced as `application/pdf` and write it to the uploads volume as
+ *     `uuid.exe`. Losing a dotted filename is the cheaper mistake.
+ *   - It accepts `evil.png` announced as `text/html`, because the extension is
+ *     the only signal consulted. The file lands as `uuid.png` and is served as a
+ *     png, so it is inert; but this gate does not narrow for a dishonest
+ *     uploader in general, only for the extensions on the never-accepted list.
  */
 export function isAcceptedBuildArtifact(
   mimetype: string | undefined | null,
   originalname: string | null | undefined,
 ): boolean {
+  return decide(mimetype, originalname, BUILD_ARTIFACT_EXTENSIONS, BUILD_ARTIFACT_MIMES);
+}
+
+/**
+ * PURE — would the platform take this file on a DOCUMENT surface?
+ *
+ * Same rule, same reasoning, different list. The document gate was left on
+ * `ALLOWED_MIMES[file.mimetype]` alone when the build-artifact gate beside it
+ * moved to the extension, so the two halves of one upload.ts disagreed about the
+ * same file: a `.png` arriving as `application/octet-stream` — which is what
+ * Windows sends often enough to matter — was taken on the build-artifact surface
+ * and refused on strategy prep, the admin accelerator upload and the NotebookLM
+ * upload. That is the same class of bug as the duplicated rule this module was
+ * created to end, in the half nobody touched.
+ *
+ * The denylist survives the change, and that is the property worth asserting:
+ * `.html`, `.svg` and `.js` are absent from DOCUMENT_MIMES, so they are absent
+ * from the derived extension set, so `payload.html` is refused however it is
+ * announced - where the old rule accepted it when it claimed to be
+ * `text/markdown` and refused it when announced honestly.
+ *
+ * That is narrower for those extensions specifically, not in general: see the
+ * cost note on isAcceptedBuildArtifact above. `evil.png` announced as
+ * `text/html` still gets in, and a correct file with an unrecognized extension
+ * now does not.
+ */
+export function isAcceptedDocument(
+  mimetype: string | undefined | null,
+  originalname: string | null | undefined,
+): boolean {
+  return decide(mimetype, originalname, DOCUMENT_EXTENSIONS, DOCUMENT_MIMES);
+}
+
+/**
+ * The one decision both gates make, so they cannot drift the way the two copies
+ * of `isAcceptedBuildArtifact` did. The extension decides whenever there is one;
+ * the declared type breaks the tie only for a name that has none.
+ */
+function decide(
+  mimetype: string | undefined | null,
+  originalname: string | null | undefined,
+  extensions: ReadonlySet<string>,
+  mimes: Record<string, string>,
+): boolean {
   const ext = path.extname(originalname || '').toLowerCase();
-  if (ext) return BUILD_ARTIFACT_EXTENSIONS.has(ext);
-  return Boolean(mimetype && BUILD_ARTIFACT_MIMES[mimetype]);
+  if (ext) return extensions.has(ext);
+  return Boolean(mimetype && mimes[mimetype]);
 }

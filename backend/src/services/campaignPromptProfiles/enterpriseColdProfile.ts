@@ -71,6 +71,7 @@ ENTERPRISE COLD RULES (these override any general style preference):
 - Open with "Hi {first name}," using the first name from THE PERSON below.
 - One idea and one question per email.
 - The subject is 1-4 words, lowercase, honest. Never "Re:" or "Fwd:", and never imply a conversation, meeting or relationship that did not happen.
+- Never start the subject with "ai", and never write "ai interview" or "ai options" in it. Make it about their own work or company, for example "bid review at suffolk" or "quote turnaround".
 - The ONLY links allowed are these, exactly as written, and only when the step instructions ask for a link: ${links.join(' , ')}
 - Use only the facts the step allows. Never invent facts about the person, their company, Colaberry's results or clients.
 - Never mention that they opened, clicked or read anything.
@@ -118,7 +119,7 @@ export function enterpriseColdUserPrompt(
   if (cold && (cold.othersSubjects || []).length > 0) {
     parts.push(`SUBJECTS OTHER PEOPLE GOT TODAY (never reuse one; make this subject specific to this person): ${(cold.othersSubjects || []).map((s) => `"${s}"`).join(', ')}`);
   }
-  if (cold) parts.push('NEVER ask them to schedule anything or book a call: the first step is the 10-minute AI interview they can do now (follow the step instructions for how to offer it).');
+  if (cold) parts.push('NEVER ask them to schedule anything or book a call: the first step is the 10-minute AI interview they can do now (follow the step instructions for how to offer it). Never use the word "schedule" at all, even to describe our own steps: write "a 30-minute meeting a day later", not "we schedule a 30-minute meeting".');
   if (ctx.previousMessages.length > 0) {
     parts.push('');
     parts.push('THE LAST EMAILS THEY GOT FROM US (never reuse their opening, facts or question)');
@@ -142,26 +143,28 @@ const SIGN_OFF = /<p[^>]*>\s*(best|best regards|warm regards|kind regards|regard
 const OUTCOME_CLAIM = /\b(significantly|dramatically|substantially|greatly|vastly|improv(?:e|ed|es|ing)|boost(?:ed|s|ing)?|(?:sav(?:e|ed|es|ing)|cut(?:ting)?|reduc(?:e|ed|es|ing))\s+(?:time|hours|costs?|errors|money))\b/i;
 const PRETEXT =/^\s*(re|fwd?)\s*:|continuing our|following up on our|as we discussed|great speaking|as promised|since we last spoke|picking up where/i;
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+/** Matched against the normalized subject: "ai interview for x", "AI: options", "ai-ready" all hit; "aim", "air" do not. */
+const AI_SUBJECT_OPENING = /^ai\b/;
 // First send 2026-12-07: 3 of 15 asked "Would you like to schedule ...?" and one pitched "a
 // 10-minute call". The first step is the short interview they can do now, never a booking.
 // Allowed on purpose: "the 30-minute meeting" (a later step explains it), "we can call you at a
 // time you choose" (one step offers it) and a process such as "follow-up calls".
-// 2026-12-08 preview of email 2: "we ... schedule a 30-minute meeting a day later" DESCRIBES the
-// meeting and was held, which would have skipped the email. So booking words count only inside
-// a question (the ask); pitching "a 10-minute call" counts anywhere (the first step is not a call).
+// 2026-12-08 preview of email 2: "we ... schedule a 30-minute meeting a day later" only DESCRIBES the
+// meeting, so for two days booking words counted only inside a question.
+// 2026-12-10 (Ali, after the Dec 10 send check found two "we will schedule a 30-minute meeting"):
+// "schedule" is banned ANYWHERE, even describing our own process. The step instructions never say it
+// ("a 30-minute meeting a day later"); the model adds it. A draft that has it is rewritten with the
+// problem named, exactly like any other screen finding. "scheduling" stays allowed: it is a real
+// process to ask about ("how do you handle crew scheduling?"), not a booking.
 const CALL_PITCH = /\b(?:a|an|the|that|this|our|quick|short|brief|\d+[- ]?min(?:ute)?)\s+(?:(?:quick|short|brief|intro|discovery|free)\s+)?call\b/i;
-const BOOKING_WORDS = /\b(?:schedul\w*|book (?:a|some) time|(?:hop|jump) on|set up a (?:time|call|meeting))\b/i;
+const BOOKING_WORDS = /\b(?:schedul(?:e|ed|es)|book (?:a|some) time|(?:hop|jump) on|set up a (?:time|call|meeting))\b/i;
 
-/** The call pitch, or a booking word inside a question; null when the draft has neither. */
+/** The call pitch or a booking word, anywhere in the draft; null when it has neither. */
 export function callOrBookingAsk(text: string): string | null {
   const pitch = CALL_PITCH.exec(text);
   if (pitch) return pitch[0];
-  for (const sentence of text.split(/(?<=[.?!])\s+/)) {
-    if (!sentence.includes('?')) continue;
-    const hit = BOOKING_WORDS.exec(sentence);
-    if (hit) return hit[0];
-  }
-  return null;
+  const hit = BOOKING_WORDS.exec(text);
+  return hit ? hit[0] : null;
 }
 /** Lowercase, punctuation-free subject, for comparing one email's subject with the earlier ones. */
 export function normalizeSubject(s: string): string {
@@ -266,6 +269,10 @@ export function screenEnterpriseColdDraft(input: {
   const subjectWords = input.subject.trim().split(/\s+/).filter(Boolean).length;
   if (subjectWords === 0 || subjectWords > SUBJECT_MAX_WORDS) problems.push(`subject is ${subjectWords} words (write 1-4)`);
   if (PRETEXT.test(input.subject)) problems.push('subject implies an earlier conversation');
+  // 2026-12-10, batch 1: almost every subject read "ai interview for <topic>", so two people got a
+  // subject someone else already had and were held (Ali: fix the pattern, not the topic). A subject
+  // that opens with "ai" is rewritten once with this named; only a rewrite that still does is held.
+  if (AI_SUBJECT_OPENING.test(subj)) problems.push(`subject "${input.subject.trim()}" starts with "ai" (write it about their own work or company, e.g. "bid review at suffolk")`);
   const allowed = new Set(input.links.map((l) => l.replace(/\/+$/, '')));
   const found = input.body.match(/https?:\/\/[^\s"'<>)]+/gi) || [];
   for (const url of found) {

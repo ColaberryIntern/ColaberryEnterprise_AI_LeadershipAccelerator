@@ -179,7 +179,8 @@
         "read_agent_registry",
         "read_cron_run_logs",
         "read_activity_log",
-        "escalate_to_human"
+        "escalate_to_human",
+        "read_timer_registry_entry"
       ],
       "permissions_by_environment": {
         "sandbox": {

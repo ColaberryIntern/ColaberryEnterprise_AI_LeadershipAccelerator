@@ -3,9 +3,6 @@ import api from '../../utils/api';
 import LeadDetailModal from './LeadDetailModal';
 import PersonLink from '../../components/admin/person/PersonLink';
 
-const GHL_LOCATION_ID = 'JFWwp8q7l6T12NWTIOKG';
-const ghlContactUrl = (contactId: string) =>
-  `https://app.gohighlevel.com/v2/location/${GHL_LOCATION_ID}/contacts/detail/${contactId}`;
 
 interface Props {
   campaignId: string;
@@ -18,6 +15,12 @@ interface GhlLeadStatus {
   email: string;
   phone: string;
   ghl_contact_id: string | null;
+  /**
+   * Resolved server-side. Which GHL sub-account holds a person depends on where their contact
+   * was actually written, so the UI must not build this URL itself. Null means we cannot say,
+   * and no link is shown rather than one that opens an empty record.
+   */
+  ghl_contact_url?: string | null;
   sync_status: 'synced' | 'not_synced' | 'failed';
 }
 
@@ -282,9 +285,9 @@ export default function CRMTab({ campaignId, headers }: Props) {
                         </span>
                       </td>
                       <td>
-                        {lead.ghl_contact_id ? (
+                        {lead.ghl_contact_url ? (
                           <a
-                            href={ghlContactUrl(lead.ghl_contact_id)}
+                            href={lead.ghl_contact_url}
                             target="_blank"
                             rel="noopener noreferrer"
                             title="View in GoHighLevel"

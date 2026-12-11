@@ -45,13 +45,20 @@ import { startCheckout } from '../subscriptionService';
 import { skipForPaysimpleBlock } from '../paysimpleBlockGuard';
 import type { SubscriptionPlan } from '../../models/Subscription';
 import {
+  openAnnualOfferEnrollments,
   selectRenewalReminders,
   type DueReminder,
-  type RenewalSubscriptionRow,
   type SelectionResult,
 } from './renewalReminderSelection';
 import { renderRenewalReminderEmail } from './renewalReminderEmail';
 import { validateRenewalEmailStyle } from './renewalReminderStyle';
+import {
+  ledgerExists, ledgerRowsForPeriod, loadActiveSubscriptions, loadPendingAnnualOffers, type LedgerRow,
+} from './renewalReminderLoaders';
+
+// Re-exported so callers that import these from the service keep working.
+export { ledgerExists, ledgerRowsForPeriod, loadActiveSubscriptions };
+export type { LedgerRow };
 
 const FROM = '"Ali Muwwakkil" <ali@colaberry.com>';
 const SERVICE = 'renewal-reminders';
@@ -129,34 +136,6 @@ export async function ensureRenewalReminderSchema(): Promise<void> {
   await sequelize.query(LEDGER_LOOKUP_INDEX);
 }
 
-export async function ledgerExists(): Promise<boolean> {
-  const rows = (await sequelize.query(
-    `SELECT to_regclass('public.subscription_renewal_reminders') AS t`,
-    { type: QueryTypes.SELECT },
-  )) as Array<{ t: string | null }>;
-  return !!rows[0]?.t;
-}
-
-interface LedgerRow {
-  reminder_kind: string;
-  status: string;
-  sent_at: Date | null;
-  payment_link: string | null;
-  payment_ref: string | null;
-}
-
-/** Every reminder row already recorded for this subscription's current period,
- *  across all kinds. One query answers both "have we sent this one?" and "is
- *  there a link from the earlier reminder we should reuse?". */
-export async function ledgerRowsForPeriod(subscriptionId: string, periodEnd: string): Promise<LedgerRow[]> {
-  return (await sequelize.query(
-    `SELECT reminder_kind, status, sent_at, payment_link, payment_ref
-       FROM subscription_renewal_reminders
-      WHERE subscription_id = :sid AND period_end = :pe`,
-    { replacements: { sid: subscriptionId, pe: periodEnd }, type: QueryTypes.SELECT },
-  )) as LedgerRow[];
-}
-
 /** @returns true when this run won the claim and may send. */
 async function claim(r: DueReminder, checkout: ResolvedCheckout): Promise<boolean> {
   const [, affected] = await sequelize.query(
@@ -198,33 +177,6 @@ async function release(r: DueReminder, err: unknown): Promise<void> {
     { replacements: { sid: r.subscription_id, pe: r.period_end, kind: r.kind }, type: QueryTypes.DELETE },
   ).catch((e: any) => log('ledger_release_failed', { subscription_id: r.subscription_id, error_class: classifyError(e) }, 'error'));
   log('claim_released', { subscription_id: r.subscription_id, kind: r.kind, error_class: classifyError(err) }, 'warn');
-}
-
-// ------------------------------------------------------------------ loading rows
-
-/**
- * Every active subscription with the person attached. Deliberately unfiltered
- * beyond `status = 'active'`: the exclusions live in the pure selector so they
- * are testable, and so a dry run can report what it refused and why.
- *
- * The enrollment columns are carried for that reason. `subscriptions.status`
- * describes a paid term, not a person, and nothing retires it when a student
- * withdraws or is moved to a later cohort, so the selector needs the
- * enrollment's own lifecycle to decide whether this human should be mailed.
- */
-export async function loadActiveSubscriptions(): Promise<RenewalSubscriptionRow[]> {
-  return (await sequelize.query(
-    `SELECT s.id, s.enrollment_id, s.plan, s.status, s.amount_cents,
-            s.current_period_end, s.canceled_at, s.paysimple_schedule_id,
-            e.email, e.full_name,
-            e.status AS enrollment_status,
-            e.access_starts_at,
-            e.notifications_paused_at
-       FROM subscriptions s
-       JOIN enrollments e ON e.id = s.enrollment_id
-      WHERE s.status = 'active'`,
-    { type: QueryTypes.SELECT },
-  )) as RenewalSubscriptionRow[];
 }
 
 // -------------------------------------------------------------- checkout linking
@@ -395,7 +347,10 @@ export async function runRenewalReminders(opts: RenewalRunOptions = {}): Promise
   const startedAt = Date.now();
 
   const rows = await loadActiveSubscriptions();
-  const selection = selectRenewalReminders(rows, nowMs, { onlyEmail: opts.onlyEmail ?? null });
+  // Fail closed: if the offers read throws, the whole run stops and nobody is
+  // mailed, rather than carrying on without it and asking offered members for $199.
+  const annualOffers = openAnnualOfferEnrollments(await loadPendingAnnualOffers(), nowMs);
+  const selection = selectRenewalReminders(rows, nowMs, { onlyEmail: opts.onlyEmail ?? null, annualOffers });
 
   const summary: RenewalRunSummary = {
     dry_run: !send,

@@ -235,18 +235,20 @@ export const WEEK_BLUEPRINTS: WeekBlueprintContent[] = [
     title: 'Claude API + Workflow Assistant',
     anthropic_course_minutes: 540, // Building with the Claude API — 67 lessons, 8 quizzes, 9 hr published (Claude Academy, measured 2026-11-25). Was 486 (8.1 hrs, Skilljar 2026-07-18, when it had 75 lessons): the course was restructured, not just rehosted.
     // Course SPLIT across wk3+wk4. Part 1 = 3 sections, the "build the Workflow
-    // Assistant" core. The 252/288 minute split is the OLD 227/259 ratio scaled to
-    // the new 540-minute total - it is INHERITED, NOT RE-MEASURED. Academy does not
-    // publish per-section lengths, and the lesson count moved from 75 to 67, so the
-    // section boundary may no longer fall where it did. Re-splitting needs someone
-    // to open the course and count; scaling at least keeps the two parts summing to
-    // the real total instead of to a total that is 54 minutes short.
+    // Assistant" core. 250/290 is a LESSON-COUNT split of the published 540-minute
+    // total, not a measurement: Academy publishes only the whole-course length
+    // (9 hr), never per-section times. Part 1 holds 31 of the course's 67 lessons
+    // (31/67 x 540 = 250) and Part 2 holds 36 (36/67 x 540 = 290). These are the
+    // minutes the LIVE cards have carried since the 3 Dec split, so code and the
+    // cards now agree and a re-publish leaves the cards alone. The earlier 252/288
+    // was the pre-restructure 227/259 ratio scaled up, and it never matched a card.
+    // Change these only together, and only with a reason better than a ratio.
     // Certificate is whole-course-only, so Part 1 completes via a PROGRESS screenshot;
-    // the certificate is the wk4 Part 2 task. The two parts sum to 486 (the full course).
+    // the certificate is the wk4 Part 2 task. The two parts sum to 540 (the full course).
     anthropic_course_card: {
       title: 'Building with the Claude API · Part 1',
       url: 'https://academy.claude.com/courses/building-with-the-claude-api',
-      minutes: 252,
+      minutes: 250,
       completion: 'progress',
       sections: 'Getting Started, Tool Use, Agents & Workflows',
     },
@@ -297,14 +299,14 @@ export const WEEK_BLUEPRINTS: WeekBlueprintContent[] = [
     week: 4,
     title: 'Prompt Engineering + Prompt Library',
     // Part 2 of the split "Building with the Claude API" course (BALANCED): 4 sections
-    // (4 sections; 288 of 540 min, scaled from the old 259/486 - see wk3). By now the
+    // (4 sections; 290 of 540 min, a lesson-count split - 36 of 67 lessons; see wk3). By now the
     // whole course is finished, so completion
     // = upload the Certificate. Week 4 stays Colaberry-original for its own Prompt Library
     // (this is an added card). MCP is previewed here and taught fully in weeks 5-6.
     anthropic_course_card: {
       title: 'Building with the Claude API · Part 2 (Prompt, Retrieval & Integration)',
       url: 'https://academy.claude.com/courses/building-with-the-claude-api',
-      minutes: 288,
+      minutes: 290,
       completion: 'certificate',
       sections: 'Prompt Engineering & Evaluation, RAG, Model Context Protocol, Claude Code & Computer Use',
     },

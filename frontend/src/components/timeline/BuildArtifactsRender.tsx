@@ -245,7 +245,21 @@ const BuildArtifactsRender: React.FC<Props> = ({ bodyHtml, title, summary, varia
         <pre className="ba-pre">{promptText}</pre>
         <button type="button" className={`ba-copy${flash ? ' done' : ''}`} onClick={copy}>{flash ? '✓  Copied — paste into Claude Code' : '📋  Copy build prompt'}</button>
         <div className="ba-note">&#9201; Builds in ~5+ minutes &middot; a real, portfolio-grade deliverable on your selected project.</div>
-        <div className="ba-track">Built {copied.size} of {total} this section &middot; you can build all {total}, on any project.</div>
+        {/* WHAT THIS NUMBER IS. `copied` holds the indices whose build prompt was
+            copied this visit - nothing else writes to it, and it is never hydrated
+            from the server. So it said "Built 0 of 5" to a learner who had just
+            uploaded a file and completed the card, which is what the QA tester
+            reported on 2026-12-10. The count is correct; the word "Built" and the
+            words "this section" were both false. Relabeled to say what it
+            measures, following PromptCatalogRender's "N of M prompts copied".
+            "this visit" is load-bearing, not filler: `copied` is per-mount, so a
+            bare "0 of 2 copied" after a reload reads as a durable tally and is
+            not one. Dropping "this section" without replacing the scope traded a
+            loud falsehood for a quiet one.
+            Whether a SUBMITTED artifact should count toward a section's build
+            total is a question about what completion means on graded content, so
+            it is filed for a decision rather than guessed at here. */}
+        <div className="ba-track">{copied.size} of {total} build prompts copied this visit &middot; you can build all {total}, on any project.</div>
         <div className="ba-pts">&#127942; <b>Points on your first submitted build only.</b> Re-run on other artifacts or projects any time for practice — extra builds don&rsquo;t add points.</div>
 
         {isDone ? (

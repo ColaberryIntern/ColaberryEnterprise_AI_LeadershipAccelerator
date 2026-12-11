@@ -133,3 +133,43 @@ it('a failed run shows the reason, not a blank', async () => {
   await click('Run');
   expect(host.textContent).toContain('The agent is switched off');
 });
+
+// ── read_timer_registry_entry (CC-20261210-b9e0): a tool with a required input ──────────────
+const TIMER_TOOL = 'read_timer_registry_entry';
+const timerRecord = (o: Record<string, unknown> = {}) => ({
+  status: 'ok', checked_at: '2026-12-10T18:00:00Z', timer_name: 'WeeklyStrategicBriefing', agent_name: 'WeeklyStrategicBriefing',
+  registry_schedule: '45 6 * * 1', enabled: true, trigger_type: 'cron', override_schedule: '45 7 * * 1', override_enabled: true,
+  schedules_differ: true, read_rows: { ai_agents_id: 'a-1', cron_schedule_configs_id: 'c-1' }, note: null, judgment: 'x', ...o,
+});
+const typeInto = async (input: HTMLInputElement, value: string) => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  await act(async () => { setter.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })); });
+};
+
+it('a tool that needs a timer asks for it, keeps Run disabled until it is typed, and sends it', async () => {
+  mockList.mockResolvedValue([tool({ tool_name: TIMER_TOOL, required_inputs: ['timer'] })]);
+  mockRun.mockResolvedValue(run({ tool_name: TIMER_TOOL, result: timerRecord() }));
+  await mount();
+  const button = Array.from(host.querySelectorAll('button')).find((x) => x.textContent === 'Run') as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  await typeInto(host.querySelector(`input[aria-label="${TIMER_TOOL} timer"]`) as HTMLInputElement, '  WeeklyStrategicBriefing ');
+  expect(button.disabled).toBe(false);
+  await click('Run');
+  expect(mockRun).toHaveBeenCalledWith('agent-1', TIMER_TOOL, { timer: 'WeeklyStrategicBriefing' });
+  const card = host.querySelector('[data-testid="timer-card"]')!;
+  expect(card.textContent).toContain('Schedules differ');
+  expect(card.textContent).toContain('45 7 * * 1');
+  expect(card.textContent).toContain('45 6 * * 1');
+  expect(card.textContent).toContain('c-1');
+});
+
+it('a timer with no override shows "none" and no "differ" warning', async () => {
+  mockList.mockResolvedValue([tool({ tool_name: TIMER_TOOL, required_inputs: ['timer'] })]);
+  mockRun.mockResolvedValue(run({ tool_name: TIMER_TOOL, result: timerRecord({ override_schedule: 'none', override_enabled: null, schedules_differ: false, read_rows: { ai_agents_id: 'a-1', cron_schedule_configs_id: null } }) }));
+  await mount();
+  await typeInto(host.querySelector('input') as HTMLInputElement, 'DaraPresenceHeartbeat');
+  await click('Run');
+  const card = host.querySelector('[data-testid="timer-card"]')!;
+  expect(card.textContent).not.toContain('Schedules differ');
+  expect(card.textContent).toContain('none');
+});

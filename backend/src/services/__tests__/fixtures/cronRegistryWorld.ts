@@ -13,6 +13,7 @@ import { GROWTH_JOURNEY_AGENT_ENTRIES } from '../../agentRegistry/growthJourneyA
 import { AGENT_DOMAIN_PLAN_SYNC_ENTRIES } from '../../agentRegistry/agentDomainPlanSyncAgents';
 import { BOARD_TICKET_SYNC_ENTRIES } from '../../agentRegistry/boardTicketSyncAgents';
 import { WEEKLY_LIVE_BUZZ_WATCH_ENTRIES } from '../../agentRegistry/weeklyLiveBuzzWatchAgents';
+import { WEEKLY_LIVE_RECAP_NUDGE_ENTRIES } from '../../agentRegistry/weeklyLiveRecapNudgeAgents';
 import { MARKETPLACE_CONTENT_PURGE_ENTRIES } from '../../agentRegistry/marketplaceContentPurgeAgents';
 import { GOV_PROGRESS_ENTRIES } from '../../agentRegistry/govProgressAgents';
 import { INTAKE_PROGRESS_ENTRIES } from '../../agentRegistry/intakeProgressAgents';
@@ -142,6 +143,12 @@ export function readCronRegistryWorld(): CronRegistryWorld {
     triggerType: e.trigger_type,
     schedule: e.schedule,
   }));
+  // The Weekly Live recap nudge (WL1.4, 2026-12-10) reaches AGENT_REGISTRY through a spread too.
+  const importedRecapNudgeRows: SeedRow[] = WEEKLY_LIVE_RECAP_NUDGE_ENTRIES.map((e) => ({
+    agentName: e.agent_name,
+    triggerType: e.trigger_type,
+    schedule: e.schedule,
+  }));
   // The Marketplace Intake job-text purge (MK1.4, 2026-12-06) reaches AGENT_REGISTRY through a spread too.
   const importedMarketplacePurgeRows: SeedRow[] = MARKETPLACE_CONTENT_PURGE_ENTRIES.map((e) => ({
     agentName: e.agent_name,
@@ -166,7 +173,7 @@ export function readCronRegistryWorld(): CronRegistryWorld {
     triggerType: e.trigger_type,
     schedule: e.schedule,
   }));
-  const seedRows = [...parsedSeedRows, ...importedGrowthRows, ...importedPlanSyncRows, ...importedBoardSyncRows, ...importedBuzzWatchRows, ...importedMarketplacePurgeRows, ...importedGovProgressRows, ...importedIntakeProgressRows, ...importedBrandContentRows];
+  const seedRows = [...parsedSeedRows, ...importedGrowthRows, ...importedPlanSyncRows, ...importedBoardSyncRows, ...importedBuzzWatchRows, ...importedRecapNudgeRows, ...importedMarketplacePurgeRows, ...importedGovProgressRows, ...importedIntakeProgressRows, ...importedBrandContentRows];
 
   const sourceFiles = listSourceFiles(SRC_ROOT);
   const sources = sourceFiles.map((file) => ({ file, text: read(file) }));

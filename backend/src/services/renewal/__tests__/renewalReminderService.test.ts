@@ -9,6 +9,11 @@
 const ledger: any[] = [];
 let subscriptionRows: any[] = [];
 let pendingRefs: string[] = [];
+/** Pending annual offers the offers loader returns; the SQL it ran is kept so
+ *  the credit join can be asserted. */
+let annualOfferRows: any[] = [];
+let annualOfferSql = '';
+let annualOfferFails = false;
 const executed: string[] = [];
 /** Makes ledger SELECTs return nothing while INSERTs still hit the unique
  *  index, which is the read-then-insert race between two containers. */
@@ -26,6 +31,11 @@ jest.mock('../../../config/database', () => ({
       if (/^\s*CREATE /i.test(sql)) return [];
       if (sql.includes('to_regclass')) return [{ t: 'subscription_renewal_reminders' }];
 
+      if (sql.includes('FROM subscriptions AS offer')) {
+        annualOfferSql = sql;
+        if (annualOfferFails) throw new Error('relation "account_credits" does not exist');
+        return annualOfferRows;
+      }
       if (sql.includes('FROM subscriptions s')) return subscriptionRows;
 
       if (sql.includes('SELECT 1 FROM subscriptions WHERE payment_ref')) {
@@ -107,6 +117,9 @@ beforeEach(() => {
   executed.length = 0;
   subscriptionRows = [];
   pendingRefs = [];
+  annualOfferRows = [];
+  annualOfferSql = '';
+  annualOfferFails = false;
   hideLedgerReads = false;
   seq = 0;
   jest.clearAllMocks();
@@ -422,5 +435,50 @@ describe('during a PaySimple block', () => {
     expect(startCheckout).toHaveBeenCalledTimes(1);
     expect(final.sent).toBe(1);
     expect(final.planned[0].reused_link).toBe(true);
+  });
+});
+
+describe('an open annual offer', () => {
+  // 2026-12-10: a member who accepted the $695 annual offer kept getting "$199
+  // is due" emails. With an offer open, a live run must neither mail them nor
+  // mint a $199 checkout in their name.
+  test('a live run sends nothing and mints no checkout for a member with an open offer', async () => {
+    const offered = row();
+    subscriptionRows = [offered];
+    annualOfferRows = [{ id: 'offer-1', enrollment_id: offered.enrollment_id, created_at: new Date(NOW - 8 * DAY) }];
+
+    const s = await runRenewalReminders({ send: true, nowMs: NOW });
+    expect(s.sent).toBe(0);
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(startCheckout).not.toHaveBeenCalled();
+    expect(s.selection.skipped.map((k) => k.reason)).toContain('annual_offer_open');
+  });
+
+  test('the same member is mailed once the offer is older than 30 days (control)', async () => {
+    const offered = row();
+    subscriptionRows = [offered];
+    annualOfferRows = [{ id: 'offer-1', enrollment_id: offered.enrollment_id, created_at: new Date(NOW - 31 * DAY) }];
+
+    const s = await runRenewalReminders({ send: true, nowMs: NOW });
+    expect(s.sent).toBe(1);
+    expect(startCheckout).toHaveBeenCalledTimes(1);
+  });
+
+  test('if the offers read fails, the run stops and nobody is mailed (fail closed)', async () => {
+    subscriptionRows = [row(), row()];
+    annualOfferFails = true;
+    await expect(runRenewalReminders({ send: true, nowMs: NOW })).rejects.toThrow(/account_credits/);
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(startCheckout).not.toHaveBeenCalled();
+  });
+
+  test('only offers backed by an available switch credit are loaded', async () => {
+    subscriptionRows = [row()];
+    await runRenewalReminders({ nowMs: NOW });
+    expect(annualOfferSql).toMatch(/status = 'pending'/);
+    expect(annualOfferSql).toMatch(/plan = 'annual'/);
+    expect(annualOfferSql).toMatch(/FROM account_credits/);
+    expect(annualOfferSql).toMatch(/credit\.status = 'available'/);
+    expect(annualOfferSql).toMatch(/credit\.reason = :reason/);
   });
 });

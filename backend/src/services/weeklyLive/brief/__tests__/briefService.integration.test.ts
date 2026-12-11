@@ -22,6 +22,11 @@ describeIfDb('Jackie\'s brief against Postgres', () => {
   const COHORT = '95555555-5555-4555-8555-555555555555';
   const AIR = '2099-12-07';
   const one = async <T>(sql: string): Promise<T> => ((await sequelize.query(sql))[0] as T[])[0];
+  /**
+   * The posting-week step, stubbed. It reads and writes LIVE Basecamp, and this suite runs against a
+   * real database, so leaving the real one in would let a test comment on the team's to-do.
+   */
+  const announce = () => jest.fn().mockResolvedValue({ posted: true, todoId: 10588760451, commentId: 10589828349 });
   const deps = () => ({
     pdf: jest.fn().mockResolvedValue(Buffer.from('%PDF')), fetchPhoto: jest.fn().mockResolvedValue(Buffer.from('jpg')), listTodos: jest.fn().mockResolvedValue([]),
     upload: jest.fn().mockResolvedValue('sgid'), createTodo: jest.fn().mockImplementation(async () => { await new Promise((r) => setTimeout(r, 50)); return { id: 4242, title: 't', app_url: 'https://3.basecamp.com/x/todos/4242' }; }),
@@ -74,11 +79,11 @@ describeIfDb('Jackie\'s brief against Postgres', () => {
   it('approving twice at once creates one to-do, and approving later returns the same one', async () => {
     const { pid, tid } = await chosen(); await ready(pid, tid);
     const d = deps();
-    const results = await Promise.allSettled([svc.approveBrief(pid, 'a@example.com', d), svc.approveBrief(pid, 'a@example.com', d)]);
+    const results = await Promise.allSettled([svc.approveBrief(pid, 'a@example.com', d, announce()), svc.approveBrief(pid, 'a@example.com', d, announce())]);
     expect(d.createTodo).toHaveBeenCalledTimes(1);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'sending' } });
-    const again = await svc.approveBrief(pid, 'a@example.com', d);
+    const again = await svc.approveBrief(pid, 'a@example.com', d, announce());
     expect(again).toMatchObject({ approved: true, todoUrl: 'https://3.basecamp.com/x/todos/4242' });
     expect(d.createTodo).toHaveBeenCalledTimes(1);
     expect(await one(`SELECT bc_todo_id::text AS id, approved_by FROM weekly_live_briefs WHERE plan_id = '${pid}'`)).toEqual({ id: '4242', approved_by: 'a@example.com' });
@@ -87,10 +92,10 @@ describeIfDb('Jackie\'s brief against Postgres', () => {
   it('a failed send records nothing and can be approved again', async () => {
     const { pid, tid } = await chosen(); await ready(pid, tid);
     const bad = deps(); bad.createTodo.mockRejectedValue(Object.assign(new Error('Basecamp 503'), { name: 'UpstreamUnavailable' }));
-    await expect(svc.approveBrief(pid, 'a@example.com', bad)).rejects.toMatchObject({ code: 'send_failed' });
+    await expect(svc.approveBrief(pid, 'a@example.com', bad, announce())).rejects.toMatchObject({ code: 'send_failed' });
     expect(await svc.briefView(pid)).toMatchObject({ todoUrl: null, sending: false, sendError: 'Sending to Basecamp failed. Approve again to retry.' });
     const good = deps();
-    await expect(svc.approveBrief(pid, 'a@example.com', good)).resolves.toMatchObject({ todoUrl: 'https://3.basecamp.com/x/todos/4242' });
+    await expect(svc.approveBrief(pid, 'a@example.com', good, announce())).resolves.toMatchObject({ todoUrl: 'https://3.basecamp.com/x/todos/4242' });
   });
 
   it('a sent brief is never rewritten; an unsent one follows a new topic', async () => {
@@ -99,6 +104,28 @@ describeIfDb('Jackie\'s brief against Postgres', () => {
     expect(await store.claimWriter(pid, other, '2099-12-01', false)).not.toBeNull();
     await sequelize.query(`UPDATE weekly_live_briefs SET status = 'ready', bc_todo_id = 1 WHERE plan_id = '${pid}'`);
     expect(await store.claimWriter(pid, tid, '2099-12-01', true)).toBeNull();
+  });
+
+  /** WL9.6: Piyush and Sohail get the same week Jackie does, without anyone carrying it across by hand. */
+  it('a successful approve announces the posting week for this air date', async () => {
+    const { pid, tid } = await chosen(); await ready(pid, tid);
+    const a = announce();
+    await svc.approveBrief(pid, 'a@example.com', deps(), a);
+    expect(a).toHaveBeenCalledWith({ airDate: AIR, approvedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+  });
+
+  it('a failed announce still leaves the brief sent, so Ali is never told to approve again', async () => {
+    const { pid, tid } = await chosen(); await ready(pid, tid);
+    const a = jest.fn().mockResolvedValue({ posted: false, reason: 'no_content_todo', detail: 'x' });
+    await expect(svc.approveBrief(pid, 'a@example.com', deps(), a)).resolves.toMatchObject({ todoUrl: 'https://3.basecamp.com/x/todos/4242', sendError: null });
+  });
+
+  it('does not announce when the send itself failed', async () => {
+    const { pid, tid } = await chosen(); await ready(pid, tid);
+    const bad = deps(); bad.createTodo.mockRejectedValue(new Error('Basecamp 503'));
+    const a = announce();
+    await expect(svc.approveBrief(pid, 'a@example.com', bad, a)).rejects.toMatchObject({ code: 'send_failed' });
+    expect(a).not.toHaveBeenCalled();
   });
 
   it('shows the brief as HTML once written, and refuses an adopted class', async () => {

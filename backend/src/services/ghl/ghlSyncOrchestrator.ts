@@ -37,6 +37,15 @@ export interface SyncResult {
   contactId: string | null;
   isTestMode: boolean;
   error?: string;
+  /**
+   * The sub-account `contactId` was written to.
+   *
+   * Recorded on the lead beside the contact id so a later contact LINK points where the person
+   * actually is, rather than where today's routing map says they would go. Routing policy moves
+   * and a contact does not: when the `alumni` group was repointed on 2026-12-08, the contacts
+   * already written stayed where they were. Null whenever no contact was written.
+   */
+  accountKey?: string | null;
 }
 
 /** Set the interest group on an existing contact: the tag and the custom field together. */
@@ -206,7 +215,7 @@ export async function syncLeadToGhl(
        */
       await applyTags(lead.ghl_contact_id, lead, createTags, false, credential);
 
-      return { contactId: lead.ghl_contact_id, isTestMode };
+      return { contactId: lead.ghl_contact_id, isTestMode, accountKey: credential.accountKey };
     }
 
     // Search by email, then fallback to phone
@@ -310,7 +319,7 @@ export async function syncLeadToGhl(
       console.log(`[GHL] Lead ${lead.id} ${isNewContact ? 'created' : 'linked'} as contact ${contactId} in "${credential.accountKey}" by ${route.routedBy} (group: ${interestGroup || 'none'}${isTestMode ? ', TEST MODE' : ''})`);
     }
 
-    return { contactId, isTestMode };
+    return { contactId, isTestMode, accountKey: credential.accountKey };
   } catch (error: any) {
     console.error(`[GHL] syncLeadToGhl failed for lead ${lead.id}:`, error.message);
     await logActivity({
@@ -341,7 +350,10 @@ export async function bulkSyncCampaignLeads(
       // Only persist ghl_contact_id when NOT in test mode
       if (syncResult.contactId && !syncResult.isTestMode && !lead.ghl_contact_id) {
         // eslint-disable-next-line no-await-in-loop
-        await lead.update({ ghl_contact_id: syncResult.contactId });
+        await lead.update({
+          ghl_contact_id: syncResult.contactId,
+          ghl_account_key: syncResult.accountKey ?? null,
+        });
       }
       results.push({ leadId: lead.id, contactId: syncResult.contactId, error: syncResult.error });
       if (syncResult.contactId) synced++;
@@ -380,7 +392,10 @@ export async function syncNewLeadToGhl(
 
     const result = await syncLeadToGhl(lead, undefined, false, false, createTags);
     if (result.contactId && !result.isTestMode && !lead.ghl_contact_id) {
-      await lead.update({ ghl_contact_id: result.contactId });
+      await lead.update({
+        ghl_contact_id: result.contactId,
+        ghl_account_key: result.accountKey ?? null,
+      });
     }
   } catch (err: any) {
     console.error(`[GHL] syncNewLeadToGhl failed for lead ${lead.id}: ${err.message}`);

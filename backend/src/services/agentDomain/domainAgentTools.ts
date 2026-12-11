@@ -17,9 +17,11 @@
 import type OpenAI from 'openai';
 import { readCurriculumHealthSnapshotsSchema } from './scaffold/read_curriculum_health_snapshots/read_curriculum_health_snapshots.schema';
 import { admissionsVisitorSignalsReaderSchema } from './scaffold/admissions_visitor_signals_reader/admissions_visitor_signals_reader.schema';
+import { readTimerRegistryEntrySchema } from './scaffold/read_timer_registry_entry/read_timer_registry_entry.schema';
 
 export const DOMAIN_AGENT_TOOLS: Readonly<Record<string, ReadonlyArray<OpenAI.Chat.ChatCompletionTool>>> = Object.freeze({
-  PlatformDomainAgent: [readCurriculumHealthSnapshotsSchema],
+  // read_timer_registry_entry (CC-20261210-b9e0): Quincy's approved request d0230108, Ellis task 1.
+  PlatformDomainAgent: [readCurriculumHealthSnapshotsSchema, readTimerRegistryEntrySchema],
   // The second tool ever built for a domain agent (CC-20261202-r1ws), from Kalkidan Bezabeh's
   // approved request caa93019-39d3-4a4a-ab63-4ecdfa17eec4. Listed here is NOT granted: the
   // agent still needs it in tools_granted, and AdmissionsDomainAgent is disabled today, so

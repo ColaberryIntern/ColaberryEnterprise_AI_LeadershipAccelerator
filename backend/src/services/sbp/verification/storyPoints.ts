@@ -22,6 +22,8 @@ import { getPublishedPlan } from '../planStore';
 import type { BuildPlan } from '../planContract';
 import { COMMAND_CENTER_STORY_ID, COMMAND_CENTER_ACCEPTANCE } from '../commandCenterStory';
 import { CONNECTED_DEMO_STORY_ID, CONNECTED_DEMO_ACCEPTANCE } from '../connectedDemoStory';
+import { PRODUCT_DEMO_STORY_ID, PRODUCT_DEMO_ACCEPTANCE } from '../productDemoStory';
+import { threeSurfaceAcceptance } from '../threeSurfaceStory';
 import {
   domainCommandCenterStoryId,
   COMMAND_CENTER_ACCEPTANCE as DOMAIN_COMMAND_CENTER_ACCEPTANCE,
@@ -138,22 +140,67 @@ export function planStorySpecs(
    * change that creates the opportunity for it rather than after somebody loses a week's credit.
    */
   connectedDemo = false,
+  /**
+   * Whether STORY-950 is on this build. Added for the same reason `connectedDemo` was: a task
+   * that can be materialized, built and pushed but never graded is a week of a student's credit
+   * that nothing pays. Defaults false, so every existing caller grades exactly what it grades
+   * today.
+   */
+  productDemo = false,
+  /**
+   * STORY-000 is ONE story covering all three surfaces.
+   *
+   * This does TWO things, and both are required for the show side and the pay side to agree:
+   * it suppresses the STORY-900 and STORY-950 appends, and it replaces STORY-000's criteria
+   * with the composed 19. Doing only the first would grade one story against five criteria
+   * while the student's board row listed nineteen — `submitted 5/19` against fourteen boxes
+   * their checklist DOES show, which is the #1490 defect with the numbers reversed.
+   *
+   * A caller that passed a BUILD-SPECIFIC `commandCenter` spec keeps it, exactly as the
+   * progress seed keeps an override: that spec is a statement about that build, and silently
+   * replacing it would put the checklist and the verifier back out of step.
+   *
+   * Defaults false, so every existing caller grades exactly what it grades today.
+   */
+  threeSurfaces = false,
 ): PlanStorySpec[] {
   const planSpecs: PlanStorySpec[] = (plan.stories ?? []).map((s) => ({
     id: s.id,
     acceptance: Array.isArray(s.acceptance) ? s.acceptance.map(String) : [],
   }));
-  const withCommandCenter = commandCenter === null || planSpecs.some((s) => s.id === commandCenter.id)
-    ? planSpecs
-    : [...planSpecs, { id: commandCenter.id, acceptance: [...commandCenter.acceptance] }];
+  /*
+   * Is this the UNRESOLVED default spec, or one a caller resolved for a specific build?
+   * Compared by content, not by reference: the default is constructed fresh in the parameter
+   * list on every call, so `===` against the constant would always be false.
+   */
+  const isDefaultSpec = (spec: PlanStorySpec): boolean =>
+    spec.id === COMMAND_CENTER_STORY_ID
+    && spec.acceptance.length === COMMAND_CENTER_ACCEPTANCE.length
+    && spec.acceptance.every((line, i) => line === COMMAND_CENTER_ACCEPTANCE[i]);
 
-  if (!connectedDemo) return withCommandCenter;
-  // The same defensive dedup: a plan carrying its own STORY-900 is the authority on it.
-  return withCommandCenter.some((s) => s.id === CONNECTED_DEMO_STORY_ID)
+  const surfaceSpec = commandCenter !== null && threeSurfaces && isDefaultSpec(commandCenter)
+    ? { id: commandCenter.id, acceptance: threeSurfaceAcceptance() }
+    : commandCenter;
+
+  const withCommandCenter = surfaceSpec === null || planSpecs.some((s) => s.id === surfaceSpec.id)
+    ? planSpecs
+    : [...planSpecs, { id: surfaceSpec.id, acceptance: [...surfaceSpec.acceptance] }];
+
+  // The same defensive dedup in both steps: a plan carrying its own copy of either story is the
+  // authority on it. Written as two guarded appends rather than an early return, so that turning
+  // the connected demo off does not silently take the product demo with it.
+  const withConnectedDemo = !connectedDemo || threeSurfaces || withCommandCenter.some((s) => s.id === CONNECTED_DEMO_STORY_ID)
     ? withCommandCenter
     : [...withCommandCenter, {
       id: CONNECTED_DEMO_STORY_ID,
       acceptance: [...CONNECTED_DEMO_ACCEPTANCE],
+    }];
+
+  return !productDemo || threeSurfaces || withConnectedDemo.some((s) => s.id === PRODUCT_DEMO_STORY_ID)
+    ? withConnectedDemo
+    : [...withConnectedDemo, {
+      id: PRODUCT_DEMO_STORY_ID,
+      acceptance: [...PRODUCT_DEMO_ACCEPTANCE],
     }];
 }
 

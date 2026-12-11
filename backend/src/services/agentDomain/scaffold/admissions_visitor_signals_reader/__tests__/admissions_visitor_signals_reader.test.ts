@@ -274,7 +274,8 @@ describe('registration', () => {
   });
 
   it('did not disturb the platform agent\'s list', () => {
-    expect(domainAgentToolNames('PlatformDomainAgent')).toEqual(['read_curriculum_health_snapshots']);
+    // + read_timer_registry_entry (CC-20261210-b9e0), the platform agent's second tool.
+    expect(domainAgentToolNames('PlatformDomainAgent')).toEqual(['read_curriculum_health_snapshots', 'read_timer_registry_entry']);
   });
 
   it('is documented, and declares that it produces nothing', () => {

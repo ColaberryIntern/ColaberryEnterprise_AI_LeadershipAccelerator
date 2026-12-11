@@ -17,6 +17,7 @@
 import { env } from '../../config/env';
 import { emailHeaders, guardedSendMail, htmlToPlainText, resolveEmailRecipient } from '../emailService';
 import { redactForLogs } from '../../utils/piiRedaction';
+import { ENTERPRISE_DEMO_READY_SUBJECT, buildEnterpriseDemoReadyHtml, buildEnterpriseInterviewReminderHtml } from '../email/enterpriseClientEmails';
 
 export const ALI_INBOX = 'ali@colaberry.com';
 
@@ -27,9 +28,6 @@ export class EmailNotSent extends Error {
     this.name = 'EmailNotSent';
   }
 }
-
-const escapeHtml = (v: unknown): string =>
-  String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 async function send(tag: string, options: { to: string; subject: string; html: string; neverRedirect: boolean }): Promise<void> {
   if (!env.mandrillApiKey) throw new EmailNotSent('SMTP not configured');
@@ -62,20 +60,9 @@ export interface ReminderData {
 
 export const REMINDER_SUBJECT = 'Your 10-minute AI interview with Colaberry';
 
+/** In the Colaberry Enterprise brand (enterpriseClientEmails), like the welcome and sign-in emails. */
 export function buildReminderHtml(d: ReminderData): string {
-  const first = escapeHtml(String(d.fullName || '').trim().split(/\s+/)[0] || 'there');
-  return [
-    '<div style="font-family: arial, sans-serif; font-size: 15px; color: #1a202c; line-height: 1.6; max-width: 560px">',
-    `<p>Hi ${first},</p>`,
-    `<p>This is the time you picked for your AI interview about ${escapeHtml(d.company || 'your pilot')}. It takes about 10 minutes, and it replaces the discovery call: one person with the answers, instead of everyone in a meeting.</p>`,
-    `<p><a href="${escapeHtml(d.link)}" style="display:inline-block;background:#2E6A86;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none">Start my interview</a></p>`,
-    d.meetingWhen
-      ? `<p>Your meeting with our Business Development team is on <strong>${escapeHtml(d.meetingWhen)}</strong>. We use your interview to research your company and draft your pilot options before then.</p>`
-      : '<p>We use your interview to research your company and draft your pilot options before we meet.</p>',
-    '<p style="color:#4a5568;font-size:13px">You can also add research of your own on the same page.</p>',
-    '<p>Colaberry</p>',
-    '</div>',
-  ].join('\n');
+  return buildEnterpriseInterviewReminderHtml({ fullName: d.fullName, company: d.company, meetingWhen: d.meetingWhen }, d.link);
 }
 
 export async function sendInterviewReminder(d: ReminderData): Promise<void> {
@@ -88,9 +75,10 @@ export async function sendAliBrief(subject: string, html: string): Promise<void>
   await send('enterprise-ali-brief', { to: ALI_INBOX, subject, html, neverRedirect: false });
 }
 
-// --- 3. "Your Command Center and demo are ready" (W50.2; sent by enterpriseIntakeReadyEmail) ---
+// --- 3. "Your demo is ready" (W50.2; sent by enterpriseIntakeReadyEmail) ---
 //
-// The button is a SIGN-IN link to their own account, never the Command Center or demo link: those
+// Client emails talk about the demo only (Ali, 2026-12-10), so this is sent only once a demo exists.
+// The button is a SIGN-IN link to their own account, never the demo link itself: those
 // expire after 12 hours and are never emailed. Their account page mints fresh ones on every visit.
 // NEVER REDIRECTED in test mode: it carries a login.
 
@@ -100,31 +88,15 @@ export interface DemoReadyData {
   company: string;
   /** /portal/verify?token=...&next=/portal/client, which lands on /ai-project. */
   signInLink: string;
-  /** False when only the Command Center built; the email then does not promise a demo. */
-  hasDemo: boolean;
 }
 
-export const demoReadySubject = (hasDemo: boolean): string =>
-  hasDemo ? 'Your Command Center and demo are ready' : 'Your Command Center is ready';
+export const DEMO_READY_SUBJECT = ENTERPRISE_DEMO_READY_SUBJECT;
 
+/** In the Colaberry Enterprise brand (enterpriseClientEmails): the blue button, never the training red. */
 export function buildDemoReadyHtml(d: DemoReadyData): string {
-  const first = escapeHtml(String(d.fullName || '').trim().split(/\s+/)[0] || 'there');
-  const company = escapeHtml(d.company || 'your company');
-  const what = d.hasDemo ? 'Command Center and working demo' : 'Command Center';
-  return [
-    '<div style="font-family: arial, sans-serif; font-size: 15px; color: #1a202c; line-height: 1.6; max-width: 560px">',
-    `<p>Hi ${first},</p>`,
-    `<p>Your ${what} for ${company} ${d.hasDemo ? 'are' : 'is'} ready, built from your AI interview.</p>`,
-    '<p>The Command Center shows the process you described, split into the steps AI does and the points where a person verifies, validates or approves.'
-      + (d.hasDemo ? ' The demo runs that process so you can try it.' : '') + '</p>',
-    `<p><a href="${escapeHtml(d.signInLink)}" style="display:inline-block;background:#C20E1E;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none">Open my ${d.hasDemo ? 'Command Center and demo' : 'Command Center'}</a></p>`,
-    '<p>The button signs you in to your Colaberry account. From there you can also invite colleagues to look at it with you.</p>',
-    '<p style="color:#4a5568;font-size:13px">The sign-in link works for at least 7 days. After that, request a new one at enterprise.colaberry.ai/portal/login.</p>',
-    '<p>Colaberry</p>',
-    '</div>',
-  ].join('\n');
+  return buildEnterpriseDemoReadyHtml({ fullName: d.fullName, company: d.company }, d.signInLink);
 }
 
 export async function sendDemoReady(d: DemoReadyData): Promise<void> {
-  await send('enterprise-demo-ready', { to: d.to, subject: demoReadySubject(d.hasDemo), html: buildDemoReadyHtml(d), neverRedirect: true });
+  await send('enterprise-demo-ready', { to: d.to, subject: DEMO_READY_SUBJECT, html: buildDemoReadyHtml(d), neverRedirect: true });
 }

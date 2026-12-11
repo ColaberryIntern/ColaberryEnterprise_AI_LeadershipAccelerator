@@ -34,26 +34,50 @@
  * would be wrong for everyone who acts on the email before the last day.
  */
 
+import {
+  ALI_IDENTITY, ALI_TAGLINE_LINES, aliSignatureText,
+} from '../../config/aliSignature';
 import type { ReminderKind } from './renewalReminderSelection';
 
 export const SUPPORT_REPLY_TO = 'ali@colaberry.com';
 
+/**
+ * Declared here, above the signature block, because that block escapes through it.
+ * A function declaration is hoisted, so the order would work either way; it reads
+ * above its first use so a junior developer does not have to know that.
+ */
+function esc(s: unknown): string {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/**
+ * THE SIGNATURE. The words come from config/aliSignature.ts; only the markup is local.
+ *
+ * Until 2026-12-10 both blocks below were typed out here, and by then they had drifted
+ * three ways from the signature Ali had approved: the retired slash separator instead of
+ * the pipe, a postal address he had dropped, and no tagline at all. Nothing caught it,
+ * because nothing tied this copy to any other.
+ *
+ * `letter` rather than `full` is deliberate. The two calls to action in the full block
+ * invite the reader to the free class, and the reader here is a member who has already
+ * paid and is being asked for the next term. Inviting them to an introductory class in
+ * the same breath reads as though we have forgotten who they are.
+ *
+ * The visual treatment is unchanged: this markup is tuned to the body it sits under, and
+ * the approved HTML block is built for Ali's own mail client, not for a billing notice.
+ */
+export const SIG_TEXT = aliSignatureText('letter');
+
 export const SIG_HTML = `<table cellpadding="0" cellspacing="0" border="0" style="font-family: arial, sans-serif; font-size: 14px; color: #2d3748; border-left: 3px solid #1a365d; padding-left: 14px; margin-top: 24px;">
   <tr><td>
-    <div style="font-weight: 700; font-size: 16px; color: #1a365d;">Ali Muwwakkil</div>
-    <div style="color: #2b6cb0; font-weight: 600;">Managing Director / Forward Deployed AI Engineer</div>
-    <div style="color: #718096;">Colaberry Inc.</div>
-    <div style="margin-top: 10px; color: #2d3748;">200 Chisholm Place, Suite 200 &middot; Plano, TX 75075</div>
-    <div style="color: #2d3748;"><a href="mailto:ali@colaberry.com" style="color: #2b6cb0; text-decoration: none;">ali@colaberry.com</a> &nbsp; <a href="https://enterprise.colaberry.ai" style="color: #2b6cb0; text-decoration: none;">enterprise.colaberry.ai</a></div>
+    <div style="font-weight: 700; font-size: 16px; color: #1a365d;">${esc(ALI_IDENTITY.name)}</div>
+    <div style="color: #2b6cb0; font-weight: 600;">${esc(ALI_IDENTITY.title)}</div>
+    <div style="color: #718096;">${esc(ALI_IDENTITY.company)}</div>
+    <div style="margin-top: 10px; color: #2d3748;">${ALI_TAGLINE_LINES.map((l) => esc(l)).join('<br>')}</div>
+    <div style="margin-top: 10px; color: #2d3748;"><a href="mailto:${esc(ALI_IDENTITY.email)}" style="color: #2b6cb0; text-decoration: none;">${esc(ALI_IDENTITY.email)}</a> &nbsp; <a href="https://${esc(ALI_IDENTITY.site)}" style="color: #2b6cb0; text-decoration: none;">${esc(ALI_IDENTITY.site)}</a></div>
   </td></tr>
 </table>`;
-
-export const SIG_TEXT = `Ali Muwwakkil
-Managing Director / Forward Deployed AI Engineer
-Colaberry Inc.
-
-200 Chisholm Place, Suite 200, Plano, TX 75075
-ali@colaberry.com  |  enterprise.colaberry.ai`;
 
 export interface RenewalReminderEmailInput {
   full_name?: string | null;
@@ -84,11 +108,6 @@ export interface RenewalReminderEmailInput {
    *  across the clock. Saying "tomorrow" on the day itself is the exact error
    *  this parameter exists to prevent. Omitted means say nothing. */
   day_delta?: number;
-}
-
-function esc(s: unknown): string {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 /**

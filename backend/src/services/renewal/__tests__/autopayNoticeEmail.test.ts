@@ -3,6 +3,7 @@
  * saying nothing useful, and saying something that invites a second payment.
  */
 import { renderAutopayNoticeEmail, formatChargeDate } from '../autopayNoticeEmail';
+import { aliSignatureText } from '../../../config/aliSignature';
 
 const base = (over: Record<string, unknown> = {}) => ({
   full_name: 'Hellen Muhonja',
@@ -82,6 +83,17 @@ describe('house style', () => {
   it('falls back to the address when the stored name is not a name', () => {
     const e = renderAutopayNoticeEmail(base({ full_name: '  ', email: 'ammar@example.test' }));
     expect(e.text.startsWith('ammar,')).toBe(true);
+  });
+
+  it('inherits the canonical signature, with no call to action', () => {
+    // This file takes SIG_TEXT and SIG_HTML from renewalReminderEmail, so it moved onto
+    // the canonical block with it. Asserted here too: a disclosure that money is about
+    // to leave someone's account must not also sell them a class.
+    const e = renderAutopayNoticeEmail(base());
+    expect(e.text).toContain(aliSignatureText('letter'));
+    expect(e.text).not.toContain('myfreeaiclass');
+    expect(e.html).not.toContain('myfreeaiclass');
+    expect(e.text).not.toMatch(/Chisholm/i);
   });
 });
 

@@ -8,7 +8,18 @@
  * Pure types + the JSON schema used for structured model output. No I/O, no
  * imports from services. See docs/BUILD_PIPELINE_REQUIREMENTS.md (SBP-REQ-v1)
  * FR-006 (requirements), FR-008 (releases), FR-009 (stories).
+ *
+ * `form_factor` lives in its own module, `planFormFactor.ts`, because this file sits against the
+ * repository's 500-line hard ceiling and the rule is to split before adding. That module is pure
+ * types too, so the no-imports-from-services rule above still holds.
  */
+import { PlanFormFactor, FORM_FACTOR_JSON_SCHEMA } from './planFormFactor';
+
+export type { PlanFormFactor } from './planFormFactor';
+export {
+  FORM_FACTORS, FORM_FACTOR_LABELS, isFormFactorDecided, formFactorLabel, parseFormFactor,
+} from './planFormFactor';
+export type { FormFactorKind } from './planFormFactor';
 
 /**
  * Requirement kinds.
@@ -267,6 +278,15 @@ export interface BuildPlan {
   stories: PlanStory[];
   /** The AI team, when it has been scoped. Absent on older plans. */
   agents?: PlanAgent[];
+  /**
+   * What kind of digital asset this plan produces.
+   *
+   * Optional in TypeScript because every plan generated before 2026-12-10 has none, and absent
+   * must keep reading as "not established" rather than becoming a guess. Required in the schema
+   * below, as the house pattern demands — see `planFormFactor.ts` for why `undecided` is a
+   * first-class answer rather than an omission.
+   */
+  form_factor?: PlanFormFactor;
 }
 
 /** True when this requirement is an implementation constraint (exempt from story coverage). */
@@ -294,10 +314,16 @@ export function requiresStoryCoverage(r: PlanRequirement): boolean {
 export const BUILD_PLAN_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['project_name', 'descriptor', 'requirements', 'releases', 'stories'],
+  required: ['project_name', 'descriptor', 'requirements', 'releases', 'stories', 'form_factor'],
   properties: {
     project_name: { type: 'string' },
     descriptor: { type: 'string' },
+    /*
+     * WHAT IS BEING BUILT, as opposed to the work of building it, which is everything else here.
+     * Required in the schema and optional in TypeScript: the house pattern, same as
+     * `from_dimensions` and `blocked_by` above. See planFormFactor.ts.
+     */
+    form_factor: FORM_FACTOR_JSON_SCHEMA,
     requirements: {
       type: 'array',
       items: {

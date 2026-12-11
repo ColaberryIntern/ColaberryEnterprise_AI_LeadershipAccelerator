@@ -261,3 +261,89 @@ describe('a tracker counts only its own player', () => {
     expect(credited).toBeLessThanOrEqual(21);
   });
 });
+
+/**
+ * The LATER back-off steps (reported 2026-12-10 by Swati Raman as "save retry not tested for 429
+ * and later back-off steps").
+ *
+ * The block above proves the FIRST failure waits. It does not prove the wait grows, and an
+ * escalation nobody tests is how the storm of 20 Nov comes back: if the consecutive-failure count
+ * never increments, every failure waits the same five seconds, and a server that is down for a
+ * minute collects twelve requests per player instead of three. The mirror risk is the opposite
+ * one -- a count that never RESETS turns one bad minute into a two-minute silence later in the
+ * same lesson, with watch time piling up in a buffer that is capped.
+ *
+ * `retryDelayMs` is unit-tested for both, in watchRetry.test.ts. What was missing is the proof
+ * that the live player actually feeds it a rising number and clears it on success. These tests
+ * measure the wait the way a learner would experience it: in seconds of playback.
+ *
+ * Math.random is pinned at 0.5, which makes the exponential jitter exactly neutral, so the waits
+ * are 5s, 10s, 20s rather than a band. The jitter itself is tested in watchRetry.test.ts.
+ */
+describe('the wait grows while failures are consecutive, and resets when they stop', () => {
+  let randSpy: jest.SpyInstance;
+  let pos: number;
+
+  beforeEach(() => {
+    randSpy = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    pos = 0;
+  });
+  afterEach(() => randSpy.mockRestore());
+
+  /** A send whose outcome is scripted per attempt, defaulting to success once the script runs out. */
+  const scripted = (outcomes: Array<'fail' | 'ok'>) => {
+    let n = 0;
+    return (b: WatchBeatPayload) => {
+      beats.push(b);
+      const outcome = outcomes[n] ?? 'ok';
+      n += 1;
+      return outcome === 'fail'
+        ? Promise.reject(new Error('Network Error'))
+        : Promise.resolve();
+    };
+  };
+
+  /** Play forward one second at a time until another beat goes out, and answer how many seconds
+   *  that took. One sample is one second of wall clock, so the answer IS the wait the client
+   *  imposed -- or, after a successful beat, the time the buffer took to refill. */
+  const secondsUntilNextBeat = async (limit = 40): Promise<number> => {
+    const before = beats.length;
+    for (let i = 1; i <= limit; i += 1) {
+      pos += 1;
+      tick(pos);
+      await act(async () => { await Promise.resolve(); });
+      if (beats.length > before) return i;
+    }
+    return Number.POSITIVE_INFINITY;
+  };
+
+  /** Play to the first beat, which the script rejects. */
+  const playToFirstFailure = async (outcomes: Array<'fail' | 'ok'>) => {
+    render(scripted(outcomes));
+    for (let t = 0; t <= 15; t += 1) { pos = t; tick(t); }
+    await act(async () => { await Promise.resolve(); });
+    expect(beats).toHaveLength(1);
+  };
+
+  it('doubles the wait on a second consecutive failure, instead of retrying every five seconds forever', async () => {
+    await playToFirstFailure(['fail', 'fail']);
+
+    // The rejected seconds were put back, so the buffer is over the flush threshold throughout
+    // both waits. Every second below is a sample that WOULD have sent before the back-off.
+    expect(await secondsUntilNextBeat()).toBe(5);    // first failure: the base wait
+    expect(await secondsUntilNextBeat()).toBe(10);   // second failure: doubled, which is the claim
+  });
+
+  it('starts over at the base wait after a beat succeeds, so one bad minute does not slow the rest of the lesson', async () => {
+    await playToFirstFailure(['fail', 'ok', 'fail']);
+
+    expect(await secondsUntilNextBeat()).toBe(5);    // the failure's wait
+    // That beat succeeded, so the buffer was cleared rather than re-credited and the next flush
+    // waits on fifteen seconds of new playback, not on a back-off. Asserted so the 15 below is
+    // not mistaken for a wait.
+    expect(await secondsUntilNextBeat()).toBe(15);
+    // This beat failed too, but not consecutively. If the count had not been cleared on success
+    // this would be 10.
+    expect(await secondsUntilNextBeat()).toBe(5);
+  });
+});

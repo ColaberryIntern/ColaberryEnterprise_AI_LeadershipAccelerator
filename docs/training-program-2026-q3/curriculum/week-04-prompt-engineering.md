@@ -2,7 +2,7 @@
 
 **Intensive:** 2 — Create Your AI Team  
 **Theme:** Prompt Engineering + Enterprise Prompt Library  
-**Type:** Colaberry-original (no dedicated Anthropic Skilljar course)  
+**Type:** Colaberry-original (no dedicated Anthropic Claude Academy course)  
 **Background course:** Claude 101 (pre-program, already completed by all students)  
 **Architecture Day:** Monday 2026-08-18  
 **Build Day:** Thursday 2026-08-21  
@@ -15,7 +15,7 @@
 
 Week 4 opens Intensive 2 (Create Your AI Team). Students arrive with a working Claude Code workspace, three reusable AI Skills, and a Business Workflow Assistant (Intensive 1). This week teaches them to write production-grade prompts and commit the **Enterprise Prompt Library** — a structured, version-controlled collection of reusable prompts that becomes a permanent, callable layer of their AI project throughout Weeks 5-12.
 
-Anthropic has no dedicated Skilljar PE course. The read/watch layer is sourced from Anthropic's free public Prompt Engineering documentation. Claude 101 is pre-program background; students do not retake it this week.
+Anthropic has no dedicated Claude Academy PE course. The read/watch layer is sourced from Anthropic's free public Prompt Engineering documentation. Claude 101 is pre-program background; students do not retake it this week.
 
 ---
 
@@ -44,7 +44,7 @@ Assign before Architecture Day. Estimated pre-class time: 60 min.
 | 6 | System Prompts | https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/system-prompts | Full page — role + persona as the behavioral frame for every agent |
 | 7 | Anthropic Prompt Library | https://docs.anthropic.com/en/prompt-library | Browse 10 examples — students pick 3 relevant to their project track |
 
-**Background only (not re-assigned):** Claude 101 — https://anthropic.skilljar.com/claude-101 (completed pre-program)
+**Background only (not re-assigned):** Claude 101 — https://academy.claude.com/courses/claude-101 (completed pre-program)
 
 ---
 

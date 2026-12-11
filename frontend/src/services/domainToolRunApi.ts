@@ -17,6 +17,8 @@ export interface DomainToolStatus {
   can_sign_off: boolean;
   /** Who may sign off a run. */
   sign_off_by: string[];
+  /** Arguments the tool cannot run without, e.g. ['timer'] (CC-20261210-b9e0). Absent from older servers. */
+  required_inputs?: string[];
 }
 
 export interface ToolRunView {
@@ -47,14 +49,31 @@ export interface HealthSnapshotsResult {
   judgment: string;
 }
 
+/** The shape read_timer_registry_entry answers with (its handler's TimerRecord). CC-20261210-b9e0. */
+export interface TimerRegistryResult {
+  status: 'ok';
+  checked_at: string;
+  timer_name: string;
+  agent_name: string | null;
+  registry_schedule: string | null;
+  enabled: boolean | null;
+  trigger_type: string | null;
+  override_schedule: string;
+  override_enabled: boolean | null;
+  schedules_differ: boolean;
+  read_rows: { ai_agents_id: string | null; cron_schedule_configs_id: string | null };
+  note: string | null;
+  judgment: string;
+}
+
 const base = (agentId: string) => `/api/admin/agents/${encodeURIComponent(agentId)}/domain-tools`;
 
 export async function listDomainTools(agentId: string): Promise<DomainToolStatus[]> {
   return (await api.get<{ tools: DomainToolStatus[] }>(base(agentId))).data.tools;
 }
 
-export async function runDomainTool(agentId: string, tool: string): Promise<ToolRunView> {
-  return (await api.post<{ run: ToolRunView }>(`${base(agentId)}/${encodeURIComponent(tool)}/runs`, {})).data.run;
+export async function runDomainTool(agentId: string, tool: string, args?: Record<string, string>): Promise<ToolRunView> {
+  return (await api.post<{ run: ToolRunView }>(`${base(agentId)}/${encodeURIComponent(tool)}/runs`, args ? { args } : {})).data.run;
 }
 
 export async function listDomainToolRuns(agentId: string, tool: string): Promise<ToolRunView[]> {

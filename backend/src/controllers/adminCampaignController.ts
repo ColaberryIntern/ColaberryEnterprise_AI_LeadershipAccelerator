@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { withGhlContactUrls } from '../services/leads/ghlLinkDecorator';
 import {
   createCampaign,
   listCampaigns,
@@ -351,7 +352,9 @@ export async function handleGetCampaignLeads(req: Request, res: Response, next: 
       page: page ? parseInt(page as string, 10) : undefined,
       limit: limit ? parseInt(limit as string, 10) : undefined,
     });
-    res.json(result);
+    // One batched CRM-link resolution for the page; the UI must not build this URL itself.
+    const leads = await withGhlContactUrls(result.leads, (row: any) => row?.lead);
+    res.json({ ...result, leads });
   } catch (error) {
     next(error);
   }

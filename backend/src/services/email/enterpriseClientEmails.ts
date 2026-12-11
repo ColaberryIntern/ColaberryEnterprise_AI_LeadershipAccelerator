@@ -41,7 +41,7 @@ const E = ENTERPRISE;
 /** What the AI project site holds. One list, so the three emails never describe it differently. */
 const SITE_HOLDS = [
   'Where your demo pilot stands, step by step',
-  'Your Command Center and demo, once they are built',
+  'Your demo, once it is built',
   'Your meeting with Ali',
   'Your team: invite the colleagues who should follow it',
 ];
@@ -49,7 +49,7 @@ const SITE_HOLDS = [
 /** The pilot, in the order it happens (welcome only). */
 const NEXT_STEPS = [
   ['Interview', 'Your AI interview', 'Tell us how the work is done today, so we build around it.'],
-  ['Build', 'Your Command Center and demo', 'We build both from your interview and put them on your AI project page.'],
+  ['Build', 'Your demo', 'We build it from your interview: a presentation of how your finished product will look and work. You see it by signing in to your AI project page.'],
   ['Meet', 'Your meeting with Ali', 'Walk through the demo together and decide what comes next.'],
 ] as const;
 
@@ -83,8 +83,8 @@ function heroRows(h: Hero): string {
 }
 
 /** "01 · INTERVIEW" sections, the site's numbered service rows, between hairlines. */
-function stepsRows(): string {
-  return NEXT_STEPS.map(([k, title, line], i) => `${rule}
+function stepsRows(steps: ReadonlyArray<readonly [string, string, string]> = NEXT_STEPS): string {
+  return steps.map(([k, title, line], i) => `${rule}
     <tr><td class="ce-pad" style="padding:20px 32px;">
       ${eyebrow(`0${i + 1} · ${k}`, E.accent)}
       <p style="margin:0 0 4px;font-family:${E.display};font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.4px;color:${E.ink};">${escapeHtml(title)}</p>
@@ -246,4 +246,76 @@ export function buildEnterpriseSignInHtml(d: EnterpriseSignInData, link: string)
     linkNoteRow(link, 'This link works for 24 hours.', 'Did not ask for it? You can safely ignore this email.'),
   ].join('\n');
   return shell(enterpriseSignInSubject(d), `Your sign-in link for ${project}.`, rows);
+}
+
+// ── The two intake emails (sent by enterpriseIntake/enterpriseIntakeEmails.ts) ─────────────────
+// Ali, 2026-12-10: the "ready" email still looked like a plain training-style note with a red
+// button. Same words as before, now in this brand. Subjects stay where they are.
+
+/** A plain note under a hairline, with the link printed for when the button does not work. */
+function noteRow(text: string, link: string): string {
+  const href = escapeHtml(link);
+  return `${rule}
+    <tr><td class="ce-pad" style="padding:20px 32px 26px;">
+      <p style="margin:0 0 8px;font-family:${E.sans};font-size:13px;line-height:20px;color:${E.muted};">${escapeHtml(text)}</p>
+      <p style="margin:0;font-family:${E.sans};font-size:13px;line-height:20px;color:${E.muted};">Button not working? Paste this link into your browser:<br><a href="${href}" target="_blank" style="color:${E.accent};text-decoration:underline;word-break:break-all;font-family:${E.mono};font-size:12px;">${href}</a></p>
+    </td></tr>`;
+}
+
+export interface EnterpriseDemoReadyData { fullName: string; company: string }
+
+export const ENTERPRISE_DEMO_READY_SUBJECT = 'Your demo is ready';
+
+/**
+ * "Your demo is ready": the link is a SIGN-IN link to their account (W50.2).
+ * Ali, 2026-12-10: client emails talk about the DEMO only, never the Command Center. The demo is a
+ * presentation (PDF/slides) shown only inside their signed-in account, opened in presentation view.
+ * Never call it a working app they can try.
+ */
+export function buildEnterpriseDemoReadyHtml(d: EnterpriseDemoReadyData, signInLink: string): string {
+  const company = String(d.company || '').trim() || 'your company';
+  const steps: Array<[string, string, string]> = [
+    ['Demo', 'How it will look', 'A presentation of the finished product and how it will work, built around the process you described. Click it on your AI project page and it opens in presentation view.'],
+    ['Your team', 'Look at it together', 'From your AI project page you can invite colleagues to look at it with you.'],
+  ];
+  const rows = [
+    lockupRow(),
+    rule,
+    heroRows({
+      eyebrow: 'Your AI project · Colaberry Enterprise AI',
+      lead: `${firstName(d.fullName)}, your demo is`,
+      accent: 'ready.',
+      lede: `Your demo for ${company} is ready, built from your AI interview. Sign in to see it: it is shown only inside your account.`,
+      href: signInLink,
+      cta: 'Open my demo',
+    }),
+    stepsRows(steps),
+    linkNoteRow(signInLink, 'This sign-in link works for at least 7 days. After that, request a new one at enterprise.colaberry.ai/portal/login.', ''),
+  ].join('\n');
+  return shell(ENTERPRISE_DEMO_READY_SUBJECT, `Built from your AI interview about ${company}.`, rows);
+}
+
+export interface EnterpriseReminderData { fullName: string; company: string; meetingWhen: string | null }
+
+/** The interview reminder, at the time the client picked. The link is their intake link, not a sign-in. */
+export function buildEnterpriseInterviewReminderHtml(d: EnterpriseReminderData, link: string): string {
+  const company = String(d.company || '').trim() || 'your pilot';
+  const next: [string, string, string] = d.meetingWhen
+    ? ['Your meeting', d.meetingWhen, 'Your meeting with our Business Development team. We use your interview to research your company and draft your pilot options before then.']
+    : ['What happens next', 'We do the research', 'We use your interview to research your company and draft your pilot options before we meet.'];
+  const rows = [
+    lockupRow(),
+    rule,
+    heroRows({
+      eyebrow: 'AI interview · Colaberry Enterprise AI',
+      lead: `${firstName(d.fullName)}, it is time for your`,
+      accent: 'AI interview.',
+      lede: `This is the time you picked for your AI interview about ${company}. It takes about 10 minutes, and it replaces the discovery call: one person with the answers, instead of everyone in a meeting.`,
+      href: link,
+      cta: 'Start my interview',
+    }),
+    stepsRows([next]),
+    noteRow('You can also add research of your own on the same page.', link),
+  ].join('\n');
+  return shell('Your 10-minute AI interview with Colaberry', `About 10 minutes, about ${company}.`, rows);
 }
