@@ -30,7 +30,7 @@ export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env):
         console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_linkedin_health_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
       });
     }, { timezone: 'America/Chicago' });
-    cron.schedule('0 5 * * 2', () => {
+    cron.schedule('0 5 * * 2', () => { // literal so the timer scan can read it; the test pins it to BRAND_IDEA_SOURCES_SCHEDULE
       instrumentCronJob('BrandIdeaSources', async () => {
         const { runBrandIdeaSources, defaultIdeaSourcesDeps } = await import('../brandContent/ideaSourcesJob');
         await runBrandIdeaSources(defaultIdeaSourcesDeps());

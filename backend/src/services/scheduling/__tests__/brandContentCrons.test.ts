@@ -4,6 +4,10 @@ jest.mock('../../brandContent/linkedInHealthJob', () => ({
   runBrandLinkedInHealth: jest.fn().mockResolvedValue([]),
   defaultHealthDeps: jest.fn(() => ({ marker: 'deps' })),
 }));
+jest.mock('../../brandContent/ideaSourcesJob', () => ({
+  runBrandIdeaSources: jest.fn().mockResolvedValue({}),
+  defaultIdeaSourcesDeps: jest.fn(() => ({ marker: 'ideas' })),
+}));
 
 import fs from 'fs';
 import path from 'path';
@@ -11,14 +15,23 @@ import cron from 'node-cron';
 import { instrumentCronJob } from '../../cronInstrumentation';
 import { runBrandLinkedInHealth } from '../../brandContent/linkedInHealthJob';
 import { BRAND_CONTENT_ENTRIES } from '../../agentRegistry/brandContentAgents';
-import { registerBrandContentCrons, BRAND_LINKEDIN_HEALTH_AGENT, BRAND_LINKEDIN_HEALTH_SCHEDULE } from '../brandContentCrons';
+import { runBrandIdeaSources } from '../../brandContent/ideaSourcesJob';
+import {
+  registerBrandContentCrons, BRAND_LINKEDIN_HEALTH_AGENT, BRAND_LINKEDIN_HEALTH_SCHEDULE,
+  BRAND_IDEA_SOURCES_AGENT, BRAND_IDEA_SOURCES_SCHEDULE,
+} from '../brandContentCrons';
 
 /** BE1.5: the LinkedIn health cron exists only while the engine's flag is on, fires 8:05 AM Central, and is pausable. */
 
 const ON = { BRAND_CONTENT_ENGINE_ENABLED: 'true' } as NodeJS.ProcessEnv;
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
 
-beforeEach(() => { (cron.schedule as jest.Mock).mockClear(); (runBrandLinkedInHealth as jest.Mock).mockClear(); });
+beforeEach(() => {
+  (cron.schedule as jest.Mock).mockClear();
+  (runBrandLinkedInHealth as jest.Mock).mockClear();
+  (runBrandIdeaSources as jest.Mock).mockClear();
+  (instrumentCronJob as jest.Mock).mockClear();
+});
 
 it('flag off: nothing is scheduled and one disabled line (surface crons) is logged', () => {
   const spy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -32,7 +45,7 @@ it('flag off: nothing is scheduled and one disabled line (surface crons) is logg
 
 it('flag on: daily 8:05 AM Central, and a tick runs the health job under its registry name', async () => {
   expect(registerBrandContentCrons(ON)).toBe(true);
-  expect(cron.schedule).toHaveBeenCalledTimes(1);
+  expect(cron.schedule).toHaveBeenCalledTimes(2);
   const [expr, fn, opts] = (cron.schedule as jest.Mock).mock.calls[0];
   expect(expr).toBe('5 8 * * *');
   expect(expr).toBe(BRAND_LINKEDIN_HEALTH_SCHEDULE);
@@ -54,9 +67,34 @@ it('a failing run is logged with an error class, not thrown out of the tick', as
   spy.mockRestore();
 });
 
-it('the registry row names the same agent and the byte-identical schedule', () => {
-  expect(BRAND_CONTENT_ENTRIES).toHaveLength(1);
+it('BE3.2 flag on: Tuesday 5:00 AM Central, and a tick runs the idea sources job under its registry name', async () => {
+  registerBrandContentCrons(ON);
+  const [expr, fn, opts] = (cron.schedule as jest.Mock).mock.calls[1];
+  expect(expr).toBe('0 5 * * 2');
+  expect(expr).toBe(BRAND_IDEA_SOURCES_SCHEDULE);
+  expect(opts).toEqual({ timezone: 'America/Chicago' });
+  fn();
+  await settle();
+  expect(instrumentCronJob).toHaveBeenCalledWith(BRAND_IDEA_SOURCES_AGENT, expect.any(Function));
+  expect(runBrandIdeaSources).toHaveBeenCalledWith({ marker: 'ideas' });
+  expect(runBrandLinkedInHealth).not.toHaveBeenCalled();
+});
+
+it('BE3.2 a failing idea sources run is logged with an error class, not thrown out of the tick', async () => {
+  (instrumentCronJob as jest.Mock).mockImplementationOnce(() => Promise.reject(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' })));
+  const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  registerBrandContentCrons(ON);
+  const [, fn] = (cron.schedule as jest.Mock).mock.calls[1];
+  expect(() => fn()).not.toThrow();
+  await settle();
+  expect(JSON.parse(spy.mock.calls[0][0])).toMatchObject({ event: 'brand_idea_sources_cron_failed', outcome: 'failure', error_class: 'SequelizeConnectionError' });
+  spy.mockRestore();
+});
+
+it('the registry rows name the same agents and the byte-identical schedules', () => {
+  expect(BRAND_CONTENT_ENTRIES).toHaveLength(2);
   expect(BRAND_CONTENT_ENTRIES[0]).toMatchObject({ agent_name: BRAND_LINKEDIN_HEALTH_AGENT, trigger_type: 'cron', schedule: BRAND_LINKEDIN_HEALTH_SCHEDULE });
+  expect(BRAND_CONTENT_ENTRIES[1]).toMatchObject({ agent_name: BRAND_IDEA_SOURCES_AGENT, trigger_type: 'cron', schedule: BRAND_IDEA_SOURCES_SCHEDULE });
 });
 
 it('the scheduler registers it with one void import as the LAST line of start, and the seed spreads the row', () => {
