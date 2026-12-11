@@ -12,7 +12,7 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { isAcceptedBuildArtifact, BUILD_ARTIFACT_ACCEPTED_LABEL } from '../upload';
+import { isAcceptedBuildArtifact, BUILD_ARTIFACT_ACCEPTED_LABEL, documentFileFilter } from '../upload';
 import { isAcceptedDocument } from '../buildArtifactAccepts';
 
 describe('the files the labs ask students to produce', () => {
@@ -126,13 +126,42 @@ describe('the document gate decides the same way the build-artifact gate does', 
     expect(isAcceptedDocument(undefined, '')).toBe(false);
   });
 
-  it('is the rule upload.ts actually gates on', () => {
-    // The predicate being right proves nothing if the filter still reads the mime
-    // map directly. A unit test cannot reach inside a multer instance, so the
-    // wiring is pinned by source: this is what would go red if someone reverted
-    // the filter while leaving this module intact.
+  /** Calls the real multer filter and reports what it told multer. */
+  function gate(mimetype: string, originalname: string): { ok: boolean; error?: string } {
+    let ok = false;
+    let error: string | undefined;
+    documentFileFilter(
+      {} as Express.Request,
+      { mimetype, originalname } as Express.Multer.File,
+      ((err: Error | null, accept?: boolean) => {
+        if (err) error = err.message;
+        ok = accept === true;
+      }) as Parameters<typeof documentFileFilter>[2]
+    );
+    return { ok, error };
+  }
+
+  it('is the gate itself, not only the predicate behind it', () => {
+    // The predicate being right proves nothing if the filter reads the mime map
+    // directly. Reverting it to `ALLOWED_MIMES[file.mimetype]` left every test
+    // above green on 2026-12-10, because they all asked isAcceptedDocument and it
+    // was still correct. So the filter is called here, with the file that used to
+    // be refused.
+    expect(gate('application/octet-stream', 'diagram.png').ok).toBe(true);
+    expect(gate('application/pdf', 'brief.pdf').ok).toBe(true);
+  });
+
+  it('tells the student what it takes when it refuses', () => {
+    const refused = gate('text/markdown', 'payload.html');
+    expect(refused.ok).toBe(false);
+    expect(refused.error).toContain('PDF');
+    expect(refused.error).toContain('PNG');
+  });
+
+  it('is wired on the multer instance, not left defined and unused', () => {
+    // An exported filter that nothing passes to multer would satisfy the two
+    // tests above and guard nothing in production.
     const src = fs.readFileSync(path.join(__dirname, '..', 'upload.ts'), 'utf-8');
-    expect(src).toMatch(/if \(isAcceptedDocument\(file\.mimetype, file\.originalname\)\)/);
-    expect(src).not.toMatch(/if \(ALLOWED_MIMES\[file\.mimetype\]\)/);
+    expect(src).toMatch(/fileFilter: documentFileFilter,/);
   });
 });

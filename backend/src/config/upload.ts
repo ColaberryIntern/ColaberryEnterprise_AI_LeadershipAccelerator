@@ -27,7 +27,14 @@ const storage = multer.diskStorage({
   },
 });
 
-function fileFilter(
+/**
+ * Exported so a test can call the gate itself rather than only the predicate
+ * behind it. Found the hard way on 2026-12-10: reverting this filter to the old
+ * mime-only check left every behavioral test green, because they all asked
+ * `isAcceptedDocument` directly and it was still correct. Only a source-text
+ * guard noticed. A filter nothing can invoke is a filter nothing can test.
+ */
+export function documentFileFilter(
   _req: Express.Request,
   file: Express.Multer.File,
   cb: multer.FileFilterCallback
@@ -45,7 +52,7 @@ function fileFilter(
 
 export const strategyPrepUpload = multer({
   storage,
-  fileFilter,
+  fileFilter: documentFileFilter,
   limits: { fileSize: MAX_FILE_SIZE },
 });
 
