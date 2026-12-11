@@ -4,6 +4,7 @@ import { decideApproval } from '../content/contentApprovalService';
 import { updateItemDraft } from '../content/composerEdits';
 import { WorkflowError, type Actor } from '../content/contentWorkflowService';
 import { centralDateKey } from '../centralDate';
+import { listItemMedia, type ItemMediaView } from '../media/mediaAssetService';
 import { addDays, isoWeekday } from './zonedTime';
 
 /**
@@ -32,7 +33,14 @@ import { addDays, isoWeekday } from './zonedTime';
 
 export type SlotState = 'open' | 'planned' | 'drafted' | 'needs_media' | 'ready_for_review' | 'approved' | 'scheduled' | 'published' | 'skipped' | 'missed';
 
-export interface QueueItem { id: string; status: string; revision: number; title: string | null; body: string | null; scheduled_for: string | null }
+/** One attachment for the preview (BE2.2). url is a short-lived signed link, or null when nothing is renderable. */
+export interface QueueMedia { url: string | null; mime_type: string; alt_text: string | null; position: number }
+export interface QueueItem {
+  id: string; status: string; revision: number; title: string | null; body: string | null; scheduled_for: string | null;
+  /** Present on the week read only; action answers leave it out (the page keeps what it showed). */
+  media?: QueueMedia[];
+}
+export type MediaLister = (contentItemId: string) => Promise<Pick<ItemMediaView, 'url' | 'mimeType' | 'altText' | 'position'>[]>;
 export interface QueueSlot {
   id: string; local_date: string; slot_key: string; scheduled_for: string; pillar: string; format: string;
   state: SlotState; item: QueueItem | null;
@@ -66,11 +74,17 @@ function view(slot: Row, item: Row | null): QueueSlot {
   };
 }
 
-export async function readWeek(brandId: string, now: Date, weekStart: string = weekStartFor(now)): Promise<QueueWeek> {
+export async function readWeek(brandId: string, now: Date, weekStart: string = weekStartFor(now), mediaOf: MediaLister = listItemMedia): Promise<QueueWeek> {
   const dates = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const slots = (await ContentPlanSlot.findAll({ where: { brand_id: brandId, local_date: dates }, order: [['scheduled_for', 'ASC']] })) as unknown as Row[];
   const week: QueueSlot[] = [];
-  for (const s of slots) week.push(view(s, s.content_item_id ? ((await ContentItem.findByPk(s.content_item_id)) as unknown as Row | null) : null));
+  for (const s of slots) {
+    const v = view(s, s.content_item_id ? ((await ContentItem.findByPk(s.content_item_id)) as unknown as Row | null) : null);
+    // A media read failure fails the whole read (500): approving a post whose pictures could not
+    // be shown is worse than reloading.
+    if (v.item) v.item.media = (await mediaOf(v.item.id)).map((m) => ({ url: m.url, mime_type: m.mimeType, alt_text: m.altText, position: m.position }));
+    week.push(v);
+  }
   const today = centralDateKey(now.getTime());
   return { brand_id: brandId, week_start: weekStart, today, today_slots: week.filter((s) => s.local_date === today), week };
 }

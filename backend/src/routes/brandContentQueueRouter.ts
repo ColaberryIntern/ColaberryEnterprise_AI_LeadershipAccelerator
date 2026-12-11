@@ -34,7 +34,11 @@ const Edit = z.object({ revision: Revision, body: z.string().trim().min(1).max(3
 const Reschedule = z.object({ revision: Revision, scheduled_for: z.string().datetime({ offset: true }) }).strict();
 const Skip = z.object({}).strict();
 
-const ItemOut = z.object({ id: z.string(), status: z.string(), revision: z.number(), title: z.string().nullable(), body: z.string().nullable(), scheduled_for: z.string().nullable() }).strict();
+const MediaOut = z.object({ url: z.string().nullable(), mime_type: z.string(), alt_text: z.string().nullable(), position: z.number() }).strict();
+const ItemOut = z.object({
+  id: z.string(), status: z.string(), revision: z.number(), title: z.string().nullable(), body: z.string().nullable(), scheduled_for: z.string().nullable(),
+  media: z.array(MediaOut).optional(),
+}).strict();
 const SlotOut = z.object({
   id: z.string(), local_date: z.string(), slot_key: z.string(), scheduled_for: z.string(), pillar: z.string(), format: z.string(),
   state: z.string(), item: ItemOut.nullable(),
@@ -60,7 +64,7 @@ export function makeQueueRouter(
     const q = Query.safeParse(req.query);
     if (!q.success) { res.status(400).json({ error: 'brandId must be a UUID; week, if given, YYYY-MM-DD' }); return null; }
     const program = await programFor(q.data.brandId);
-    if (!program) { res.status(404).json({ error: 'This brand has no content program' }); return null; }
+    if (!program) { res.status(404).json({ error: 'This brand has no content program', error_class: 'NoProgram' }); return null; }
     const actor = await access.actorFor(req, program);
     if (!actor) { res.status(403).json({ error: 'Only the approver of this brand can use its queue' }); return null; }
     return { program, actor };

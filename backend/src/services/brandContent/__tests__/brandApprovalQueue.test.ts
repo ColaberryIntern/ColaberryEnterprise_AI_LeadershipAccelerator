@@ -66,6 +66,29 @@ describe('BE2.1 reading the week', () => {
     await models.ContentPlanSlot.create({ tenant_id: 't-1', brand_id: 'other', local_date: '2026-12-11', slot_key: 'am', scheduled_for: MON_AM, pillar: 'x', format: 'text' });
     expect((await readWeek(brandId, NOW)).week).toHaveLength(0);
   });
+
+  it('BE2.2: each post carries its media for the preview, in order; an empty slot has no item', async () => {
+    const p = await post();
+    await slot(new Date('2026-12-11T13:45:00Z'), p, 'am');
+    await slot(new Date('2026-12-11T18:15:00Z'), null, 'pm');
+    const lister = jest.fn(async (id: string) => (id === p ? [
+      { url: 'https://media.example/a.png', mimeType: 'image/png', altText: 'Before', position: 0 },
+      { url: null, mimeType: 'application/pdf', altText: null, position: 1 },
+    ] : []));
+    const w = await readWeek(brandId, NOW, undefined, lister);
+    expect(w.today_slots[0].item?.media).toEqual([
+      { url: 'https://media.example/a.png', mime_type: 'image/png', alt_text: 'Before', position: 0 },
+      { url: null, mime_type: 'application/pdf', alt_text: null, position: 1 },
+    ]);
+    expect(w.today_slots[1].item).toBeNull();
+    expect(lister).toHaveBeenCalledTimes(1);
+  });
+
+  it('BE2.2: a media read failure fails the read rather than showing a post without its pictures', async () => {
+    const p = await post();
+    await slot(new Date('2026-12-11T13:45:00Z'), p, 'am');
+    await expect(readWeek(brandId, NOW, undefined, async () => { throw new Error('db down'); })).rejects.toThrow('db down');
+  });
 });
 
 describe('BE2.1 approve', () => {

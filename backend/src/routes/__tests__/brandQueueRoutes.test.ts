@@ -28,7 +28,9 @@ const PROGRAM = { id: 'p1', tenant_id: 't1', brand_id: BRAND, updated_at: '2026-
 
 const SLOT_OUT = { id: SLOT, local_date: '2026-12-14', slot_key: 'am', scheduled_for: '2026-12-14T13:45:00.000Z', pillar: 'build', format: 'text', state: 'scheduled',
   item: { id: 'i1', status: 'scheduled', revision: 2, title: 'Post', body: 'Join us.', scheduled_for: '2026-12-14T13:45:00.000Z' } };
-const WEEK = { brand_id: BRAND, week_start: '2026-12-14', today: '2026-12-14', today_slots: [SLOT_OUT], week: [SLOT_OUT] };
+const MEDIA = [{ url: 'https://media.example/a.png', mime_type: 'image/png', alt_text: 'Before', position: 0 }];
+const WEEK_SLOT = { ...SLOT_OUT, item: { ...SLOT_OUT.item, media: MEDIA } };
+const WEEK = { brand_id: BRAND, week_start: '2026-12-14', today: '2026-12-14', today_slots: [WEEK_SLOT], week: [WEEK_SLOT] };
 
 const token = (sub: string, email: string) => `Bearer ${jwt.sign({ sub, email, role: 'admin' }, SECRET)}`;
 const ali = () => token(ALI_ID, 'ali@colaberry.com');
@@ -125,8 +127,10 @@ describe('BE2.1 admin queue routes', () => {
     expect(mockQueue.editSlot).not.toHaveBeenCalled();
   });
 
-  it('404 for a brand with no program', async () => {
-    expect((await request(adminApp()).get(`${ADMIN}?brandId=3f0d1c39-77f2-4b8e-9f43-0c6b8e7f2a11`).set('Authorization', ali())).status).toBe(404);
+  it('404 for a brand with no program, classed NoProgram so the page can tell it from a switched-off engine', async () => {
+    const r = await request(adminApp()).get(`${ADMIN}?brandId=3f0d1c39-77f2-4b8e-9f43-0c6b8e7f2a11`).set('Authorization', ali());
+    expect(r.status).toBe(404);
+    expect(r.body.error_class).toBe('NoProgram');
   });
 
   it('a workflow refusal keeps its status and class (stale revision = 409)', async () => {

@@ -82,6 +82,7 @@ export default function ContentProgramPanel({ brandId }: { brandId: string }) {
   return (
     <div data-testid="content-program">
       <ProgramLinkedIn brandId={brandId} onBound={() => { load().catch(() => setLoadState('error')); }} />
+      <a className="btn btn-sm btn-primary mb-3" href={`/admin/marketing/brand-engine?brand=${brandId}`} data-testid="open-brand-engine">Approve this week&apos;s posts</a>
       <div className="row g-3 small">
         <div className="col-md-6">
           <h6 className="mb-2">Settings</h6>
