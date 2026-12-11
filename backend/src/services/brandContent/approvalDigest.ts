@@ -32,12 +32,13 @@ import { sequelizeTokenStore } from './actionTokenStore';
 import { QUEUE_PATH } from './actionPage';
 import { isApproved, renderDigest, toneProblems, type DigestEntry, type DigestLinks } from './approvalDigestMail';
 import { ALI_FALLBACK_RECIPIENT } from './linkedInHealthJob';
+import { APPROVAL_CUTOFF_MS } from './missedSlot';
 import { listPrograms, type ProgramView } from './programStore';
 import { slotGrid, type SlotGridProgram } from './slotGrid';
 import { addDays, isoWeekday } from './zonedTime';
 
-/** Links stop working this long before the post's time (BE4.3 marks an unapproved slot missed at 30 minutes). */
-export const LINK_CUTOFF_MS = 30 * 60_000;
+/** Links stop working at the approval cutoff: the same instant BE4.3 marks an unapproved slot missed. */
+export const LINK_CUTOFF_MS = APPROVAL_CUTOFF_MS;
 export const DEFAULT_DIGEST_TIME = '18:00';
 
 export interface DigestRow { brand_id: string; digest_date: string; sent_at: Date; message_ref: string | null; item_ids: string[] }
@@ -135,8 +136,11 @@ async function digestFor(program: ProgramView, d: DigestDeps, now: Date, cid: st
     entries.push({ ...e, links });
   }
 
-  const mail = renderDigest({ brandName: await d.brandName(program.brand_id), date: tomorrow, entries, queueUrl: `${d.appUrl()}${QUEUE_PATH}` });
-  const problems = toneProblems(mail, entries.map((e) => e.slot?.item?.body ?? ''));
+  const brandName = await d.brandName(program.brand_id);
+  const mail = renderDigest({ brandName, date: tomorrow, entries, queueUrl: `${d.appUrl()}${QUEUE_PATH}` });
+  // Data is quoted, not checked: post bodies, image descriptions and the brand's own name. Only our words are.
+  const quoted = [brandName, ...entries.flatMap((e) => [e.slot?.item?.body ?? '', ...(e.slot?.item?.media ?? []).map((m) => m.alt_text ?? '')])];
+  const problems = toneProblems(mail, quoted);
   if (problems.length) {
     d.log(line('error', 'brand_approval_digest_tone_refused', cid, { brand_id: program.brand_id, digest_date: digestDate, problems }, 'ContractViolation'));
     return { ...base, outcome: 'tone_refused', error_class: 'ContractViolation' };

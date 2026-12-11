@@ -63,7 +63,8 @@ function section(e: DigestEntry, n: number): string[] {
   const out = [`${n}. ${clockLabel(e.grid.local_time)} Central.${label} ${status(e)}`];
   const item = e.slot?.item;
   if (item && e.slot && !['skipped', 'missed', 'published'].includes(e.slot.state)) {
-    out.push('', (item.body ?? '').trim() || '(The post has no text yet.)', '', ...media(e));
+    const m = media(e);
+    out.push('', (item.body ?? '').trim() || '(The post has no text yet.)', '', ...m, ...(m.length ? [''] : []));
   }
   if (e.links.approve) out.push(`Approve: ${e.links.approve}`);
   if (e.links.edit) out.push(`Edit: ${e.links.edit}`);
@@ -81,7 +82,7 @@ export function renderDigest(input: DigestInput): DigestMail {
     return { subject, allApproved, text: `${both} for ${day} (${times} Central) are approved. Nothing to do.\n\nQueue: ${input.queueUrl}\n` };
   }
   const open = input.entries.filter((e) => !e.slot || !e.slot.item).map((e) => `${clockLabel(e.grid.local_time)}${e.grid.label ? ` (${e.grid.label})` : ''}`);
-  const lines = [`${input.brandName} has ${input.entries.length} post${input.entries.length === 1 ? '' : 's'} planned for ${day}.`];
+  const lines = [`${input.brandName} has ${input.entries.length} post time${input.entries.length === 1 ? '' : 's'} on ${day}.`];
   if (open.length) lines.push(`Open slot${open.length === 1 ? '' : 's'} with no post yet: ${open.join(', ')} Central.`);
   lines.push('Each link opens a confirm page; nothing changes until you press its button.');
   input.entries.forEach((e, i) => lines.push('', ...section(e, i + 1)));

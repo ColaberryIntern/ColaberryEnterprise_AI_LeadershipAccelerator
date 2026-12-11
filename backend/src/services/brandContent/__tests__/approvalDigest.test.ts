@@ -129,6 +129,16 @@ describe('the evening email', () => {
     expect(mails[0].text).not.toContain('sig=secret');
   });
 
+  it('a post already inside its 30-minute cutoff is listed with no links', async () => {
+    const late = slot('pm', 'ready_for_review', 'Just after midnight.', { id: 'slot-x', slot_key: 'x1', scheduled_for: '2026-12-15T06:20:00.000Z' }); // 00:20 Central
+    const { deps, minted, mails } = setup([slot('am', 'ready_for_review'), slot('pm', 'ready_for_review'), late]);
+    deps.now = () => AT('23:55');
+    await runApprovalDigest(deps);
+    expect(mails[0].text).toContain('Just after midnight.');
+    expect(minted.some((m) => m.slotId === 'slot-x')).toBe(false);
+    expect(minted).toHaveLength(6);
+  });
+
   it('a post moved onto tomorrow outside the grid is still listed, at its own time', async () => {
     const extra = slot('pm', 'ready_for_review', 'Moved post.', { id: 'slot-x', slot_key: 'x1', scheduled_for: '2026-12-15T21:00:00.000Z' });
     const { deps, mails } = setup([slot('am', 'ready_for_review'), slot('pm', 'ready_for_review'), extra]);
@@ -231,8 +241,17 @@ describe('tone rules', () => {
     expect(mails[0].text).toContain('Draft with an em dash \u2014 still shown.');
   });
 
+  it('data never blocks the email: a brand name and an image description with banned words are quoted', async () => {
+    const s = slot('am', 'ready_for_review');
+    s.item!.media = [{ url: null, mime_type: 'image/png', alt_text: 'Steps \u2014 one to four', position: 0 }];
+    const { deps, mails } = setup([s, slot('pm', 'ready_for_review')], { brandName: async () => 'Free \u2014 Stuff' });
+    expect((await runApprovalDigest(deps))[0].outcome).toBe('sent');
+    expect(mails[0].subject).toContain('Free \u2014 Stuff');
+  });
+
   it('our own copy breaking a rule is refused as a ContractViolation and nothing is sent', async () => {
-    const { deps, mails, rows, logs } = setup([slot('am', 'ready_for_review'), slot('pm', 'ready_for_review')], { brandName: async () => 'Free \u2014 Stuff' });
+    const labelled = weeklySlots.slots.map((x) => (x.day === 'tue' && x.slot_key === 'pm' ? { ...x, label: 'Free \u2014 webinar' } : x));
+    const { deps, mails, rows, logs } = setup([slot('am', 'ready_for_review'), slot('pm', 'ready_for_review')], { programs: async () => [program(BRAND, { slot_grid: { slot_times_local: weeklySlots.slot_times_local, slots: labelled } })] });
     const [r] = await runApprovalDigest(deps);
     expect(r).toMatchObject({ outcome: 'tone_refused', error_class: 'ContractViolation' });
     expect(mails).toHaveLength(0);
