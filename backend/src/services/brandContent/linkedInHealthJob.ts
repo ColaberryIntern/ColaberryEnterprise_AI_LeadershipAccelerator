@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database';
 import { env } from '../../config/env';
@@ -33,10 +34,12 @@ export interface HealthJobDeps {
   listAccounts: (brandId: string) => Promise<AccountFacts[]>;
   recipientFor: (approverAdminId: string | null) => Promise<string>;
   killSwitch: () => Promise<boolean>;
-  sendOnce: (id: { recipient: string; subject: string; businessEventId: string }, send: () => Promise<{ ok: boolean; messageId?: string; error?: string; errorClass?: string }>) => Promise<SendOnceResult>;
+  sendOnce: (id: { recipient: string; subject: string; businessEventId: string; correlationId?: string }, send: () => Promise<{ ok: boolean; messageId?: string; error?: string; errorClass?: string }>) => Promise<SendOnceResult>;
   sendMail: (opts: { to: string; subject: string; text: string }) => Promise<{ messageId?: string } | undefined>;
   reconnectUrl: (brandId: string) => string;
   log: (line: string) => void;
+  /** One id per run, on every log line and the ledger row. Defaults to a fresh UUID v4. */
+  correlationId?: () => string;
 }
 
 export interface HealthJobResult {
@@ -48,15 +51,16 @@ export interface HealthJobResult {
 
 export const businessEventId = (accountId: string, now: Date) => `brand-linkedin-reconnect:${accountId}:${centralDateKey(now.getTime())}`;
 
-function line(level: 'info' | 'error', event: string, context: Record<string, unknown>, errorClass?: string): string {
+function line(level: 'info' | 'error', event: string, correlationId: string, context: Record<string, unknown>, errorClass?: string): string {
   return JSON.stringify({
-    timestamp: new Date().toISOString(), level, service: 'brand_content', event,
+    timestamp: new Date().toISOString(), level, service: 'brand_content', event, correlation_id: correlationId,
     outcome: level === 'error' ? 'failure' : 'success', ...(errorClass ? { error_class: errorClass } : {}), context,
   });
 }
 
 export async function runBrandLinkedInHealth(deps: HealthJobDeps): Promise<HealthJobResult[]> {
   const now = deps.now();
+  const correlationId = (deps.correlationId ?? randomUUID)();
   const results: HealthJobResult[] = [];
   for (const p of await deps.listPrograms()) {
     const account = pickBrandLinkedInAccount(p.brand_id, await deps.listAccounts(p.brand_id), p.channel_account_id);
@@ -70,7 +74,7 @@ export async function runBrandLinkedInHealth(deps: HealthJobDeps): Promise<Healt
     const mail = reconnectEmail(verdict, name, p.brand_name, deps.reconnectUrl(p.brand_id), account.access_token_expires_at);
     const recipient = await deps.recipientFor(p.approver_admin_id);
     const r = await deps.sendOnce(
-      { recipient, subject: mail.subject, businessEventId: businessEventId(account.id, now) },
+      { recipient, subject: mail.subject, businessEventId: businessEventId(account.id, now), correlationId },
       async () => {
         try {
           const info = await deps.sendMail({ to: recipient, subject: mail.subject, text: mail.text });
@@ -82,9 +86,9 @@ export async function runBrandLinkedInHealth(deps: HealthJobDeps): Promise<Healt
       },
     );
     if (r.outcome === 'failed') {
-      deps.log(line('error', 'brand_linkedin_reconnect_email_failed', { brand_id: p.brand_id, account_id: account.id, verdict: verdict.kind }, r.errorClass));
+      deps.log(line('error', 'brand_linkedin_reconnect_email_failed', correlationId, { brand_id: p.brand_id, account_id: account.id, verdict: verdict.kind }, r.errorClass));
     } else {
-      deps.log(line('info', 'brand_linkedin_reconnect_email', { brand_id: p.brand_id, account_id: account.id, verdict: verdict.kind, outcome: r.outcome }));
+      deps.log(line('info', 'brand_linkedin_reconnect_email', correlationId, { brand_id: p.brand_id, account_id: account.id, verdict: verdict.kind, outcome: r.outcome }));
     }
     results.push({ ...base, outcome: r.outcome });
   }

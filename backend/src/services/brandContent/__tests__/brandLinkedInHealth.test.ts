@@ -76,6 +76,9 @@ describe('BE1.5 the brand resolves its LinkedIn member account', () => {
     expect(pickBrandLinkedInAccount(BRAND, [account({ provider: 'linkedin_organization' })], null)).toBeNull();
     expect(pickBrandLinkedInAccount(BRAND, [account({ status: 'revoked' })], null)).toBeNull();
     expect(pickBrandLinkedInAccount(BRAND, [account({ revoked_at: '2026-12-01T00:00:00Z' })], null)).toBeNull();
+    expect(pickBrandLinkedInAccount(BRAND, [account({ status: 'disabled' })], ACC)).toBeNull();
+    expect(pickBrandLinkedInAccount(BRAND, [account({ status: 'needs_selection' })], null)).toBeNull();
+    expect(pickBrandLinkedInAccount(BRAND, [account({ status: 'needs_reconnect' })], null)?.id).toBe(ACC);
     expect(pickBrandLinkedInAccount(BRAND, [], null)).toBeNull();
   });
 });
@@ -222,6 +225,27 @@ describe('BE1.5 the daily job', () => {
     expect(r[0].outcome).toBe('kill_switch');
     expect(h.mails).toHaveLength(0);
     expect(h.ledger.size).toBe(0);
+  });
+
+  it('a disabled sibling does not hide the connected account, and a disabled bound account gets no email', async () => {
+    const h = harness([account({ access_token_expires_at: expiresIn(3) }), account({ id: ACC2, status: 'disabled', access_token_expires_at: expiresIn(1) })]);
+    const r = await runBrandLinkedInHealth(h.deps);
+    expect(r[0]).toMatchObject({ account_id: ACC, verdict: 'expiring', outcome: 'sent' });
+    expect(h.mails).toHaveLength(1);
+  });
+
+  it('every log line and the ledger claim carry one correlation id per run', async () => {
+    const h = harness([account({ access_token_expires_at: expiresIn(7) })], { failMail: 1 });
+    const ids: Array<string | undefined> = [];
+    const inner = h.deps.sendOnce;
+    h.deps.sendOnce = (id, send) => { ids.push(id.correlationId); return inner(id, send); };
+    h.deps.correlationId = () => 'corr-1';
+    await runBrandLinkedInHealth(h.deps);
+    expect(ids).toEqual(['corr-1']);
+    expect(JSON.parse(h.logs[0]).correlation_id).toBe('corr-1');
+    delete h.deps.correlationId;
+    await runBrandLinkedInHealth(h.deps);
+    expect(JSON.parse(h.logs[1]).correlation_id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('no resolvable account: no email (the tab shows "no account")', async () => {

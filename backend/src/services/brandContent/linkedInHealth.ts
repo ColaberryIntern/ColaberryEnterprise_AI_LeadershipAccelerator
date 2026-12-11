@@ -43,7 +43,9 @@ export function centralDaysUntil(at: Date | string, now: Date): number {
   return Math.round((a - b) / DAY_MS);
 }
 
-const live = (a: AccountFacts) => a.provider === 'linkedin_member' && a.status !== 'revoked' && !a.revoked_at;
+/** Accounts the engine can post as, or could again after a reconnect. disabled and needs_selection are not candidates. */
+const LIVE_STATUSES = new Set(['connected', 'needs_reconnect']);
+const live = (a: AccountFacts) => a.provider === 'linkedin_member' && LIVE_STATUSES.has(a.status) && !a.revoked_at;
 
 /**
  * The account the engine posts as. The program's own channel_account_id wins when it is a live LinkedIn
