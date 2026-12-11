@@ -43,6 +43,7 @@
  * PURE. No I/O, no database, no Sequelize.
  */
 import type { BuildPlan } from './planContract';
+import { PROGRESS_SCHEMA_VERSION } from './verification/progressContract';
 import type { Schedule } from './buildSchedule';
 import {
   COMMAND_CENTER_ACCEPTANCE,
@@ -181,6 +182,51 @@ export function threeSurfaceStorySeed(): {
     release: null,
     acceptance: threeSurfaceAcceptance(),
   };
+}
+
+/**
+ * What the platform WOULD have seeded, rendered so a student can paste it.
+ *
+ * The three-surface twin of `commandCenterProgressSeedBlock`, and it exists for
+ * the same reason that one does: the platform holds `push` on a minority of
+ * cohort repos, so most students never receive a seeded `progress.json` and
+ * reach this story through the download bundle instead. Anything told "do not
+ * retype" needs something to copy, and with 19 criteria instead of 5 the cost
+ * of retyping is nearly four times what it was.
+ *
+ * GENERATED from `threeSurfaceAcceptance()`, never written out, so the pasteable
+ * text cannot drift from the text `decideStory` matches against. Pasting the
+ * criteria into a template literal here would reintroduce the exact failure the
+ * surrounding machinery exists to prevent.
+ *
+ * ONE story entry carrying all 19, matching the one board row. Three entries
+ * would have the portal grading three stories a student holds one task for.
+ *
+ * ALL `false`, always. A copyable pre-ticked block is an instruction, and the
+ * student's agent would paste 19 passing claims for three pages that do not
+ * exist yet.
+ *
+ * Minimal by design — `schema_version`, `stories`, `id`, `criteria` and nothing
+ * else, for the reason `commandCenterProgressSeedBlock` gives: every other field
+ * is optional at the read boundary, and the shorter the block the likelier it is
+ * pasted intact.
+ *
+ * PURE.
+ */
+export function threeSurfaceProgressSeedBlock(): string {
+  return JSON.stringify(
+    {
+      schema_version: PROGRESS_SCHEMA_VERSION,
+      stories: [
+        {
+          id: COMMAND_CENTER_STORY_ID,
+          criteria: threeSurfaceAcceptance().map((text) => ({ text, passed: false })),
+        },
+      ],
+    },
+    null,
+    2,
+  );
 }
 
 const rule = (title: string): string => `\n\n## ${title}\n`;
