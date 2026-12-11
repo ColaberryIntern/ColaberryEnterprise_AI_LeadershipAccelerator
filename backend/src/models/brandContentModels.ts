@@ -1,0 +1,145 @@
+import { DataTypes, Model } from 'sequelize';
+import { sequelize } from '../config/database';
+
+/**
+ * Brand Content Engine models (BE1.1). Columns must match db/ensureBrandContentSchema.ts EXACTLY;
+ * db/__tests__/ensureBrandContentSchema.modelParity.test.ts enforces it.
+ */
+
+export class BrandContentProgram extends Model {
+  declare id: string;
+  declare tenant_id: string;
+  declare brand_id: string;
+  declare voice: Record<string, unknown>;
+  declare pillars: unknown[];
+  declare slot_grid: Record<string, unknown>;
+  declare series: unknown[];
+  declare ctas: Record<string, unknown>;
+  declare approver_admin_id: string | null;
+  declare channel_account_id: string | null;
+  declare landing_page_id: string | null;
+  declare link_placement: string;
+  declare autonomy_level: number;
+  declare digest_time_local: string;
+  declare daily_ai_cap_usd: string;
+  declare clip_cutter_enabled: boolean;
+  declare enabled: boolean;
+  declare created_at: Date;
+  declare updated_at: Date;
+}
+
+BrandContentProgram.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    tenant_id: { type: DataTypes.UUID, allowNull: false },
+    brand_id: { type: DataTypes.UUID, allowNull: false, unique: true },
+    voice: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+    pillars: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    slot_grid: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+    series: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    ctas: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+    approver_admin_id: { type: DataTypes.UUID, allowNull: true },
+    channel_account_id: { type: DataTypes.UUID, allowNull: true },
+    landing_page_id: { type: DataTypes.UUID, allowNull: true },
+    link_placement: { type: DataTypes.STRING(32), allowNull: false, defaultValue: 'end_of_post' },
+    autonomy_level: { type: DataTypes.SMALLINT, allowNull: false, defaultValue: 2 },
+    digest_time_local: { type: DataTypes.STRING(5), allowNull: false, defaultValue: '18:00' },
+    daily_ai_cap_usd: { type: DataTypes.DECIMAL(8, 2), allowNull: false, defaultValue: 5 },
+    clip_cutter_enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, tableName: 'brand_content_programs', timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at' },
+);
+
+export class BrandContentProgramEdit extends Model {
+  declare id: string;
+  declare program_id: string;
+  declare actor_admin_id: string | null;
+  declare diff: Record<string, { before: unknown; after: unknown }>;
+  declare created_at: Date;
+}
+
+BrandContentProgramEdit.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    program_id: { type: DataTypes.UUID, allowNull: false },
+    actor_admin_id: { type: DataTypes.UUID, allowNull: true },
+    diff: { type: DataTypes.JSONB, allowNull: false },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, tableName: 'brand_content_program_edits', timestamps: false },
+);
+
+export class ContentPlanSlot extends Model {
+  declare id: string;
+  declare tenant_id: string;
+  declare brand_id: string;
+  declare local_date: string;
+  declare slot_key: string;
+  declare scheduled_for: Date;
+  declare pillar: string;
+  declare format: string;
+  declare fallback_format: string | null;
+  declare cta_audience: string | null;
+  declare idea_item_id: string | null;
+  declare content_item_id: string | null;
+  declare state: string;
+  declare reason: string | null;
+  declare mix_report: Record<string, unknown> | null;
+  declare created_at: Date;
+  declare updated_at: Date;
+}
+
+ContentPlanSlot.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    tenant_id: { type: DataTypes.UUID, allowNull: false },
+    brand_id: { type: DataTypes.UUID, allowNull: false },
+    local_date: { type: DataTypes.DATEONLY, allowNull: false },
+    slot_key: { type: DataTypes.STRING(8), allowNull: false },
+    scheduled_for: { type: DataTypes.DATE, allowNull: false },
+    pillar: { type: DataTypes.STRING(32), allowNull: false },
+    format: { type: DataTypes.STRING(32), allowNull: false },
+    fallback_format: { type: DataTypes.STRING(32), allowNull: true },
+    cta_audience: { type: DataTypes.STRING(16), allowNull: true },
+    idea_item_id: { type: DataTypes.UUID, allowNull: true },
+    content_item_id: { type: DataTypes.UUID, allowNull: true },
+    state: { type: DataTypes.STRING(24), allowNull: false, defaultValue: 'open' },
+    reason: { type: DataTypes.TEXT, allowNull: true },
+    mix_report: { type: DataTypes.JSONB, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  {
+    sequelize, tableName: 'content_plan_slots', timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at',
+    indexes: [{ unique: true, fields: ['brand_id', 'local_date', 'slot_key'] }],
+  },
+);
+
+export class BrandAiUsage extends Model {
+  declare id: string;
+  declare brand_id: string;
+  declare usage_date: string;
+  declare kind: 'draft' | 'transcribe';
+  declare cost_usd: string;
+  declare calls: number;
+  declare updated_at: Date;
+}
+
+BrandAiUsage.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    brand_id: { type: DataTypes.UUID, allowNull: false },
+    usage_date: { type: DataTypes.DATEONLY, allowNull: false },
+    kind: { type: DataTypes.STRING(16), allowNull: false },
+    cost_usd: { type: DataTypes.DECIMAL(10, 4), allowNull: false, defaultValue: 0 },
+    calls: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  {
+    sequelize, tableName: 'brand_ai_usage', timestamps: true, createdAt: false, updatedAt: 'updated_at',
+    indexes: [{ unique: true, fields: ['brand_id', 'usage_date', 'kind'] }],
+  },
+);

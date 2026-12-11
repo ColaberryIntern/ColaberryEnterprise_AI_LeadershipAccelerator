@@ -40,7 +40,7 @@ Every question went with option A:
 | Table | Key columns | Unique |
 |---|---|---|
 | `brand_content_programs` | `brand_id`, `voice` jsonb, `pillars` jsonb, `slot_grid` jsonb, `series` jsonb, `ctas` jsonb, `approver_admin_id`, `channel_account_id`, `landing_page_id`, `link_placement` ('end_of_post'), `autonomy_level` smallint (1 or 2), `digest_time_local` ('18:00'), `daily_ai_cap_usd` numeric (5), `clip_cutter_enabled` bool (false), `enabled` bool | `brand_id` |
-| `brand_content_program_edits` | `program_id`, `actor_admin_id`, `changed` jsonb (before and after per field), `created_at` | none (append only) |
+| `brand_content_program_edits` | `program_id`, `actor_admin_id`, `diff` jsonb (before and after per field; not `changed`, which clashes with Sequelize `Model.changed()`), `created_at` | none (append only) |
 | `content_plan_slots` | `brand_id`, `local_date` date, `slot_key` ('am' or 'pm'), `scheduled_for` timestamptz (UTC), `pillar`, `format`, `fallback_format`, `cta_audience`, `idea_item_id`, `content_item_id`, `state`, `reason`, `mix_report` jsonb | `(brand_id, local_date, slot_key)` |
 | `brand_ai_usage` | `brand_id`, `usage_date`, `kind` ('draft' or 'transcribe'), `cost_usd`, `calls` | `(brand_id, usage_date, kind)` |
 | `content_approval_digests` (R2) | `brand_id`, `digest_date`, `sent_at`, `item_ids` | `(brand_id, digest_date)` |
