@@ -171,7 +171,10 @@ const resolveIsStaff = isStaffOrMgmt;
 // most members, then name — so the busiest classes lead.
 async function buildClasses(onlineByCohort: Map<string, number>): Promise<PanelClass[]> {
   const [cohorts, memberCountRows] = await Promise.all([
-    Cohort.findAll({ attributes: ['id', 'name'], order: [['created_at', 'DESC']], limit: CLASSES_CAP }),
+    // `created_at` is selected for the same reason as the sponsor query below (RND-27).
+    // This one is safe TODAY only because it has no `include` to force a subquery; adding
+    // one would have reintroduced the identical failure, so the column is selected now.
+    Cohort.findAll({ attributes: ['id', 'name', 'created_at'], order: [['created_at', 'DESC']], limit: CLASSES_CAP }),
     Enrollment.findAll({
       where: { status: 'active' },
       attributes: ['cohort_id', [fn('COUNT', col('id')), 'n']],
