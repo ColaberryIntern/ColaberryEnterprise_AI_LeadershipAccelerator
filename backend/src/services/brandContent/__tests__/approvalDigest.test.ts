@@ -256,7 +256,7 @@ describe('tone rules', () => {
     expect(r).toMatchObject({ outcome: 'tone_refused', error_class: 'ContractViolation' });
     expect(mails).toHaveLength(0);
     expect(rows).toHaveLength(0);
-    expect(JSON.parse(logs[0]).context.problems).toEqual(['em or en dash', 'the word "free"']);
+    expect(JSON.parse(logs[0]).context.problems).toEqual(['em or en dash', 'banned price word']);
   });
 
   it('checks emoji, and ignores a token inside a link', () => {

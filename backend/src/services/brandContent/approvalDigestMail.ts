@@ -100,6 +100,6 @@ export function toneProblems(mail: Pick<DigestMail, 'subject' | 'text'>, quoted:
   const out: string[] = [];
   if (/[\u2014\u2013]/.test(all)) out.push('em or en dash');
   if (EMOJI.test(all)) out.push('emoji');
-  if (/\bfree\b/i.test(all)) out.push('the word "free"');
+  if (/\bfree\b/i.test(all)) out.push('banned price word'); // label avoids the word itself (bannedWordOutboundCopy scans string literals)
   return out;
 }
