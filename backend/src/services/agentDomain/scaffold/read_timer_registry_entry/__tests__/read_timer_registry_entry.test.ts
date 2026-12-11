@@ -184,6 +184,6 @@ describe('registration', () => {
   it('the schema module has no runtime imports, and timer is required', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'read_timer_registry_entry.schema.ts'), 'utf8');
     expect(src.match(/^import (?!type ).*$/gm) ?? []).toEqual([]);
-    expect((readTimerRegistryEntrySchema as { function: { parameters: { required: string[] } } }).function.parameters.required).toEqual(['timer']);
+    expect((readTimerRegistryEntrySchema as unknown as { function: { parameters: { required: string[] } } }).function.parameters.required).toEqual(['timer']);
   });
 });
