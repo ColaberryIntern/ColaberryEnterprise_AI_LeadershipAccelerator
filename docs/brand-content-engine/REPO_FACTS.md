@@ -30,7 +30,7 @@ the Build Contract was checked with `git cat-file -e origin/main:<path>` and `gi
 | Landing page with a form | WRONG | landingPageCtaPolicy.ts: no form; buttons go to /open-house, /portal/signup, /enroll, /ai-pilot/* |
 | Weekly live moments, Shorts mix, post copy, recap token | OK | weeklyLive/moments/moments.ts, shorts/shortMix.ts, postCopy.ts, recap/recapToken.ts |
 | weekly_live_content_pieces is unused | WRONG | It is in use: services/weeklyLive/content/contentStore.ts and routes/weeklyLivePlanRoutes.ts (WL6.1, the four Shorts for Piyush and Sohail), keyed (session_id, piece_key). Not a fit for per-brand, per-day slots: content_plan_slots stays separate, and BE6.1 reads the Shorts plan through contentStore rather than copying it |
-| SYNAPSE client location | MOVED | VS Code extension outside the repo (live source path in ~/.synapse/full-release.json); board routes under requireBoard |
+| SYNAPSE client location | MOVED | VS Code extension outside the repo. Live source = the folder named by `path` in ~/.synapse/full-release.json (C:/dev/tb-1730, v1.74.1 on 2026-12-11); ~/.claude/tab-board/extension is a stale 1.70.4 copy. Board routes under requireBoard. Build Contract corrected to match |
 | Transcription and video cutting | OK, already present | hire/hireVideoTranscribe.ts (whisper-1); zoom/zoomTranscripts.ts; ffmpeg in backend/Dockerfile |
 | PDF rendering | OK | ops/ticketPdf.ts `renderTicketPdf`, board/boardBriefPdf.ts `renderBriefPdf` |
 | Cron pattern | OK | scheduling/*Crons.ts (America/Chicago), pinned by services/__tests__/cronRegistryReconciliation.test.ts |

@@ -30,7 +30,7 @@ const PLAYBOOK = 'reference/brand-playbook.html (01 - Build kit; screenshot in 0
 
 const gateFacts = [
   'Real CI gates: backend `tsc --noEmit` (NODE_OPTIONS=--max-old-space-size=8192), test-file typecheck, backend jest (read the Test Suites line, not only Tests), frontend typecheck and build, secret scan and route-auth lint',
-  'SYNAPSE tab work: extension gates in C:/Users/ali_m/.claude/tab-board (every `*test.js` suite, the intern and school vsix checks). Build the extension from a clean snapshot of the last shipped SYNAPSE plus only this list\'s changes; the shared tree holds other sessions\' unshipped work',
+  'SYNAPSE tab work: extension gates in the live SYNAPSE source, the folder named by `path` in ~/.synapse/full-release.json (C:/dev/tb-1730, v1.74.1 on 2026-12-11; ~/.claude/tab-board is a stale 1.70.4 copy) (every `*test.js` suite, the intern and school vsix checks). Build the extension from a clean snapshot of the last shipped SYNAPSE plus only this list\'s changes; the shared tree holds other sessions\' unshipped work',
   'Work in a worktree on a branch from origin/main (C:/dev/wt-bce, branch workstream/brand-content-engine); never the OneDrive checkout; never npm install in the worktree',
 ];
 
@@ -67,7 +67,7 @@ const ai = (o) => ({ kind: 'ai', ...o });
 module.exports = {
   bucket: 7463955,
   assigneeId: 17454835,
-  repoName: 'Colaberry Enterprise AI Leadership Accelerator + the SYNAPSE extension (~/.claude/tab-board)',
+  repoName: 'Colaberry Enterprise AI Leadership Accelerator + the SYNAPSE extension (live source: the folder in ~/.synapse/full-release.json)',
   folder: 'Brand Content Engine 2026-12-10',
   subfolders: [
     { key: 'kit', title: '01 - Build kit', files: [KIT_ZIP, kit('CLAUDE_CODE_PROMPT.md'), kit('README.md'), kit('docs/01_PLAN.md'), kit('docs/02_REQUIREMENTS.md'), kit('docs/03_ARCHITECTURE.md'), kit('docs/04_BUILD_PHASES.md'), kit('docs/05_CONTENT_SYSTEM.md'), kit('docs/06_TRACKING_AND_LANDING_PAGE.md'), kit('docs/07_OPEN_DECISIONS.md'), kit('docs/08_YOUTUBE_AND_AVATAR.md'), kit('reference/brand-playbook.html'), kit('seed/brand_profile.json'), kit('seed/weekly_slots.json')] },
@@ -100,7 +100,7 @@ module.exports = {
         'Reading comments on Ali\'s own LinkedIn posts needs a scope the app does not have, so the comment digest (BCE-47) lists YouTube comments only, and only if a read scope is approved. Otherwise it lists links to open.',
         'There is no YouTube publish adapter. The OAuth connector (oauth/providers/youtube.ts) requests youtube.upload, but YouTube is not in LIVE_ADAPTERS, so YouTube always goes to handoff. This matches kit Phase A.',
         'Landing pages have no form of their own (landingPageCtaPolicy.ts, PH1, Ali 2026-11-19). Buttons may go only to app routes whose form requires a phone number (/open-house, /portal/signup, /enroll, /ai-pilot/*). Leads come from POST /api/leads and /api/leads/ingest, and visitors are stitched by visitorTrackingService.resolveIdentity. The kit\'s "form on the landing page" becomes the existing app route with the tracked link carried through (M0 Q7).',
-        'The SYNAPSE client is the VS Code extension in ~/.claude/tab-board/extension, outside this repo. A tab needs an extension page, flavor gating (flavor.js), a backend route under requireBoard in boardRoutes.ts, and a vsix rebuild. It cannot be used on a phone, so the phone approval surface is a web page on the Enterprise admin site (M0 Q2).',
+        'The SYNAPSE client is the VS Code extension outside this repo. Its live source is the folder named by `path` in ~/.synapse/full-release.json (C:/dev/tb-1730, v1.74.1, corrected in BE0.1); ~/.claude/tab-board/extension is a stale 1.70.4 copy and must not be edited. A tab needs an extension page, flavor gating (flavor.js), a backend route under requireBoard in boardRoutes.ts, and a vsix rebuild. It cannot be used on a phone, so the phone approval surface is a web page on the Enterprise admin site (M0 Q2).',
         'Transcription already exists: services/hire/hireVideoTranscribe.ts uses OpenAI whisper-1 with ffmpeg audio extraction. Monday session transcripts already come from Zoom as VTT (services/zoom/zoomTranscripts.ts; memory: fetch through the USER recordings endpoint). ffmpeg is in the backend image (backend/Dockerfile, approved by the DRI 2026-10-18). Neither is a new external service.',
         'Monday recordings: live_sessions.recording_url and zoom_meeting_id, the SessionRecordingIngest cron, and weekly_live_handoffs (recording_uuid, video_mode). No storage for the existing promo videos was found, so the backlog is added by link or upload in BE5.1.',
         'weekly_live_content_pieces is IN USE (corrected in BE0.1): services/weeklyLive/content/contentStore.ts keeps the four weekly Shorts there (WL6.1), keyed (session_id, piece_key). It does not fit per-brand, per-day slots, so content_plan_slots is a new table, and BE6.1 reads the Shorts plan through contentStore.',
@@ -291,7 +291,7 @@ module.exports = {
           what: 'A SYNAPSE page for Ali showing the same Today and This week views and actions, through the BE2.1 board routes. It is visible only to the program\'s approver and polls like the other pages.',
           why: `${REQ}, BCE-19; the kit asks for a Synapse tab.`,
           inputs: ['R0_MOCK.html'],
-          facts: ['Extension at ~/.claude/tab-board/extension; gating by flavor.js (full flavor only); text via textContent only; links open only on our own https host'],
+          facts: ['Extension source: the folder in ~/.synapse/full-release.json (C:/dev/tb-1730 on 2026-12-11; re-read it before editing, never ~/.claude/tab-board); gating by flavor.js (full flavor only); text via textContent only; links open only on our own https host'],
           inScope: ['The extension page and its data module'],
           outOfScope: ['Intern and school flavors'],
           acceptance: ['Appears for Ali only; absent from the intern and school vsix', 'Works at 240, 300 and 520 px with no sideways scroll'],
