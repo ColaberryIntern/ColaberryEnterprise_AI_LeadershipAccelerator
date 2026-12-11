@@ -45,8 +45,17 @@ import { recomputeForEnrollment } from '../../progression/competencyEngine';
 import { evaluateForEnrollment } from '../../progression/promotionService';
 import { classifyError } from '../../../utils/errorClassifier';
 import { getBudgetPerUnitXp } from '../../progression/pointsConfigService';
-import { planStorySpecs, STORY_XP_KEY, commandCenterSpecForProject } from './storyPoints';
+import {
+  planStorySpecs,
+  STORY_XP_KEY,
+  commandCenterSpecForProject,
+  totalUnits,
+  storyPayout,
+  specUnits,
+} from './storyPoints';
 import { connectedDemoMaterializedFor } from '../connectedDemoFlag';
+import { productDemoMaterializedFor } from '../productDemoFlag';
+import { threeSurfaceMaterializedFor } from '../threeSurfaceShape';
 import { award as awardPoints } from '../../pointsService';
 import { env } from '../../../config/env';
 import { parseProgressFile, ProgressParseErrorClass } from './progressContract';
@@ -268,9 +277,10 @@ export async function verifyBuildFromRepo(
    * there found no task and logged `sbp_verification_task_missing` on every run.
    * See `commandCenterSpecForProject`.
    */
+  const commandCenterSpec = await commandCenterSpecForProject(projectId);
   const specs: PlanStorySpec[] = planStorySpecs(
     stored.plan,
-    await commandCenterSpecForProject(projectId),
+    commandCenterSpec,
     /*
      * STORY-900 is judged when, and only when, the board actually carries it. The paragraph above
      * is the precedent: resolved from the project, never assumed from a setting. Had this read the
@@ -278,6 +288,24 @@ export async function verifyBuildFromRepo(
      * and therefore unpaid, which is the same defect one feature further on.
      */
     await connectedDemoMaterializedFor(projectId),
+    /*
+     * STORY-950, resolved the same way and for the same reason: a row the materializer wrote that
+     * this function does not grade is a week of a student's work that nothing verifies and nothing
+     * pays. Reaching the fifth argument meant writing the fourth, and the choice was a resolver
+     * that already exists or a hardcoded `false` asserting something this function never asked.
+     * Zero STORY-950 rows exist today, so this changes no live award.
+     */
+    await productDemoMaterializedFor(projectId),
+    /*
+     * THE SHAPE, resolved the same way and for a sharper reason than pricing.
+     *
+     * Omitted, this defaulted false in every production path, so with `SBP_THREE_SURFACES` on the
+     * student's board row listed the composed nineteen criteria and this function graded against
+     * the old five. STORY-000 would have been verified — and the build marked complete — with the
+     * operating demo and the product demo never written. The three-surface requirement was
+     * enforced in the prompt and nowhere that checks anything.
+     */
+    await threeSurfaceMaterializedFor(projectId, commandCenterSpec?.id ?? null),
   );
 
   let inputs;
@@ -447,29 +475,47 @@ export async function verifyBuildFromRepo(
     });
   }
 
-  // The per-story rate for THIS build: the capstone budget split across the
-  // stories in the published plan. Resolved once per run, before any award, so
-  // every story verified on this run is paid at the same rate even if the plan
-  // is republished mid-run.
+  // The per-UNIT rate for THIS build: the capstone budget split across the
+  // budget units in the published plan. Resolved once per run, before any
+  // award, so every story verified on this run is paid at the same rate even if
+  // the plan is republished mid-run.
   //
-  // Deliberately the PLAN's story count (`specs.length`) and not the count of
-  // stories the student has finished — otherwise the rate would climb as the
-  // build progressed and the first story would be worth less than the last.
+  // Deliberately the PLAN's units and not the units the student has finished —
+  // otherwise the rate would climb as the build progressed and the first story
+  // would be worth less than the last.
+  //
+  // `totalUnits(specs)`, NOT `specs.length`. The two were the same number for
+  // every build that has ever run, so substituting one for the other was
+  // invisible — until STORY-000 began carrying three surfaces in one row, at
+  // which point dividing by the row count paid a third of the credit for the
+  // same deliverables. The budget is split across the WORK the verifier judges,
+  // not across how many rows that work is filed under. See `storyPoints`.
   //
   // Awards already written are never repriced. Evidence records are immutable
-  // and idempotency-keyed, so a plan republished at a different story count
+  // and idempotency-keyed, so a plan republished at a different unit count
   // changes the rate for stories verified from then on and leaves earned XP
   // exactly where it is. That is the intended behaviour: you keep what you
   // earned under the plan you earned it under.
-  const storyAward = await getBudgetPerUnitXp(STORY_XP_KEY, specs.length);
+  const unitsInPlan = totalUnits(specs);
+  const storyAward = await getBudgetPerUnitXp(STORY_XP_KEY, unitsInPlan);
   if (storyAward.reason) {
     log('sbp_verification_award_unset', opts.correlationId, 'partial', {
       projectId,
       reason: storyAward.reason,
       stories_in_plan: specs.length,
+      units_in_plan: unitsInPlan,
       note: 'evidence will be recorded but no Builder XP will move',
     });
   }
+
+  /*
+   * `story_id → units`, so the payout below can be resolved per verdict.
+   *
+   * Built from the SAME `specs` the rate was divided by. Looking the units up any other way —
+   * re-reading the flag, re-deriving the shape — is how the numerator and the denominator come to
+   * disagree, which is the arithmetic this change exists to close.
+   */
+  const unitsByStory = new Map(specs.map((s) => [s.id, specUnits(s)] as const));
 
   const stories: BuildVerificationSummary['stories'] = [];
   const newlyVerified: string[] = [];
@@ -630,6 +676,20 @@ export async function verifyBuildFromRepo(
 
     if (wasVerified || !enrollmentId) continue;
 
+    /*
+     * WHAT THIS STORY PAYS — the per-unit rate times this story's units.
+     *
+     * Through `storyPayout`, the one function the project tree and the Today tile also price
+     * from, because this file's companion states the rule both exist to keep: a number advertised
+     * on a tile has to be the number the student is paid. A multiplication written out here as
+     * well as there is the second definition that rule forbids.
+     *
+     * A verdict for a story that is not in `specs` cannot reach this line — the verdicts are
+     * derived from the specs — but `specUnits` defaults to one anyway, so an unknown id is paid
+     * one unit rather than nothing.
+     */
+    const storyPoints = storyPayout(storyAward.per_unit, { units: unitsByStory.get(verdict.story_id) });
+
     const awarded = await recordEvidence({
       enrollmentId,
       source: 'github_commit',
@@ -639,7 +699,7 @@ export async function verifyBuildFromRepo(
       sourceRef: `${verdict.story_id}@${verdict.commit_sha}`,
       typeSlug: STORY_XP_KEY,
       competencyWeights: STORY_COMPETENCIES,
-      builderXpOverride: storyAward.per_unit,
+      builderXpOverride: storyPoints,
     });
     if (awarded.created) {
       newlyVerified.push(verdict.story_id);
@@ -661,17 +721,17 @@ export async function verifyBuildFromRepo(
     // truth and this is its mirror on a second table. A blip here must not
     // fail a sync whose verification already landed. Logged with an error
     // class so a missed mirror is findable, never silent.
-    if (env.portalPointsAwardEnabled && storyAward.per_unit > 0) {
+    if (env.portalPointsAwardEnabled && storyPoints > 0) {
       try {
         await awardPoints(enrollmentId, {
           eventType: STORY_XP_KEY,
           eventKey: `project:${task.id}`,
-          points: storyAward.per_unit,
+          points: storyPoints,
           metadata: { project_id: projectId, story_id: verdict.story_id, commit_sha: verdict.commit_sha },
         });
       } catch (err) {
         log('sbp_verification_points_award_failed', opts.correlationId, 'failure', {
-          projectId, storyId: verdict.story_id, points: storyAward.per_unit,
+          projectId, storyId: verdict.story_id, points: storyPoints,
           error_class: classifyError(err),
           note: 'evidence and Builder XP are recorded; the HUD points row is missing for this story',
         });

@@ -31,6 +31,11 @@ jest.mock('../../../../models/StudentTask', () => ({
      * completion gate can never revoke a completion. Empty here: these suites are
      * about the loop itself, and A3 is off unless its flag is set. */
     findAll: async () => [],
+    /* The STORY-900 and STORY-950 board lookups. Zero, which is the production
+     * state. Present rather than omitted so those resolvers answer rather than
+     * throwing into their fail-soft path and filling the output with warnings
+     * that have nothing to do with what these suites assert. */
+    count: async () => 0,
   },
 }));
 jest.mock('../../../../models/GitHubConnection', () => ({
@@ -68,6 +73,7 @@ jest.mock('../../../../config/env', () => ({
 import { verifyBuildFromRepo, STORY_XP_KEY, VERIFIER_SOURCE } from '../buildVerificationService';
 import { PROGRESS_SCHEMA_VERSION } from '../progressContract';
 import { COMMAND_CENTER_ACCEPTANCE } from '../../commandCenterStory';
+import { threeSurfaceAcceptance } from '../../threeSurfaceStory';
 
 const PROJECT_ID = '11111111-1111-1111-1111-111111111111';
 const ENROLLMENT_ID = '22222222-2222-2222-2222-222222222222';
@@ -520,5 +526,136 @@ describe('shipping moves your rank', () => {
     expect(summary.rollup.stories_verified).toBe(1);
     expect(summary.rollup.newly_verified).toEqual(['STORY-001']);
     expect(mockMarkVerified).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * THE AWARD ARITHMETIC, ON THE PAY SIDE.
+ *
+ * These cases exist because two mutations survived without them. Reverting this file's
+ * denominator to `specs.length`, and reverting its payout to the flat `storyAward.per_unit`,
+ * both left every suite green: the `storyPoints` suite proves the SHOW side and nothing here
+ * proved the side that moves XP. A fix nothing can fail is not a fix.
+ *
+ * STORY-000 under the three-surface shape is one row carrying three surfaces' work. The budget
+ * must be divided by the units and the row must be paid its units, or folding three rows into
+ * one is a pay cut dressed as a refactor: measured at an 800-point budget and a 14-story median
+ * plan, 53 where the three rows paid 141.
+ */
+describe('verifyBuildFromRepo — the budget is split across UNITS, not rows', () => {
+  const COMPOSED = threeSurfaceAcceptance();
+
+  /** A progress.json claiming STORY-000, against whichever criteria list the board shows. */
+  const claim = (criteria: readonly string[]): string => JSON.stringify({
+    schema_version: PROGRESS_SCHEMA_VERSION,
+    stories: [{ id: 'STORY-000', criteria: criteria.map((text) => ({ text, passed: true })) }],
+  });
+
+  const story000Commit = 'STORY-000: all three surfaces\n\nStory: STORY-000';
+
+  /**
+   * Put the board in one shape or the other.
+   *
+   * The SHAPE lives in the row's criteria column, which is the whole point of resolving it from
+   * the project rather than from the env flag — so these cases set a row, not a setting.
+   */
+  const board = (shape: 'three-surface' | 'old') => {
+    mockTaskFindOne.mockImplementation(async ({ where }: any) => (
+      where.story_id === 'STORY-000' && shape === 'three-surface'
+        ? { ...taskRow('STORY-000'), acceptance: COMPOSED }
+        : taskRow(where.story_id)
+    ));
+  };
+
+  it('divides by units: two plan stories plus a three-surface STORY-000 is FIVE, not three', async () => {
+    board('three-surface');
+    const summary = await verifyBuildFromRepo(PROJECT_ID, {
+      fetchImpl: githubFetch({ progress: claim(COMPOSED), commitMessage: story000Commit }),
+    });
+
+    expect(summary.ok).toBe(true);
+    expect(mockGetBudgetPerUnitXp).toHaveBeenCalledWith(STORY_XP_KEY, 5);
+  });
+
+  it('pays the three-surface story its THREE units, on both ledgers', async () => {
+    board('three-surface');
+    // 800 across five units.
+    mockGetBudgetPerUnitXp.mockResolvedValue({ per_unit: 160, budget: 800, reason: null });
+
+    const summary = await verifyBuildFromRepo(PROJECT_ID, {
+      fetchImpl: githubFetch({ progress: claim(COMPOSED), commitMessage: story000Commit }),
+    });
+
+    expect(summary.rollup.newly_verified).toEqual(['STORY-000']);
+    // Builder XP (xp_events) ...
+    expect(mockRecordEvidence).toHaveBeenCalledWith(expect.objectContaining({
+      sourceRef: `STORY-000@${SHA}`,
+      builderXpOverride: 480,
+    }));
+    // ... and the HUD ledger (student_points_events), at the SAME number. The two moving in
+    // step is the rule this file's companion exists to keep.
+    expect(mockAwardPoints).toHaveBeenCalledWith(ENROLLMENT_ID, expect.objectContaining({
+      points: 480,
+    }));
+  });
+
+  it('grades the NINETEEN criteria the board shows, not the five the old constant holds', async () => {
+    // The sharper half of the defect. With the shape unresolved, this function graded STORY-000
+    // against COMMAND_CENTER_ACCEPTANCE while the student's checklist listed all three surfaces:
+    // building the Command Center alone would have verified the story and completed the build
+    // with neither demo written.
+    board('three-surface');
+    const summary = await verifyBuildFromRepo(PROJECT_ID, {
+      fetchImpl: githubFetch({ progress: claim(COMPOSED), commitMessage: story000Commit }),
+    });
+
+    const story = summary.stories.find((s) => s.story_id === 'STORY-000')!;
+    expect(story.criteria_total).toBe(COMPOSED.length);
+    expect(COMPOSED.length).toBeGreaterThan(COMMAND_CENTER_ACCEPTANCE.length);
+    expect(story.state).toBe('verified');
+  });
+
+  it('refuses the story when only the Command Center surface is claimed', async () => {
+    // The same assertion from the other direction, which is the one that would have caught the
+    // defect: claiming the old five against a three-surface board must NOT verify.
+    board('three-surface');
+    const summary = await verifyBuildFromRepo(PROJECT_ID, {
+      fetchImpl: githubFetch({ progress: claim(COMMAND_CENTER_ACCEPTANCE), commitMessage: story000Commit }),
+    });
+
+    const story = summary.stories.find((s) => s.story_id === 'STORY-000')!;
+    expect(story.state).not.toBe('verified');
+    expect(summary.rollup.newly_verified).toEqual([]);
+    expect(mockRecordEvidence).not.toHaveBeenCalled();
+  });
+
+  it('leaves the old shape paying exactly what it pays today', async () => {
+    // The control. A suite that only asserted the new shape would pass with units hardcoded to
+    // three for every story, which would overpay every build on the platform.
+    board('old');
+    mockGetBudgetPerUnitXp.mockResolvedValue({ per_unit: 266, budget: 800, reason: null });
+
+    const summary = await verifyBuildFromRepo(PROJECT_ID, {
+      fetchImpl: githubFetch({ progress: claim(COMMAND_CENTER_ACCEPTANCE), commitMessage: story000Commit }),
+    });
+
+    expect(summary.rollup.newly_verified).toEqual(['STORY-000']);
+    // Two plan stories plus one one-unit STORY-000.
+    expect(mockGetBudgetPerUnitXp).toHaveBeenCalledWith(STORY_XP_KEY, 3);
+    expect(mockRecordEvidence).toHaveBeenCalledWith(expect.objectContaining({ builderXpOverride: 266 }));
+    expect(mockAwardPoints).toHaveBeenCalledWith(ENROLLMENT_ID, expect.objectContaining({ points: 266 }));
+  });
+
+  it('pays an ORDINARY plan story one unit even on a three-surface build', async () => {
+    // The units belong to the story that carries three surfaces, not to the build.
+    board('three-surface');
+    mockGetBudgetPerUnitXp.mockResolvedValue({ per_unit: 160, budget: 800, reason: null });
+
+    await verifyBuildFromRepo(PROJECT_ID, { fetchImpl: githubFetch() });
+
+    expect(mockRecordEvidence).toHaveBeenCalledWith(expect.objectContaining({
+      sourceRef: `STORY-001@${SHA}`,
+      builderXpOverride: 160,
+    }));
   });
 });
