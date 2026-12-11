@@ -21,7 +21,11 @@ export function countPdfPages(pdf: Buffer): number {
   return (pdf.toString('latin1').match(/\/Type\s*\/Page(?![a-z])/g) || []).length;
 }
 
-export async function renderTicketPdf(html: string, opts: { maxPages?: number } = {}): Promise<Buffer> {
+/**
+ * `size` (BE3.5): a fixed page size with no margin, e.g. LinkedIn carousel slides at 1080 x 1350 px. Omitted, the
+ * render is the Letter page with 10 mm margins every existing caller gets.
+ */
+export async function renderTicketPdf(html: string, opts: { maxPages?: number; size?: { width: string; height: string } } = {}): Promise<Buffer> {
   const { chromium } = await import('playwright');
   // ARTIFACT_CHROMIUM: a local browser for dev machines where Playwright's own chromium is not downloaded (the
   // closeout.js convention). Unset in production, where the image's chromium is used.
@@ -35,7 +39,10 @@ export async function renderTicketPdf(html: string, opts: { maxPages?: number } 
       const page = await browser.newPage({ viewport: { width: 1000, height: 1300 } });
       await page.route('**/*', (route) => route.abort());
       await page.setContent(html, { waitUntil: 'load', timeout: PDF_TIMEOUT_MS });
-      return Buffer.from(await page.pdf({ format: 'Letter', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } }));
+      const layout = opts.size
+        ? { width: opts.size.width, height: opts.size.height, margin: { top: '0', bottom: '0', left: '0', right: '0' } }
+        : { format: 'Letter' as const, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } };
+      return Buffer.from(await page.pdf({ ...layout, printBackground: true }));
     })();
     const limit = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new TicketPdfError('TimeoutError', 'The ticket PDF took too long to render.')), PDF_TIMEOUT_MS);
