@@ -60,7 +60,7 @@ ${list(v.do_not)}
 RULES, in order of importance:
 1. Never state a fact that is not in SOURCE. Every sentence that contains a number, a name or a date must appear in "sources" with the SOURCE line it came from, copied exactly.
 2. If a fact the post needs is not in SOURCE, write a [placeholder] in square brackets instead, e.g. [number of steps]. Never guess.
-3. No URLs or links. No call to action: the system adds it. No emojis. No em-dashes. Never the word "free".
+3. No URLs or links. No call to action: the system adds it. No emojis. No em-dashes. Never say anything costs nothing (the brand rules refuse that word).
 4. Never name a person or a company other than Colaberry unless SOURCE names them.
 5. Nothing about pricing, guarantees, hiring outcomes or partnerships. Never present Colaberry Training as a source of talent or staff for businesses.
 6. At most 3 hashtags, in "hashtags", not in the body.
