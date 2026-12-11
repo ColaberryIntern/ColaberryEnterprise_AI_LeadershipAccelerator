@@ -130,6 +130,9 @@ describe('POST decides once', () => {
     expect(again.status).toBe(410);
     expect(again.text).toContain('already used');
     expect(approve).toHaveBeenCalledTimes(1);
+    const get = await request(app(deps)).get(`/api/content-action/${raw}`);
+    expect(get.status).toBe(410);
+    expect(get.text).not.toContain('<form'); // a used link never shows a live button
   });
 
   it('concurrent double POST: exactly one decision', async () => {
@@ -174,6 +177,13 @@ describe('POST decides once', () => {
     state.itemId = 'other';
     expect((await decideActionToken(raw, deps, NOW)).status).toBe('stale');
     expect(approve).not.toHaveBeenCalled();
+  });
+
+  it('a malformed token never reaches the database', async () => {
+    const { deps } = setup();
+    const find = jest.spyOn(deps.store, 'findByHash');
+    for (const t of ['short', 'x'.repeat(42) + '!', 'y'.repeat(44)]) expect((await inspectActionToken(t, deps, NOW)).status).toBe('unknown');
+    expect(find).not.toHaveBeenCalled();
   });
 
   it('a forged or malformed token is refused without a lookup that could match', async () => {
@@ -245,6 +255,16 @@ describe('rate limit and mounting', () => {
     const a = app(deps, () => NOW, 3);
     for (let i = 0; i < 3; i += 1) expect((await request(a).get(`/api/content-action/${raw}`)).status).toBe(200);
     expect((await request(a).get(`/api/content-action/${raw}`)).status).toBe(429);
+  });
+
+  it('POST is rate limited too (429), and the limited request decides nothing', async () => {
+    const { deps, approve, mint } = setup();
+    const a = app(deps, () => NOW, 2);
+    const raw = await mint();
+    await request(a).get(`/api/content-action/${raw}`);
+    await request(a).get(`/api/content-action/${raw}`);
+    expect((await request(a).post(`/api/content-action/${raw}`)).status).toBe(429);
+    expect(approve).not.toHaveBeenCalled();
   });
 
   it('is mounted only while the engine flag is on', () => {
