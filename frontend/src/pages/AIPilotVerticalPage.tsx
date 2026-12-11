@@ -5,12 +5,13 @@ import { captureCampaignFromURL } from '../services/campaignAttributionService';
 import SEOHead from '../components/SEOHead';
 import PhoneConsentCheckbox from '../components/PhoneConsentCheckbox';
 import { phoneProblem } from '../utils/phone';
+import { AI_PILOT_PRICE } from '../config/claimsRegistry';
 
 // Config-driven vertical variants of the AI ROI Pilot landing page. One component,
 // many verticals (DRY). Each variant has its own URL and lead attribution
 // (source / form_type = variant.slug) so we can compare conversion by vertical.
-// The offer (6-week pilot, $2,500, continuation ladder, form) is shared; only the
-// hero, pains, "what we'd build", and proof are vertical-specific.
+// The offer (6-week pilot, `pricing.aiPilot`, continuation ladder, form) is shared; only
+// the hero, pains, "what we'd build", and proof are vertical-specific.
 
 const DARK = {
   bg: '#0f1219', bgCard: '#1a1f2e', border: '#2d3748', text: '#e2e8f0',
@@ -28,7 +29,7 @@ const VARIANTS: Record<string, Variant> = {
   transport: {
     slug: 'ai-pilot-transport',
     seoTitle: 'AI ROI Pilot for Transportation & Logistics | Colaberry',
-    seoDesc: 'A 6-week AI pilot for transportation and logistics owners. Auto-quote loads, catch after-hours bookings, $2,500 credited forward.',
+    seoDesc: `A 6-week AI pilot for transportation and logistics owners. Auto-quote loads, catch after-hours bookings, ${AI_PILOT_PRICE} credited forward.`,
     hero: 'Your quoting and dispatch should not depend on you being awake.',
     sub: 'A done-with-you AI pilot for transportation and logistics owners. Six weeks, one real working system.',
     audience: 'Built for owners of 5 to 50 person transportation, logistics, courier, and delivery companies.',
@@ -48,7 +49,7 @@ const VARIANTS: Record<string, Variant> = {
   construction: {
     slug: 'ai-pilot-construction',
     seoTitle: 'AI ROI Pilot for Construction & Trades | Colaberry',
-    seoDesc: 'A 6-week AI pilot for construction and trades owners. Draft estimates from RFQs, auto-follow-up on bids, $2,500 credited forward.',
+    seoDesc: `A 6-week AI pilot for construction and trades owners. Draft estimates from RFQs, auto-follow-up on bids, ${AI_PILOT_PRICE} credited forward.`,
     hero: 'Win more bids without hiring an estimator.',
     sub: 'A done-with-you AI pilot for construction and trades owners. Six weeks, one real working system.',
     audience: 'Built for owners of 5 to 50 person construction, contracting, manufacturing, and trades businesses.',
@@ -68,7 +69,7 @@ const VARIANTS: Record<string, Variant> = {
   care: {
     slug: 'ai-pilot-care',
     seoTitle: 'AI ROI Pilot for Clinics & Care Providers | Colaberry',
-    seoDesc: 'A 6-week AI pilot for clinics, therapy practices, and senior care. Handle intake and scheduling around the clock, $2,500 credited forward.',
+    seoDesc: `A 6-week AI pilot for clinics, therapy practices, and senior care. Handle intake and scheduling around the clock, ${AI_PILOT_PRICE} credited forward.`,
     hero: 'Free your front desk from the phones.',
     sub: 'A done-with-you AI pilot for clinics and care providers. Six weeks, one real working system.',
     audience: 'Built for owners of 5 to 50 person clinics, therapy practices, senior care, and health services.',
@@ -166,7 +167,7 @@ function AIPilotVerticalPage({ variantKey }: { variantKey: keyof typeof VARIANTS
             </div>
             <h1 className="display-4 fw-bold mb-3" style={{ color: '#fff' }}>{v.hero}</h1>
             <p className="lead mb-4" style={{ color: DARK.textMuted, fontSize: '1.25rem' }}>
-              {v.sub} <strong style={{ color: '#fff' }}>$2,500, credited toward whatever we build next.</strong>
+              {v.sub} <strong style={{ color: '#fff' }}>{AI_PILOT_PRICE}, credited toward whatever we build next.</strong>
             </p>
             <div className="d-flex justify-content-center gap-3 flex-wrap">
               <a href="#start" className="btn btn-lg fw-bold px-4" style={{ background: DARK.accent, color: DARK.bg, border: 'none' }}>Start your pilot</a>
@@ -219,7 +220,7 @@ function AIPilotVerticalPage({ variantKey }: { variantKey: keyof typeof VARIANTS
             </div>
             <div className="text-center mt-5">
               <div className="d-inline-block p-4 rounded-3" style={{ background: 'rgba(104,211,145,0.08)', border: '1px solid rgba(104,211,145,0.25)' }}>
-                <span style={{ color: DARK.green, fontWeight: 700, fontSize: '1.6rem' }}>$2,500</span>
+                <span style={{ color: DARK.green, fontWeight: 700, fontSize: '1.6rem' }}>{AI_PILOT_PRICE}</span>
                 <span style={{ color: DARK.text, marginLeft: 10 }}>for the full 6-week pilot.</span>
                 <div className="small mt-1" style={{ color: DARK.textMuted }}>
                   100% credited toward your first months if you continue. If we cannot find a worthwhile win, we tell you up front.
