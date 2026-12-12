@@ -8,7 +8,7 @@
  * `progressSeeds` and nothing else, so with the shape on:
  *
  *   - the board row carried a 64,466-character brief covering all three
- *     surfaces and all 19 criteria, and
+ *     surfaces and every criterion, and
  *   - `docs/stories/STORY-000.md` came out byte-identical to the one-surface
  *     version: 50,177 characters about one of the three.
  *
@@ -66,7 +66,7 @@ const three = (writeAccess?: 'push' | 'pull_only' | null) =>
   threeSurfaceStoryDoc(pilot, null, { writeAccess });
 
 describe('the three-surface document describes three surfaces', () => {
-  it('carries every one of the 19 criteria, verbatim', () => {
+  it('carries every one of the criteria, verbatim', () => {
     const doc = three('push');
     const criteria = threeSurfaceAcceptance();
     expect(criteria).toHaveLength(
@@ -129,7 +129,7 @@ describe('the three-surface document describes three surfaces', () => {
 });
 
 describe('the pasteable seed block is the graded wording, not a paraphrase', () => {
-  it('parses, and produces ZERO unrecognised criteria against the real 19-criterion spec', () => {
+  it('parses, and produces ZERO unrecognised criteria against the real composed spec', () => {
     const parsed = parseProgressFile(threeSurfaceProgressSeedBlock());
     if (!parsed.ok) throw new Error(`block did not parse: ${parsed.reason}`);
 
@@ -143,7 +143,7 @@ describe('the pasteable seed block is the graded wording, not a paraphrase', () 
     expect(verdict.criteria_passed).toBe(0);
   });
 
-  it('a student who flips every flag on the copied block verifies all 19', () => {
+  it('a student who flips every flag on the copied block verifies every one', () => {
     // Proves the block is a working starting point rather than a dead end: the
     // only thing standing between the pasted file and a full verdict is the work.
     const ticked = JSON.parse(threeSurfaceProgressSeedBlock());
@@ -158,7 +158,7 @@ describe('the pasteable seed block is the graded wording, not a paraphrase', () 
     expect(verdict.unrecognised_criteria).toEqual([]);
   });
 
-  it('starts every one of the 19 at false - a pre-ticked copyable block is an instruction', () => {
+  it('starts every one at false - a pre-ticked copyable block is an instruction', () => {
     const block = JSON.parse(threeSurfaceProgressSeedBlock());
     expect(block.stories).toHaveLength(1);
     expect(block.stories[0].id).toBe(COMMAND_CENTER_STORY_ID);

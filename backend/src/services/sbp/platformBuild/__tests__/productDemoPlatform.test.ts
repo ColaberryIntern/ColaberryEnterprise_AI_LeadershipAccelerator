@@ -20,10 +20,17 @@ import {
   checkUpload, checkProductDemo, PLATFORM_BUILD_MAX_PRODUCT_DEMO_BYTES, PRODUCT_DEMO_UPLOAD_PATH,
 } from '../uploadContract';
 import { platformProductDemoPrompt, PLATFORM_BUILD_DONE } from '../prompts';
+import { ENTERPRISE_LOCKUP_HTML } from '../../colaberryMark';
 import { resolveServePath } from '../serveMap';
 import { platformBuildForPortal } from '../portalView';
 
-const PAGE = '<!doctype html><html><head><title>pd</title></head><body><svg></svg></body></html>';
+/*
+ * Carries the Colaberry Enterprise lockup, because since 2026-12-12 a product demo without it is
+ * refused: the brief supplies the geometry and the contract checks for it, after a page shipped
+ * with an invented glyph beside our name. A fixture that still passed without the mark would be
+ * testing a contract this repository no longer has.
+ */
+const PAGE = `<!doctype html><html><head><title>pd</title></head><body>${ENTERPRISE_LOCKUP_HTML}<svg></svg></body></html>`;
 const cc = { 'index.html': '<!doctype html><html><body>cc</body></html>' };
 
 describe('upload: the product demo is optional and judged on its own', () => {
@@ -86,9 +93,15 @@ describe('the brief the builder is given', () => {
     expect(p).toContain('250,000 bytes');
   });
 
-  it('links the demo only: a client is never sent to the Command Center', () => {
+  it('links BOTH other surfaces, at the paths that resolve here', () => {
+    // REVERSED 2026-12-12. This test used to assert the opposite, pinning Ali's 29 Nov rule that
+    // a client is shown the demo but never the Command Center. He reversed it after the first
+    // enterprise run: "yes link the command center too". The old rule also contradicted
+    // PRODUCT_DEMO_ACCEPTANCE, which requires both links, so no platform product demo could pass
+    // its own graded criterion. Kept rather than deleted so the reversal is visible in the suite.
     expect(p).toContain('`../demo/`');
-    expect(p).toMatch(/Do NOT link to the Command Center/);
+    expect(p).toContain('the Command Center as `../`');
+    expect(p).not.toMatch(/Do NOT link to the Command Center/);
   });
 
   it('wears the Enterprise chrome, never the training red, and guesses no client colors', () => {

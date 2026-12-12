@@ -426,9 +426,33 @@ export async function generateStagedPlan(opts: StagedOptions): Promise<StagedRes
   ), requirements);
   const storyCount = new Map<string, number>();
   for (const s of stories) storyCount.set(s.release, (storyCount.get(s.release) ?? 0) + 1);
+  /*
+   * `form_factor` is carried through from the extraction stage, and its absence is said out loud.
+   *
+   * THE DEFECT THIS LINE FIXES. This object is assembled by hand, so every field the extraction
+   * stage does not return is a field no staged plan has - and the staged path is the default
+   * (`SBP_STAGED_GENERATION ?? 'on'`). `form_factor` was added to `BUILD_PLAN_JSON_SCHEMA.required`
+   * on 2026-12-11 and was still absent from all 167 stored plans on 2026-12-12, because the only
+   * call that sends that whole schema is the single-shot path nobody runs. `BuildPlan.form_factor`
+   * is optional, so tsc had nothing to say. The product demo brief read the gap faithfully and
+   * told the runner the product was "Not established"; the deck then never said what was being
+   * built, which is what Ali reported.
+   *
+   * Spread rather than assigned, so an extraction that returned nothing leaves the key ABSENT
+   * instead of present-and-null. `planFormFactor` draws that distinction on purpose: absent means
+   * we never asked, `undecided` means we asked and it was not knowable, and a reader must never
+   * see the two as the same thing.
+   */
+  const formFactor = extracted.requirements.form_factor;
+  if (formFactor == null) {
+    log('sbp_staged_generation_no_form_factor', correlationId, 'partial', {
+      model, reason: 'extraction returned no form_factor; the plan will read as Not established',
+    });
+  }
   const plan: BuildPlan = {
     project_name: extracted.requirements.project_name,
     descriptor: extracted.requirements.descriptor,
+    ...(formFactor ? { form_factor: formFactor } : {}),
     requirements,
     releases: paceReleases(outline.releases, storyCount),
     stories,
