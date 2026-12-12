@@ -18,7 +18,7 @@ async function requestSnapshot(id: string): Promise<RequestSnapshot | null> {
   const row = await ChangeRequest.findByPk(id);
   if (!row) return null;
   const r = row.get({ plain: true }) as unknown as { id: string; kind: string; status: string; approved_by_identity: string | null;
-    approved_at: Date | null; declined_reason: string | null };
+    approved_at: Date | null; declined_reason: string | null; requested_by_identity: string };
   const { default: Decision } = await import('../../models/AgentDomainToolRequestDecision');
   const decisions: DecisionLike[] = (await Decision.findAll({ where: { change_request_id: id }, order: [['decided_at', 'ASC']] }))
     .map((d) => ({ id: String(d.id), verb: String(d.verb), by: String(d.decided_by_identity), at: iso(d.decided_at),
@@ -38,7 +38,7 @@ async function requestSnapshot(id: string): Promise<RequestSnapshot | null> {
     }
   }
   return { id, kind, status: r.status, decidedBy: r.approved_by_identity, decidedAt: r.approved_at ? iso(r.approved_at) : null,
-    declinedReason: r.declined_reason, decisions, messages, scaffoldHtml };
+    declinedReason: r.declined_reason, decisions, messages, scaffoldHtml, requestedBy: r.requested_by_identity };
 }
 
 async function govSnapshot(projectId: string, lines: Promise<Map<string, import('./boardGovService').GovContractLine>>): Promise<GovSnapshot | null> {
@@ -85,5 +85,6 @@ export async function syncDeps(): Promise<SyncDeps> {
     marketplace: async (t) => (await import('../marketplace/marketplaceSyncIo')).syncTicketForJob(t),
     post: async (todoId, html) => { await ops.postComment(todoId, html); },
     complete: (todoId) => ops.completeTodo(todoId),
+    assign: (todoId, ownerEmail, dueOn, followerEmail) => ops.assignTodo(todoId, ownerEmail, dueOn, followerEmail ?? undefined),
   };
 }

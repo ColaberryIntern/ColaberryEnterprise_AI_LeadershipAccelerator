@@ -53,3 +53,23 @@ describe('toAllRequest', () => {
       requested_at: null, updated_at: null, last_verb: null })).toMatchObject({ kind: 'change', stage: 'closed', requestedAt: null, changedAt: null });
   });
 });
+
+describe('owner on an approved change request (CC-20261212-knae)', () => {
+  const base = { id: 'c9', kind: 'change', title: 'Add task one', domain_key: 'sales', status: 'approved', requested_by_identity: 'vee@x.com',
+    requested_at: '2026-12-07T15:46:58Z', updated_at: '2026-12-08T11:59:23Z', last_verb: null, approved_by_identity: 'ali@colaberry.com' };
+
+  it('owner is the approver; the due day is 3 working days (Central) after the sync assigned them', () => {
+    // Friday 11 Dec, 18:00 Central -> Wednesday 16 Dec.
+    expect(toAllRequest({ ...base, owner_assigned_at: '2026-12-12T00:00:00Z' })).toMatchObject({ owner: 'ali@colaberry.com', ownerDueOn: '2026-12-16' });
+  });
+  it('before the sync has assigned anyone: the owner is known, the due day is not yet', () => {
+    expect(toAllRequest({ ...base, owner_assigned_at: null })).toMatchObject({ owner: 'ali@colaberry.com', ownerDueOn: null });
+  });
+  it('no owner on a tool, a submitted or declined request, or a request with no approver', () => {
+    for (const r of [{ ...base, kind: 'tool' }, { ...base, status: 'submitted', approved_by_identity: null }, { ...base, status: 'declined' }, { ...base, approved_by_identity: null }]) {
+      const out = toAllRequest(r);
+      expect(out.owner).toBeUndefined();
+      expect(out.ownerDueOn).toBeUndefined();
+    }
+  });
+});

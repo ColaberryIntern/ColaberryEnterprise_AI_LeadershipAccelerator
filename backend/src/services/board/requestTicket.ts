@@ -10,7 +10,9 @@
  *             list and the request tracker. It is NOT posted as a thread message: a team-authored message would flip the
  *             request to "waiting on the intern" (stageOf, team_wrote_last) when nothing was asked of them.
  *   events    decisions, replies, resubmits, the build scaffold on approval and the decline note are posted later by the
- *             sync job (services/board/ticketSync), each once.
+ *             sync job (services/board/ticketSync), each once. An approved CHANGE request also gets ONE owner (the approver):
+ *             the sync re-assigns the to-do to them alone, due in 3 working days, the intern still following
+ *             (CC-20261212-knae, services/board/requestOwner).
  *
  * Idempotency, in order: (1) the stored ticket; (2) a ticket opened before the store existed, found in Basecamp by the
  * request id in its description (PR #4633's tickets and the Enterprise build handoff's), adopted into the store; (3) open a
