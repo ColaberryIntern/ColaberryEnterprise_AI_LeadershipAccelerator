@@ -7,6 +7,8 @@ import { isProgramProducer } from '../services/brandContent/producerRule';
 import { isProgramApprover, type AdminPayload } from '../services/brandContent/approverRule';
 import type { VideoStore } from '../services/brandContent/videoLibrary';
 import type { CrossPostOutcome } from '../services/brandContent/crossPost';
+import { recordYoutubeUrl, setYoutubeChannel, sqlChannelWriter, sqlHandoffStore, type HandoffStore } from '../services/brandContent/youtubeHandoff';
+import { youtubeAuthor, type OembedResult } from '../services/brandContent/youtubeOembed';
 import { addDays, isoWeekday } from '../services/brandContent/zonedTime';
 import { centralDateKey } from '../services/centralDate';
 import { logFailure, sendValidated } from './campusRoutes';
@@ -31,13 +33,23 @@ const MasterIn = z.union([
   z.object({ url: z.string().trim().min(1).max(2048) }).strict(),
 ]);
 
+const PackageOut = z.object({
+  title: z.string(), description: z.string(), tags: z.array(z.string()), playlist: z.string().nullable(), thumbnail_brief: z.string(),
+  altered_or_synthetic: z.boolean(), made_for_kids: z.literal(false), chapters: z.array(z.object({ at: z.string(), title: z.string() }).strict()),
+  tracked_link: z.string().nullable(),
+}).strict();
 const BriefOut = z.object({
   id: z.string(), local_date: z.string(), slot_key: z.string(), series_name: z.string(), host: z.enum(['real', 'avatar']),
   format: z.enum(['short', 'long_form']), script_kind: z.enum(['script', 'outline']), script: z.string(), hook: z.string(),
   on_screen_text: z.array(z.string()), length_s_min: z.number(), length_s_max: z.number(), aspect_ratio: z.string(),
   next_step: z.string(), source_links: z.array(z.string()), due_date: z.string(), disclosure_line: z.string().nullable(),
-  status: z.enum(['ready', 'delivered']), master_asset_id: z.string().nullable(), delivered_at: z.string().nullable(),
+  status: z.enum(['ready', 'delivered', 'published']), master_asset_id: z.string().nullable(), delivered_at: z.string().nullable(),
+  package: PackageOut.nullable(), checklist: z.array(z.object({ step: z.string(), value: z.string().nullable() }).strict()),
+  youtube_url: z.string().nullable(),
 }).strict();
+const UrlIn = z.object({ url: z.string().trim().min(1).max(2048) }).strict();
+const ChannelOut = z.object({ channel: z.object({ handle: z.string(), channel_url: z.string() }).strict().nullable() }).strict();
+const YoutubeOut = z.object({ brief_id: z.string(), youtube_url: z.string(), youtube_video_id: z.string(), already: z.boolean() }).strict();
 const ListOut = z.object({ week_start: z.string(), briefs: z.array(BriefOut) }).strict();
 const CrossPostOut = z.object({
   linkedin: z.enum(['attached', 'already_attached', 'no_post', 'not_editable', 'link_master', 'no_master', 'error']),
@@ -66,6 +78,10 @@ export interface ProducerRouterDeps {
   now?: () => Date;
   /** BE6.3: package the delivered master for YouTube and attach it to the slot's LinkedIn post. Unset: skipped. */
   crossPost?: (brandId: string, briefId: string) => Promise<CrossPostOutcome | null>;
+  /** BE6.4: the YouTube handoff store, the channel writer and the oEmbed owner lookup. Defaults: Postgres and YouTube. */
+  handoff?: HandoffStore;
+  channelWriter?: { set(brandId: string, handle: string, channelUrl: string, by: string | null): Promise<void> };
+  youtubeAuthor?: (videoUrl: string) => Promise<OembedResult>;
 }
 
 type CrossPostView = z.infer<typeof CrossPostOut>;
@@ -113,6 +129,48 @@ export function makeProducerRouter(base: string, guard: RequestHandler, deps: Pr
       const briefs = await producerBriefs(ctx.program.brand_id, monday, addDays(monday, 13), deps.store);
       sendValidated(res, ListOut, { week_start: monday, briefs }, event('read'));
     } catch (err) { refuse(res, err, 'read'); }
+  });
+
+  // BE6.4: the brand's YouTube channel. Anyone on the page sees it; only the approver sets it.
+  router.get(`${base}/channel`, guard, async (req, res) => {
+    try {
+      const ctx = await front(req, res);
+      if (!ctx) return;
+      sendValidated(res, ChannelOut, { channel: await (deps.handoff ?? sqlHandoffStore).channel(ctx.program.brand_id) }, event('channel_read'));
+    } catch (err) { refuse(res, err, 'channel_read'); }
+  });
+
+  router.put(`${base}/channel`, guard, async (req, res) => {
+    try {
+      const body = UrlIn.safeParse(req.body ?? {});
+      if (!body.success) { res.status(400).json({ error: 'Send url: the channel address', error_class: 'ValidationError' }); return; }
+      const ctx = await front(req, res);
+      if (!ctx) return;
+      if (ctx.actor.role !== 'approver') { res.status(403).json({ error: 'Only the approver sets the brand\'s YouTube channel', error_class: 'NotApprover' }); return; }
+      const channel = await setYoutubeChannel(ctx.program.brand_id, body.data.url, ctx.actor.adminId, deps.channelWriter ?? sqlChannelWriter);
+      sendValidated(res, ChannelOut, { channel }, event('channel_set'));
+    } catch (err) { refuse(res, err, 'channel_set'); }
+  });
+
+  // BE6.4 (BCE-45): paste the published YouTube URL back. Published only when it is a video on the brand's channel.
+  router.post(`${base}/:briefId/youtube`, guard, async (req, res) => {
+    try {
+      const id = Id.safeParse(req.params.briefId);
+      if (!id.success) { res.status(400).json({ error: 'briefId must be a UUID', error_class: 'ValidationError' }); return; }
+      const body = UrlIn.safeParse(req.body ?? {});
+      if (!body.success) { res.status(400).json({ error: 'Send url: the published video address', error_class: 'ValidationError' }); return; }
+      const ctx = await front(req, res);
+      if (!ctx) return;
+      const out = await recordYoutubeUrl(
+        { brandId: ctx.program.brand_id, briefId: id.data, url: body.data.url, actorAdminId: ctx.actor.adminId },
+        deps.handoff ?? sqlHandoffStore, deps.youtubeAuthor ?? ((u) => youtubeAuthor(u)),
+      );
+      console.log(JSON.stringify({
+        timestamp: new Date().toISOString(), level: 'info', service: 'brand_content', event: event('youtube_recorded'), outcome: 'success',
+        context: { brand_id: ctx.program.brand_id, brief_id: id.data, video_id: out.youtube_video_id, already: out.already, role: ctx.actor.role },
+      }));
+      sendValidated(res, YoutubeOut, out, event('youtube'));
+    } catch (err) { refuse(res, err, 'youtube'); }
   });
 
   router.post(`${base}/:briefId/master`, guard, async (req, res) => {

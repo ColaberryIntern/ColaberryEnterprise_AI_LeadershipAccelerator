@@ -16,7 +16,10 @@ import { sequelize } from '../config/database';
  * - video_briefs (BE6.1): one producer brief per planned video slot. UNIQUE (brand_id, local_date, slot_key) lets the
  *   brief job run twice. A CHECK keeps an avatar brief from being released unless the approved script is the current one.
  *   BE6.2 adds the producer's finished master (master_asset_id, delivered_by, delivered_at) to its CREATE: the table has
- *   never existed in production, so no ALTER is needed. BE6.3 adds the YouTube package (package JSONB) the same way.
+ *   never existed in production, so no ALTER is needed. BE6.3 adds the YouTube package (package JSONB) the same way, and
+   BE6.4 the YouTube record (youtube_url, youtube_video_id, who and when, status 'published'), unique per brand and video.
+ * - brand_youtube_channels (BE6.4): the brand's own YouTube channel, one per brand. A pasted YouTube URL is accepted
+   only when the video is on this channel. A table of its own for the same reason as the producers.
  * - brand_content_producers (BE6.2): who produces a brand's videos, one row per (brand, admin). A table of its own, not a
  *   column on brand_content_programs, because that table is live and the Build Contract forbids altering it.
  *
@@ -199,7 +202,7 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      due_date DATE NOT NULL,
      disclosure_line TEXT,
      blocked_topics JSONB NOT NULL DEFAULT '[]'::jsonb,
-     status VARCHAR(16) NOT NULL CHECK (status IN ('waiting_on_ali', 'ready', 'delivered', 'cancelled')),
+     status VARCHAR(16) NOT NULL CHECK (status IN ('waiting_on_ali', 'ready', 'delivered', 'published', 'cancelled')),
      script_approved_hash CHAR(64),
      script_approved_by UUID,
      script_approved_at TIMESTAMPTZ,
@@ -207,12 +210,18 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      delivered_by UUID,
      delivered_at TIMESTAMPTZ,
      package JSONB,
+     youtube_url TEXT,
+     youtube_video_id VARCHAR(16),
+     youtube_published_by UUID,
+     youtube_published_at TIMESTAMPTZ,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-     CONSTRAINT ck_video_briefs_avatar_release CHECK (host <> 'avatar' OR status IN ('waiting_on_ali', 'cancelled') OR (script_approved_hash IS NOT NULL AND script_approved_hash = script_hash))
+     CONSTRAINT ck_video_briefs_avatar_release CHECK (host <> 'avatar' OR status IN ('waiting_on_ali', 'cancelled') OR (script_approved_hash IS NOT NULL AND script_approved_hash = script_hash)),
+     CONSTRAINT ck_video_briefs_published CHECK (status <> 'published' OR (youtube_video_id IS NOT NULL AND youtube_url IS NOT NULL))
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_video_briefs_brand_date_slot ON video_briefs (brand_id, local_date, slot_key)`,
   `CREATE INDEX IF NOT EXISTS idx_video_briefs_status ON video_briefs (brand_id, status, due_date)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_video_briefs_brand_youtube ON video_briefs (brand_id, youtube_video_id) WHERE youtube_video_id IS NOT NULL`,
   `CREATE TABLE IF NOT EXISTS brand_content_producers (
      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
      brand_id UUID NOT NULL REFERENCES brands(id),
@@ -221,6 +230,16 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_content_producers_brand_admin ON brand_content_producers (brand_id, admin_id)`,
+  `CREATE TABLE IF NOT EXISTS brand_youtube_channels (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     brand_id UUID NOT NULL REFERENCES brands(id),
+     handle VARCHAR(100) NOT NULL,
+     channel_url TEXT NOT NULL,
+     set_by UUID,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_youtube_channels_brand ON brand_youtube_channels (brand_id)`,
 ];
 
 const REQUIRED_COLUMNS: Record<string, string[]> = {
@@ -232,8 +251,9 @@ const REQUIRED_COLUMNS: Record<string, string[]> = {
   content_approval_digests: ['id', 'brand_id', 'digest_date', 'sent_at', 'item_ids'],
   media_transcripts: ['id', 'brand_id', 'media_asset_id', 'provider', 'status', 'segments', 'attempts', 'recording_started_at'],
   clip_suggestions: ['id', 'brand_id', 'source_asset_id', 'start_ms', 'end_ms', 'status', 'derived_asset_id', 'spec', 'produce_status'],
-  video_briefs: ['id', 'brand_id', 'slot_id', 'local_date', 'slot_key', 'host', 'script', 'script_hash', 'status', 'script_approved_hash', 'due_date', 'master_asset_id', 'delivered_at', 'package'],
+  video_briefs: ['id', 'brand_id', 'slot_id', 'local_date', 'slot_key', 'host', 'script', 'script_hash', 'status', 'script_approved_hash', 'due_date', 'master_asset_id', 'delivered_at', 'package', 'youtube_url', 'youtube_video_id', 'youtube_published_at'],
   brand_content_producers: ['id', 'brand_id', 'admin_id', 'created_at'],
+  brand_youtube_channels: ['id', 'brand_id', 'handle', 'channel_url'],
 };
 
 export const REQUIRED_INDEXES = [
@@ -246,6 +266,8 @@ export const REQUIRED_INDEXES = [
   'uq_clip_suggestions_source_range',
   'uq_video_briefs_brand_date_slot',
   'uq_brand_content_producers_brand_admin',
+  'uq_video_briefs_brand_youtube',
+  'uq_brand_youtube_channels_brand',
 ];
 
 export interface BrandContentSchemaResult {

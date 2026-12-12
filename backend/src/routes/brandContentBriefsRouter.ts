@@ -2,7 +2,8 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { z } from 'zod';
 import { sequelizeProgramStore, type ProgramView } from '../services/brandContent/programStore';
 import { WorkflowError, type Actor } from '../services/content/contentWorkflowService';
-import { approveScript, editScript, listBriefs } from '../services/brandContent/videoBriefs';
+import { approveScript, briefContext, editScript, listBriefs } from '../services/brandContent/videoBriefs';
+import { videoMixGuard } from '../services/brandContent/videoMixGuard';
 import type { BriefStore } from '../services/brandContent/videoBriefStore';
 import { addDays, isoWeekday } from '../services/brandContent/zonedTime';
 import { centralDateKey } from '../services/centralDate';
@@ -34,10 +35,14 @@ const BriefOut = z.object({
   script_kind: z.enum(['script', 'outline']), script: z.string(), script_hash: z.string(), hook: z.string(),
   on_screen_text: z.array(z.string()), length_s_min: z.number(), length_s_max: z.number(), aspect_ratio: z.string(),
   next_step: z.string(), source_links: z.array(z.string()), due_date: z.string(), disclosure_line: z.string().nullable(),
-  blocked_topics: z.array(z.string()), status: z.enum(['waiting_on_ali', 'ready', 'delivered', 'cancelled']),
+  blocked_topics: z.array(z.string()), status: z.enum(['waiting_on_ali', 'ready', 'delivered', 'published', 'cancelled']),
   script_approved: z.boolean(), script_approved_at: z.string().nullable(),
 }).strict();
-const ListOut = z.object({ week_start: z.string(), briefs: z.array(BriefOut) }).strict();
+const MixOut = z.object({
+  ok: z.boolean(), videos: z.number(), real: z.number(), avatar: z.number(), avatar_share: z.number(),
+  flags: z.array(z.object({ rule: z.enum(['no_real_host', 'avatar_share', 'avatar_blocked_topic']), brief_id: z.string().nullable(), message: z.string() }).strict()),
+}).strict();
+const ListOut = z.object({ week_start: z.string(), briefs: z.array(BriefOut), mix: MixOut }).strict();
 const ApproveOut = z.object({ brief: BriefOut, already: z.boolean() }).strict();
 const EditOut = z.object({ brief: BriefOut, invalidated: z.boolean() }).strict();
 
@@ -81,7 +86,10 @@ export function makeBriefsRouter(
       if (!ctx) return;
       const day = ctx.week ?? centralDateKey(now().getTime());
       const monday = addDays(day, -isoWeekday(day));
-      sendValidated(res, ListOut, { week_start: monday, briefs: await listBriefs(ctx.program.brand_id, monday, store) }, event('read'));
+      const briefs = await listBriefs(ctx.program.brand_id, monday, store);
+      // BE6.4 (BCE-48): flag a week outside the avatar rules. A flag, never an edit: Ali decides what to change.
+      const mix = videoMixGuard(briefs, briefContext(ctx.program).blocked_topics);
+      sendValidated(res, ListOut, { week_start: monday, briefs, mix }, event('read'));
     } catch (err) { refuse(res, err, 'read'); }
   });
 

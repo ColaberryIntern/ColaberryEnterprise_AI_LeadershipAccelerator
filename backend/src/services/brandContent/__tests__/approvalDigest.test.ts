@@ -148,6 +148,29 @@ describe('the evening email', () => {
   });
 });
 
+describe('the comment links (BE6.4, BCE-47)', () => {
+  const links = [{ network: 'youtube' as const, label: 'The Split', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', published_at: '2026-12-13T15:00:00.000Z' }];
+
+  it('lists recent posts and videos to open, even when both posts are approved; links only, no replies', async () => {
+    const commentLinks = jest.fn(async () => links);
+    const { deps, mails } = setup([slot('am', 'approved'), slot('pm', 'scheduled')], { commentLinks });
+    const [r] = await runApprovalDigest(deps);
+    expect(r.outcome).toBe('sent');
+    expect(commentLinks).toHaveBeenCalledWith(BRAND, NOW);
+    expect(mails[0].text).toContain('Comments to read and answer yourself (the engine never replies): 1 from the last 7 days.');
+    expect(mails[0].text).toContain('- YouTube, 2026-12-13, The Split: https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    expect(mails[0].text).not.toContain('Nothing to do.');
+  });
+
+  it('a failed comment read is logged and the email still goes without the section', async () => {
+    const { deps, mails, logs } = setup([slot('am', 'ready_for_review'), slot('pm', 'drafted')], { commentLinks: async () => { throw Object.assign(new Error('db'), { name: 'SequelizeConnectionError' }); } });
+    const [r] = await runApprovalDigest(deps);
+    expect(r.outcome).toBe('sent');
+    expect(mails[0].text).not.toContain('Comments to read');
+    expect(logs.some((l) => l.includes('brand_approval_digest_comments_failed') && l.includes('SequelizeConnectionError'))).toBe(true);
+  });
+});
+
 describe('idempotency and failure', () => {
   it('run twice sends once', async () => {
     const { deps, mails, rows } = setup([slot('am', 'ready_for_review'), slot('pm', 'ready_for_review')]);

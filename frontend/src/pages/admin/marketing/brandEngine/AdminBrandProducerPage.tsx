@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import * as producer from '../../../../services/brandProducerApi';
-import type { ProducerBrief } from '../../../../services/brandProducerApi';
+import type { ProducerBrief, YoutubeChannel } from '../../../../services/brandProducerApi';
+import { YoutubeChannelSetting, YoutubeHandoffPanel } from './YoutubeHandoffPanel';
 import { errorClass, errorText, shiftWeek, statusOf } from './queueView';
 import './brandEngine.css';
 
@@ -16,18 +17,19 @@ type Load = 'loading' | 'ready' | 'no_program' | 'off' | 'not_producer' | 'error
 
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-function BriefCard({ brief, busy, error, onFile, onLink }: {
-  brief: ProducerBrief; busy: boolean; error: string | null;
-  onFile: (b: ProducerBrief, f: File) => void; onLink: (b: ProducerBrief, url: string) => void;
+function BriefCard({ brief, busy, error, ytError, onFile, onLink, onRecord }: {
+  brief: ProducerBrief; busy: boolean; error: string | null; ytError: string | null;
+  onFile: (b: ProducerBrief, f: File) => void; onLink: (b: ProducerBrief, url: string) => void; onRecord: (b: ProducerBrief, url: string) => void;
 }) {
   const [url, setUrl] = useState('');
   const delivered = brief.status === 'delivered';
+  const published = brief.status === 'published';
   return (
     <div className="card be-post mb-2" data-testid={`brief-${brief.id}`}>
       <div className="d-flex align-items-start gap-2 mb-1">
         <div className="fw-semibold">{brief.series_name}</div>
-        <span className={`badge ms-auto be-pill ${delivered ? 'bg-success' : 'bg-primary'}`} data-testid="brief-status">
-          {delivered ? 'Master delivered' : 'Ready to film'}
+        <span className={`badge ms-auto be-pill ${published ? 'bg-dark' : delivered ? 'bg-success' : 'bg-primary'}`} data-testid="brief-status">
+          {published ? 'On YouTube' : delivered ? 'Master delivered' : 'Ready to film'}
         </span>
       </div>
       <div className="small text-secondary mb-2">
@@ -48,7 +50,7 @@ function BriefCard({ brief, busy, error, onFile, onLink }: {
       {brief.source_links.length > 0 && (
         <div className="small mb-2">{brief.source_links.map((l) => <div key={l}><a href={l} target="_blank" rel="noopener noreferrer">{l}</a></div>)}</div>
       )}
-      <div className="border-top pt-2">
+      {!published && <div className="border-top pt-2">
         <div className="small fw-semibold mb-1">{delivered ? 'Replace the master (a re-cut)' : 'Attach the finished master'}</div>
         <label className="btn btn-outline-primary btn-sm be-tap w-100 mb-2">
           Upload MP4
@@ -63,7 +65,8 @@ function BriefCard({ brief, busy, error, onFile, onLink }: {
         </div>
         {busy && <div className="small text-secondary mt-1" role="status">Attaching…</div>}
         {error && <div className="small text-danger mt-1" role="alert" data-testid="brief-error">{error}</div>}
-      </div>
+      </div>}
+      <YoutubeHandoffPanel brief={brief} busy={busy} error={ytError} onRecord={onRecord} />
     </div>
   );
 }
@@ -78,6 +81,10 @@ export default function AdminBrandProducerPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [note, setNote] = useState<string | null>(null);
+  const [ytErrors, setYtErrors] = useState<Record<string, string>>({});
+  const [channel, setChannel] = useState<YoutubeChannel | null>(null);
+  const [channelError, setChannelError] = useState<string | null>(null);
+  const [channelBusy, setChannelBusy] = useState(false);
 
   useEffect(() => { producer.listProducerBrands().then(setBrands).catch(() => setBrands([])); }, []);
 
@@ -94,6 +101,25 @@ export default function AdminBrandProducerPage() {
   }, [brandId, weekParam]);
 
   useEffect(() => { setLoad('loading'); setData(null); refresh(); }, [refresh]);
+  useEffect(() => { if (brandId) producer.getYoutubeChannel(brandId).then(setChannel).catch(() => setChannel(null)); }, [brandId]);
+
+  const saveChannel = async (url: string) => {
+    if (!brandId) return;
+    setChannelBusy(true); setChannelError(null);
+    try { setChannel(await producer.setYoutubeChannel(brandId, url)); } catch (err) { setChannelError(errorText(err, 'The channel was not saved. Paste the channel address and try again.')); } finally { setChannelBusy(false); }
+  };
+
+  const onRecord = async (b: ProducerBrief, url: string) => {
+    if (!brandId) return;
+    setBusy(b.id); setYtErrors((e) => ({ ...e, [b.id]: '' })); setNote(null);
+    try {
+      const r = await producer.recordYoutubeUrl(brandId, b.id, url);
+      setData((d) => (d ? { ...d, briefs: d.briefs.map((x) => (x.id === b.id ? { ...x, status: 'published', youtube_url: r.youtube_url } : x)) } : d));
+      setNote(r.already ? 'That video was already recorded.' : `Recorded on YouTube: ${b.series_name}, ${day(b.local_date)}.`);
+    } catch (err) {
+      setYtErrors((e) => ({ ...e, [b.id]: errorText(err, 'The link was not recorded. Check it is the published video and try again.') }));
+    } finally { setBusy(null); }
+  };
 
   const attach = async (brief: ProducerBrief, run: () => Promise<producer.DeliverResult>, uploadFailed: string) => {
     if (!brandId) return;
@@ -155,11 +181,12 @@ export default function AdminBrandProducerPage() {
       {load === 'off' && <div className="alert alert-secondary small">The brand engine is switched off on this server.</div>}
       {load === 'error' && <div className="alert alert-danger small">Could not load the briefs. <button type="button" className="btn btn-link btn-sm p-0" onClick={refresh}>Try again</button></div>}
       {note && <div className="alert alert-success small py-2" role="status" data-testid="producer-note">{note}</div>}
+      {load === 'ready' && <YoutubeChannelSetting channel={channel} busy={channelBusy} error={channelError} onSave={saveChannel} />}
       {load === 'ready' && data && data.briefs.length === 0 && (
         <p className="small text-secondary" data-testid="producer-empty">No briefs are ready to film for these two weeks. Briefs appear once Ali approves their scripts.</p>
       )}
       {load === 'ready' && data?.briefs.map((b) => (
-        <BriefCard key={b.id} brief={b} busy={busy === b.id} error={errors[b.id] || null} onFile={onFile} onLink={onLink} />
+        <BriefCard key={b.id} brief={b} busy={busy === b.id} error={errors[b.id] || null} ytError={ytErrors[b.id] || null} onFile={onFile} onLink={onLink} onRecord={onRecord} />
       ))}
     </div>
   );

@@ -41,6 +41,8 @@ export async function completeHandoff(
 ): Promise<ExternalPublication> {
   const pub = await ExternalPublication.findByPk(publicationId);
   if (!pub) throw new WorkflowError('Publication not found', 404, 'NotFound');
+  // BE6.4: completing a handoff makes a post live, which is publishing; a brand producer never publishes.
+  if (pub.content_item_id) await assertNotBrandProducer(pub.content_item_id, actor.adminId);
   if (pub.current_status !== 'handoff_pending') {
     throw new WorkflowError(`This publication is ${pub.current_status}, not awaiting a handoff.`, 409, 'NotHandoffPending');
   }

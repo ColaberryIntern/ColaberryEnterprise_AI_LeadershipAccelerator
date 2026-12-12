@@ -8,6 +8,7 @@ import * as producerModule from '../../../../../services/brandProducerApi';
 
 jest.mock('../../../../../services/brandProducerApi', () => ({
   listProducerBrands: jest.fn(), listProducerBriefs: jest.fn(), deliverMaster: jest.fn(), uploadMaster: jest.fn(),
+  getYoutubeChannel: jest.fn(), setYoutubeChannel: jest.fn(), recordYoutubeUrl: jest.fn(),
   crossPostSentence: jest.requireActual('../../../../../services/brandProducerApi').crossPostSentence,
 }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -19,7 +20,7 @@ const B = (id: string, over: Partial<producerModule.ProducerBrief> = {}): produc
   id, local_date: '2026-12-15', slot_key: 'pm', series_name: 'Build clips', host: 'real', format: 'short', script_kind: 'outline',
   script: 'Open on the invoice pile.', hook: 'Invoices pile up before month end', on_screen_text: ['Month end'], length_s_min: 30, length_s_max: 60,
   aspect_ratio: '9:16', next_step: 'Join the Monday build', source_links: [], due_date: '2026-12-14', disclosure_line: null, status: 'ready',
-  master_asset_id: null, delivered_at: null, ...over,
+  master_asset_id: null, delivered_at: null, package: null, checklist: [], youtube_url: null, ...over,
 });
 
 let host: HTMLDivElement;
@@ -40,6 +41,7 @@ const err = (status: number, data: Record<string, unknown>) => Object.assign(new
 beforeEach(() => {
   jest.resetAllMocks();
   p.listProducerBrands.mockResolvedValue([{ brand_id: BRAND, name: 'Split the Work' }]);
+  p.getYoutubeChannel.mockResolvedValue(null);
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -123,6 +125,45 @@ describe('BE6.2 producer page', () => {
     p.listProducerBriefs.mockResolvedValue({ week_start: '2026-12-14', briefs: [] });
     await mount();
     expect($('[data-testid="producer-empty"]')?.textContent).toContain('once Ali approves their scripts');
+  });
+
+  it('a delivered brief shows the YouTube checklist; recording the link marks it On YouTube (BE6.4)', async () => {
+    const checklist = [{ step: 'Title', value: 'Invoices pile up' }, { step: 'Mark it not made for kids', value: null }];
+    p.listProducerBriefs.mockResolvedValue({ week_start: '2026-12-14', briefs: [B('a', { status: 'delivered', master_asset_id: 'm', checklist })] });
+    p.recordYoutubeUrl.mockResolvedValue({ brief_id: 'a', youtube_url: 'https://www.youtube.com/watch?v=abcdefghijk', youtube_video_id: 'abcdefghijk', already: false });
+    await mount();
+    expect($('[data-testid="youtube-checklist"]')?.textContent).toContain('Invoices pile up');
+    typeInto($('[data-testid="youtube-url"]') as HTMLInputElement, ' https://youtu.be/abcdefghijk ');
+    await click($('[data-testid="youtube-record"]'));
+    expect(p.recordYoutubeUrl).toHaveBeenCalledWith(BRAND, 'a', 'https://youtu.be/abcdefghijk');
+    expect($('[data-testid="brief-status"]')?.textContent).toBe('On YouTube');
+    expect($('[data-testid="youtube-published"]')?.textContent).toContain('watch?v=abcdefghijk');
+    expect($('[data-testid="master-url"]')).toBeNull();
+    expect($('[data-testid="youtube-handoff"]')).toBeNull();
+  });
+
+  it('a wrong-channel link shows the server sentence and leaves the brief delivered (BE6.4)', async () => {
+    p.listProducerBriefs.mockResolvedValue({ week_start: '2026-12-14', briefs: [B('a', { status: 'delivered', checklist: [{ step: 'Title', value: 'T' }] })] });
+    p.recordYoutubeUrl.mockRejectedValueOnce(err(422, { error: 'That video is on another channel.', error_class: 'WrongChannel' }));
+    await mount();
+    typeInto($('[data-testid="youtube-url"]') as HTMLInputElement, 'https://www.youtube.com/watch?v=zzzzzzzzzzz');
+    await click($('[data-testid="youtube-record"]'));
+    expect($('[data-testid="youtube-error"]')?.textContent).toBe('That video is on another channel.');
+    expect($('[data-testid="brief-status"]')?.textContent).toBe('Master delivered');
+  });
+
+  it('a ready brief has no YouTube step; the channel setting shows the saved channel and a refusal (BE6.4)', async () => {
+    p.listProducerBriefs.mockResolvedValue({ week_start: '2026-12-14', briefs: [B('a')] });
+    p.getYoutubeChannel.mockResolvedValue({ handle: '@splitthework', channel_url: 'https://www.youtube.com/@splitthework' });
+    p.setYoutubeChannel.mockRejectedValueOnce(err(403, { error: 'Only the approver sets the brand\'s YouTube channel', error_class: 'NotApprover' }));
+    await mount();
+    expect($('[data-testid="youtube-handoff"]')).toBeNull();
+    expect(p.getYoutubeChannel).toHaveBeenCalledWith(BRAND);
+    expect($('[data-testid="youtube-channel"]')?.textContent).toContain('https://www.youtube.com/@splitthework');
+    typeInto($('[data-testid="youtube-channel-url"]') as HTMLInputElement, 'https://www.youtube.com/@other');
+    await click($('[data-testid="youtube-channel-save"]'));
+    expect(p.setYoutubeChannel).toHaveBeenCalledWith(BRAND, 'https://www.youtube.com/@other');
+    expect($('[data-testid="youtube-channel-error"]')?.textContent).toBe('Only the approver sets the brand\'s YouTube channel');
   });
 
   it('with no brand chosen, lists only the brands the person produces for, or says they have none', async () => {

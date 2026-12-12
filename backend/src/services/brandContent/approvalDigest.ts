@@ -36,6 +36,7 @@ import { APPROVAL_CUTOFF_MS } from './missedSlot';
 import { listPrograms, type ProgramView } from './programStore';
 import { slotGrid, type SlotGridProgram } from './slotGrid';
 import { addDays, isoWeekday } from './zonedTime';
+import { commentSection, type CommentLink } from './commentDigest';
 
 /** Links stop working at the approval cutoff: the same instant BE4.3 marks an unapproved slot missed. */
 export const LINK_CUTOFF_MS = APPROVAL_CUTOFF_MS;
@@ -61,6 +62,8 @@ export interface DigestDeps {
   correlationId?: () => string;
   /** BE6.1: avatar video scripts waiting on Ali, from tomorrow on. Optional so a deps object without it sends as before. */
   scriptsWaiting?: (brandId: string, from: string) => Promise<DigestScript[]>;
+  /** BE6.4: links to the brand's recent posts and videos, so Ali reads and answers comments himself. Read only. */
+  commentLinks?: (brandId: string, now: Date) => Promise<CommentLink[]>;
 }
 
 export type DigestOutcome = 'disabled' | 'not_yet' | 'already_sent' | 'nothing_tomorrow' | 'kill_switch' | 'tone_refused' | 'sent' | 'skipped' | 'failed';
@@ -102,10 +105,10 @@ export function tomorrowEntries(program: ProgramView, tomorrow: string, week: Qu
   return out.sort((a, b) => a.grid.local_time.localeCompare(b.grid.local_time));
 }
 
-function line(level: 'info' | 'error', event: string, correlationId: string, context: Record<string, unknown>, errorClass?: string): string {
+function line(level: 'info' | 'warn' | 'error', event: string, correlationId: string, context: Record<string, unknown>, errorClass?: string): string {
   return JSON.stringify({
     timestamp: new Date().toISOString(), level, service: 'brand_content', event, correlation_id: correlationId,
-    outcome: level === 'error' ? 'failure' : 'success', ...(errorClass ? { error_class: errorClass } : {}), context,
+    outcome: level === 'info' ? 'success' : 'failure', ...(errorClass ? { error_class: errorClass } : {}), context,
   });
 }
 
@@ -140,10 +143,18 @@ async function digestFor(program: ProgramView, d: DigestDeps, now: Date, cid: st
 
   const brandName = await d.brandName(program.brand_id);
   const scripts = d.scriptsWaiting ? await d.scriptsWaiting(program.brand_id, tomorrow) : [];
-  const mail = renderDigest({ brandName, date: tomorrow, entries, queueUrl: `${d.appUrl()}${QUEUE_PATH}`, scripts });
+  let comments: CommentLink[] = [];
+  if (d.commentLinks) {
+    // The comment links are a courtesy: a failed read is logged and the email goes without them.
+    try { comments = await d.commentLinks(program.brand_id, now); } catch (err) {
+      const e = err as { name?: string };
+      d.log(line('warn', 'brand_approval_digest_comments_failed', cid, { brand_id: program.brand_id }, e?.name ?? 'UnknownError'));
+    }
+  }
+  const mail = renderDigest({ brandName, date: tomorrow, entries, queueUrl: `${d.appUrl()}${QUEUE_PATH}`, scripts, comments: commentSection(comments) });
   // Data is quoted, not checked: post bodies, image descriptions, video scripts, series names and the brand's own name.
   const quoted = [brandName, ...entries.flatMap((e) => [e.slot?.item?.body ?? '', ...(e.slot?.item?.media ?? []).map((m) => m.alt_text ?? '')]),
-    ...scripts.flatMap((x) => [x.script, x.series_name])];
+    ...scripts.flatMap((x) => [x.script, x.series_name]), ...comments.map((c) => c.label)];
   const problems = toneProblems(mail, quoted);
   if (problems.length) {
     d.log(line('error', 'brand_approval_digest_tone_refused', cid, { brand_id: program.brand_id, digest_date: digestDate, problems }, 'ContractViolation'));
@@ -223,5 +234,6 @@ export function defaultApprovalDigestDeps(): DigestDeps {
     log: (l) => (l.includes('"level":"error"') ? console.error(l) : console.log(l)),
     scriptsWaiting: async (brandId, from) => (await (await import('./videoBriefStore')).sqlBriefStore.waitingScripts(brandId, from))
       .map((b) => ({ local_date: b.local_date, series_name: b.series_name, script: b.script, due_date: b.due_date, blocked_topics: b.blocked_topics })),
+    commentLinks: async (brandId, now) => (await import('./commentDigest')).recentCommentLinks(brandId, now),
   };
 }

@@ -38,7 +38,7 @@ export interface BriefContext {
   short_c: ShortCRef | null;
 }
 
-export type BriefStatus = 'waiting_on_ali' | 'ready' | 'delivered' | 'cancelled';
+export type BriefStatus = 'waiting_on_ali' | 'ready' | 'delivered' | 'published' | 'cancelled';
 
 export interface BriefDraft {
   slot_id: string | null;

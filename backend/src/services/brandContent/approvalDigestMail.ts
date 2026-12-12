@@ -19,7 +19,11 @@ export interface DigestEntry { grid: Pick<GridSlot, 'slot_key' | 'local_time' | 
 /** An avatar video script waiting on Ali (BE6.1, BCE-41). Approved in the Brand tab, never by a link in this mail. */
 export interface DigestScript { local_date: string; series_name: string; script: string; due_date: string; blocked_topics: string[] }
 
-export interface DigestInput { brandName: string; date: string; entries: DigestEntry[]; queueUrl: string; scripts?: DigestScript[] }
+export interface DigestInput {
+  brandName: string; date: string; entries: DigestEntry[]; queueUrl: string; scripts?: DigestScript[];
+  /** BE6.4: the comment links section, already written (commentDigest.commentSection). */
+  comments?: string[];
+}
 export interface DigestMail { subject: string; text: string; allApproved: boolean }
 
 const DAY_NAMES: Record<string, string> = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
@@ -92,7 +96,7 @@ export function renderDigest(input: DigestInput): DigestMail {
   const day = dayLabel(input.date);
   const subject = `Tomorrow's posts for ${input.brandName}: ${day}`;
   const allApproved = input.entries.length > 0 && input.entries.every(isApproved);
-  const scripts = scriptsSection(input.scripts ?? [], input.queueUrl);
+  const scripts = [...scriptsSection(input.scripts ?? [], input.queueUrl), ...(input.comments ?? [])];
   if (allApproved && scripts.length === 0) {
     const times = input.entries.map((e) => clockLabel(e.grid.local_time)).join(' and ');
     const both = input.entries.length === 2 ? 'Both posts' : `All ${input.entries.length} posts`;

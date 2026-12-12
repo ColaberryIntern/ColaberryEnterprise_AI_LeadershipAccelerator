@@ -19,7 +19,7 @@ import { generateItemVariants, validateItem } from '../composerService';
 import { runComposerAction, sendForApproval } from '../composerActionService';
 import { decideApproval } from '../contentApprovalService';
 import { assertNotBrandProducer } from '../brandSlotGuard';
-import { retryJob } from '../../publishing/publishingReceiptService';
+import { completeHandoff, retryJob } from '../../publishing/publishingReceiptService';
 
 const models = mockedModels as unknown as FakeModelSet & { BrandContentProducer: FakeModelSet['ContentPlanSlot'] };
 const AUTHOR = { adminId: 'a-author', email: 'author@example.com' };
@@ -98,6 +98,15 @@ describe('publish: a producer cannot schedule, post now or retry', () => {
     expect((await models.PublishingJob.findByPk(job.id))!.state).toBe('failed');
     await retryJob(job.id, REVIEWER, NOW);
     expect((await models.PublishingJob.findByPk(job.id))!.state).toBe('pending');
+  });
+
+  it('completing a handoff (which makes the post live) is 403 for the producer; the reviewer completes it (BE6.4)', async () => {
+    const id = await approved();
+    const pub = await models.ExternalPublication.create({ content_item_id: id, provider: 'linkedin_member', external_id: 'handoff:1', current_status: 'handoff_pending', publishing_job_id: null });
+    await expect(completeHandoff(pub.id, { externalId: 'urn:li:share:1', permalink: null }, PRODUCER)).rejects.toMatchObject({ status: 403, errorClass: 'ProducerCannotPublish' });
+    expect((await models.ExternalPublication.findByPk(pub.id))!.current_status).toBe('handoff_pending');
+    await completeHandoff(pub.id, { externalId: 'urn:li:share:1', permalink: null }, REVIEWER);
+    expect((await models.ExternalPublication.findByPk(pub.id))!.current_status).toBe('live');
   });
 });
 

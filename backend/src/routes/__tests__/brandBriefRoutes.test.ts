@@ -50,6 +50,15 @@ describe('makeBriefsRouter', () => {
     expect(again.body.already).toBe(true);
   });
 
+  it('GET carries the week\'s video mix check (BE6.4): one real-host and one avatar video is inside the rules', async () => {
+    const { a, store } = await setup();
+    const list = await as(request(a).get(`${BASE}?brandId=${BRAND}&week=2026-12-16`));
+    expect(list.body.mix).toEqual({ ok: true, videos: 2, real: 1, avatar: 1, avatar_share: 0.5, flags: [] });
+    for (const b of store.rows.values()) if (b.host === 'real') b.status = 'cancelled';
+    const flagged = await as(request(a).get(`${BASE}?brandId=${BRAND}&week=2026-12-16`));
+    expect(flagged.body.mix.flags.map((f: { rule: string }) => f.rule)).toEqual(['no_real_host', 'avatar_share']);
+  });
+
   it('edit after approval: 200 invalidated, the brief waits on Ali again; the old hash is then 409 StaleScript', async () => {
     const { a } = await setup();
     const avatar = (await as(request(a).get(`${BASE}?brandId=${BRAND}&week=2026-12-14`))).body.briefs[1];

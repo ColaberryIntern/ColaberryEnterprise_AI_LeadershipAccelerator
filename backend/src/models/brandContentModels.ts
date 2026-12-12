@@ -310,7 +310,7 @@ export class VideoBrief extends Model {
   declare due_date: string;
   declare disclosure_line: string | null;
   declare blocked_topics: string[];
-  declare status: 'waiting_on_ali' | 'ready' | 'delivered' | 'cancelled';
+  declare status: 'waiting_on_ali' | 'ready' | 'delivered' | 'published' | 'cancelled';
   declare script_approved_hash: string | null;
   declare script_approved_by: string | null;
   declare script_approved_at: Date | null;
@@ -319,6 +319,10 @@ export class VideoBrief extends Model {
   declare delivered_at: Date | null;
   /** BE6.3: the YouTube package built when the master is delivered (youtubePackage.ts). */
   declare package: Record<string, unknown> | null;
+  declare youtube_url: string | null;
+  declare youtube_video_id: string | null;
+  declare youtube_published_by: string | null;
+  declare youtube_published_at: Date | null;
   declare created_at: Date;
   declare updated_at: Date;
 }
@@ -356,6 +360,10 @@ VideoBrief.init(
     delivered_by: { type: DataTypes.UUID, allowNull: true },
     delivered_at: { type: DataTypes.DATE, allowNull: true },
     package: { type: DataTypes.JSONB, allowNull: true },
+    youtube_url: { type: DataTypes.TEXT, allowNull: true },
+    youtube_video_id: { type: DataTypes.STRING(16), allowNull: true },
+    youtube_published_by: { type: DataTypes.UUID, allowNull: true },
+    youtube_published_at: { type: DataTypes.DATE, allowNull: true },
     created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
     updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },
@@ -382,5 +390,32 @@ BrandContentProducer.init(
   {
     sequelize, tableName: 'brand_content_producers', timestamps: true, createdAt: 'created_at', updatedAt: false,
     indexes: [{ unique: true, fields: ['brand_id', 'admin_id'] }],
+  },
+);
+
+/** The brand's own YouTube channel (BE6.4). One per brand; a pasted video URL must be on it. */
+export class BrandYoutubeChannel extends Model {
+  declare id: string;
+  declare brand_id: string;
+  declare handle: string;
+  declare channel_url: string;
+  declare set_by: string | null;
+  declare created_at: Date;
+  declare updated_at: Date;
+}
+
+BrandYoutubeChannel.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    brand_id: { type: DataTypes.UUID, allowNull: false },
+    handle: { type: DataTypes.STRING(100), allowNull: false },
+    channel_url: { type: DataTypes.TEXT, allowNull: false },
+    set_by: { type: DataTypes.UUID, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  {
+    sequelize, tableName: 'brand_youtube_channels', timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at',
+    indexes: [{ unique: true, fields: ['brand_id'] }],
   },
 );

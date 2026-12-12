@@ -23,6 +23,8 @@ import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database';
 import { WorkflowError } from '../content/contentWorkflowService';
 import { addVideoLink, isVideo, sequelizeVideoStore, type VideoStore } from './videoLibrary';
+import { handoffChecklist, type ChecklistStep } from './youtubeHandoff';
+import type { YoutubePackage } from './youtubePackage';
 
 export interface ProducerBrief {
   id: string;
@@ -42,15 +44,21 @@ export interface ProducerBrief {
   source_links: string[];
   due_date: string;
   disclosure_line: string | null;
-  status: 'ready' | 'delivered';
+  status: 'ready' | 'delivered' | 'published';
   master_asset_id: string | null;
   delivered_at: string | null;
+  /** BE6.3: the YouTube package, once the master is delivered. */
+  package: YoutubePackage | null;
+  /** BE6.4: the upload checklist built from the package (empty until there is one). */
+  checklist: ChecklistStep[];
+  /** BE6.4: the published video, once recorded. */
+  youtube_url: string | null;
 }
 
 export interface ProducerStore {
   list(brandId: string, from: string, to: string): Promise<ProducerBrief[]>;
   get(brandId: string, briefId: string): Promise<ProducerBrief | null>;
-  /** Links the master and marks the brief delivered, only while it is 'ready' or 'delivered'. False: not released. */
+  /** Links the master and marks the brief delivered, only while it is 'ready' or 'delivered'. False: not released or published. */
   deliver(brandId: string, briefId: string, assetId: string, actorAdminId: string | null): Promise<boolean>;
 }
 
@@ -66,11 +74,14 @@ export interface DeliverInput {
 
 export interface DeliverOutcome { brief: ProducerBrief; already: boolean }
 
+/** What a producer may see: released briefs and the ones already published (to see their link). */
+const VISIBLE = `status IN ('ready', 'delivered', 'published')`;
+/** What a master may still be attached to. A published brief keeps the master its video was made from. */
 const RELEASED = `status IN ('ready', 'delivered')`;
 const COLS = `id, local_date, slot_key, series_name, host, format, script_kind, script, hook, on_screen_text, length_s_min, length_s_max,
-  aspect_ratio, next_step, source_links, due_date, disclosure_line, status, master_asset_id, delivered_at`;
+  aspect_ratio, next_step, source_links, due_date, disclosure_line, status, master_asset_id, delivered_at, package, youtube_url`;
 
-type Row = Omit<ProducerBrief, 'local_date' | 'due_date' | 'delivered_at'> & {
+type Row = Omit<ProducerBrief, 'local_date' | 'due_date' | 'delivered_at' | 'checklist'> & {
   local_date: string | Date; due_date: string | Date; delivered_at: string | Date | null;
 };
 const day = (v: string | Date): string => (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10);
@@ -80,19 +91,20 @@ const toBrief = (r: Row): ProducerBrief => ({
   length_s_min: Number(r.length_s_min), length_s_max: Number(r.length_s_max), aspect_ratio: r.aspect_ratio, next_step: r.next_step,
   source_links: r.source_links ?? [], due_date: day(r.due_date), disclosure_line: r.disclosure_line, status: r.status,
   master_asset_id: r.master_asset_id ?? null, delivered_at: r.delivered_at ? new Date(r.delivered_at).toISOString() : null,
+  package: r.package ?? null, checklist: r.package ? handoffChecklist(r.package) : [], youtube_url: r.youtube_url ?? null,
 });
 
 export const sqlProducerStore: ProducerStore = {
   async list(brandId, from, to) {
     const rows = await sequelize.query<Row>(
-      `SELECT ${COLS} FROM video_briefs WHERE brand_id = :brandId AND ${RELEASED} AND local_date BETWEEN :from AND :to
+      `SELECT ${COLS} FROM video_briefs WHERE brand_id = :brandId AND ${VISIBLE} AND local_date BETWEEN :from AND :to
         ORDER BY local_date, slot_key`,
       { replacements: { brandId, from, to }, type: QueryTypes.SELECT },
     );
     return rows.map(toBrief);
   },
   async get(brandId, briefId) {
-    const rows = await sequelize.query<Row>(`SELECT ${COLS} FROM video_briefs WHERE brand_id = :brandId AND id = :briefId AND ${RELEASED}`,
+    const rows = await sequelize.query<Row>(`SELECT ${COLS} FROM video_briefs WHERE brand_id = :brandId AND id = :briefId AND ${VISIBLE}`,
       { replacements: { brandId, briefId }, type: QueryTypes.SELECT });
     return rows[0] ? toBrief(rows[0]) : null;
   },
@@ -137,6 +149,7 @@ export async function deliverMaster(
 ): Promise<DeliverOutcome> {
   const brief = await store.get(input.brandId, input.briefId);
   if (!brief) throw notFound();
+  if (brief.status === 'published') throw new WorkflowError('This video is already published on YouTube; its master stays as it was.', 409, 'AlreadyPublished');
   const assetId = await masterAsset(videos, input, brief);
   if (brief.status === 'delivered' && brief.master_asset_id === assetId) return { brief, already: true };
   if (!(await store.deliver(input.brandId, input.briefId, assetId, input.actorAdminId))) {

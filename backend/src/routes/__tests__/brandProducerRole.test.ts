@@ -25,6 +25,7 @@ import { BRAND, SHORT_C, clipSource, memoryBriefStore, seedProgram, slotKeyOf } 
 import { brief, memoryProducerStore } from '../../services/brandContent/__tests__/fixtures/producerFakes';
 import { memoryVideoStore } from '../../services/brandContent/__tests__/fixtures/videoFakes';
 import type { CrossPostOutcome } from '../../services/brandContent/crossPost';
+import type { HandoffBrief, HandoffStore } from '../../services/brandContent/youtubeHandoff';
 import { buildYoutubePackage, validateYoutubePackage } from '../../services/brandContent/youtubePackage';
 
 const OTHER = '44444444-4444-4444-8444-444444444444';
@@ -188,6 +189,59 @@ describe('the delivery is cross-posted (BE6.3)', () => {
     const file = videos.seed({ brand_id: BRAND, original_filename: 'master.mp4' });
     const res = await as(PRODUCER, request(a).post(`${BASE}/${B_READY}/master?brandId=${BRAND}`).send({ asset_id: file.id }));
     expect(res.body.cross_post).toBeNull();
+  });
+});
+
+describe('YouTube handoff on the producer page (BE6.4)', () => {
+  const VID = 'dQw4w9WgXcQ';
+  function handoffApp(owner = 'https://www.youtube.com/@SplitTheWork') {
+    const briefs = new Map<string, HandoffBrief>([[B_DONE, { id: B_DONE, status: 'delivered', youtube_video_id: null, youtube_url: null }]]);
+    let channel: { handle: string; channel_url: string } | null = null;
+    const handoff: HandoffStore = {
+      get: async (_b, id) => briefs.get(id) ?? null,
+      channel: async () => channel,
+      publish: async (_b, id, v) => { const b = briefs.get(id)!; if (b.status !== 'delivered') return false; Object.assign(b, { status: 'published', youtube_video_id: v.video_id, youtube_url: v.url }); return true; },
+    };
+    const channelWriter = { set: jest.fn(async (_b: string, handle: string, channel_url: string) => { channel = { handle, channel_url }; }) };
+    const lookups: string[] = [];
+    const a = express();
+    a.use(express.json());
+    a.use(makeProducerRouter(BASE, signIn, { store: memoryProducerStore([]).store, programFor, now: () => FRIDAY, handoff, channelWriter,
+      youtubeAuthor: async (u) => { lookups.push(u); return { kind: 'found', author_url: owner }; } }));
+    return { a, briefs, channelWriter, lookups };
+  }
+
+  it('only the approver sets the channel; a producer gets 403 and can read it', async () => {
+    const { a, channelWriter } = handoffApp();
+    expect((await as(PRODUCER, request(a).put(`${BASE}/channel?brandId=${BRAND}`).send({ url: 'https://www.youtube.com/@SplitTheWork' }))).status).toBe(403);
+    expect(channelWriter.set).not.toHaveBeenCalled();
+    const set = await as(APPROVER, request(a).put(`${BASE}/channel?brandId=${BRAND}`).send({ url: 'https://www.youtube.com/@SplitTheWork' }));
+    expect(set.body).toEqual({ channel: { handle: '@splitthework', channel_url: 'https://www.youtube.com/@splitthework' } });
+    expect((await as(PRODUCER, request(a).get(`${BASE}/channel?brandId=${BRAND}`))).body.channel.handle).toBe('@splitthework');
+    expect((await as(STRANGER, request(a).get(`${BASE}/channel?brandId=${BRAND}`))).status).toBe(403);
+  });
+
+  it('a producer pastes the published URL: on the brand channel it publishes the brief; the same link again is already', async () => {
+    const { a, briefs, lookups } = handoffApp();
+    await as(APPROVER, request(a).put(`${BASE}/channel?brandId=${BRAND}`).send({ url: '@SplitTheWork' }));
+    const res = await as(PRODUCER, request(a).post(`${BASE}/${B_DONE}/youtube?brandId=${BRAND}`).send({ url: `https://youtu.be/${VID}` }));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ brief_id: B_DONE, youtube_url: `https://www.youtube.com/watch?v=${VID}`, youtube_video_id: VID, already: false });
+    expect(briefs.get(B_DONE)!.status).toBe('published');
+    expect((await as(PRODUCER, request(a).post(`${BASE}/${B_DONE}/youtube?brandId=${BRAND}`).send({ url: `https://www.youtube.com/shorts/${VID}` }))).body.already).toBe(true);
+    expect(lookups).toEqual([`https://www.youtube.com/watch?v=${VID}`]);
+  });
+
+  it('a wrong-channel or malformed URL is refused and the brief stays delivered', async () => {
+    const wrong = handoffApp('https://www.youtube.com/@someoneelse');
+    await as(APPROVER, request(wrong.a).put(`${BASE}/channel?brandId=${BRAND}`).send({ url: '@SplitTheWork' }));
+    const w = await as(PRODUCER, request(wrong.a).post(`${BASE}/${B_DONE}/youtube?brandId=${BRAND}`).send({ url: `https://youtu.be/${VID}` }));
+    expect([w.status, w.body.error_class]).toEqual([422, 'WrongChannel']);
+    const bad = await as(PRODUCER, request(wrong.a).post(`${BASE}/${B_DONE}/youtube?brandId=${BRAND}`).send({ url: 'https://vimeo.com/1' }));
+    expect([bad.status, bad.body.error_class]).toEqual([400, 'InvalidYoutubeUrl']);
+    expect(wrong.briefs.get(B_DONE)!.status).toBe('delivered');
+    expect((await as(PRODUCER, request(wrong.a).post(`${BASE}/${B_DONE}/youtube?brandId=${BRAND}`).send({}))).status).toBe(400);
+    expect((await as(STRANGER, request(wrong.a).post(`${BASE}/${B_DONE}/youtube?brandId=${BRAND}`).send({ url: `https://youtu.be/${VID}` }))).status).toBe(403);
   });
 });
 
