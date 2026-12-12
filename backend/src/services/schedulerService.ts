@@ -473,6 +473,12 @@ async function generateAIContent(action: InstanceType<typeof ScheduledEmail>): P
       const { repetitionScore, REPETITION_LIMIT } = await import('./openHouseBrain');
       const rep = repetitionScore(result.body || '', earlierCountdown.map((e) => e.body));
       if (rep > REPETITION_LIMIT) problems.push(`repeats an earlier email (${Math.round(rep * 100)}% of its phrases)`);
+      // RND-9: no date the facts never mention, and no team sign-off (Maya's signature is added).
+      const { eventCopyFactProblems } = await import('./eventCopyFactGuard');
+      problems.push(...eventCopyFactProblems({ subject: result.subject, body: result.body }, [
+        contextNotes, eventCountdown.when, eventCountdown.content_piece, eventCountdown.step_goal, eventCountdown.person_profile,
+        action.ai_instructions, action.body, action.subject, String(action.metadata?.event_title || ''),
+      ]));
       if (problems.length > 0) {
         await action.update({
           metadata: { ...(action.metadata || {}), ai_rejected: problems, ai_model: result.model },
@@ -492,10 +498,18 @@ async function generateAIContent(action: InstanceType<typeof ScheduledEmail>): P
         subject: result.subject || action.subject || '', body: result.body || '',
         allowedLinks: Array.isArray(action.metadata?.allowed_links) ? action.metadata.allowed_links : [], soften: true,
       });
-      if (screened.problems.length > 0) {
-        await action.update({ metadata: { ...(action.metadata || {}), ai_rejected: screened.problems, ai_model: result.model } } as any);
+      // RND-9: the AI wrote "December 1" for a December 3 Open House in up to 149 follow-ups, and
+      // signed off as a team above Maya's signature. The approved copy (action.body) and the notes
+      // are the facts; a date none of them mention, or a team sign-off, rejects the draft.
+      const { eventCopyFactProblems } = await import('./eventCopyFactGuard');
+      const followupProblems = [...screened.problems, ...eventCopyFactProblems({ subject: screened.subject, body: screened.body }, [
+        contextNotes, action.body, action.subject, action.ai_instructions,
+        String(action.metadata?.step_goal || ''), String(action.metadata?.event_title || ''),
+      ])];
+      if (followupProblems.length > 0) {
+        await action.update({ metadata: { ...(action.metadata || {}), ai_rejected: followupProblems, ai_model: result.model } } as any);
         await action.reload();
-        console.warn(`[Scheduler] Follow-up AI draft rejected for action ${action.id}: ${screened.problems.join('; ')}. Sending the approved copy.`);
+        console.warn(`[Scheduler] Follow-up AI draft rejected for action ${action.id}: ${followupProblems.join('; ')}. Sending the approved copy.`);
         return false;
       }
       result.subject = screened.subject;
