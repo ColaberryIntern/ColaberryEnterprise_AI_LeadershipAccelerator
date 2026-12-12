@@ -179,9 +179,11 @@ export async function ensureBrandContentSchema(
         violation({ table, missing_columns: absent });
       }
     }
+    // Look the indexes up by name, never by a hand-kept table list: a table list missed the two
+    // Release 2 tables and reported their indexes absent on every boot (caught by the Postgres tier).
     const idx = (await query(
-      `SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
-         AND tablename IN ('brand_content_programs','content_plan_slots','brand_ai_usage')`,
+      `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname IN (:names)`,
+      { replacements: { names: REQUIRED_INDEXES } },
     )) as [Array<{ indexname: string }>, unknown];
     const presentIdx = new Set((idx?.[0] || []).map((r) => r.indexname));
     missingIndexes = REQUIRED_INDEXES.filter((i) => !presentIdx.has(i));
