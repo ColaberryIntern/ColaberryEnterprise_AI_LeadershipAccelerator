@@ -13,12 +13,12 @@
  *
  * IT DOES NOT WRITE. Keep it that way: a read tool that starts writing is a different grant.
  *
- * NAMES ARE MATCHED EXACTLY, the way the Operations page (platformOperations/fleetService.ts
- * readRegistry) pairs the two tables. That is deliberate, so a tool answer can be checked against
- * the page. Measured on production 2026-12-10: 19 of the 37 override rows are filed under the
- * scheduler's shorter name (override `AdmissionsAssistant`, registry `AdmissionsAssistantAgent`), so
- * neither the page nor this tool pairs them. The tool does not guess a pairing; a person can ask for
- * the override's own name and get that row back with `agent_name: null`.
+ * NAMES: exact, plus the name map. 19 of the 37 override rows are filed under the scheduler's
+ * shorter name (override `AdmissionsAssistant`, registry `AdmissionsAssistantAgent`, measured
+ * 2026-12-10). platformOperations/cronOverrideNames.ts pairs them from evidence (run times), and
+ * both this tool and the Operations page use it, so their answers still agree. Either name finds
+ * the timer; `override_filed_as` says when the override sits under the other name. Nothing is
+ * guessed from spelling at run time: a name not in the map is matched exactly.
  *
  * THE BAR IT WAS APPROVED AGAINST
  * "On 10 hand-checked timers (including WeeklyStrategicBriefing and Dara's three), 10 of 10 returned
@@ -42,6 +42,7 @@ import { Op } from 'sequelize';
 import AiAgent from '../../../../models/AiAgent';
 import CronScheduleConfig from '../../../../models/CronScheduleConfig';
 import { withToolRecording } from '../../../agents/tools/toolInvocationRecorder';
+import { namesForTimer, registryNameFor } from '../../../platformOperations/cronOverrideNames';
 import { MAX_TIMER_NAME, TIMER_NAME_PATTERN, TOOL_NAME } from './read_timer_registry_entry.schema';
 
 export const AGENT_NAME = 'PlatformDomainAgent';
@@ -69,6 +70,8 @@ export interface TimerRecord {
   override_schedule: string;
   /** cron_schedule_configs.enabled; null when there is no override row. */
   override_enabled: boolean | null;
+  /** The override row's name when it differs from the registry name (the scheduler's name); null otherwise. */
+  override_filed_as: string | null;
   /** True only when both schedules exist and are different strings. */
   schedules_differ: boolean;
   read_rows: { ai_agents_id: string | null; cron_schedule_configs_id: string | null };
@@ -117,9 +120,11 @@ export function buildRecord(
   const registrySchedule = reg && reg.schedule && reg.schedule.trim() ? reg.schedule : null;
   const overrideSchedule = override && override.active_schedule && override.active_schedule.trim() ? override.active_schedule : null;
   const notes: string[] = [];
-  if (!reg) notes.push(`There is an override row named ${timer} but no registry row with that exact name, so the Operations page does not pair them.`);
+  const filedAs = reg && override && override.agent_name !== reg.agent_name ? override.agent_name : null;
+  if (!reg) notes.push(`There is an override row named ${override!.agent_name} but no registry row for it.`);
+  if (filedAs) notes.push(`The override is filed under the scheduler's name ${filedAs}; it is paired with this registry row by the name map.`);
   if (reg && !registrySchedule) notes.push('The registry row has no schedule.');
-  if (!override) notes.push('There is no override row with this exact name, so the registry schedule is the one on record.');
+  if (!override) notes.push('There is no override row for this timer, so the registry schedule is the one on record.');
   if (override && !override.enabled) {
     notes.push('The override row is switched off: the scheduler does not run this timer, and the Operations page ignores this override\'s schedule.');
   }
@@ -135,6 +140,7 @@ export function buildRecord(
     trigger_type: reg ? reg.trigger_type ?? null : null,
     override_schedule: override ? overrideSchedule ?? 'none' : 'none',
     override_enabled: override ? Boolean(override.enabled) : null,
+    override_filed_as: filedAs,
     schedules_differ: registrySchedule !== null && overrideSchedule !== null && registrySchedule !== overrideSchedule,
     read_rows: { ai_agents_id: reg ? reg.id : null, cron_schedule_configs_id: override ? override.id : null },
     note: notes.length ? notes.join(' ') : null,
@@ -156,23 +162,34 @@ async function suggest(timer: string): Promise<string[]> {
   return [...new Set(names)].sort();
 }
 
-/** The only database reads this tool makes: one exact lookup in each table. */
+/**
+ * The only database reads this tool makes: one lookup in each table, by the timer's names (itself,
+ * and its partner in the name map when it has one).
+ */
 async function readRows(timer: string): Promise<{ registry: RegistryRow[]; override: OverrideRow | null }> {
-  const [registry, override] = await Promise.all([
+  const names = namesForTimer(timer);
+  const [registry, overrides] = await Promise.all([
     AiAgent.findAll({
-      where: { agent_name: timer },
+      where: { agent_name: { [Op.in]: names } },
       attributes: ['id', 'agent_name', 'schedule', 'enabled', 'trigger_type'],
       order: [['id', 'ASC']],
       limit: 5,
       raw: true,
     }),
-    CronScheduleConfig.findOne({
-      where: { agent_name: timer },
+    CronScheduleConfig.findAll({
+      where: { agent_name: { [Op.in]: names } },
       attributes: ['id', 'agent_name', 'active_schedule', 'enabled'],
+      order: [['agent_name', 'ASC']],
+      limit: 5,
       raw: true,
     }),
   ]);
-  return { registry: registry as unknown as RegistryRow[], override: (override as unknown as OverrideRow | null) ?? null };
+  // Same precedence as the Operations page (overridesByRegistryName): a row filed under the
+  // registry name wins over one filed under the scheduler's name.
+  const ovr = overrides as unknown as OverrideRow[];
+  const regName = registryNameFor(timer);
+  const override = ovr.find((o) => o.agent_name === regName) ?? ovr[0] ?? null;
+  return { registry: registry as unknown as RegistryRow[], override };
 }
 
 async function run(args: ReadTimerRegistryEntryArgs, now: () => Date): Promise<string> {

@@ -60,6 +60,8 @@ export interface TimerRegistryResult {
   trigger_type: string | null;
   override_schedule: string;
   override_enabled: boolean | null;
+  /** The override row's name when it is filed under the scheduler's name. Absent from older servers. */
+  override_filed_as?: string | null;
   schedules_differ: boolean;
   read_rows: { ai_agents_id: string | null; cron_schedule_configs_id: string | null };
   note: string | null;

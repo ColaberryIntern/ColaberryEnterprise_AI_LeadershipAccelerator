@@ -173,3 +173,12 @@ it('a timer with no override shows "none" and no "differ" warning', async () => 
   expect(card.textContent).not.toContain('Schedules differ');
   expect(card.textContent).toContain('none');
 });
+
+it('says when the override is filed under the scheduler\'s name (BC 10598552130)', async () => {
+  mockList.mockResolvedValue([tool({ tool_name: TIMER_TOOL, required_inputs: ['timer'] })]);
+  mockRun.mockResolvedValue(run({ tool_name: TIMER_TOOL, result: timerRecord({ timer_name: 'AdmissionsAssistantAgent', agent_name: 'AdmissionsAssistantAgent', override_filed_as: 'AdmissionsAssistant' }) }));
+  await mount();
+  await typeInto(host.querySelector('input') as HTMLInputElement, 'AdmissionsAssistantAgent');
+  await click('Run');
+  expect(host.querySelector('[data-testid="timer-card"]')!.textContent).toContain("AdmissionsAssistant (the scheduler's name)");
+});
