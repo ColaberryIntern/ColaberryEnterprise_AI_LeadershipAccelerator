@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import VideosPanel from '../VideosPanel';
 import * as videosModule from '../../../../../services/brandVideosApi';
+import * as clipsModule from '../../../../../services/brandClipsApi';
 
 /** BE5.1: the Videos tab. Paste links with tags, see the result, refuse an oversize or non-MP4 file, link Monday recordings. */
 
@@ -10,6 +11,7 @@ jest.mock('../../../../../services/brandVideosApi', () => {
   return { ...actual, listVideos: jest.fn(), addLinks: jest.fn(), linkRecordings: jest.fn(), uploadVideo: jest.fn(),
     listTranscripts: jest.fn(), requestTranscript: jest.fn(), retryTranscript: jest.fn() };
 });
+jest.mock('../../../../../services/brandClipsApi', () => ({ ...jest.requireActual('../../../../../services/brandClipsApi'), listClips: jest.fn() }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const api = videosModule as jest.Mocked<typeof videosModule>;
@@ -151,9 +153,22 @@ describe('brandVideosApi helpers', () => {
     expect(lines).toEqual([
       'No transcript yet.Transcribe',
       'Links cannot be transcribed here.',
-      'Transcript ready (1:34).',
+      'Transcript ready (1:34).Clips',
       'Transcript failed: the transcription service was busy.Retry transcript',
     ]);
+  });
+
+  it('BE5.3: a transcribed video opens and closes its clip review; others have no Clips button', async () => {
+    api.listVideos.mockResolvedValue([video('done', { kind: 'file', source: 'upload', url: null }), video('up', { kind: 'file', source: 'upload', url: null })]);
+    api.listTranscripts.mockResolvedValue([{ video_id: 'done', provider: 'whisper', status: 'done', error_class: null, attempts: 1, can_retry: false, duration_s: 94 }]);
+    (clipsModule.listClips as jest.Mock).mockResolvedValue([]);
+    await mount();
+    expect(all('button').filter((b) => b.textContent === 'Clips')).toHaveLength(1);
+    await click(button('Clips'));
+    expect(host.querySelector('[data-testid="clip-review"]')).not.toBeNull();
+    expect(button('Suggest clips')).toBeDefined();
+    await click(button('Hide clips'));
+    expect(host.querySelector('[data-testid="clip-review"]')).toBeNull();
   });
 
   it('BE5.2: Transcribe queues it, Retry re-queues it, and the page says so', async () => {

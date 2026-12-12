@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as videosApi from '../../../../services/brandVideosApi';
 import type { Facets, TranscriptState, Video } from '../../../../services/brandVideosApi';
 import { errorText } from './queueView';
+import ClipReview from './ClipReview';
 
 /**
  * Videos (BE5.1, BCE-10): the brand's video library on the phone. Paste one or many links, upload an MP4,
@@ -10,6 +11,8 @@ import { errorText } from './queueView';
  *
  * Transcripts (BE5.2): each card says where its transcript stands and offers the one button it needs. Asking only
  * queues it; the BrandTranscripts job does the work, so Refresh shows the result.
+ *
+ * Clips (BE5.3): a transcribed video offers Clips, which opens its clip review (ClipReview.tsx).
  */
 
 export default function VideosPanel({ brandId }: { brandId: string }) {
@@ -21,6 +24,7 @@ export default function VideosPanel({ brandId }: { brandId: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [clipsFor, setClipsFor] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
@@ -147,9 +151,16 @@ export default function VideosPanel({ brandId }: { brandId: string }) {
                       {busy === `t:${v.id}` ? 'Queuing…' : line.action === 'retry' ? 'Retry transcript' : 'Transcribe'}
                     </button>
                   )}
+                  {transcripts[v.id]?.status === 'done' && (
+                    <button type="button" className="btn btn-sm btn-outline-primary be-tap ms-auto" aria-expanded={clipsFor === v.id}
+                      onClick={() => setClipsFor(clipsFor === v.id ? null : v.id)}>
+                      {clipsFor === v.id ? 'Hide clips' : 'Clips'}
+                    </button>
+                  )}
                 </div>
               );
             })()}
+            {clipsFor === v.id && <ClipReview brandId={brandId} videoId={v.id} url={v.url} durationS={transcripts[v.id]?.duration_s ?? null} />}
           </article>
         ))}
       </div>
