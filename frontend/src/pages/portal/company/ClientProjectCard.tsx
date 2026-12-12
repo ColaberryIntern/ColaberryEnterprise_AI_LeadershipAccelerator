@@ -23,24 +23,18 @@ const ClientProjectCard: React.FC = () => {
   }, []);
 
   if (!demo || demo.state === 'none') return null;
-  const ready = demo.state === 'ready' && (demo.commandCenterUrl || demo.demoUrl);
+  // 2026-12-11: the client sees only their demo; the Command Center stays on the admin page.
+  const ready = demo.state === 'ready' && demo.demoUrl;
 
   return (
     <section data-testid="client-project-card" style={{ ...card, borderTop: '4px solid var(--brand-accent)' }} aria-labelledby="client-project-title">
       <h2 id="client-project-title" style={h2}>{CLIENT_PROJECT_TITLE}</h2>
       <p style={{ ...muted, marginBottom: ready ? 'var(--space-4)' : 0 }}>{demo.message}</p>
-      {ready ? (
+      {ready && demo.demoUrl ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
-          {demo.commandCenterUrl ? (
-            <a href={demo.commandCenterUrl} target="_blank" rel="noopener noreferrer" style={{ ...pillBtn, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
-              Open Command Center
-            </a>
-          ) : null}
-          {demo.demoUrl ? (
-            <a href={demo.demoUrl} target="_blank" rel="noopener noreferrer" style={{ ...pillBtn, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
-              Open demo
-            </a>
-          ) : null}
+          <a href={demo.demoUrl} target="_blank" rel="noopener noreferrer" style={{ ...pillBtn, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
+            Open my demo
+          </a>
         </div>
       ) : null}
     </section>

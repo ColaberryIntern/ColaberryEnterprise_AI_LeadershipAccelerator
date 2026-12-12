@@ -41,7 +41,7 @@ describe('EP1.3 ProjectScreen', () => {
     expect(items[1].textContent).toContain('In progress');
     expect(items[1].textContent).toContain('By Sat, Dec 5 · You will see: Estimating assistant');
     expect(items[2].textContent).toContain('Date to be set');
-    expect(q('card-demo')!.querySelectorAll('a')).toHaveLength(2);
+    expect(q('card-demo')!.querySelectorAll('a')).toHaveLength(1);
   });
 
   it('no milestones yet: a calm note, not an empty table', async () => {

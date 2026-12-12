@@ -13,7 +13,6 @@ import { fmtAgo, fmtDay, fmtInstant, TEAM_ROLE_LABEL } from './clientPortalForma
 const list: React.CSSProperties = { listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 'var(--space-3)' };
 const head: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 'var(--space-3)', flexWrap: 'wrap', marginBottom: 'var(--space-3)' };
 const linkBtn: React.CSSProperties = { ...pillBtn, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44 };
-const lineBtn: React.CSSProperties = { ...linkBtn, background: 'transparent', color: 'var(--text-link)', border: 'var(--border-1) solid var(--border-default)' };
 const pill: React.CSSProperties = { fontSize: 'var(--fs-caption, 12px)', fontWeight: 700, padding: '2px 10px', borderRadius: 'var(--radius-pill)', background: 'var(--surface-subtle, #EEF2F6)', color: 'var(--text-body)' };
 
 export function NeededCard({ needed }: { needed: ClientHome['needed'] }): React.ReactElement {
@@ -77,12 +76,12 @@ export function StageCard({ stage, title = 'Where your pilot stands' }: { stage:
 export function DemoCard({ demo }: { demo: ClientDemo }): React.ReactElement {
   return (
     <section style={card} data-testid="card-demo" aria-labelledby="demo-h">
-      <h2 id="demo-h" style={h2}>Your Command Center and demo</h2>
+      <h2 id="demo-h" style={h2}>Your demo</h2>
       <p style={{ ...muted, marginBottom: 'var(--space-4)' }}>{demo.message}</p>
-      {demo.state === 'ready' && (demo.commandCenterUrl || demo.demoUrl) && (
+      {/* 2026-12-11: the client sees only their demo; the Command Center stays on the admin page. */}
+      {demo.state === 'ready' && demo.demoUrl && (
         <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-          {demo.commandCenterUrl && <a href={demo.commandCenterUrl} target="_blank" rel="noopener noreferrer" style={linkBtn}>Open Command Center</a>}
-          {demo.demoUrl && <a href={demo.demoUrl} target="_blank" rel="noopener noreferrer" style={lineBtn}>Open demo</a>}
+          <a href={demo.demoUrl} target="_blank" rel="noopener noreferrer" style={linkBtn}>Open my demo</a>
         </div>
       )}
     </section>
