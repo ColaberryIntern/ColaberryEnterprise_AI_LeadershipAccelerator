@@ -68,6 +68,8 @@ describeIfDb('Brand video library store (requires DATABASE_URL)', () => {
     await ensureBrandGovernanceSchema();
     await sequelize.query('CREATE TABLE IF NOT EXISTS cohorts (id UUID PRIMARY KEY, name VARCHAR(200))');
     await sequelize.query(`INSERT INTO cohorts (id, name) VALUES ('${COHORT}', 'Cohort - Videos IT') ON CONFLICT DO NOTHING`);
+    // live_sessions references curriculum_modules too (models/LiveSession.ts); handoffStore.integration does the same.
+    await sequelize.query('CREATE TABLE IF NOT EXISTS curriculum_modules (id UUID PRIMARY KEY)');
     await LiveSession.sync();
     await ensureWeeklyLiveSchema();
 
