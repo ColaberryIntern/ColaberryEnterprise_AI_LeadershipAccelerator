@@ -169,7 +169,8 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS idx_clip_suggestions_produce ON clip_suggestions (produce_status, updated_at) WHERE produce_status IN ('queued', 'cutting')`,
   // BE6.1 (BCE-39, BCE-41): producer briefs. An avatar brief stays 'waiting_on_ali' until Ali approves this exact script;
   // editing the script clears the approval. The CHECK is the last guard: a released avatar brief must carry the hash of
-  // the script Ali approved, equal to the script it holds now.
+  // the script Ali approved, equal to the script it holds now. NULL-safe on purpose: a CHECK whose result is NULL passes,
+  // so without IS NOT NULL a released avatar brief with no approval at all would get through (caught by the Postgres tier).
   `CREATE TABLE IF NOT EXISTS video_briefs (
      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
      tenant_id UUID NOT NULL,
@@ -200,7 +201,7 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      script_approved_at TIMESTAMPTZ,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-     CONSTRAINT ck_video_briefs_avatar_release CHECK (host <> 'avatar' OR status IN ('waiting_on_ali', 'cancelled') OR script_approved_hash = script_hash)
+     CONSTRAINT ck_video_briefs_avatar_release CHECK (host <> 'avatar' OR status IN ('waiting_on_ali', 'cancelled') OR (script_approved_hash IS NOT NULL AND script_approved_hash = script_hash))
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_video_briefs_brand_date_slot ON video_briefs (brand_id, local_date, slot_key)`,
   `CREATE INDEX IF NOT EXISTS idx_video_briefs_status ON video_briefs (brand_id, status, due_date)`,

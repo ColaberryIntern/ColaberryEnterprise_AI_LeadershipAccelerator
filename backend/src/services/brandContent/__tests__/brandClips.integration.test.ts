@@ -99,7 +99,7 @@ describeIfDb('Brand clip store (requires DATABASE_URL)', () => {
     const src = await asset('file');
     await store.insertMany(windows(src));
     const [first] = await store.listBySource(brandId, src);
-    const outs: Array<{ row: { derived_asset_id: string }; already: boolean }> = await Promise.all(Array.from({ length: 5 }, () => store.accept(brandId, first.id, plan(false), null)));
+    const outs: Array<{ row: { derived_asset_id: string; spec: Record<string, unknown> | null }; already: boolean }> = await Promise.all(Array.from({ length: 5 }, () => store.accept(brandId, first.id, plan(false), null)));
     expect(new Set(outs.map((o) => o.row.derived_asset_id)).size).toBe(1);
     expect(outs.filter((o) => !o.already)).toHaveLength(1);
     const [[d]] = await sequelize.query('SELECT kind, storage_key, derived_from_id, tags, metadata FROM media_assets WHERE derived_from_id = :src', { replacements: { src } });

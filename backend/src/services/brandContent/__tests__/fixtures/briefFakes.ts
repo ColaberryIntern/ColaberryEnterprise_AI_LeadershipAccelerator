@@ -41,11 +41,10 @@ export interface MemoryBriefStore extends BriefStore {
 export function memoryBriefStore(): MemoryBriefStore {
   const rows: MemoryBriefStore['rows'] = new Map();
   let seq = 0;
-  const check = () => {
-    for (const r of rows.values()) {
-      if (r.host === 'avatar' && !['waiting_on_ali', 'cancelled'].includes(r.status) && r.script_approved_hash !== r.script_hash) {
-        throw Object.assign(new Error('violates check constraint ck_video_briefs_avatar_release'), { name: 'SequelizeDatabaseError' });
-      }
+  // Checked BEFORE a row is written, as Postgres rolls a failing statement back. Same rule as the table's NULL-safe CHECK.
+  const check = (r: { host: string; status: string; script_hash: string; script_approved_hash: string | null }) => {
+    if (r.host === 'avatar' && !['waiting_on_ali', 'cancelled'].includes(r.status) && !(r.script_approved_hash !== null && r.script_approved_hash === r.script_hash)) {
+      throw Object.assign(new Error('violates check constraint ck_video_briefs_avatar_release'), { name: 'SequelizeDatabaseError' });
     }
   };
   const view = (r: MemoryBriefStore['rows'] extends Map<string, infer V> ? V : never): BriefView => {
@@ -62,8 +61,9 @@ export function memoryBriefStore(): MemoryBriefStore {
       if ([...rows.values()].some((r) => r.brand_id === brandId && r.local_date === b.local_date && r.slot_key === b.slot_key)) return null;
       seq += 1;
       const id = `00000000-0000-4000-8000-${String(seq).padStart(12, '0')}`;
-      rows.set(id, { ...b, id, brand_id: brandId, tenant_id: tenantId, script_approved_hash: null, script_approved: false, script_approved_at: null });
-      check();
+      const row = { ...b, id, brand_id: brandId, tenant_id: tenantId, script_approved_hash: null, script_approved: false, script_approved_at: null };
+      check(row);
+      rows.set(id, row);
       return id;
     },
     async list(brandId, from, to) {
@@ -74,15 +74,17 @@ export function memoryBriefStore(): MemoryBriefStore {
     async approve(brandId, briefId, seenHash) {
       const r = rows.get(briefId);
       if (!r || r.brand_id !== brandId || r.host !== 'avatar' || r.status !== 'waiting_on_ali' || r.script_hash !== seenHash || r.blocked_topics.length) return false;
-      Object.assign(r, { status: 'ready', script_approved_hash: r.script_hash, script_approved_at: '2026-12-12T20:00:00.000Z' });
-      check();
+      const next = { status: 'ready' as const, script_approved_hash: r.script_hash, script_approved_at: '2026-12-12T20:00:00.000Z' };
+      check({ ...r, ...next });
+      Object.assign(r, next);
       return true;
     },
     async edit(brandId, briefId, seenHash, next) {
       const r = rows.get(briefId);
       if (!r || r.brand_id !== brandId || r.script_hash !== seenHash || !['waiting_on_ali', 'ready'].includes(r.status)) return false;
-      Object.assign(r, { ...next, status: r.host === 'avatar' ? 'waiting_on_ali' : r.status, script_approved_hash: null, script_approved_at: null });
-      check();
+      const after = { ...next, status: r.host === 'avatar' ? 'waiting_on_ali' as const : r.status, script_approved_hash: null, script_approved_at: null };
+      check({ ...r, ...after });
+      Object.assign(r, after);
       return true;
     },
     async waitingScripts(brandId, from) {

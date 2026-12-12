@@ -125,7 +125,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     // BE6.1: one brief per brand, date and slot, so the brief job can run twice; and no released avatar brief
     // whose approved script is not the one it holds.
     expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_video_briefs_brand_date_slot ON video_briefs (brand_id, local_date, slot_key)');
-    expect(DDL).toContain("CHECK (host <> 'avatar' OR status IN ('waiting_on_ali', 'cancelled') OR script_approved_hash = script_hash)");
+    expect(DDL).toContain("CHECK (host <> 'avatar' OR status IN ('waiting_on_ali', 'cancelled') OR (script_approved_hash IS NOT NULL AND script_approved_hash = script_hash))");
     expect(REQUIRED_INDEXES).toHaveLength(8);
   });
 

@@ -290,11 +290,13 @@ describe('script approval (BCE-41)', () => {
     expect((await approveScript(BRAND, avatarId, fixed.brief.script_hash, ALI, store)).brief.status).toBe('ready');
   });
 
-  it('the store refuses a release whose approved script is not the current one (the table CHECK)', async () => {
-    const { store, avatarId } = await written();
-    const row = store.rows.get(avatarId)!;
-    row.status = 'ready';
-    await expect(store.insert('t', 'other-brand', { ...row, slot_key: 'pm' })).rejects.toThrow(/ck_video_briefs_avatar_release/);
+  it('the store refuses a released avatar brief with no approval at all, as the table CHECK does (NULL-safe)', async () => {
+    const store = memoryBriefStore();
+    const plan = planWeekVideos(videoSlotsOf(seedProgram(), NEXT_MONDAY), SERIES, NEXT_MONDAY);
+    const built = buildBrief(plan.picks[0], { slot_id: null, idea: null, framing: null }, { ctas: {}, disclosure_line: '', blocked_topics: [], short_c: SHORT_C });
+    if (!built.brief) throw new Error(built.why);
+    await expect(store.insert('t', BRAND, { ...built.brief, status: 'ready' })).rejects.toThrow(/ck_video_briefs_avatar_release/);
+    expect(await store.insert('t', BRAND, built.brief)).toEqual(expect.any(String)); // waiting on Ali is allowed
   });
 
   it('real-host briefs: no script approval; an edit keeps them released; stale and missing are refused', async () => {
