@@ -26,7 +26,7 @@ import { Op, QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database';
 import { MediaAsset } from '../../models';
 import { WorkflowError } from '../content/contentWorkflowService';
-import { assertSafeAssetUrl, createLinkAsset, normaliseTags } from '../media/mediaLibraryService';
+import { assertSafeAssetUrl, createLinkAsset, createdAtIso, normaliseTags } from '../media/mediaLibraryService';
 
 export const VIDEO_TAG = 'video';
 export const VIDEO_MIME = 'video/mp4';
@@ -248,22 +248,25 @@ export async function linkSessionRecordings(
   return out;
 }
 
-const ROW_ATTRS = ['id', 'kind', 'source_url', 'original_filename', 'mime_type', 'duration_ms', 'tags', 'alt_text', 'metadata', 'created_at'];
-function rowOf(a: MediaAsset): VideoRow {
-  const p = a.get({ plain: true }) as unknown as Record<string, unknown>;
+// The model is underscored: the column is created_at but the attribute (and the plain object's key) is createdAt.
+// Reading p.created_at gave undefined and an Invalid Date on a real database (caught by the Postgres suite), so the
+// timestamp is read through media's createdAtIso, which accepts either name.
+const ROW_ATTRS = ['id', 'kind', 'source_url', 'original_filename', 'mime_type', 'duration_ms', 'tags', 'alt_text', 'metadata', 'createdAt'];
+export function videoRowOf(a: { get(o: { plain: true }): unknown }): VideoRow {
+  const p = a.get({ plain: true }) as Record<string, unknown>;
   return {
     id: String(p.id), kind: p.kind as 'file' | 'link', source_url: (p.source_url as string) ?? null,
     original_filename: (p.original_filename as string) ?? null, mime_type: String(p.mime_type),
     duration_ms: p.duration_ms == null ? null : Number(p.duration_ms), tags: (p.tags as string[]) ?? [],
     alt_text: (p.alt_text as string) ?? null, metadata: (p.metadata as Record<string, unknown>) ?? {},
-    created_at: new Date(p.created_at as string).toISOString(),
+    created_at: createdAtIso(p) ?? '',
   };
 }
 
 export const sequelizeVideoStore: VideoStore = {
   async findLink(brandId, url) {
     const a = await MediaAsset.findOne({ where: { brand_id: brandId, kind: 'link', source_url: url, archived_at: null }, attributes: ROW_ATTRS });
-    return a ? rowOf(a) : null;
+    return a ? videoRowOf(a) : null;
   },
   async createLink(input) {
     try {
@@ -271,7 +274,7 @@ export const sequelizeVideoStore: VideoStore = {
         tenantId: input.tenantId, brandId: input.brandId, url: input.url, altText: input.title, tags: input.tags, uploadedBy: input.uploadedBy,
       });
       if (Object.keys(input.metadata).length) await a.update({ metadata: { ...(a.metadata ?? {}), ...input.metadata } });
-      return rowOf(a);
+      return videoRowOf(a);
     } catch (err) {
       if (err instanceof WorkflowError && err.errorClass === 'LinkAlreadySaved') throw new VideoLinkTaken(err.message);
       throw err;
@@ -281,11 +284,11 @@ export const sequelizeVideoStore: VideoStore = {
     const a = await MediaAsset.findOne({ where: { id, brand_id: brandId, archived_at: null } });
     if (!a) throw new WorkflowError('That video is not in this brand\'s library.', 404, 'VideoNotFound');
     await a.update({ tags });
-    return rowOf(a);
+    return videoRowOf(a);
   },
   async get(brandId, id) {
     const a = await MediaAsset.findOne({ where: { id, brand_id: brandId, archived_at: null }, attributes: ROW_ATTRS });
-    return a ? rowOf(a) : null;
+    return a ? videoRowOf(a) : null;
   },
   async list(brandId) {
     const rows = await MediaAsset.findAll({
@@ -294,10 +297,10 @@ export const sequelizeVideoStore: VideoStore = {
         [Op.or]: [{ kind: 'file', mime_type: VIDEO_MIME }, { kind: 'link', tags: { [Op.contains]: [VIDEO_TAG] } }],
       },
       attributes: ROW_ATTRS,
-      order: [['created_at', 'DESC'], ['id', 'ASC']],
+      order: [['createdAt', 'DESC'], ['id', 'ASC']],
       limit: 500,
     });
-    return rows.map(rowOf);
+    return rows.map(videoRowOf);
   },
   async recordings(since) {
     // "Weekly Live class" is mondaySession.ts's rule: a live_sessions row with a Studio plan or a curriculum week.

@@ -6,8 +6,9 @@ import { WorkflowError } from '../../content/contentWorkflowService';
 import { MAX_VIDEO_BYTES, MediaStoreError, assertAcceptable } from '../../media/mediaStore';
 import {
   BULK_MAX, FACET_MAX, VIDEO_TAG, addVideoLink, bulkAddVideoLinks, defaultTitle, facetTags, isVideo, linkSessionRecordings, listVideos,
-  splitLinks, tagVideo, toVideoView,
+  splitLinks, tagVideo, toVideoView, videoRowOf,
 } from '../videoLibrary';
+import { MediaAsset } from '../../../models';
 import { memoryVideoStore } from './fixtures/videoFakes';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
@@ -187,6 +188,23 @@ describe('Monday recordings', () => {
   it('no recordings: nothing happens', async () => {
     const { store } = memoryVideoStore();
     expect(await linkSessionRecordings(store, { tenantId: TENANT, brandId: BRAND, since: '2026-01-01' })).toEqual({ created: 0, already: 0, skipped: 0 });
+  });
+});
+
+describe('videoRowOf (the real model shape)', () => {
+  it('reads the timestamp from a real MediaAsset instance, whose plain key is createdAt (CI Postgres caught created_at)', () => {
+    const at = new Date('2026-12-12T14:30:00.000Z');
+    const a = MediaAsset.build({
+      tenant_id: TENANT, brand_id: BRAND, kind: 'link', source_url: 'https://youtu.be/x', storage_key: null, mime_type: 'text/uri-list',
+      tags: ['video'], alt_text: 'A video', metadata: {}, createdAt: at,
+    } as never);
+    const row = videoRowOf(a);
+    expect(row.created_at).toBe('2026-12-12T14:30:00.000Z');
+    expect(row).toMatchObject({ kind: 'link', source_url: 'https://youtu.be/x', tags: ['video'], duration_ms: null });
+  });
+
+  it('a row with no readable timestamp gives an empty string, never a thrown RangeError', () => {
+    expect(videoRowOf({ get: () => ({ id: 'x', kind: 'file', mime_type: 'video/mp4', tags: [], metadata: {}, createdAt: 'not a date' }) }).created_at).toBe('');
   });
 });
 
