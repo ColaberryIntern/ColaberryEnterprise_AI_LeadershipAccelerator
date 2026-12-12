@@ -203,8 +203,9 @@ describe('what is actually sent to the database', () => {
     // single `payload` string instead.
     respond({ matched: ['C1'], reached: ['e1'], written: ['e1'] });
     await recordContactActivity([row('C1', '2026-11-10T00:00:00Z')], NOW);
-    expect(queryMock).toHaveBeenCalledTimes(5);
-    for (let call = 0; call < 5; call += 1) {
+    // Six: the five counted statements plus the pause write, which runs last.
+    expect(queryMock).toHaveBeenCalledTimes(6);
+    for (let call = 0; call < 6; call += 1) {
       const replacements = (queryMock.mock.calls[call][1] as { replacements: Record<string, unknown> }).replacements;
       expect(Object.keys(replacements)).toEqual(['payload']);
       expect(typeof replacements.payload).toBe('string');
@@ -407,7 +408,8 @@ describe('the backfill fills empty fields without moving anything', () => {
   });
 
   it('is a fifth statement, run after the forward-only write', () => {
-    expect(queryMock).toHaveBeenCalledTimes(5);
+    // Six in all: the pause write follows it (see "the pause write" below).
+    expect(queryMock).toHaveBeenCalledTimes(6);
     expect(sqlOf(4)).toMatch(/UPDATE explorer_journey_profiles/);
     // The write above it is still the forward-only one, so nothing has been re-aimed.
     expect(sqlOf(3)).toMatch(/last_contacted_at IS NULL OR p\.last_contacted_at < t\.ts/i);
@@ -484,5 +486,49 @@ describe('the backfill fills empty fields without moving anything', () => {
       NOW,
     );
     expect(result).toMatchObject({ matched: 1, written: 0, enriched: 0, unchanged: 1 });
+  });
+});
+
+/**
+ * The pause write (Kes, 2026-11-29): only a reached call by Rose or Taiwo pauses outreach.
+ *
+ * Behaviour is proved against real Postgres in the integration suite. This block pins the two
+ * properties a mocked query can see: the statement targets its OWN column forward-only, and
+ * Cora is not in the list of pausing callers. The response is unchanged, so `written` keeps
+ * meaning exactly what Kes's push already reads.
+ */
+describe('the pause write', () => {
+  beforeEach(async () => {
+    respond({ matched: ['C1'], reached: ['e1'], written: ['e1'] });
+    await recordContactActivity(
+      [{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T20:00:00Z', reached: true, caller: 'rose' }],
+      NOW,
+    );
+  });
+
+  it('is the sixth statement and moves last_human_reached_at forward only', () => {
+    const sql = sqlOf(5);
+    expect(sql).toMatch(/SET last_human_reached_at = h\.ts/);
+    expect(sql).toMatch(/last_human_reached_at IS NULL OR p\.last_human_reached_at < h\.ts/);
+    // It never touches the timestamp the other statements own.
+    expect(sql).not.toMatch(/SET last_contacted_at/);
+  });
+
+  it('pauses on rose and taiwo, and never names cora_ai', () => {
+    const sql = sqlOf(5);
+    expect(sql).toMatch(/i\.reached IS TRUE AND i\.caller IN \('rose', 'taiwo'\)/);
+    expect(sql).not.toContain('cora_ai');
+  });
+
+  it('leaves the response shape alone', async () => {
+    queryMock.mockReset();
+    respond({ matched: ['C1'], reached: ['e1'], written: ['e1'] });
+    const result = await recordContactActivity(
+      [{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T20:00:00Z', caller: 'cora_ai' }],
+      NOW,
+    );
+    expect(Object.keys(result).sort()).toEqual(
+      ['enriched', 'matched', 'received', 'rejected_future', 'unchanged', 'unmatched', 'unmatched_ghl_contact_ids', 'written'],
+    );
   });
 });

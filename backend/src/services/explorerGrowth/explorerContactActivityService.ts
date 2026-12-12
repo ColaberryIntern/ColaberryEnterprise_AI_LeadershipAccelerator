@@ -1,6 +1,7 @@
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database';
 import type { ContactActivityRowInput } from '../../schemas/explorerContactActivitySchema';
+import { pausesOutreachSql } from './explorerHumanContactRule';
 
 /**
  * The writer `explorer_journey_profiles.last_contacted_at` never had.
@@ -8,7 +9,8 @@ import type { ContactActivityRowInput } from '../../schemas/explorerContactActiv
  * ── WHY THIS EXISTS ─────────────────────────────────────────────────────────
  *
  * `reachOutCandidate` (explorerOutreachRanking.ts) drops anyone contacted in the last seven
- * days. It reads `GREATEST(p.last_contacted_at, staff activity, Ali's personal outreach)`.
+ * days. It reads `GREATEST(p.last_human_reached_at, staff activity, Ali's personal outreach)`;
+ * since the pause rule (2026-12-12) that first term is the last REACHED human call, not any call.
  * Measured on production 2026-11-17: `last_contacted_at` was set on 0 of 1080 profiles, staff
  * call/meeting/note rows in 30 days numbered 0, and 2 of the 192 in that night's pool carried
  * any contact timestamp at all. So the suppression had no working input.
@@ -90,13 +92,20 @@ import type { ContactActivityRowInput } from '../../schemas/explorerContactActiv
  *    Idempotency survives: NULL to a value is a one-way move, so a second identical push
  *    finds the columns already set, writes nothing, and reports `enriched: 0`.
  *
- * ── WHAT THIS DOES NOT CHANGE ───────────────────────────────────────────────
+ * ── THE PAUSE READS A SEPARATE COLUMN: `last_human_reached_at` ──────────────
  *
- * Suppression. Every row that reaches a profile still moves `last_contacted_at` exactly as
- * before, including a row carrying `reached: false`. Whether a no-answer should suppress
- * somebody for seven days is a real product question and a genuine change in who gets
- * called; it is not this ticket, and it is not something to decide quietly inside a schema
- * change. Today the endpoint only receives connected calls, so the behaviour is unchanged.
+ * Every row that reaches a profile still moves `last_contacted_at`, including a Cora call and
+ * a no-answer: that column is "the latest call we heard about", nothing more. The seven-day
+ * pause no longer reads it. Kes decided (2026-11-29) that only a REACHED call by Rose or
+ * Taiwo pauses our outreach; the rule and its one exception live in
+ * `explorerHumanContactRule.ts`.
+ *
+ * It needs its own column because the call fields above are LATEST VALUE ONLY. Rose reaches
+ * somebody on Monday, Cora calls them on Wednesday: the stored call is now Cora's, and a
+ * pause computed from it would lift two days early. `last_human_reached_at` moves forward
+ * only on a pausing call, from any row in the batch (not just the winner), so a later
+ * non-pausing call cannot erase an earlier human one. Same forward-only idempotency as the
+ * timestamp itself.
  */
 
 /**
@@ -399,6 +408,39 @@ export async function recordContactActivity(
           OR (p.last_call_caller  IS NULL AND t.caller IS NOT NULL))
      RETURNING p.enrollment_id`,
     { type: QueryTypes.SELECT, replacements: { payload } },
+  );
+
+  /**
+   * The pause: move `last_human_reached_at` forward to the newest PAUSING call in the batch.
+   *
+   * Runs last so the five statements above keep their order (the unit suite queues results
+   * positionally). It is independent of them: it reads only the incoming rows and its own
+   * column, so it neither depends on nor disturbs the winner chosen by `TARGETS_CTE`.
+   *
+   * `MAX(i.ts)` is safe here where it was not above, because only one value is stored: there
+   * is no companion field to pair with the wrong row. Forward-only on its own column, so a
+   * replay writes nothing and an older human call cannot drag the pause backwards.
+   *
+   * Not counted in the response. `written` already means "a timestamp moved forward", and the
+   * response shape is Kes's contract; a new count is a contract change for another day.
+   */
+  await sequelize.query(
+    `${INCOMING_CTE},
+     human AS (
+       SELECT p.enrollment_id, MAX(i.ts) AS ts
+         FROM incoming i
+         JOIN leads l ON l.ghl_contact_id = i.ghl_contact_id
+         JOIN explorer_journey_profiles p ON p.lead_id = l.id
+        WHERE ${pausesOutreachSql({ reached: 'i.reached', outcome: 'i.call_outcome', caller: 'i.caller' })}
+        GROUP BY p.enrollment_id
+     )
+     UPDATE explorer_journey_profiles p
+        SET last_human_reached_at = h.ts,
+            updated_at = NOW()
+       FROM human h
+      WHERE p.enrollment_id = h.enrollment_id
+        AND (p.last_human_reached_at IS NULL OR p.last_human_reached_at < h.ts)`,
+    { replacements: { payload } },
   );
 
   return {
