@@ -6,6 +6,7 @@ import { loadPlan, savePlan } from '../services/weeklyLive/content/contentStore'
 import { deliverContentPlan } from '../services/weeklyLive/content/contentDeliver';
 import { listMoments } from '../services/weeklyLive/moments/moments';
 import { isVideoId, recordPosted, SHORT_SLOTS } from '../services/weeklyLive/content/piecePosting';
+import { gatherPlanInputs, MAX_STORY_ASKS, MAX_TRENDS } from '../services/weeklyLive/content/planInputs';
 import { STORY_KINDS, type Slot } from '../services/weeklyLive/shorts/shortMix';
 import type { StoryProof } from '../services/weeklyLive/shorts/buzzRules';
 
@@ -18,9 +19,14 @@ import type { StoryProof } from '../services/weeklyLive/shorts/buzzRules';
  * decisions, and conflating them would mean every regenerate posts a comment.
  *
  * The clip timecodes are the part that is genuinely automatic: give it the recording's start and the
- * moments tapped during class become offsets into the video (WL6.2). The stories and trends are passed
- * in by the caller for now, because the jobs that produce them are each a click of their own; wiring
- * those straight through is the next step, not this one.
+ * moments tapped during class become offsets into the video (WL6.2). The stories and trends can now
+ * come either way (WL6.4): pass finished verdicts in `stories`/`trends`, or name what to check in
+ * `research` and the buzz rules run here. The two are mutually exclusive, because a hand-typed verdict
+ * beside a checked one would leave it unclear which the plan judged.
+ *
+ * A research run that could not finish NEVER delivers. An absent trend reads exactly like a trend that
+ * did not pass, so posting a plan built on a half-failed check would tell Piyush nothing is trending on
+ * a day YouTube was over quota. The plan is still built and saved, and the response says what failed.
  *
  * Idempotency: POST upserts on (session, slot), so pressing it twice rewrites the same four rows. A
  * Short that has already moved past 'planned' is never reset; it comes back under skipped so the screen
@@ -72,6 +78,20 @@ const Body = z.object({
   durationMinutes: z.number().positive().max(600).nullable().optional(),
   stories: z.record(z.enum(STORY_KINDS), Story).optional(),
   trends: z.array(z.object({ label: z.string().min(1).max(200), buzz: Buzz }).strict()).max(10).optional(),
+  /** Name the trends and stories to check, instead of pasting finished verdicts in above. */
+  research: z.object({
+    trends: z.array(z.object({
+      topic: z.string().min(1).max(80),
+      names: z.array(z.string().min(1).max(80)).max(10).default([]),
+      likeOursQueries: z.array(z.string().min(1).max(120)).max(10).default([]),
+    }).strict()).max(MAX_TRENDS).optional(),
+    stories: z.array(z.object({
+      kind: z.enum(STORY_KINDS),
+      label: z.string().min(1).max(120),
+      query: z.string().min(1).max(120),
+      names: z.array(z.string().min(1).max(80)).max(10).default([]),
+    }).strict()).max(MAX_STORY_ASKS).optional(),
+  }).strict().optional(),
   /** Render the plan and put it on the week's content to-do. Off unless asked for: building is not posting. */
   deliver: z.boolean().optional(),
   classTitle: z.string().min(1).max(300).optional(),
@@ -147,9 +167,30 @@ export async function handleBuildContentPlan(req: Request, res: Response) {
   if (!body.success) {
     return res.status(400).json({ error: 'Invalid request', issues: body.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
   }
-  const { airDate, classTopic, recordingStart, durationMinutes, stories, trends, deliver, classTitle, episodeLabel, forWhom } = body.data;
+  const { airDate, classTopic, recordingStart, durationMinutes, stories, trends, research, deliver, classTitle, episodeLabel, forWhom } = body.data;
+  if (research && (stories || trends)) {
+    return res.status(400).json({ error: 'Send either finished stories and trends, or research to check, not both.' });
+  }
 
   try {
+    // Run the checks first, before anything is saved: a ValidationError here (an empty ask, two stories
+    // of one kind) is the caller's mistake and must not leave a half-built plan behind.
+    let gathered: Awaited<ReturnType<typeof gatherPlanInputs>> | null = null;
+    if (research) {
+      try {
+        gathered = await gatherPlanInputs(research);
+      } catch (e) {
+        if (e instanceof Error && e.name === 'ValidationError') return res.status(400).json({ error: e.message });
+        throw e;
+      }
+      // eslint-disable-next-line no-console
+      console.log(log('weekly_live.content_plan_research', gathered.complete ? 'success' : 'failure', {
+        sessionId, checked: gathered.checked, units: gathered.units,
+        trends: gathered.trends.length, stories: Object.keys(gathered.stories).length,
+        failures: gathered.failures,
+      }, gathered.complete ? undefined : 'UpstreamUnavailable'));
+    }
+
     let clips: ClipMark[] = [];
     let dropped = 0;
     if (recordingStart) {
@@ -164,8 +205,8 @@ export async function handleBuildContentPlan(req: Request, res: Response) {
       airDate,
       classTopic,
       clips,
-      stories: stories as Record<string, StoryProof> | undefined,
-      trends: trends as TrendCandidate[] | undefined,
+      stories: (gathered ? gathered.stories : stories) as Record<string, StoryProof> | undefined,
+      trends: (gathered ? gathered.trends : trends) as TrendCandidate[] | undefined,
     }));
 
     const result = await savePlan(plan);
@@ -175,8 +216,18 @@ export async function handleBuildContentPlan(req: Request, res: Response) {
       problems: plan.problems.length, toWrite: plan.toWrite.length,
       saved: result.saved.length, skipped: result.skipped.length, ready: plan.ready,
     }));
-    const delivery = deliver ? await deliverSafely(plan, { classTitle, episodeLabel, forWhom }) : null;
-    return res.json({ plan, saved: result.saved, skipped: result.skipped, droppedMoments: dropped, delivery });
+    // An incomplete research run must never be posted: see the note at the top of this file.
+    const held = Boolean(deliver && gathered && !gathered.complete);
+    const delivery = deliver && !held ? await deliverSafely(plan, { classTitle, episodeLabel, forWhom }) : null;
+    if (held) {
+      // eslint-disable-next-line no-console
+      console.error(log('weekly_live.content_plan_deliver', 'failure', { sessionId, reason: 'research_incomplete', failures: gathered?.failures }, 'UpstreamUnavailable'));
+    }
+    return res.json({
+      plan, saved: result.saved, skipped: result.skipped, droppedMoments: dropped, delivery,
+      ...(gathered ? { research: { checked: gathered.checked, units: gathered.units, failures: gathered.failures, complete: gathered.complete } } : {}),
+      ...(held ? { deliveryHeld: 'The research did not finish, so the plan was saved but not posted. Fix the failures and build it again.' } : {}),
+    });
   } catch (e) {
     if (e instanceof ClipOffsetError) return res.status(400).json({ error: e.message });
     // eslint-disable-next-line no-console
