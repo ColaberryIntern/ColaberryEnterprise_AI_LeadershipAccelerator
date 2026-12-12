@@ -5,6 +5,7 @@ import { sequelize } from '../../config/database';
 import { isCoryAuthorizedIdentity } from '../../middlewares/authMiddleware';
 import { makeQueueRouter, type QueueAccess } from '../brandContentQueueRouter';
 import { makeIdeasRouter } from '../brandContentIdeasRouter';
+import { makeVideosRouter } from '../brandContentVideosRouter';
 import { logFailure, sendValidated } from '../campusRoutes';
 import { listPrograms, type ProgramView } from '../../services/brandContent/programStore';
 
@@ -73,6 +74,7 @@ const BrandsOut = z.object({ brands: z.array(z.object({ brand_id: z.string(), na
 export function boardBrandEngineRoutes(access: QueueAccess = boardQueueAccess(), list: BrandProgramLister = sqlBrandProgramLister) {
   const router = makeQueueRouter('/api/board/brand-engine/queue', signedIn, access, 'board');
   router.use(makeIdeasRouter('/api/board/brand-engine/ideas', signedIn, access, 'board')); // BE3.1, same approver rule
+  router.use(makeVideosRouter('/api/board/brand-engine/videos', signedIn, access, 'board')); // BE5.1, same approver rule
   /**
    * GET /api/board/brand-engine/brands -> { brands: [{ brand_id, name }] }: only the brands whose queue
    * this person may act on (the same rule as the queue itself). SYNAPSE shows its Brand engine tab only
