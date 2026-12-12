@@ -214,6 +214,14 @@ describe('a brand slot\'s 30-minute rule holds in the composer too (BE4.5, BCE-2
     expect(r.jobs).toHaveLength(2);
   });
 
+  it('schedule refuses a time after the slot\'s time (AfterSlotTime); the slot time itself works', async () => {
+    mockSlots.push({ state: 'approved', scheduled_for: new Date('2026-11-03T15:00:00Z') });
+    await expect(schedule('ci-1', new Date('2026-11-03T16:00:00Z'), NOW)).rejects.toMatchObject({ errorClass: 'AfterSlotTime' });
+    expect(mockJobStore.size).toBe(0);
+    const r = await schedule('ci-1', new Date('2026-11-03T15:00:00Z'), NOW);
+    expect(r.jobs).toHaveLength(2);
+  });
+
   it('post now refuses a post on a missed slot', async () => {
     mockSlots.push({ state: 'missed', scheduled_for: SLOT_AT });
     await expect(publishNow('ci-1', NOW)).rejects.toMatchObject({ errorClass: 'SlotMissed' });

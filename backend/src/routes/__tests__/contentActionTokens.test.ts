@@ -264,6 +264,16 @@ describe('POST decides once', () => {
     expect(rows[0].used_at).toBeNull();
   });
 
+  it('a bare Error is logged with a stable class, never "Error"', async () => {
+    const approve = jest.fn().mockRejectedValueOnce(new Error('boom'));
+    const { deps, mint } = setup({ approve });
+    const events: Array<[string, Record<string, unknown>]> = [];
+    deps.log = (event, context) => { events.push([event, context]); };
+    const raw = await mint();
+    await request(app(deps)).post(`/api/content-action/${raw}`);
+    expect(events.find(([e]) => e === 'brand_action_token_failed')?.[1]).toMatchObject({ error_class: 'UpstreamUnavailable' });
+  });
+
   it('a failed re-read after the claim is an error, not a stale post: logged with its class, released, nothing decided', async () => {
     const { deps, rows, approve, mint } = setup();
     const raw = await mint();

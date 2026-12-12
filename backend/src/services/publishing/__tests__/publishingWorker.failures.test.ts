@@ -238,6 +238,18 @@ describe('manual retry and cancel', () => {
     expect(r.published).toBe(1);
   });
 
+  it('retry refuses a brand slot\'s post once its slot is missed (BE4.5, BCE-22), and the job stays dead-lettered', async () => {
+    await seedScheduled(['x']);
+    const x = new DryRunAdapter('x', () => NOW);
+    x.failNextPublishWith(new ProviderPublishError('nope', true, 'permission_denied'));
+    await tick(factoryOf({ x }));
+    const job = models.PublishingJob.rows[0];
+    const before = job.state;
+    await models.ContentPlanSlot.create({ brand_id: 'b-1', slot_key: 'k', scheduled_for: new Date(OCC), state: 'missed', content_item_id: job.content_item_id });
+    await expect(retryJob(job.id, ACTOR, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'SlotMissed' });
+    expect(models.PublishingJob.rows[0].state).toBe(before);
+  });
+
   it('retry refuses a job that is not failed or dead-lettered; cancel refuses a published one', async () => {
     await seedScheduled(['x']);
     const id = models.PublishingJob.rows[0].id;

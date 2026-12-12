@@ -30,10 +30,15 @@ export const defaultSlotLookup: SlotLookup = async (itemId) =>
 
 /**
  * Throws SlotMissed or ApprovalCutoff (both 409) when the item sits on a brand slot that is missed or inside its
- * cutoff. Returns quietly for an item on no slot.
+ * cutoff, and AfterSlotTime (409) when publishAt is given and later than the slot's time (a slot's post cannot be
+ * moved past its slot from the composer; reschedule the slot instead). Returns quietly for an item on no slot.
  */
-export async function assertBrandSlotOpen(itemId: string, now: Date, lookup: SlotLookup = defaultSlotLookup): Promise<void> {
-  const slots = await lookup(itemId);
+export async function assertBrandSlotOpen(
+  itemId: string,
+  now: Date,
+  opts: { publishAt?: Date; lookup?: SlotLookup } = {},
+): Promise<void> {
+  const slots = await (opts.lookup ?? defaultSlotLookup)(itemId);
   for (const slot of slots) {
     if (slot.state === 'missed') {
       throw new WorkflowError('This post\'s brand slot was missed: it was not approved 30 minutes before its time. Reschedule the slot to post it.', 409, 'SlotMissed');
@@ -41,6 +46,9 @@ export async function assertBrandSlotOpen(itemId: string, now: Date, lookup: Slo
     const at = new Date(slot.scheduled_for).getTime();
     if (now.getTime() >= at - BRAND_SLOT_APPROVAL_CUTOFF_MS) {
       throw new WorkflowError('Approvals close 30 minutes before a brand slot\'s time. Reschedule the slot to post it.', 409, 'ApprovalCutoff');
+    }
+    if (opts.publishAt && opts.publishAt.getTime() > at) {
+      throw new WorkflowError('A brand slot\'s post cannot be scheduled after its slot time. Reschedule the slot instead.', 409, 'AfterSlotTime');
     }
   }
 }

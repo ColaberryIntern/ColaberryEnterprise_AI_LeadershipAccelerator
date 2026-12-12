@@ -64,8 +64,8 @@ export const TRAINING_AS_TALENT_RULE: ProhibitedClaim = {
     + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\bworkforce\\b'
     + '|\\bhire\\s+(our|my)\\s+(graduates|grads|students|learners|alumni)\\b'
     // Release 2 (carried from the R1 handoff): "Colaberry Training has talent ready" and "Colaberry Training hires are ...".
-    + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(has|have)\\s+(talent|candidates|hires|people|staff|analysts|engineers|developers)\\s+(ready|available|waiting|on\\s+hand|for\\s+(you|your))\\b'
-    + '|\\bColaberry\\s+Training\\s+(hires|talent|candidates)\\s+(are|is|can|will|ready|available)\\b',
+    + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(has|have)\\s+(talent|candidates|hires|analysts|engineers|developers)\\s+(ready|available|waiting|on\\s+hand|for\\s+(you|your))\\b'
+    + '|\\bColaberry\\s+Training\\s+(hires|talent)\\s+(are|is|can|will|ready|available)\\b',
   reason: 'Colaberry Training presented as talent or staffing for businesses. Training is where individuals learn to build with AI.',
 };
 

@@ -20,6 +20,14 @@ import { createHash, randomBytes } from 'crypto';
 import type { BrandContentAction } from '../../models/brandContentModels';
 import type { Actor } from '../content/contentWorkflowService';
 
+/** A stable error_class: the error's own class, its name when it is a real subclass, never the bare 'Error'. */
+const classify = (e: unknown): string => {
+  const x = e as { errorClass?: unknown; name?: unknown };
+  if (typeof x?.errorClass === 'string' && x.errorClass) return x.errorClass;
+  if (typeof x?.name === 'string' && x.name && x.name !== 'Error') return x.name;
+  return 'UpstreamUnavailable';
+};
+
 export const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 export const DEFAULT_TTL_MS = 48 * 3_600_000;
 
@@ -140,7 +148,7 @@ export async function decideActionToken(raw: string, d: DecisionDeps, now: Date)
   } catch (e) {
     // A failed re-read is an error, not a changed post: release the claim, log it with its class, and say so.
     await d.store.release(token.id);
-    const errorClass = (e as { errorClass?: string }).errorClass ?? (e as Error).name ?? 'UpstreamUnavailable';
+    const errorClass = classify(e);
     log('brand_action_token_reread_failed', { token_id: token.id, action: token.action, error_class: errorClass }, 'error');
     return { status: 'failed', message: 'Something went wrong on our side.', errorClass };
   }
@@ -159,7 +167,7 @@ export async function decideActionToken(raw: string, d: DecisionDeps, now: Date)
   } catch (e) {
     await d.store.release(token.id);
     const err = e as Error & { errorClass?: string };
-    const errorClass = err.errorClass ?? err.name ?? 'UpstreamUnavailable';
+    const errorClass = classify(err);
     log('brand_action_token_failed', { token_id: token.id, action: token.action, error_class: errorClass }, 'warn');
     // Only the approval service's own refusals (WorkflowError) are written as user copy. Anything else (a database
     // error, say) may carry internal detail, and this page needs no login: it gets a generic line.

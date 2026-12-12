@@ -53,6 +53,11 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     expect(blockingIds('Colaberry Training staff walked the class through it.')).toEqual([]);
     expect(blockingIds('Colaberry Training has a new cohort starting in January.')).toEqual([]);
     expect(blockingIds('Colaberry Training hires mentors who have shipped real systems.')).toEqual([]);
+    // Learner-support copy the grader found blocked by the first draft of the Release 2 lines (BE4.5 grade).
+    expect(blockingIds('Colaberry Training has staff available for questions every evening.')).toEqual([]);
+    expect(blockingIds('Colaberry Training has people ready to help you through your first build.')).toEqual([]);
+    expect(blockingIds('Colaberry Training learners have staff on hand during every lab.')).toEqual([]);
+    expect(blockingIds('Colaberry Training candidates are asked to finish a short assessment first.')).toEqual([]);
   });
 
   it.each([

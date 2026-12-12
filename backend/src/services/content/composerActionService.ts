@@ -194,7 +194,7 @@ export async function schedule(itemId: string, scheduledFor: Date, now: Date = n
   const item = await loadItem(itemId);
   move(item, 'scheduled');
   assertApproved(item);
-  await assertBrandSlotOpen(itemId, now);
+  await assertBrandSlotOpen(itemId, now, { publishAt: scheduledFor });
   const validation = await gate(itemId);
   // Jobs first: a refusal inside (no connected account) leaves the item exactly as it was.
   const jobs = await enqueueJobs(item, scheduledFor);
