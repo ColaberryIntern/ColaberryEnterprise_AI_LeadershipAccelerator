@@ -127,7 +127,7 @@ describe('renderDocs, shape ON', () => {
     expect(paths(ON).filter((x) => x.startsWith('docs/demo-kit/')).length).toBeGreaterThan(0);
   });
 
-  it('puts all 19 criteria in the document the student actually reads', () => {
+  it('puts every criterion in the document the student actually reads', () => {
     // THE defect. Before this, the board row carried 19 and this file carried 5.
     const doc = body(ON, CC_DOC);
     for (const c of threeSurfaceAcceptance()) expect(doc).toContain(`- [ ] ${c}`);

@@ -37,7 +37,10 @@
  * Pure functions only. No I/O. Type-only imports, so this module pulls in no model barrel.
  */
 import type { BuildPlan, PlanRequirement, PlanStory, PlanAgent } from './planContract';
-import { formFactorLabel } from './planFormFactor';
+import { formFactorLabel, isFormFactorDecided } from './planFormFactor';
+import {
+  ENTERPRISE_ACCENT, ENTERPRISE_ACCENT_DARK, ENTERPRISE_LOCKUP_CSS, ENTERPRISE_LOCKUP_HTML,
+} from './colaberryMark';
 
 /** Stable. 950 keeps it clear of plan stories and places it after the connected demo it links to. */
 export const PRODUCT_DEMO_STORY_ID = 'STORY-950';
@@ -64,10 +67,12 @@ const PLAN_FILE_PATH = '.colaberry/plan.json';
  * `criterionPaths` can check it — the house pattern the other two acceptance sets follow.
  */
 export const PRODUCT_DEMO_ACCEPTANCE: readonly string[] = [
-  `Given the product demo, when ${PRODUCT_DEMO_ENTRY_PATH} is opened, then its first screen says what is being built and for whom, and the build schedule appears nowhere before it.`,
+  `Given the product demo, when ${PRODUCT_DEMO_ENTRY_PATH} is opened, then its first screen names the KIND of digital asset being built in the plan's own words, says who it is for, states plainly that the kind is unsettled when the plan does not record one, and shows the build schedule nowhere before it.`,
+  `Given the places a person works, when ${PRODUCT_DEMO_ENTRY_PATH} is open, then every workspace in the plan is drawn as a screen, each is reachable in one click from any other through named navigation of its own, and stepping through slides is not the only way to reach one.`,
   `Given ${PRODUCT_DEMO_ENTRY_PATH}, when it is saved anywhere, then it is one self-contained file that opens with no server, no build step and no network, and contains no <img> element.`,
   `Given ${PLAN_FILE_PATH}, when any claim is made in the presentation, then it names the requirement, story, agent or guardrail id it comes from, and a number nothing has measured is shown as not measured rather than as zero.`,
   'Given the client\'s brand, when their colors are used, then they appear only inside the product being shown, the surrounding page carries Colaberry chrome, and the client\'s logo appears nowhere.',
+  'Given the Colaberry mark, when the page shows one, then it is the lockup geometry the brief supplies, unaltered, and no other mark stands beside the Colaberry name.',
   `Given the presentation, when it is printed or saved as PDF, then every slide prints to exactly one page in landscape with nothing cut off, and the layout matches the screen rather than collapsing to one column.`,
   `Given the other two surfaces, when the presentation refers to them, then it links to ${COMMAND_CENTER_ENTRY_PATH} and ${CONNECTED_DEMO_ENTRY_PATH} in a new tab and reproduces neither.`,
   'Given the last screen, when it is reached, then it names one next step the reader can take, and offers no action that has no working destination.',
@@ -85,6 +90,31 @@ const workspaceStories = (plan: BuildPlan): PlanStory[] =>
 
 const headlessStories = (plan: BuildPlan): PlanStory[] =>
   (plan.stories ?? []).filter((s) => s.workspace?.kind !== 'workspace');
+
+/**
+ * The DISTINCT PLACES a person works, with the stories that happen in each.
+ *
+ * WHY THIS IS NOT `workspaceStories`. A story is a unit of work; a workspace is a screen. They
+ * are not the same count and nothing made that clear. On 2026-12-12 an enterprise build's brief
+ * listed 14 story titles under "one walkthrough for each place a person works" for a plan with
+ * five actual screens, and the runner reasonably read that as fourteen things to narrate rather
+ * than five places to draw. The deck it produced mentioned three of the five screens zero times,
+ * and a reader could not move between any of them. Ali: "It didn't allow me to see and play
+ * with it."
+ *
+ * Grouping by `workspace.ref` is what turns a work list back into a screen list. Insertion order
+ * is kept, so the first screen a reader meets is the one the earliest story happens in, which is
+ * almost always where the work starts.
+ */
+function workspacePlaces(plan: BuildPlan): { ref: string; stories: PlanStory[] }[] {
+  const byRef = new Map<string, PlanStory[]>();
+  for (const s of workspaceStories(plan)) {
+    const ref = (s.workspace?.ref ?? '').trim() || 'Unnamed workspace';
+    const at = byRef.get(ref);
+    if (at) at.push(s); else byRef.set(ref, [s]);
+  }
+  return [...byRef.entries()].map(([ref, stories]) => ({ ref, stories }));
+}
 
 const guardrailsOf = (plan: BuildPlan): PlanRequirement[] =>
   (plan.requirements ?? []).filter((r) => r.kind === 'SAFE');
@@ -115,7 +145,7 @@ function releaseLines(plan: BuildPlan): string[] {
  * spending the tokens once is spending them again on every build.
  */
 export function productDemoPrompt(plan: BuildPlan): string {
-  const workspaces = workspaceStories(plan);
+  const places = workspacePlaces(plan);
   const headless = headlessStories(plan);
   const guardrails = guardrailsOf(plan);
   const measures = measuredOf(plan);
@@ -131,7 +161,38 @@ export function productDemoPrompt(plan: BuildPlan): string {
     + 'the plan. Build it last: it links to the other two.',
   );
   lines.push('');
-  lines.push(`**What this product is:** ${formFactorLabel(plan.form_factor)}.`);
+  /*
+   * WHAT IT IS, said twice: as a fact, and as an instruction to put that fact on the page.
+   *
+   * The line below used to be the whole of it, and on 2026-12-12 it rendered as
+   * "**What this product is:** Not established." - true, because the plan carried no
+   * `form_factor`, and faithfully ignored, because nothing told the runner to print it. The deck
+   * then described a "system" eighteen slides long without once saying it was a web application
+   * someone opens in a browser. Ali: "It never specified exactly what it was building for me."
+   *
+   * So the decided and the undecided cases both get an explicit instruction, and the undecided
+   * one is the more important of the two: a page that says the asset type has not been settled
+   * is a page that gets the question asked. A page that says nothing gets it missed.
+   */
+  const assetLabel = formFactorLabel(plan.form_factor);
+  const assetDecided = isFormFactorDecided(plan.form_factor);
+  lines.push(`**What this product is:** ${assetLabel}.`);
+  lines.push('');
+  if (assetDecided) {
+    lines.push(
+      `**Put that on the first screen, in those words.** "${assetLabel}" is the single fact the `
+      + 'reader most needs and the one a presentation about workflow most easily omits. Say what '
+      + 'they will open and on what, in a sentence a person could repeat to a colleague.',
+    );
+    if (plan.form_factor?.note) lines.push(`The plan adds: ${plan.form_factor.note}`);
+  } else {
+    lines.push(
+      '**Say that plainly on the first screen: the kind of asset has not been settled yet.** Do '
+      + 'NOT quietly leave it out, and do NOT decide it yourself to fill the gap. A reader who is '
+      + 'told it is still open can ask; a reader who is told nothing leaves believing they were '
+      + 'shown the answer. Write one line naming it as the next thing to agree.',
+    );
+  }
   lines.push('');
 
   lines.push('### What it must open on');
@@ -143,11 +204,35 @@ export function productDemoPrompt(plan: BuildPlan): string {
   );
   lines.push('');
 
-  lines.push('### The screens to show');
+  lines.push('### The screens to show, and moving between them');
   lines.push('');
-  if (workspaces.length) {
-    lines.push('One walkthrough for each place a person works:');
-    workspaces.forEach((s) => lines.push(bullet(`${s.id} — ${s.title}`)));
+  if (places.length) {
+    lines.push(
+      `This product has **${places.length} ${places.length === 1 ? 'screen' : 'screens'}**, one `
+      + 'per place a person works. Draw each one, and let the reader MOVE BETWEEN THEM:',
+    );
+    lines.push('');
+    places.forEach((p) => {
+      const n = p.stories.length;
+      const what = n === 1 ? 'the story that happens here' : `the ${n} stories that happen here`;
+      lines.push(bullet(`**${p.ref}** - ${what}:`));
+      p.stories.forEach((s) => lines.push(`  - ${s.id} — ${s.title}`));
+    });
+    lines.push('');
+    lines.push(
+      'A reader must be able to pick a screen and look at it. Give the screens their own '
+      + 'navigation inside the presentation: a row of named tabs or a sidebar listing all '
+      + `${places.length}, where clicking one shows that screen. Back and Next through slides is `
+      + 'not that, and on its own it is what makes a deck feel like a document rather than a '
+      + 'product. Every screen in the list above has to be reachable in one click from any other.',
+    );
+    lines.push('');
+    lines.push(
+      'Each screen is a drawn approximation of the real thing, not a box with its name in it: '
+      + 'the controls a person would use, filled with the sample data the demo spec already '
+      + 'carries, and an indication of what changes when they act. Label the sample data as '
+      + 'sample, once, where it cannot be missed.',
+    );
   } else {
     lines.push(
       'This plan has no workspace stories, so say plainly that the product has no screen of its '
@@ -209,6 +294,46 @@ export function productDemoPrompt(plan: BuildPlan): string {
   lines.push(
     'The simplest way to hold that line is to ship zero `<img>` elements: draw everything in inline '
     + 'SVG. Then there is no file that could be a logo.',
+  );
+  lines.push('');
+
+  /*
+   * THE MARK, SUPPLIED RATHER THAN NAMED.
+   *
+   * The paragraph above asked for "our wordmark" and the briefs gave the runner no way to obtain
+   * one. On 2026-12-12 it did the only thing that instruction permits: it invented a mark, an arc
+   * glyph in the accent color beside the words "Colaberry Enterprise", and shipped it on a page
+   * meant for a paying client. Ali: "it's using incorrect logos on the Colaberry Enterprise
+   * branding."
+   *
+   * Asking more firmly would change nothing. A brief that demands an asset it does not carry is
+   * answered with a forgery every time, because forging is the only available compliance. So the
+   * geometry travels in the brief, verbatim, and `checkProductDemo` refuses a page that does not
+   * contain it.
+   */
+  lines.push('**Our mark is given to you below. Use it exactly, and draw no other mark.**');
+  lines.push('');
+  lines.push('```html');
+  lines.push(ENTERPRISE_LOCKUP_HTML);
+  lines.push('```');
+  lines.push('');
+  lines.push('```css');
+  lines.push(ENTERPRISE_LOCKUP_CSS);
+  lines.push('```');
+  lines.push('');
+  lines.push(
+    `Paste both blocks in and put the lockup in the page header. The accent is \`${ENTERPRISE_ACCENT}\` `
+    + `on light ground and \`${ENTERPRISE_ACCENT_DARK}\` on dark; the mark takes it from \`currentColor\`, `
+    + 'so it needs no second copy. Keep it horizontal, at least 120px wide, the mark at least 16px, '
+    + 'and never stretch, rotate or add effects to it.',
+  );
+  lines.push('');
+  lines.push(
+    '**Do not draw a Colaberry mark of your own, and do not approximate this one from memory.** '
+    + 'There is exactly one correct shape and it is in the block above. A page that carries a '
+    + 'different glyph beside our name is claiming a brand it does not have, which is the same '
+    + 'defect as wearing the client\'s logo. The platform checks for this one and refuses a '
+    + 'product demo without it.',
   );
   lines.push('');
 

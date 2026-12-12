@@ -21,6 +21,7 @@
 import { z } from 'zod';
 import { validateDemoSpecShape, visualFieldProblems, operatingModelFindings } from '../demoSpec/contract';
 import { sampleTensionFindings } from '../demoSpec/sampleTension';
+import { pageCarriesEnterpriseMark } from '../colaberryMark';
 
 /** Under nginx's 1 MB default body size once JSON-escaped; the runner checks the same number. */
 export const PLATFORM_BUILD_MAX_CC_BYTES = 700_000;
@@ -207,6 +208,28 @@ export function checkProductDemo(raw: string | null): { html: string | null; byt
   }
   if (/<img[\s>/]/i.test(raw)) {
     problems.push({ path: PRODUCT_DEMO_UPLOAD_PATH, problem: 'product demo contains an <img> element; draw everything as inline SVG' });
+  }
+  /*
+   * THE THIRD RULE, added 2026-12-12: the page carries OUR mark, not one it drew.
+   *
+   * The two rules above stop the page impersonating the CLIENT. This one stops it impersonating
+   * US, which until now nothing checked. An enterprise test client's product demo shipped an
+   * invented arc glyph beside the words "Colaberry Enterprise", because the brief asked for "our
+   * wordmark" and supplied none; `productDemoStory` now supplies the real geometry, and this is
+   * the check that makes ignoring it impossible rather than merely discouraged.
+   *
+   * Tests for the SIGNATURE path rather than the whole lockup, because every tool that touches
+   * HTML reformats attributes and whitespace while leaving path data alone. It does NOT forbid
+   * other SVG: a product demo is mostly drawn screens and charts, and banning those would ban
+   * the thing it is for.
+   */
+  if (!pageCarriesEnterpriseMark(raw)) {
+    problems.push({
+      path: PRODUCT_DEMO_UPLOAD_PATH,
+      problem: 'product demo does not carry the Colaberry Enterprise lockup; paste the SVG the '
+        + 'brief supplies rather than drawing a mark, and never place another glyph beside the '
+        + 'Colaberry name',
+    });
   }
   return problems.length ? { html: null, bytes, problems } : { html: raw, bytes, problems };
 }

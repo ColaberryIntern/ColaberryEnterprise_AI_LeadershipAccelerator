@@ -58,8 +58,12 @@ describe('the requirements schema is DERIVED from the plan schema, not copied', 
   });
 
   it('has NO releases and NO stories, which is what makes a story-bearing answer invalid', () => {
+    // `form_factor` joined the naming fields on 2026-12-12. It is not a requirement and not a
+    // story: it is the one classification of the whole plan that a client reads first, and the
+    // staged path assembles its plan from THIS stage's output, so a field this call does not ask
+    // for is a field no plan ever has. All 167 stored plans lacked it for exactly that reason.
     const s = REQUIREMENTS_JSON_SCHEMA as any;
-    expect(Object.keys(s.properties).sort()).toEqual(['descriptor', 'project_name', 'requirements']);
+    expect(Object.keys(s.properties).sort()).toEqual(['descriptor', 'form_factor', 'project_name', 'requirements']);
     expect(s.additionalProperties).toBe(false);
   });
 

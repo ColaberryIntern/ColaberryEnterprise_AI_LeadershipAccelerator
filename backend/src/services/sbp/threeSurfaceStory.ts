@@ -132,7 +132,7 @@ export const SURFACE_PRESENT_ORDER = [
   CONNECTED_DEMO_STORY_ID,
 ] as const;
 
-/** Short tag prefixed to each criterion so a 19-item checklist stays navigable. */
+/** Short tag prefixed to each criterion so a composed checklist stays navigable. */
 const TAG: Record<string, string> = {
   [COMMAND_CENTER_STORY_ID]: 'Command Center',
   [CONNECTED_DEMO_STORY_ID]: 'Operating demo',
@@ -191,7 +191,7 @@ export function threeSurfaceStorySeed(): {
  * the same reason that one does: the platform holds `push` on a minority of
  * cohort repos, so most students never receive a seeded `progress.json` and
  * reach this story through the download bundle instead. Anything told "do not
- * retype" needs something to copy, and with 19 criteria instead of 5 the cost
+ * retype" needs something to copy, and with the whole composed set instead of 5 the cost
  * of retyping is nearly four times what it was.
  *
  * GENERATED from `threeSurfaceAcceptance()`, never written out, so the pasteable
@@ -199,7 +199,7 @@ export function threeSurfaceStorySeed(): {
  * criteria into a template literal here would reintroduce the exact failure the
  * surrounding machinery exists to prevent.
  *
- * ONE story entry carrying all 19, matching the one board row. Three entries
+ * ONE story entry carrying them all, matching the one board row. Three entries
  * would have the portal grading three stories a student holds one task for.
  *
  * ALL `false`, always. A copyable pre-ticked block is an instruction, and the

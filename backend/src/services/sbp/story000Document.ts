@@ -12,7 +12,7 @@
  *
  * 2. The three-surface shape shipped with the document left behind. STORY-000's
  *    board row carried a 64,466-character brief covering all three surfaces and
- *    all 19 criteria, while `renderDocs` called the Command Center document
+ *    every composed criterion, while `renderDocs` called the Command Center document
  *    renderer with no knowledge of the shape — so the repo document came out
  *    byte-identical to the old one-surface version, 50,177 characters about one
  *    of the three. A student reading their repo was told to build a Command

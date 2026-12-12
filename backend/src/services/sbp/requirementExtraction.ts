@@ -28,6 +28,7 @@
  */
 import { FLAGS } from '../../config/featureFlags';
 import { BUILD_PLAN_JSON_SCHEMA, PlanRequirement } from './planContract';
+import type { PlanFormFactor } from './planFormFactor';
 import {
   DecomposeInputs,
   DEFAULT_TARGETS,
@@ -52,6 +53,20 @@ import {
 export interface RefinedRequirements {
   project_name: string;
   descriptor: string;
+  /**
+   * WHAT KIND OF THING this build produces. Carried here, with the naming fields, for the reason
+   * stated above and one more that cost a client-facing deck on 2026-12-12: the staged path
+   * assembles its plan by hand from this stage's output, so a field this stage does not ask for
+   * is a field no plan ever has. `form_factor` had been in `BUILD_PLAN_JSON_SCHEMA.required`
+   * since 2026-12-11 and was absent from all 167 stored plans, because the only call that sent
+   * that schema was the single-shot path, which is off. The product demo brief then told the
+   * runner the product was "Not established", and the deck never said what was being built.
+   *
+   * It belongs in THIS stage rather than a stage of its own because it is a reading of the same
+   * source, and a second call to re-read it is a second chance to disagree with itself - the
+   * argument the naming fields are already here on.
+   */
+  form_factor: PlanFormFactor;
   requirements: PlanRequirement[];
 }
 
@@ -77,10 +92,11 @@ export const REQUIREMENTS_JSON_SCHEMA = {
   // No `releases`, no `stories`. Under OpenAI strict structured output every key in
   // `properties` must also appear in `required`, so omitting them here is what makes a
   // story-bearing response a schema violation rather than something to filter out afterwards.
-  required: ['project_name', 'descriptor', 'requirements'],
+  required: ['project_name', 'descriptor', 'form_factor', 'requirements'],
   properties: {
     project_name: planProperties.project_name,
     descriptor: planProperties.descriptor,
+    form_factor: planProperties.form_factor,
     requirements: planProperties.requirements,
   },
 } as const;
@@ -126,6 +142,17 @@ export function buildRequirementExtractionPrompt(inputs: DecomposeInputs): strin
     // Said explicitly because the schema enforces it silently. A model told only by a schema
     // tends to produce a story-shaped requirement instead of refusing.
     `Do NOT produce releases or stories. Requirements only.`,
+    '',
+    // Said in the user message as well as the schema because attention here is on requirements,
+    // and the one field that is not a requirement is the one a client reads first: what they
+    // will be opening. A deck that cannot say this is the defect of 2026-12-12.
+    'Also answer `form_factor`: what kind of digital asset this build produces, read from the '
+    + 'material rather than assumed. A brief describing staff at desks in a browser is a '
+    + '`web_app`; signed-in pages added to a site they already run is a `portal`; field staff '
+    + 'on phones is a `mobile_app`; work with no screen at all is a `headless_service`. Use '
+    + '`also` when there is genuinely more than one surface. Answer `undecided` ONLY when the '
+    + 'material truly does not say - it is a real answer and better than a guess, because every '
+    + 'screen in the plan is read against this one.',
     '',
     sourceBlocks(inputs),
   ].join('\n');
