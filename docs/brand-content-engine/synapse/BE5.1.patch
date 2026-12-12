@@ -1,0 +1,364 @@
+diff -ruN -x node_modules -x '*.bak-*' tb-be51-base/brandenginetest.js tb-be51/brandenginetest.js
+--- tb-be51-base/brandenginetest.js	2026-12-12 07:57:17.812662900 -0600
++++ tb-be51/brandenginetest.js	2026-12-12 07:58:45.732572700 -0600
+@@ -71,7 +71,7 @@
+   assert.deepEqual(v.todaySlots.map((s) => s.id), [S1, S2]);
+   assert.equal(v.count, 1);
+   assert.equal(v.week.find((s) => s.id === S2).pill, 'Approved and queued');
+-  assert.deepEqual(r.calls.map((c) => c[1]), ['/api/board/brand-engine/brands', `/api/board/brand-engine/queue?brandId=${BRAND}`, `/api/board/brand-engine/ideas?brandId=${BRAND}`]); // ideas BE3.1
++  assert.deepEqual(r.calls.map((c) => c[1]), ['/api/board/brand-engine/brands', `/api/board/brand-engine/queue?brandId=${BRAND}`, `/api/board/brand-engine/ideas?brandId=${BRAND}`, `/api/board/brand-engine/videos?brandId=${BRAND}`]); // ideas BE3.1, videos BE5.1
+ });
+ 
+ test('engine off (404), not theirs (403), signed out: no tab and no week read', async () => {
+diff -ruN -x node_modules -x '*.bak-*' tb-be51-base/brandpagetest.js tb-be51/brandpagetest.js
+--- tb-be51-base/brandpagetest.js	2026-12-12 07:57:17.814177800 -0600
++++ tb-be51/brandpagetest.js	2026-12-12 07:59:16.398361200 -0600
+@@ -94,6 +94,28 @@
+     assert.equal(await p.isDisabled(`[data-k="bqmove:${id(3)}"]`), false);
+     await narrow('week'); await shot('week');
+ 
++    // Videos (BE5.1): the list, tags as text, a long title wraps, the two buttons send their messages, busy disables them.
++    const VV = { ...V, videosLoaded: true, videoBusy: '', videoError: '', videoNote: 'Added 2, already here 1.', videos: [
++      { id: id(1), title: evil + 'Month-end close in three days, a very long title that has to wrap inside the side bar', source: 'youtube.com', length: '', problem: ['month-end close'], audience: ['cfo'], session: [], monday: false },
++      { id: id(2), title: 'Monday session 2026-12-07: Week 8', source: 'Uploaded', length: '1:34', problem: [], audience: [], session: ['2026-12-07'], monday: true },
++    ] };
++    await send(data(VV));
++    await p.click('[data-k="bqtab:videos"]');
++    t = await p.textContent('#board');
++    assert.ok(t.includes('Videos (2)') && t.includes('youtube.com') && t.includes('Uploaded · 1:34') && t.includes('Monday session') && t.includes('Problem: month-end close · Audience: cfo') && t.includes('Added 2, already here 1.'), t.slice(0, 500));
++    assert.ok(t.includes(evil + 'Month-end close'), 'a video title with markup is text');
++    assert.equal(await p.evaluate(() => window.pwned), undefined);
++    assert.equal(await p.$$eval('#board a', (e) => e.length), 0, 'no video link is clickable on the board');
++    await p.click('[data-k="bqvadd"]'); await p.click('[data-k="bqvrec"]');
++    assert.deepEqual(await sent(), [{ type: 'bqvadd' }, { type: 'bqvrec' }]);
++    await narrow('videos'); await shot('videos');
++    await send(data({ ...VV, videoBusy: 'add' }));
++    assert.equal(await p.isDisabled('[data-k="bqvadd"]'), true); assert.equal(await p.isDisabled('[data-k="bqvrec"]'), true);
++    assert.ok((await p.textContent('#board')).includes('Adding...'));
++    await send(data({ ...VV, videos: [], videoNote: '' }));
++    assert.ok((await p.textContent('#board')).includes('No videos yet.'));
++    await p.click('[data-k="bqtab:week"]');
++
+     // Two brands: a picker; Refresh; a read error keeps the week and says why.
+     await send(data(V2));
+     assert.equal(await p.$$eval('[data-k="bqbrand"] option', (e) => e.length), 2);
+diff -ruN -x node_modules -x '*.bak-*' tb-be51-base/brandvideostest.js tb-be51/brandvideostest.js
+--- tb-be51-base/brandvideostest.js	1969-12-31 18:00:00.000000000 -0600
++++ tb-be51/brandvideostest.js	2026-12-12 07:58:45.847213200 -0600
+@@ -0,0 +1,128 @@
++'use strict';
++// Brand engine Videos view (BE5.1, CC-20261210-86k5). Run: node --test brandvideostest.js. Enterprise is a fake here.
++const test = require('node:test'), assert = require('assert');
++const { createBrand, cleanVideo, videoLength } = require('./extension/brandwire');
++
++const BRAND = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
++const V1 = '11111111-1111-4111-8111-111111111111', V2 = '22222222-2222-4222-8222-222222222222';
++const video = (o) => ({ id: V1, kind: 'link', title: 'Month-end in 3 days', source: 'youtube.com', url: 'https://youtu.be/x', duration_ms: null,
++  problem: ['month-end close'], audience: ['cfo'], session: [], tags: ['video'], live_session_id: null, created_at: '2026-12-12T13:00:00.000Z', ...o });
++class Err extends Error { constructor(cls, msg, status, serverClass) { super(msg); this.errorClass = cls; this.status = status; if (serverClass) this.serverClass = serverClass; } }
++
++function rig({ videos = { videos: [video({}), video({ id: V2, kind: 'file', source: 'upload', url: null, duration_ms: 94000, live_session_id: 's1', session: ['2026-12-07'], problem: [], audience: [] })] }, posts = {}, answer = 'https://youtu.be/a https://youtu.be/b' } = {}) {
++  const calls = [];
++  let opened = 0;
++  const ent = {
++    signedIn: async () => true, baseUrl: () => 'https://enterprise.colaberry.ai',
++    get: async (p) => {
++      calls.push(['GET', p]);
++      if (p.endsWith('/brands')) return { brands: [{ brand_id: BRAND, name: 'Split the Work' }] };
++      if (p.includes('/videos')) { if (videos instanceof Error) throw videos; return videos; }
++      if (p.includes('/ideas')) return { ideas: [] };
++      return { week_start: '2026-12-14', today: '2026-12-14', week: [] };
++    },
++    post: async (p, body) => {
++      calls.push(['POST', p, body]);
++      const k = p.includes('/recordings') ? 'recordings' : 'bulk';
++      const r = posts[k];
++      if (r instanceof Error) throw r;
++      return typeof r === 'function' ? r(body) : r;
++    },
++  };
++  const asked = [];
++  const brand = createBrand({ ent, openExternal: () => { opened += 1; }, confirm: async () => true, askMove: async () => null,
++    askLinks: async (o) => { asked.push(o); return typeof answer === 'function' ? answer() : answer; },
++    onChange: () => {}, timers: { setInterval: () => 1, clearInterval: () => {} } });
++  return { brand, calls, asked, opened: () => opened };
++}
++
++test('cleaning: a malformed video is dropped; only what the view needs; the link itself is not kept', () => {
++  assert.equal(cleanVideo({ id: 'x' }), null);
++  assert.equal(cleanVideo(null), null);
++  const v = cleanVideo(video({}));
++  assert.deepEqual(Object.keys(v).sort(), ['audience', 'id', 'length', 'monday', 'problem', 'session', 'source', 'title']);
++  assert.equal(v.source, 'youtube.com');
++  assert.equal(cleanVideo(video({ kind: 'file', source: 'upload' })).source, 'Uploaded');
++  assert.equal(cleanVideo(video({ title: '' })).title, 'Video');
++  assert.equal(cleanVideo(video({ problem: 'not an array' })).problem.length, 0);
++});
++
++test('videoLength: minutes, hours, unknown', () => {
++  assert.equal(videoLength(94000), '1:34');
++  assert.equal(videoLength(3725000), '1:02:05');
++  assert.equal(videoLength(null), '');
++  assert.equal(videoLength('x'), '');
++});
++
++test('loading reads the videos with the rest, and the view lists them', async () => {
++  const r = rig();
++  await r.brand.handle({ type: 'bqlist' });
++  const v = r.brand.view();
++  assert.equal(v.videosLoaded, true);
++  assert.deepEqual(v.videos.map((x) => [x.source, x.length, x.monday]), [['youtube.com', '', false], ['Uploaded', '1:34', true]]);
++  assert.ok(r.calls.some((c) => c[0] === 'GET' && c[1] === `/api/board/brand-engine/videos?brandId=${BRAND}`));
++});
++
++test('Add links: asks, posts the pasted text to /bulk, reports the counts, reads the list again', async () => {
++  const r = rig({ posts: { bulk: { created: 2, already: 1, invalid: [{ line: 3, url: 'x', reason: 'That is not a web address.' }], videos: [] } } });
++  await r.brand.handle({ type: 'bqlist' });
++  const before = r.calls.filter((c) => c[1].includes('/videos?')).length;
++  await r.brand.handle({ type: 'bqvadd' });
++  const post = r.calls.find((c) => c[0] === 'POST');
++  assert.deepEqual(post, ['POST', `/api/board/brand-engine/videos/bulk?brandId=${BRAND}`, { links: 'https://youtu.be/a https://youtu.be/b' }]);
++  assert.equal(r.brand.view().videoNote, 'Added 2, already here 1. Not added: line 3: That is not a web address.');
++  assert.equal(r.calls.filter((c) => c[1].includes('/videos?')).length, before + 1);
++  assert.equal(r.asked[0].validate(''), 'Paste one or more links, or press Escape.');
++  assert.equal(r.asked[0].validate('https://x.test'), null);
++});
++
++test('Add links cancelled: nothing is posted', async () => {
++  const r = rig({ answer: null });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqvadd' });
++  assert.equal(r.calls.filter((c) => c[0] === 'POST').length, 0);
++  assert.equal(r.brand.view().videoNote, '');
++});
++
++test('a double press sends one request', async () => {
++  let release;
++  const gate = new Promise((res) => { release = res; });
++  const r = rig({ posts: { bulk: async () => { await gate; return { created: 1, already: 0, invalid: [] }; } } });
++  await r.brand.handle({ type: 'bqlist' });
++  const a = r.brand.handle({ type: 'bqvadd' });
++  const b = r.brand.handle({ type: 'bqvadd' });
++  release();
++  await Promise.all([a, b]);
++  assert.equal(r.calls.filter((c) => c[0] === 'POST').length, 1);
++});
++
++test('Monday recordings: posts once and says what happened, or that there are none', async () => {
++  const r = rig({ posts: { recordings: { created: 1, already: 2, skipped: 0 } } });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqvrec' });
++  assert.deepEqual(r.calls.find((c) => c[0] === 'POST'), ['POST', `/api/board/brand-engine/videos/recordings?brandId=${BRAND}`, {}]);
++  assert.equal(r.brand.view().videoNote, 'Monday recordings: added 1, already here 2.');
++  const none = rig({ posts: { recordings: { created: 0, already: 0, skipped: 0 } } });
++  await none.brand.handle({ type: 'bqlist' });
++  await none.brand.handle({ type: 'bqvrec' });
++  assert.equal(none.brand.view().videoNote, 'No Monday recordings with a link in the last 12 weeks.');
++});
++
++test('refusals: the server\'s message is shown; a failed read keeps the page and says why', async () => {
++  const r = rig({ posts: { bulk: new Err('ValidationError', 'Paste up to 100 links', 400, 'ValidationError') } });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqvadd' });
++  assert.equal(r.brand.view().videoError, 'Paste up to 100 links');
++  const down = rig({ videos: new Err('TimeoutError', 'slow', 0) });
++  await down.brand.handle({ type: 'bqlist' });
++  assert.equal(down.brand.view().videoError, 'Enterprise took too long. Nothing is duplicated if you press again.');
++  assert.equal(down.brand.view().visible, true);
++});
++
++test('nothing in the Videos view opens a link', async () => {
++  const r = rig({ posts: { bulk: { created: 0, already: 0, invalid: [] } } });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqvadd' });
++  await r.brand.handle({ type: 'bqvrec' });
++  assert.equal(r.opened(), 0);
++});
+diff -ruN -x node_modules -x '*.bak-*' tb-be51-base/extension/brandsetup.js tb-be51/extension/brandsetup.js
+--- tb-be51-base/extension/brandsetup.js	2026-12-12 07:57:17.793367300 -0600
++++ tb-be51/extension/brandsetup.js	2026-12-12 07:58:05.177380100 -0600
+@@ -15,7 +15,11 @@
+     title: 'New idea for the brand', prompt: 'What did you see, build or learn that is worth a post? Nothing posts without your approval.',
+     ignoreFocusOut: true, validateInput: validate,
+   }); // BE3.1
+-  const brand = createBrand({ ent: entr.ent, openExternal, confirm, askMove, askIdea, onChange: () => post(brand.view()) });
++  const askLinks = ({ validate }) => vscode.window.showInputBox({
++    title: 'Add videos to the brand library', prompt: 'Paste one or more video links, separated by spaces or commas. A link already in the library adds nothing.',
++    ignoreFocusOut: true, validateInput: validate,
++  }); // BE5.1
++  const brand = createBrand({ ent: entr.ent, openExternal, confirm, askMove, askIdea, askLinks, onChange: () => post(brand.view()) });
+   context.subscriptions.push({ dispose: () => brand.dispose() });
+   setTimeout(() => brand.poll(), 25000); // soon after start (after the board's own sign-in check), then every 5 minutes
+   return brand;
+diff -ruN -x node_modules -x '*.bak-*' tb-be51-base/extension/brandview.js tb-be51/extension/brandview.js
+--- tb-be51-base/extension/brandview.js	2026-12-12 07:57:17.789279000 -0600
++++ tb-be51/extension/brandview.js	2026-12-12 07:58:05.491434900 -0600
+@@ -63,6 +63,24 @@
+   }
+   return out;
+ }
++function bqvideos(d,w,out){
++  const bar=el('div','bqbtns');
++  const add=el('button','main',d.videoBusy==='add'?'Adding...':'Add links');add.dataset.k='bqvadd';add.disabled=!!d.videoBusy;add.onclick=()=>api.postMessage({type:'bqvadd'});
++  const rec=el('button','',d.videoBusy==='recordings'?'Linking...':'Monday recordings');rec.dataset.k='bqvrec';rec.disabled=!!d.videoBusy;rec.onclick=()=>api.postMessage({type:'bqvrec'});
++  bar.append(add,rec);w.append(bar,el('p','bqsub','Upload MP4s and change tags on the phone page.'));
++  if(d.videoNote)w.append(el('div','bqidea',d.videoNote));
++  if(d.videoError)w.append(el('div','bqnote',d.videoError));
++  if(d.videosLoaded&&!d.videos.length)w.append(el('p','msg','No videos yet.'));
++  for(const v of d.videos||[]){
++    const c=el('div','bqpost');c.dataset.id=v.id;
++    const meta=el('div','bqmeta');meta.append(el('span','',v.source+(v.length?' · '+v.length:'')));if(v.monday)meta.append(el('span','bqpill ok','Monday session'));c.append(meta);
++    c.append(el('div','',v.title));
++    const tags=[...v.problem.map((t)=>'Problem: '+t),...v.audience.map((t)=>'Audience: '+t),...v.session.map((t)=>'Session: '+t)];
++    if(tags.length)c.append(el('div','bqidea',tags.join(' · ')));
++    w.append(c);
++  }
++  return out;
++}
+ function drawBrand(d){
+   const out=[],w=el('div','bqin');out.push(w);
+   if(!d||!d.visible){w.append(el('p','msg','The Brand engine is for the brand\'s approver.'));return out}
+@@ -76,9 +94,10 @@
+   if(d.listError)w.append(el('div','bqnote',d.listError));
+   if(!d.loaded){w.append(el('p','msg',d.loading?'Reading the week...':'Press Refresh to read the week.'));return out}
+   const tabs=el('div','bqtabs');
+-  for(const [k,l] of [['today','Today ('+d.todaySlots.length+')'],['week','This week'],['ideas','Ideas'+(d.ideasLoaded?' ('+d.ideas.length+')':'')]]){const b=el('button','',l);b.dataset.k='bqtab:'+k;b.setAttribute('aria-pressed',String(BQTAB===k));b.onclick=()=>{BQTAB=k;bqredraw()};tabs.append(b)}
++  for(const [k,l] of [['today','Today ('+d.todaySlots.length+')'],['week','This week'],['ideas','Ideas'+(d.ideasLoaded?' ('+d.ideas.length+')':'')],['videos','Videos'+(d.videosLoaded?' ('+d.videos.length+')':'')]]){const b=el('button','',l);b.dataset.k='bqtab:'+k;b.setAttribute('aria-pressed',String(BQTAB===k));b.onclick=()=>{BQTAB=k;bqredraw()};tabs.append(b)}
+   w.append(tabs);
+   if(BQTAB==='ideas')return bqideas(d,w,out);
++  if(BQTAB==='videos')return bqvideos(d,w,out);
+   if(BQTAB==='today'){
+     if(!d.todaySlots.length)w.append(el('p','msg','Nothing is planned for today.'));
+     for(const s of d.todaySlots)w.append(bqcard(s));
+diff -ruN -x node_modules -x '*.bak-*' tb-be51-base/extension/brandwire.js tb-be51/extension/brandwire.js
+--- tb-be51-base/extension/brandwire.js	2026-12-12 07:57:17.790367700 -0600
++++ tb-be51/extension/brandwire.js	2026-12-12 07:57:50.869077600 -0600
+@@ -16,6 +16,10 @@
+ //   Ideas (BE3.1): GET /ideas lists the brand's new and planned ideas. Add idea asks in a VS Code input box (same reason
+ //     as Edit) and POSTs it with a fresh capture_id, so a repeated press is one idea. Dismiss asks first; a dismissed idea
+ //     never comes back. Retry re-runs a failed or paused voice transcription (voice notes are recorded on the phone page).
++//   Videos (BE5.1): GET /videos lists the brand's video library (title, source, length, problem / audience / session
++//     tags). Add links asks in a VS Code input box and POSTs /videos/bulk (a link already there adds nothing); Monday
++//     recordings POSTs /videos/recordings. Uploads and tagging are on the phone page. A video's own link is shown as its
++//     host only, never opened from here: links leave the board only for our own https host.
+ //
+ // Nothing here keeps a media link: the board's page cannot load images (its CSP has no img-src), so a post shows how many
+ // attachments it has and the phone page shows them.
+@@ -127,15 +131,36 @@
+ }
+ const cleanIdeas = (r) => (Array.isArray(r && r.ideas) ? r.ideas : []).slice(0, 100).map(cleanIdea).filter(Boolean);
+ 
++/** "1:34" from milliseconds; '' when unknown. */
++function videoLength(ms) {
++  const n = Number(ms);
++  if (ms == null || !Number.isFinite(n) || n < 0) return '';
++  const s = Math.round(n / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(s % 60).padStart(2, '0');
++  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
++}
++const tagList = (a) => (Array.isArray(a) ? a : []).slice(0, 10).map((t) => str(t, 40)).filter(Boolean);
++
++/** One video from the server, as plain checked values. null for anything that is not a video. */
++function cleanVideo(v) {
++  if (!v || typeof v !== 'object' || !UUID.test(String(v.id))) return null;
++  return {
++    id: v.id, title: str(v.title, 300) || 'Video', source: v.kind === 'file' ? 'Uploaded' : (str(v.source, 80) || 'Link'),
++    length: videoLength(v.duration_ms), problem: tagList(v.problem), audience: tagList(v.audience), session: tagList(v.session),
++    monday: typeof v.live_session_id === 'string' && v.live_session_id !== '',
++  };
++}
++const cleanVideos = (r) => (Array.isArray(r && r.videos) ? r.videos : []).slice(0, 200).map(cleanVideo).filter(Boolean);
++
+ /** Which buttons can work for a slot (the server is the real gate). */
+ function allowed(slot) {
+   const has = !!slot.item, live = ACTIVE.has(slot.state);
+   return { approve: has && live && slot.state !== 'scheduled', edit: has && live, move: live || slot.state === 'open' || slot.state === 'planned', skip: slot.state !== 'skipped' && slot.state !== 'published' };
+ }
+ 
+-function createBrand({ ent, openExternal, confirm, askMove, askIdea = async () => null, onChange, timers = { setInterval, clearInterval } }) {
++function createBrand({ ent, openExternal, confirm, askMove, askIdea = async () => null, askLinks = async () => null, onChange, timers = { setInterval, clearInterval } }) {
+   let brands = null, brandId = null, week = null, listError = '', loading = false, note = '';
+   let ideas = null, ideaError = '', adding = false;
++  let videos = null, videoError = '', videoBusy = '', videoNote = ''; // BE5.1
+   const ideaBusy = new Map(); // idea id -> action running
+   const ideaRowNote = new Map(); // idea id -> last message
+   const busy = new Map();    // slot id -> action running
+@@ -172,10 +197,34 @@
+     try { ideas = cleanIdeas(await ent.get('/api/board/brand-engine/ideas' + q())); ideaError = ''; }
+     catch (e) { ideaError = why(e); }
+   }
++  async function loadVideos() {
++    if (!brandId) return;
++    try { videos = cleanVideos(await ent.get('/api/board/brand-engine/videos' + q())); videoError = ''; }
++    catch (e) { videoError = why(e); }
++  }
++  /** One videos action at a time: a double press sends one request. The list is read again after. */
++  async function onVideos(action, fn) {
++    if (videoBusy || !brandId) return;
++    videoBusy = action; videoError = ''; videoNote = ''; onChange();
++    try { videoNote = await fn(); await loadVideos(); } catch (e) { videoError = why(e); }
++    finally { videoBusy = ''; onChange(); }
++  }
++  const addVideos = () => onVideos('add', async () => {
++    const text = await askLinks({ validate: (v) => (String(v || '').trim() ? (String(v).length > 20000 ? 'That is too long; paste up to 100 links.' : null) : 'Paste one or more links, or press Escape.') });
++    if (text == null || !String(text).trim()) return '';
++    const r = await ent.post('/api/board/brand-engine/videos/bulk' + q(), { links: String(text).trim().slice(0, 20000) });
++    const bad = (Array.isArray(r && r.invalid) ? r.invalid : []).slice(0, 5).map((i) => `line ${Number(i.line) || '?'}: ${str(i.reason, 120)}`).join(' ');
++    return `Added ${Number(r && r.created) || 0}, already here ${Number(r && r.already) || 0}.${bad ? ' Not added: ' + bad : ''}`;
++  });
++  const linkRecordings = () => onVideos('recordings', async () => {
++    const r = await ent.post('/api/board/brand-engine/videos/recordings' + q(), {});
++    const made = Number(r && r.created) || 0, had = Number(r && r.already) || 0;
++    return made + had === 0 ? 'No Monday recordings with a link in the last 12 weeks.' : `Monday recordings: added ${made}, already here ${had}.`;
++  });
+   async function load() {
+     if (loading) return;
+     loading = true; onChange();
+-    try { await loadBrands(); await loadWeek(); await loadIdeas(); }
++    try { await loadBrands(); await loadWeek(); await loadIdeas(); await loadVideos(); }
+     finally { loading = false; onChange(); }
+   }
+   async function poll() {
+@@ -264,7 +313,7 @@
+     const id = String(m.id || '');
+     switch (m.type) {
+       case 'bqlist': return load();
+-      case 'bqbrand': if (brands && brands.some((b) => b.id === id)) { brandId = id; week = null; ideas = null; sentBack.clear(); await load(); } return undefined;
++      case 'bqbrand': if (brands && brands.some((b) => b.id === id)) { brandId = id; week = null; ideas = null; videos = null; videoNote = ''; sentBack.clear(); await load(); } return undefined;
+       case 'bqapprove': return approve(id);
+       case 'bqmove': return move(id);
+       case 'bqskip': return skip(id);
+@@ -272,6 +321,8 @@
+       case 'bqidea': return addIdea();
+       case 'bqidismiss': return dismissIdea(id);
+       case 'bqiretry': return retryIdea(id);
++      case 'bqvadd': return addVideos();
++      case 'bqvrec': return linkRecordings();
+       default: return undefined;
+     }
+   }
+@@ -288,6 +339,7 @@
+       visible, brands, brandId, weekStart: week ? week.weekStart : '', today: week ? week.today : '', todaySlots: today, week: slots,
+       loaded: !!week, loading, listError, note,
+       ideas: (ideas || []).map((i) => ({ ...i, busy: ideaBusy.get(i.id) || '', rowNote: ideaRowNote.get(i.id) || '' })), ideasLoaded: !!ideas, ideaError, adding,
++      videos: videos || [], videosLoaded: !!videos, videoError, videoBusy, videoNote,
+       count: today.filter((s) => s.item && (s.state === 'drafted' || s.state === 'ready_for_review')).length,
+     };
+   }
+@@ -295,4 +347,4 @@
+   return { view, handle, poll, dispose: () => timers.clearInterval(timer) };
+ }
+ 
+-module.exports = { createBrand, cleanWeek, cleanSlot, cleanBrands, cleanIdea, ideaNote, centralToIso, centralStamp, centralWhen, allowed };
++module.exports = { createBrand, cleanWeek, cleanSlot, cleanBrands, cleanIdea, ideaNote, cleanVideo, videoLength, centralToIso, centralStamp, centralWhen, allowed };
+diff -ruN -x node_modules -x '*.bak-*' tb-be51-base/extension/extension.js tb-be51/extension/extension.js
+--- tb-be51-base/extension/extension.js	2026-12-12 07:57:17.788279000 -0600
++++ tb-be51/extension/extension.js	2026-12-12 07:58:05.648470600 -0600
+@@ -478,7 +478,7 @@
+       else if (FULL && m.type === 'stab') await strat.openMove(m.id); // a Strategy move opens (or goes to) its own tab
+       else if (FULL && typeof m.type === 'string' && /^x(list|open|back|cc|demo|ent|bc|ask|tab|brief|all|ticket|l)$/.test(m.type)) await eintake.handle(m); // E-Intake (EI1.3; xl = the EI2 links drawer)
+       else if (FULL && typeof m.type === 'string' && /^mk(list|all|pull|paste|brief|open|link|post|draft|copy|status|sync|ladder)$/.test(m.type)) await market.handle(m); // Marketplace (MK2.5)
+-      else if (FULL && typeof m.type === 'string' && /^bq(list|brand|approve|move|skip|edit|idea|idismiss|iretry)$/.test(m.type)) await brand.handle(m); // Brand engine (BE2.3; ideas BE3.1)
++      else if (FULL && typeof m.type === 'string' && /^bq(list|brand|approve|move|skip|edit|idea|idismiss|iretry|vadd|vrec)$/.test(m.type)) await brand.handle(m); // Brand engine (BE2.3; ideas BE3.1; videos BE5.1)
+       else if (FULL && typeof m.type === 'string' && /^l(refresh|read|file|close|use|runon|new|edit|save|cancel|delete|undo|fromtab|s(hare|prev|edit|send|retry|cancel|look|forget|withdraw|fix|mine)|g(open|refresh|more|type|read|close|file|copy|add|addpick|addclose|addsettle|pull)|mremove|up(compare|do|keep|restore|close))$/.test(m.type)) await lib.handle(m); // gadd*, mremove: LB4.1 (were missing until 1.46.1); up*: LB4.2; gpull: LB4.4
+       else if (typeof m.type === 'string' && /^w(start|open|remind|cancel|refresh|all)$/.test(m.type)) await worker.handle(m);
+       else if (autopilot && typeof m.type === 'string' && /^ap(arm|digest|toggle|boost)$/.test(m.type)) { await autopilot.handle(m); await refresh(); } // Autopilot strip + row switch
