@@ -8,7 +8,8 @@
  * Worst case: two calls (draft + the one regeneration) = 70 s, plus the Basecamp post. The regeneration is the retry.
  * Changing the model class is an escalation (CLAUDE.md). Grounding: the gov-contracts catalog tenant's APPROVED company facts and
  * personnel and CONFIRMED proof case studies (the Claim Registry lives in Basecamp; approved rows are how it is
- * enforced here), plus the opportunity's matched services with their catalog prices.
+ * enforced here), plus the opportunity's matched services and - since C0.7 phase 3 - the ACTIVE offers a person
+ * has CONFIRMED against those services, which is where every price a proposal may state now comes from.
  */
 import { esc } from '../board/boardBriefHtml';
 import { draftProposalWith, type DraftDeps, type DraftOptions, type DraftOutcome, type StoredDraft } from './draftProposal';
@@ -55,6 +56,7 @@ export async function defaultDraftDeps(): Promise<DraftDeps> {
   const lib = await import('../factory/proposal/govCompanyLibrary');
   const { loadProofCaseStudies } = await import('../factory/proposal/proposalProofCaseStudies');
   const { lookupGovContractsContainer } = await import('../../scripts/lib/factoryDemoContainer');
+  const { offersForServices } = await import('../offerCatalog/commercialOfferCatalog');
   const upload = async (name: string, html: string, pdf: boolean) =>
     mb.uploadAttachment(name, pdf ? await renderBriefPdf(html) : Buffer.from(html, 'utf8'), pdf ? 'application/pdf' : 'text/html');
   return {
@@ -63,11 +65,14 @@ export async function defaultDraftDeps(): Promise<DraftDeps> {
     async grounding(o) {
       const services = o.matchedServiceIds.length ? await briefLoadDeps.services(o.matchedServiceIds) : [];
       const tenantId = (await lookupGovContractsContainer())?.tenant.id ?? null;
-      if (!tenantId) return { services, caseStudies: [], facts: [], personnel: [], proofUrl: `${APP_URL()}/proof` };
-      const [facts, personnel, caseStudies] = await Promise.all([
+      // No tenant means no catalog to price from, so `offers` is empty and every milestone becomes the
+      // placeholder. That is the same outcome this branch already produced for facts and case studies.
+      if (!tenantId) return { services, offers: [], caseStudies: [], facts: [], personnel: [], proofUrl: `${APP_URL()}/proof` };
+      const [facts, personnel, caseStudies, offers] = await Promise.all([
         lib.approvedGroundingFacts(tenantId), lib.approvedPersonnel(tenantId), loadProofCaseStudies(tenantId, PROOF_CASE_STUDY_LIMIT),
+        offersForServices({ tenantId, serviceIds: o.matchedServiceIds }),
       ]);
-      return { services, caseStudies, facts, personnel, proofUrl: `${APP_URL()}/proof` };
+      return { services, offers, caseStudies, facts, personnel, proofUrl: `${APP_URL()}/proof` };
     },
     latest: (id) => drafts.latestDraft(id),
     save: (id, d, c, by) => drafts.saveDraft(id, d, c, by),

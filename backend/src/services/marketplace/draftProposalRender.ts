@@ -11,21 +11,28 @@
  */
 import { untrustedBlock } from '../factory/govUntrustedText';
 import { esc, centralStamp } from '../board/boardBriefHtml';
+import { offerPriceLine } from '../offerCatalog/offerPriceGrounding';
 import { MAX_WORDS, PRICE_PLACEHOLDER, SOURCE_NAMES, type DraftChecks, type DraftGrounding, type ProposalDraft } from './draftProposalCheck';
 
-const money = (n: number | null): string | null => (n === null ? null : `$${n.toLocaleString('en-US')}`);
-
+/**
+ * What we can do, and how long it takes. No price: a capability row answers "can we do this", and since C0.7
+ * phase 3 the price comes from OFFERS below. Keeping them in one block invited the model to read a capability
+ * name as a priced thing to sell.
+ */
 function servicesBlock(g: DraftGrounding): string {
-  if (!g.services.length) return '(no matched services: every milestone price is ' + PRICE_PLACEHOLDER + ')';
-  return g.services.map((s) => {
-    // The deposit is stated separately from the bounds, and explicitly as "on top of", because a model shown two
-    // numbers with no relation between them tends to present the smaller one as a discount on the larger.
-    const down = s.deposit != null ? `; deposit ${money(s.deposit)} taken once, on top of the recurring price` : '';
-    const price = s.priceMin !== null || s.priceMax !== null
-      ? `catalog prices ${[money(s.priceMin), money(s.priceMax)].filter(Boolean).join(' and ')} per ${s.priceUnit ?? 'project'}${down}`
-      : (s.deposit != null ? `catalog deposit ${money(s.deposit)} taken once, no recurring price` : `not priced: write ${PRICE_PLACEHOLDER}`);
-    return `- ${s.name}: ${s.description ?? ''} (${price}; typical weeks ${s.typicalWeeks ?? 'not set'}${s.demoUrl ? `; demo link ${s.demoUrl}` : ''})`;
-  }).join('\n');
+  if (!g.services.length) return '(no matched services: describe nothing specific)';
+  return g.services.map((s) => (
+    `- ${s.name}: ${s.description ?? ''} (typical weeks ${s.typicalWeeks ?? 'not set'}${s.demoUrl ? `; demo link ${s.demoUrl}` : ''})`
+  )).join('\n');
+}
+
+/**
+ * What it costs. Every figure a milestone or the letter may state is here and nowhere else, so an empty block is
+ * the honest statement that we have no published price for this work yet rather than an invitation to guess one.
+ */
+function offersBlock(g: DraftGrounding): string {
+  if (!g.offers.length) return `(no published offer matches this work: every milestone price is ${PRICE_PLACEHOLDER}, and the letter states no price at all)`;
+  return g.offers.map((o) => `- ${o.name}: ${offerPriceLine(o)}`).join('\n');
 }
 
 const caseBlock = (g: DraftGrounding): string => (g.caseStudies.length
@@ -43,7 +50,7 @@ export function draftPrompt(g: DraftGrounding, problems: string[] = []): { syste
     `Cover letter: at most ${MAX_WORDS} words. Open with the client's problem described in YOUR OWN words (never copy the post), then our approach, then proof, then timeline and price.`,
     'Use only facts in the SOURCES. Never invent a number, client, result, date or price.',
     `Every number you use from the sources needs a citation whose "quote" is copied exactly from one source (at least 25 characters) and whose "source" is one of: ${SOURCE_NAMES.join(', ')}.`,
-    `Milestone price: a catalog price of the matching service, or null when it is not priced (it becomes ${PRICE_PLACEHOLDER}). Never a price that is not in the catalog.`,
+    `Milestone price: a price listed under OFFERS, or null when no offer covers it (it becomes ${PRICE_PLACEHOLDER}). Never a price that is not under OFFERS, and never a price taken from SERVICES - services carry no price.`,
     'Screening answers: only when the post asks numbered questions; "question" is its number in the post. Otherwise an empty list. Do not repeat the question text.',
     '"deliveredBy": names from TEAM who would actually do the work; an empty list if TEAM is empty. Never name anyone else.',
     `Links: only demo links listed under SERVICES${g.proofUrl ? ` and ${g.proofUrl}` : ''}. American spelling. No em dashes or en dashes.`,
@@ -51,6 +58,7 @@ export function draftPrompt(g: DraftGrounding, problems: string[] = []): { syste
   const user = [
     block,
     `SERVICES\n${servicesBlock(g)}`,
+    `OFFERS\n${offersBlock(g)}`,
     `CASE STUDIES\n${caseBlock(g)}`,
     `COMPANY FACTS\n${g.facts.length ? g.facts.map((f) => `- ${f}`).join('\n') : '(none)'}`,
     `TEAM\n${g.personnel.length ? g.personnel.map((p) => `- ${p.name}${p.role ? `, ${p.role}` : ''}${p.summary ? `: ${p.summary}` : ''}`).join('\n') : '(none)'}`,
@@ -78,10 +86,10 @@ export function flagsOf(c: DraftChecks): string[] {
   return [
     ...(c.aiRestriction.restricted ? [`The job post restricts AI-written proposals. ${c.aiRestriction.overriddenBy ? `Drafted anyway at ${c.aiRestriction.overriddenBy}'s request: rewrite it in your own words before submitting.` : 'No draft until a person overrides.'}`] : []),
     ...(c.inventedNumbers.length ? [`${c.inventedNumbers.length} sentence(s) marked [CHECK]: a number not in our sources.`] : []),
-    ...(c.priceViolations.length ? ['A price in the letter is not a catalog price.'] : []),
+    ...(c.priceViolations.length ? ['A price in the letter is not a published offer price.'] : []),
     ...(c.wordCount > MAX_WORDS ? [`Cover letter is ${c.wordCount} words (limit ${MAX_WORDS}).`] : []),
     ...(c.copiedJobText ? ['The letter repeats the job post word for word: rewrite that part.'] : []),
-    ...(c.milestonePricesReset ? [`${c.milestonePricesReset} milestone price(s) were not catalog prices and now read ${PRICE_PLACEHOLDER}.`] : []),
+    ...(c.milestonePricesReset ? [`${c.milestonePricesReset} milestone price(s) were not published offer prices and now read ${PRICE_PLACEHOLDER}.`] : []),
   ];
 }
 
@@ -130,7 +138,7 @@ export function checkPage(c: DraftChecks, l: DraftLabel, now: Date): { title: st
     `<div class="t ${ok ? 'ok' : 'no'}"><b>${ok ? '✓' : '!'} ${esc(name)}</b><span>${esc(detail)}</span></div>`;
   const tiles = [
     tile(!c.inventedNumbers.length, 'Numbers grounded', c.inventedNumbers.length ? `${c.inventedNumbers.length} not in our sources, marked [CHECK]` : 'every number traces to the job, the catalog or a verified citation'),
-    tile(!c.priceViolations.length, 'Catalog prices only', c.milestonePricesReset ? `${c.milestonePricesReset} milestone price(s) reset to ${PRICE_PLACEHOLDER}` : 'no price outside the catalog'),
+    tile(!c.priceViolations.length, 'Offer prices only', c.milestonePricesReset ? `${c.milestonePricesReset} milestone price(s) reset to ${PRICE_PLACEHOLDER}` : 'no price outside the offer catalog'),
     tile(c.wordCount <= MAX_WORDS, 'Length', `${c.wordCount} of ${MAX_WORDS} words`),
     tile(!c.copiedJobText, 'Own words', c.copiedJobText ? 'repeats the job post' : 'no copied job text'),
     tile(true, 'Citations', `${c.droppedCitations} unverified citation(s) removed`),

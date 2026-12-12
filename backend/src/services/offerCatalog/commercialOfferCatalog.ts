@@ -21,6 +21,7 @@
 import {
   mergeOfferPricing, offerPricingFromRow, touchesOfferPricing, type OfferPricing,
 } from './commercialOfferPricing';
+import { groundedOfferFromRow, type GroundedOffer } from './offerPriceGrounding';
 
 export { ServicePricingError } from './commercialOfferPricing';
 
@@ -279,4 +280,43 @@ export async function setOfferCapabilities(input: {
 
   const after: any[] = await CommercialOfferServiceLink.findAll({ where: { offer_id: offer.id } });
   return after.map(toOfferLinkDto);
+}
+
+/**
+ * The offers a proposal for these capabilities is allowed to price from (C0.7 phase 3).
+ *
+ * Two filters, both deliberate. `status = 'active'` only: a draft price is one somebody is still typing and a
+ * retired one is withdrawn, and neither is quotable. `state = 'confirmed'` only: `suggested` is a machine's
+ * guess at a mapping and `rejected` is a mapping a person has already judged wrong, so neither is a decision
+ * this may price from.
+ *
+ * Two queries rather than a join, because no Sequelize association exists between these models and adding one
+ * to serve a single read is a larger change than the read deserves. The link table is indexed on
+ * (service_offering_id, state) exactly for this, so the first query is an index scan.
+ *
+ * Order is the ladder: the cheapest entry point reads first in the prompt, which is how it is sold. Plain ASC
+ * is enough — Postgres sorts NULLs last on an ascending order — so an unranked offer falls to the bottom.
+ */
+export async function offersForServices(input: {
+  tenantId: string;
+  serviceIds: readonly string[];
+}): Promise<GroundedOffer[]> {
+  const ids = Array.from(new Set(input.serviceIds.filter((x) => typeof x === 'string' && x.trim() !== '')));
+  if (ids.length === 0) return [];
+  const { default: CommercialOffer } = await import('../../models/CommercialOffer');
+  const { default: CommercialOfferServiceLink } = await import('../../models/CommercialOfferServiceLink');
+  // Sequelize reads an array value as IN, as listOfferLinks above relies on too.
+  const links: any[] = await CommercialOfferServiceLink.findAll({
+    where: { service_offering_id: ids, state: 'confirmed' },
+    attributes: ['offer_id'],
+  });
+  const offerIds = Array.from(new Set(links.map((l: any) => String(l.offer_id))));
+  if (offerIds.length === 0) return [];
+  // tenant_id is re-applied here and not taken on trust from the link: a link row carries no tenant, so
+  // without this a confirmed link to another workspace's offer would price this one's proposal.
+  const rows: any[] = await CommercialOffer.findAll({
+    where: { id: offerIds, tenant_id: input.tenantId, status: 'active' },
+    order: [['ladder_rank', 'ASC'], ['name', 'ASC']],
+  });
+  return rows.map((r: any) => groundedOfferFromRow(r && r.get ? r.get() : r));
 }

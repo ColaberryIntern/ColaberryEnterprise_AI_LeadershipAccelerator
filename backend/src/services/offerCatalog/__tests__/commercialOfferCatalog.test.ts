@@ -5,7 +5,7 @@ jest.mock('../../../models/CommercialOfferServiceLink', () => ({ __esModule: tru
 
 import {
   createOffer, updateOffer, listOffers, activateOffer, retireOffer, draftOffer,
-  setOfferCapabilities, toSlug, toOfferDto,
+  setOfferCapabilities, toSlug, toOfferDto, offersForServices,
   CommercialOfferNotFoundError, CommercialOfferSlugTakenError, ServicePricingError,
 } from '../commercialOfferCatalog';
 
@@ -287,5 +287,76 @@ describe('setOfferCapabilities — a person\'s decision, recorded as one', () =>
     linkModel.create.mockResolvedValue(row({}));
     await setOfferCapabilities({ tenantId: TENANT, id: OFFER_ID, serviceOfferingIds: [CAP_A, CAP_B], decidedBy: 'ali' });
     for (const call of linkModel.create.mock.calls) expect(call[0].state).not.toBe('suggested');
+  });
+});
+
+/**
+ * offersForServices - the one read C0.7 phase 3 added, and the only path by which a price reaches a proposal.
+ *
+ * Three filters carry the weight, and each one is a wrong quote if it is missing:
+ *   1. ACTIVE ONLY. A draft price is one somebody is still typing; a retired one is withdrawn.
+ *   2. CONFIRMED LINKS ONLY. `suggested` is a machine's guess and `rejected` is a mapping already judged wrong.
+ *   3. TENANT ON THE OFFER QUERY. A link row carries no tenant, so without it a confirmed link into another
+ *      workspace's price list would price this workspace's proposal.
+ */
+describe('offersForServices', () => {
+  it('asks only for confirmed links on the capabilities given, and scopes offers to the tenant and active', async () => {
+    linkModel.findAll.mockResolvedValue([row({ offer_id: OFFER_ID }), row({ offer_id: OFFER_ID })]);
+    offerModel.findAll.mockResolvedValue([row({
+      id: OFFER_ID, slug: 'fake-plan', name: 'Fake Plan', kind: 'plan',
+      price_monthly: '7777.00', price_once: null, deposit_usd: '333.00', price_unit: 'month', term_months: 6,
+      delivery_hours_monthly: '40.00', ladder_rank: 1, tenant_id: TENANT,
+    })]);
+
+    const out = await offersForServices({ tenantId: TENANT, serviceIds: [CAP_A, CAP_B] });
+
+    expect(linkModel.findAll).toHaveBeenCalledWith({
+      where: { service_offering_id: [CAP_A, CAP_B], state: 'confirmed' },
+      attributes: ['offer_id'],
+    });
+    expect(offerModel.findAll).toHaveBeenCalledWith({
+      where: { id: [OFFER_ID], tenant_id: TENANT, status: 'active' },
+      order: [['ladder_rank', 'ASC'], ['name', 'ASC']],
+    });
+    // Money as numbers, and nothing internal carried through to the drafter.
+    expect(out).toEqual([{
+      id: OFFER_ID, slug: 'fake-plan', name: 'Fake Plan', kind: 'plan',
+      priceMonthly: 7777, priceOnce: null, deposit: 333, priceUnit: 'month', termMonths: 6,
+    }]);
+  });
+
+  it('de-duplicates the offer ids two links on the same offer produce', async () => {
+    linkModel.findAll.mockResolvedValue([row({ offer_id: OFFER_ID }), row({ offer_id: OFFER_ID })]);
+    offerModel.findAll.mockResolvedValue([]);
+    await offersForServices({ tenantId: TENANT, serviceIds: [CAP_A, CAP_B] });
+    expect(offerModel.findAll.mock.calls[0][0].where.id).toEqual([OFFER_ID]);
+  });
+
+  it('touches the database for neither query when no capability was matched', async () => {
+    expect(await offersForServices({ tenantId: TENANT, serviceIds: [] })).toEqual([]);
+    expect(linkModel.findAll).not.toHaveBeenCalled();
+    expect(offerModel.findAll).not.toHaveBeenCalled();
+  });
+
+  it('does not query offers at all when no link is confirmed', async () => {
+    linkModel.findAll.mockResolvedValue([]);
+    expect(await offersForServices({ tenantId: TENANT, serviceIds: [CAP_A] })).toEqual([]);
+    expect(offerModel.findAll).not.toHaveBeenCalled();
+  });
+
+  it('drops blank and non-string capability ids rather than sending them to pg', async () => {
+    linkModel.findAll.mockResolvedValue([]);
+    await offersForServices({ tenantId: TENANT, serviceIds: [CAP_A, '', '   ', CAP_A, null as unknown as string] });
+    expect(linkModel.findAll.mock.calls[0][0].where.service_offering_id).toEqual([CAP_A]);
+  });
+
+  it('reads a Sequelize instance through get(), not off the instance', async () => {
+    linkModel.findAll.mockResolvedValue([row({ offer_id: OFFER_ID })]);
+    offerModel.findAll.mockResolvedValue([{
+      get: () => ({ id: OFFER_ID, slug: 'fake-audit', name: 'Fake Audit', kind: 'add_on', price_once: '9999.00' }),
+    }]);
+    const out = await offersForServices({ tenantId: TENANT, serviceIds: [CAP_A] });
+    expect(out[0].priceOnce).toBe(9999);
+    expect(out[0].name).toBe('Fake Audit');
   });
 });
