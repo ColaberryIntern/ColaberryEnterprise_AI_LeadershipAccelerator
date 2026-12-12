@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { acceptClip, suggestClips } from '../clipSuggest';
-import { CutError, MAX_CUT_ATTEMPTS, RUN_MAX_CUTS, STALE_CUT_MS, cutArgs, ffmpegCutter, processCut, runClipCuts, type ProduceDeps } from '../clipProduce';
+import { CutError, MAX_CUT_ATTEMPTS, RUN_MAX_CUTS, STALE_CUT_MS, cutArgs, ffmpegCutter, probeCut, processCut, runClipCuts, type ProduceDeps } from '../clipProduce';
 import { clipDeps, clipProgram, memoryClipStore } from './fixtures/clipFakes';
 import { MP4_VIDEO } from './fixtures/transcriptFakes';
 
@@ -31,7 +31,8 @@ function produceDeps(store: ReturnType<typeof memoryClipStore>, over: Partial<Pr
     programFor: async () => program,
     cutter: { cut: async () => { calls.cut += 1; return Buffer.from('mp4 bytes'); } },
     mediaPath: (k) => `/media/${k}`,
-    storeCut: async () => { calls.stored += 1; return { storage_key: 'media/b/cut.mp4', byte_size: 2_000_000, duration_ms: 50_000, sha256: 'f'.repeat(64), mime: 'video/mp4' }; },
+    probe: () => ({ mime: 'video/mp4', durationMs: 50_000 }),
+    storeCut: async () => { calls.stored += 1; return { storage_key: 'media/b/cut.mp4', byte_size: 2_000_000, duration_ms: 50_000, sha256: 'f'.repeat(64) }; },
     now: () => NOW,
     ...rest,
   };
@@ -58,19 +59,23 @@ describe('runClipCuts', () => {
     expect(calls.cut).toBe(0);
   });
 
-  it('one at a time and at most RUN_MAX_CUTS a run', async () => {
+  it('one at a time and at most RUN_MAX_CUTS a run; the rest wait for the next tick', async () => {
     const { store } = await queuedClips(3);
+    const extra = [...store.rows.values()][0];
+    store.rows.set('c-extra', { ...extra, id: 'c-extra', start_ms: 400_000, end_ms: 440_000 });
     let running = 0;
     let most = 0;
     const { d } = produceDeps(store, { cutter: { cut: async () => { running += 1; most = Math.max(most, running); await new Promise((r) => setTimeout(r, 5)); running -= 1; return Buffer.from('x'); } } });
     const out = await runClipCuts(d);
-    expect(out.worked).toBeLessThanOrEqual(RUN_MAX_CUTS);
+    expect(store.rows.size).toBeGreaterThan(RUN_MAX_CUTS);
+    expect(out.worked).toBe(RUN_MAX_CUTS);
+    expect([...store.rows.values()].filter((r) => r.produce_status === 'queued')).toHaveLength(1);
     expect(most).toBe(1);
   });
 
   it('a cut that fails LinkedIn validation is never ready: it is retried, then failed after the last attempt', async () => {
     const { store, clips } = await queuedClips();
-    const { d } = produceDeps(store, { storeCut: async () => ({ storage_key: 'k', byte_size: 10, duration_ms: 50_000, sha256: 's', mime: 'video/quicktime' }) });
+    const { d, calls } = produceDeps(store, { probe: () => ({ mime: 'video/quicktime', durationMs: 50_000 }) });
     for (let i = 1; i < MAX_CUT_ATTEMPTS; i += 1) {
       await runClipCuts(d);
       expect(store.rows.get(clips[0].id)).toMatchObject({ produce_status: 'queued', produce_error: 'CutRejected' });
@@ -78,6 +83,8 @@ describe('runClipCuts', () => {
     await runClipCuts(d);
     expect(store.rows.get(clips[0].id)).toMatchObject({ produce_status: 'failed', produce_attempts: MAX_CUT_ATTEMPTS });
     expect(store.derived.get(store.rows.get(clips[0].id)?.derived_asset_id as string)?.metadata).toMatchObject({ clip: { spec_only: true } });
+    // Checked before storing: a refused cut leaves no file behind.
+    expect(calls.stored).toBe(0);
   });
 
   it('a cut timeout is a CutTimeout failure, never a throw out of the worker', async () => {
@@ -116,6 +123,10 @@ describe('ffmpegCutter', () => {
     expect(cutArgs(input, 'C:\\tmp\\captions.srt', 'o.mp4')).toContain("subtitles='C\\:/tmp/captions.srt'");
   });
 
+  it('probeCut reads the container and duration from the bytes; anything else is not an MP4', () => {
+    expect(probeCut(Buffer.from('not a video at all'))).toEqual({ mime: 'application/octet-stream', durationMs: null });
+  });
+
   it('timeout: a killed ffmpeg is a CutTimeout with the limit passed through, and the temp folder is removed', async () => {
     let dir = '';
     let limit = 0;
@@ -147,6 +158,9 @@ describe('ffmpegCutter', () => {
         '-t', '60', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', '-y', src], { timeout: 60_000 });
       const bytes = await ffmpegCutter().cut({ sourcePath: src, startMs: 10_000, endMs: 45_000, captions: '1\n00:00:00,000 --> 00:00:04,000\nSplit the work\n' });
       expect(bytes.subarray(4, 8).toString('latin1')).toBe('ftyp');
+      const facts = probeCut(bytes);
+      expect(facts.mime).toBe('video/mp4');
+      expect(Math.abs((facts.durationMs ?? 0) - 35_000)).toBeLessThan(1000);
       const out = path.join(dir, 'out.mp4');
       fs.writeFileSync(out, bytes);
       const probe = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out]).toString().trim();

@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import { execRunner, type Runner } from '../hire/hireVideoTranscode';
 import { ingestFileBytes } from '../media/mediaAssetService';
+import { Mp4ParseError, looksLikeMp4, probeMp4 } from '../media/mp4Probe';
 import { captionsSrt, cutRefusal, type ClipSpec } from './clipRules';
 import { sqlClipStore, type ClipRow, type ClipStore, type CutFile } from './clipStore';
 import { mediaPathOf } from './mediaTranscripts';
@@ -16,7 +17,8 @@ import { sequelizeProgramStore, type ProgramView } from './programStore';
  * ONE AT A TIME: the BrandTranscripts cron calls runClipCuts after the transcripts; it claims one clip with
  * FOR UPDATE SKIP LOCKED, cuts it, and only then claims the next, up to RUN_MAX_CUTS or RUN_BUDGET_MS.
  * Every ffmpeg run has CUT_TIMEOUT_MS; a timeout kills the process (execFile) and is a CutTimeout.
- * The cut must pass LinkedIn's video limits (clipRules.cutRefusal) or it is a failed cut, never a ready one.
+ * The cut must pass LinkedIn's video limits (clipRules.cutRefusal) or it is a failed cut, never a ready one. It is
+ * checked from its own bytes BEFORE it is stored, so a refused or retried cut leaves no orphan file behind.
  *
  * Retries: a failed cut goes back to queued until MAX_CUT_ATTEMPTS, then stays failed with its error class for
  * Ali to see; the spec stays usable for a hand cut. A cut left 'cutting' by a dead worker is requeued (or failed
@@ -76,15 +78,28 @@ export function ffmpegCutter(run: Runner = execRunner, timeoutMs = CUT_TIMEOUT_M
   };
 }
 
-export interface StoredCut extends CutFile { mime: string }
+/** What the cut's own bytes say it is: the container and its duration (null when unreadable). */
+export interface CutFacts { mime: string; durationMs: number | null }
+
+export function probeCut(bytes: Buffer): CutFacts {
+  if (!looksLikeMp4(bytes)) return { mime: 'application/octet-stream', durationMs: null };
+  try {
+    return { mime: 'video/mp4', durationMs: probeMp4(bytes).durationMs };
+  } catch (err) {
+    if (err instanceof Mp4ParseError) return { mime: 'video/mp4', durationMs: null };
+    throw err;
+  }
+}
 
 export interface ProduceDeps {
   store: ClipStore;
   programFor: (brandId: string) => Promise<ProgramView | null>;
   cutter: ClipCutter;
   mediaPath: (storageKey: string) => string;
-  /** Stores the bytes and reads their real facts (mime, duration) from the file, not from the request. */
-  storeCut: (brandId: string, bytes: Buffer) => Promise<StoredCut>;
+  /** Reads the cut's facts from its bytes, before anything is stored. */
+  probe: (bytes: Buffer) => CutFacts;
+  /** Stores a cut that already passed the checks. */
+  storeCut: (brandId: string, bytes: Buffer) => Promise<CutFile>;
   now: () => Date;
 }
 
@@ -93,9 +108,10 @@ export const defaultProduceDeps = (): ProduceDeps => ({
   programFor: (b) => sequelizeProgramStore.getByBrand(b),
   cutter: ffmpegCutter(),
   mediaPath: mediaPathOf,
+  probe: probeCut,
   storeCut: async (brandId, bytes) => {
     const ing = await ingestFileBytes(brandId, bytes, 'video/mp4');
-    return { storage_key: ing.storageKey, byte_size: ing.byteSize, duration_ms: ing.durationMs ?? 0, sha256: ing.sha256, mime: ing.mimeType };
+    return { storage_key: ing.storageKey, byte_size: ing.byteSize, duration_ms: ing.durationMs ?? 0, sha256: ing.sha256 };
   },
   now: () => new Date(),
 });
@@ -110,10 +126,13 @@ async function cutOne(row: ClipRow, d: ProduceDeps): Promise<CutOutcome> {
   if (!row.derived_asset_id || !row.spec) return { kind: 'failed', error_class: 'ContractViolation' };
   const spec = row.spec as ClipSpec;
   const bytes = await d.cutter.cut({ sourcePath: d.mediaPath(src.storage_key), startMs: row.start_ms, endMs: row.end_ms, captions: captionsSrt(spec) });
-  const stored = await d.storeCut(row.brand_id, bytes);
-  const refusal = cutRefusal({ mime: stored.mime, byteSize: stored.byte_size, durationMs: stored.duration_ms });
-  if (refusal) return { kind: 'failed', error_class: 'CutRejected' };
-  await d.store.finishCut(row, stored);
+  const facts = d.probe(bytes);
+  const refusal = cutRefusal({ mime: facts.mime, byteSize: bytes.length, durationMs: facts.durationMs });
+  if (refusal) {
+    log('error', 'brand_clip_cut_rejected', { brand_id: row.brand_id, clip_id: row.id, reason: refusal }, 'CutRejected');
+    return { kind: 'failed', error_class: 'CutRejected' };
+  }
+  await d.store.finishCut(row, await d.storeCut(row.brand_id, bytes));
   return { kind: 'cut' };
 }
 

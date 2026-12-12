@@ -63,7 +63,8 @@ describe('BE5.3 normalizeClips: bounds', () => {
     expect(isValidWindow({ start_ms: 0, end_ms: 90_001 }, TEN_MIN)).toBe(false);
     expect(isValidWindow({ start_ms: 0, end_ms: 29_999 }, TEN_MIN)).toBe(false);
     expect(isValidWindow({ start_ms: -1, end_ms: 40_000 }, TEN_MIN)).toBe(false);
-    expect(isValidWindow({ start_ms: 580_000, end_ms: 600_001 }, TEN_MIN)).toBe(false);
+    // A valid 30 s length that ends 1 ms past the video: only the end bound refuses it.
+    expect(isValidWindow({ start_ms: 570_001, end_ms: 600_001 }, TEN_MIN)).toBe(false);
     expect(isValidWindow({ start_ms: 0.5, end_ms: 40_000 }, TEN_MIN)).toBe(false);
   });
 
