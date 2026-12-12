@@ -135,6 +135,18 @@ describe('drafting a planned slot', () => {
   });
 });
 
+describe('a video reply without the framing (BE5.4)', () => {
+  it('is sent back once to add it; the fixed reply is saved with its framing', async () => {
+    const body = 'Our team re-keys every intake form by hand.\nOperations leads lose days to it.\nThe agent does: reads the form.\nA person keeps: the approval.';
+    const framing = { business_problem: 'Our team re-keys every intake form by hand.', who_has_it: 'Operations leads', agent_does: 'reads the form', person_keeps: 'the approval' };
+    const w = world([slot('s1', { format: 'image', fallback_format: 'image', state: 'needs_media', cta_audience: 'business' })], [good(body), JSON.stringify({ ...JSON.parse(good(body)), framing })]);
+    await runBrandDrafter(w.deps());
+    expect(w.calls).toHaveLength(2);
+    expect(w.calls[1][w.calls[1].length - 1].content).toMatch(/framing: required for a video post/);
+    expect(w.saved[0].metadata.draft).toMatchObject({ video: true, framing: { fields: framing, check: { ok: true } } });
+  });
+});
+
 describe('an invented name at the start of a sentence', () => {
   it('is wrapped as a placeholder in the saved draft', async () => {
     const body = 'Microsoft approved our method. The review used to take 5 days. Now the agent drafts and a person approves.';

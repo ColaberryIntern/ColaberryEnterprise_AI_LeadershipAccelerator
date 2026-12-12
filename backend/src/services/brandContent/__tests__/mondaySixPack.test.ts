@@ -66,6 +66,15 @@ describe('assignClipRoles', () => {
     const r = assignClipRoles(FULL.moments);
     expect([r.clip_hook?.id, r.clip_control?.id, r.clip_result?.id]).toEqual(['m-quote', 'm-note', 'm-demo']);
   });
+  it('a note about a person approving is the control clip even when it is not the leftover', () => {
+    const r = assignClipRoles([
+      { id: 'x', kind: 'note', note: 'nice line', slideIndex: 1, slideTitle: null },
+      { id: 'y', kind: 'note', note: 'Ali approves the over-limit case', slideIndex: 2, slideTitle: null },
+      { id: 'z', kind: 'quote', note: null, slideIndex: 3, slideTitle: null },
+    ]);
+    expect([r.clip_hook?.id, r.clip_control?.id, r.clip_result?.id]).toEqual(['z', 'y', 'x']);
+  });
+
   it('roles with no matching kind take the remaining moments in marked order', () => {
     const r = assignClipRoles([{ id: 'a', kind: 'clip', note: null, slideIndex: 1, slideTitle: null }, { id: 'b', kind: 'note', note: 'nice line', slideIndex: 2, slideTitle: null }]);
     expect([r.clip_hook?.id, r.clip_control?.id, r.clip_result?.id]).toEqual(['a', 'b', undefined]);
