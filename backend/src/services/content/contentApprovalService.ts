@@ -4,7 +4,7 @@ import type { ContentItemStatus } from '../../models/ContentItem';
 import { transition } from './contentWorkflow';
 import { WorkflowError, type Actor } from './contentWorkflowService';
 import { reviewedAccountByVariant } from './reviewedAccounts';
-import { assertBrandSlotOpen } from './brandSlotGuard';
+import { assertBrandSlotOpen, assertNotBrandProducer } from './brandSlotGuard';
 import { framingRefusal } from '../brandContent/businessFraming';
 
 /**
@@ -40,6 +40,8 @@ export async function decideApproval(
 ): Promise<{ item: ContentItem; request: ContentApprovalRequest }> {
   const item = await ContentItem.findByPk(itemId);
   if (!item) throw new WorkflowError('Content item not found', 404, 'NotFound');
+  // BCE-40 (BE6.2): a brand's producer never decides one of its posts, in any direction.
+  await assertNotBrandProducer(itemId, actor.adminId);
 
   const request = await ContentApprovalRequest.findOne({ where: { content_item_id: itemId, status: 'pending' } });
   if (!request) throw new WorkflowError('No open approval request for this item.', 409, 'NoOpenRequest');

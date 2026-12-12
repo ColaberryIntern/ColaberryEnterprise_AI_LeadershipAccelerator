@@ -11,6 +11,7 @@ import { makeClipsRouter } from '../brandContentClipsRouter';
 import { makeBriefsRouter } from '../brandContentBriefsRouter';
 import { logFailure, sendValidated } from '../campusRoutes';
 import { listPrograms, type ProgramView } from '../../services/brandContent/programStore';
+import { isProgramProducer } from '../../services/brandContent/producerRule';
 
 /**
  * The approval queue for SYNAPSE (BE2.1): /api/board/brand-engine/queue, behind the board's own
@@ -50,7 +51,9 @@ export function boardQueueAccess(admins: AdminLookup = sqlAdminLookup): QueueAcc
       const approverEmail = approverId ? await admins.emailOf(approverId) : null;
       const allowed = approverEmail ? approverEmail.toLowerCase() === email.toLowerCase() : isCoryAuthorizedIdentity({ email: email.toLowerCase() }); // email case never decides access (the helper compares exactly)
       if (!allowed) return null;
-      return { adminId: (await admins.idOf(email)) ?? null, email };
+      const adminId = (await admins.idOf(email)) ?? null;
+      if (isProgramProducer(adminId, program)) return null; // BE6.2: producers never approve or publish
+      return { adminId, email };
     },
   };
 }

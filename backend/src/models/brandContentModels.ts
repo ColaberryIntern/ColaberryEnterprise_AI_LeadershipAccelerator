@@ -314,6 +314,9 @@ export class VideoBrief extends Model {
   declare script_approved_hash: string | null;
   declare script_approved_by: string | null;
   declare script_approved_at: Date | null;
+  declare master_asset_id: string | null;
+  declare delivered_by: string | null;
+  declare delivered_at: Date | null;
   declare created_at: Date;
   declare updated_at: Date;
 }
@@ -347,8 +350,34 @@ VideoBrief.init(
     script_approved_hash: { type: DataTypes.CHAR(64), allowNull: true },
     script_approved_by: { type: DataTypes.UUID, allowNull: true },
     script_approved_at: { type: DataTypes.DATE, allowNull: true },
+    master_asset_id: { type: DataTypes.UUID, allowNull: true },
+    delivered_by: { type: DataTypes.UUID, allowNull: true },
+    delivered_at: { type: DataTypes.DATE, allowNull: true },
     created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
     updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },
   { sequelize, tableName: 'video_briefs', timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at' },
+);
+
+/** Who produces a brand's videos (BE6.2). One row per (brand, admin); producers see briefs and never approve. */
+export class BrandContentProducer extends Model {
+  declare id: string;
+  declare brand_id: string;
+  declare admin_id: string;
+  declare added_by: string | null;
+  declare created_at: Date;
+}
+
+BrandContentProducer.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    brand_id: { type: DataTypes.UUID, allowNull: false },
+    admin_id: { type: DataTypes.UUID, allowNull: false },
+    added_by: { type: DataTypes.UUID, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  {
+    sequelize, tableName: 'brand_content_producers', timestamps: true, createdAt: 'created_at', updatedAt: false,
+    indexes: [{ unique: true, fields: ['brand_id', 'admin_id'] }],
+  },
 );

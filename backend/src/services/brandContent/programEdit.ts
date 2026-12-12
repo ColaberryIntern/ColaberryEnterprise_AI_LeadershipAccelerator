@@ -56,6 +56,9 @@ export const ProgramEditSchema = z.object({
   daily_ai_cap_usd: z.number().min(0).max(100).optional(),
   // BE5.3 (M0 Q6): the ffmpeg clip cutter. Off by default; off means an accepted clip yields its clip spec only.
   clip_cutter_enabled: z.boolean().optional(),
+  // BE6.2: who produces the brand's videos. They see briefs and deliver masters; they never approve or publish.
+  producer_admin_ids: z.array(z.string().uuid()).max(10)
+    .refine((ids) => new Set(ids).size === ids.length, { message: 'A producer is listed twice' }).optional(),
 }).strict().refine((e) => Object.keys(e).length > 0, { message: 'Nothing to change' });
 
 export type ProgramEdit = z.infer<typeof ProgramEditSchema>;

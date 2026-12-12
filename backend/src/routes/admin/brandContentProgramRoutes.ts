@@ -7,6 +7,7 @@ import { ProgramEditSchema } from '../../services/brandContent/programEdit';
 import { sequelizeProgramStore, type ProgramStore, type ProgramView } from '../../services/brandContent/programStore';
 import { pickBrandLinkedInAccount, reconnectVerdict, verdictLine, type AccountFacts } from '../../services/brandContent/linkedInHealth';
 import { listBrandAccounts } from '../../services/brandContent/linkedInHealthJob';
+import { producerIdsOf, roleConflict } from '../../services/brandContent/producerRule';
 
 /**
  * The brand's content program (BE1.4, BCE-02, BCE-23).
@@ -51,6 +52,26 @@ function log(level: 'info' | 'warn' | 'error', event: string, context: Record<st
     outcome: level === 'error' ? 'failure' : 'success', ...(errorClass ? { error_class: errorClass } : {}), context,
   });
   if (level === 'error') console.error(line); else console.log(line);
+}
+
+type Refusal = { status: number; error: string; errorClass: string };
+
+/** The producer list's rules (BE6.2). Null: the edit may go ahead. */
+export function producerEditRefusal(req: Request, program: ProgramView, edit: { producer_admin_ids?: string[]; approver_admin_id?: string | null }): Refusal | null {
+  const admin: AdminPayload = (req as Request & { admin?: AdminPayload }).admin ?? {};
+  const before = producerIdsOf(program);
+  const producers = edit.producer_admin_ids ?? before;
+  const approver = edit.approver_admin_id !== undefined ? edit.approver_admin_id : ((program.fields.approver_admin_id as string | null | undefined) ?? null);
+  const listChanges = edit.producer_admin_ids !== undefined && JSON.stringify(edit.producer_admin_ids) !== JSON.stringify(before);
+  if (listChanges) {
+    const current = (program.fields.approver_admin_id as string | null | undefined) ?? null;
+    const isAli = isCoryAuthorizedIdentity({ email: admin.email?.toLowerCase() });
+    const isCurrent = !!current && !!admin.sub && admin.sub === current;
+    if (!isAli && !isCurrent) return { status: 403, error: 'Only Ali or the current approver can change who produces this brand\'s videos', errorClass: 'NotApprover' };
+  }
+  if (!listChanges && edit.approver_admin_id === undefined) return null;
+  const conflict = roleConflict(producers, approver, listChanges ? admin.sub ?? null : null);
+  return conflict ? { status: 400, error: conflict, errorClass: 'RoleConflict' } : null;
 }
 
 export type AccountLister = (brandId: string) => Promise<AccountFacts[]>;
@@ -117,6 +138,14 @@ export function brandContentProgramRoutes(
         res.status(403).json({ error: 'Only Ali or the current approver can change who approves this brand\'s posts', error_class: 'NotApprover' });
         return;
       }
+    }
+    // BE6.2: who produces the brand's videos is guarded like the approver. A producer sees every released script,
+    // so only Ali or the current approver may change the list, and the approver can never be on it.
+    const roleRefusal = producerEditRefusal(req, program, body.data);
+    if (roleRefusal) {
+      log('warn', 'brand_content_producer_change_refused', { brand_id: program.brand_id, error_class: roleRefusal.errorClass }, roleRefusal.errorClass);
+      res.status(roleRefusal.status).json({ error: roleRefusal.error, error_class: roleRefusal.errorClass });
+      return;
     }
     const bind = body.data.channel_account_id;
     if (bind) {

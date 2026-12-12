@@ -12,6 +12,8 @@ export interface ProgramFields {
   slot_grid: { slot_times_local: Record<string, string>; slots: GridSlot[] };
   ctas: Record<string, Cta>;
   approver_admin_id: string | null;
+  /** BE6.2: who produces the brand's videos (admin ids). They see briefs and deliver masters; they never approve. */
+  producer_admin_ids?: string[];
   channel_account_id?: string | null;
   autonomy_level: 1 | 2;
   link_placement: 'end_of_post' | 'first_comment';
@@ -24,7 +26,7 @@ export interface Program { id: string; brand_id: string; updated_at: string; fie
 export interface HistoryRow { id: string; actor_admin_id: string | null; diff: Record<string, { before: unknown; after: unknown }>; created_at: string }
 
 export type ProgramEdit = Partial<Pick<ProgramFields,
-  'pillars' | 'slot_grid' | 'ctas' | 'approver_admin_id' | 'channel_account_id' | 'autonomy_level' | 'link_placement' | 'digest_time_local' | 'daily_ai_cap_usd'>>;
+  'pillars' | 'slot_grid' | 'ctas' | 'approver_admin_id' | 'producer_admin_ids' | 'channel_account_id' | 'autonomy_level' | 'link_placement' | 'digest_time_local' | 'daily_ai_cap_usd'>>;
 
 const BASE = '/api/admin/marketing/brand-content/program';
 

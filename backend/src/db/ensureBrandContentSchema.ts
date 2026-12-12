@@ -15,6 +15,10 @@ import { sequelize } from '../config/database';
  *   an accepted clip becomes, its clip spec and, when the cutter is on, the cut's progress.
  * - video_briefs (BE6.1): one producer brief per planned video slot. UNIQUE (brand_id, local_date, slot_key) lets the
  *   brief job run twice. A CHECK keeps an avatar brief from being released unless the approved script is the current one.
+ *   BE6.2 adds the producer's finished master (master_asset_id, delivered_by, delivered_at) to its CREATE: the table has
+ *   never existed in production, so no ALTER is needed.
+ * - brand_content_producers (BE6.2): who produces a brand's videos, one row per (brand, admin). A table of its own, not a
+ *   column on brand_content_programs, because that table is live and the Build Contract forbids altering it.
  *
  * Why not weekly_live_content_pieces: that table is in use for the four weekly Shorts and is keyed
  * (session_id, piece_key), which cannot hold a per-brand, per-day plan (REPO_FACTS.md).
@@ -199,12 +203,23 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      script_approved_hash CHAR(64),
      script_approved_by UUID,
      script_approved_at TIMESTAMPTZ,
+     master_asset_id UUID REFERENCES media_assets(id) ON DELETE SET NULL,
+     delivered_by UUID,
+     delivered_at TIMESTAMPTZ,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      CONSTRAINT ck_video_briefs_avatar_release CHECK (host <> 'avatar' OR status IN ('waiting_on_ali', 'cancelled') OR (script_approved_hash IS NOT NULL AND script_approved_hash = script_hash))
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_video_briefs_brand_date_slot ON video_briefs (brand_id, local_date, slot_key)`,
   `CREATE INDEX IF NOT EXISTS idx_video_briefs_status ON video_briefs (brand_id, status, due_date)`,
+  `CREATE TABLE IF NOT EXISTS brand_content_producers (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     brand_id UUID NOT NULL REFERENCES brands(id),
+     admin_id UUID NOT NULL,
+     added_by UUID,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_content_producers_brand_admin ON brand_content_producers (brand_id, admin_id)`,
 ];
 
 const REQUIRED_COLUMNS: Record<string, string[]> = {
@@ -216,7 +231,8 @@ const REQUIRED_COLUMNS: Record<string, string[]> = {
   content_approval_digests: ['id', 'brand_id', 'digest_date', 'sent_at', 'item_ids'],
   media_transcripts: ['id', 'brand_id', 'media_asset_id', 'provider', 'status', 'segments', 'attempts', 'recording_started_at'],
   clip_suggestions: ['id', 'brand_id', 'source_asset_id', 'start_ms', 'end_ms', 'status', 'derived_asset_id', 'spec', 'produce_status'],
-  video_briefs: ['id', 'brand_id', 'slot_id', 'local_date', 'slot_key', 'host', 'script', 'script_hash', 'status', 'script_approved_hash', 'due_date'],
+  video_briefs: ['id', 'brand_id', 'slot_id', 'local_date', 'slot_key', 'host', 'script', 'script_hash', 'status', 'script_approved_hash', 'due_date', 'master_asset_id', 'delivered_at'],
+  brand_content_producers: ['id', 'brand_id', 'admin_id', 'created_at'],
 };
 
 export const REQUIRED_INDEXES = [
@@ -228,6 +244,7 @@ export const REQUIRED_INDEXES = [
   'uq_media_transcripts_asset',
   'uq_clip_suggestions_source_range',
   'uq_video_briefs_brand_date_slot',
+  'uq_brand_content_producers_brand_admin',
 ];
 
 export interface BrandContentSchemaResult {

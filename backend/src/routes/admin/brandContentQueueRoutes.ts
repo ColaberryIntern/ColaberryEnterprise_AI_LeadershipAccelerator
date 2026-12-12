@@ -6,6 +6,8 @@ import { makeVideosRouter } from '../brandContentVideosRouter';
 import { makeTranscriptsRouter } from '../brandContentTranscriptsRouter';
 import { makeClipsRouter } from '../brandContentClipsRouter';
 import { makeBriefsRouter } from '../brandContentBriefsRouter';
+import { makeProducerRouter } from '../brandContentProducerRouter';
+import { isProgramProducer } from '../../services/brandContent/producerRule';
 import { defaultPermission, type PermissionCheck } from './brandContentProgramRoutes';
 
 /**
@@ -18,6 +20,7 @@ import { defaultPermission, type PermissionCheck } from './brandContentProgramRo
  *     Content program tab but can never read or decide the approval queue: the requirement is that
  *     Ali (or the approver he names) approves every post, not anyone who can edit the brand.
  * The admin's own id is the actor on every decision.
+ *  3. never a producer of the brand (BE6.2): a producer is refused first, whatever else would let them in.
  */
 import { isProgramApprover, type AdminPayload } from '../../services/brandContent/approverRule';
 
@@ -27,6 +30,7 @@ export function adminQueueAccess(permitted: PermissionCheck = defaultPermission)
   return {
     async actorFor(req: Request, program) {
       const admin: AdminPayload = (req as Request & { admin?: AdminPayload }).admin ?? {};
+      if (isProgramProducer(admin.sub, program)) return null; // BE6.2: producers never approve or publish
       if (!(await permitted(admin, program))) return null;
       if (!isProgramApprover(admin, program)) return null;
       return { adminId: admin.sub ?? null, email: admin.email ?? null };
@@ -41,5 +45,6 @@ export function brandContentQueueRoutes(access: QueueAccess = adminQueueAccess()
   router.use(makeTranscriptsRouter('/api/admin/marketing/brand-content/videos', requireAdmin, access, 'admin')); // BE5.2
   router.use(makeClipsRouter('/api/admin/marketing/brand-content/videos', requireAdmin, access, 'admin')); // BE5.3
   router.use(makeBriefsRouter('/api/admin/marketing/brand-content/briefs', requireAdmin, access, 'admin')); // BE6.1
+  router.use(makeProducerRouter('/api/admin/marketing/brand-content/producer', requireAdmin)); // BE6.2, producers or the approver
   return router;
 }
