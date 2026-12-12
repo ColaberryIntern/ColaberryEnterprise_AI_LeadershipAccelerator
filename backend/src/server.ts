@@ -83,6 +83,7 @@ import { ensureLeadAttributionColumns } from './db/ensureLeadAttributionColumns'
 import { ensureScholarshipInterviewSchema } from './db/ensureScholarshipInterviewSchema';
 import { ensureWorkLedgerSchema } from './db/ensureWorkLedgerSchema';
 import { ensureExplorerGrowthSchema } from './db/ensureExplorerGrowthSchema';
+import { backfillLastHumanReached } from './db/backfillLastHumanReached';
 import { ensureScheduledEmailStatusWidth } from './db/ensureScheduledEmailStatusWidth';
 import { ensureExplorerKnowledgeDocumentSchema } from './db/ensureExplorerKnowledgeDocumentSchema';
 import { ensurePageEventLeadId } from './db/ensurePageEventLeadId';
@@ -2711,6 +2712,9 @@ async function start(): Promise<void> {
   // layer (idempotent DDL, additive only). Nothing reads or writes them until the
   // EXPLORER_GROWTH_OS_ENABLED flag is on, which it is not by default.
   await ensureExplorerGrowthSchema();
+  // The Explorer outreach pause rule: fill last_human_reached_at (added just above) from the
+  // stored calls. Idempotent, never throws; see the module header.
+  await backfillLastHumanReached();
   // Widen scheduled_emails.status to 32. The Explorer draft phase writes
   // `explorer_draft_rejected` (23 chars) into a column the model declared VARCHAR(20),
   // where Postgres raises 22001 instead of truncating — which would roll back the

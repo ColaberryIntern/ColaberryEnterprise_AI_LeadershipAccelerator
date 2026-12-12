@@ -216,14 +216,16 @@ describe('the blast radius of this route, asserted on the source', () => {
     }
   });
 
-  it('the service issues exactly TWO mutating statements, and both are UPDATEs', () => {
-    // Was `['UPDATE']` until the backfill landed on 2026-11-30. The count is pinned rather than
-    // loosened to "no INSERT or DELETE", because the point of this test is that adding a
-    // mutating statement to this service has to be a deliberate act somebody edits a test for.
-    // The two are: the forward-only write, and the backfill that fills an empty call field.
+  it('the service issues exactly THREE mutating statements, and all are UPDATEs', () => {
+    // Was `['UPDATE']` until the backfill landed on 2026-11-30, then two until the pause rule
+    // landed on 2026-12-12. The count is pinned rather than loosened to "no INSERT or DELETE",
+    // because the point of this test is that adding a mutating statement to this service has
+    // to be a deliberate act somebody edits a test for. The three are: the forward-only write,
+    // the backfill that fills an empty call field, and the forward-only pause write
+    // (`last_human_reached_at`, only on a reached call by Rose or Taiwo).
     const SRC = code(read('..', '..', 'services', 'explorerGrowth', 'explorerContactActivityService.ts'));
     const statements = SRC.match(/\b(INSERT INTO|UPDATE|DELETE FROM|TRUNCATE|DROP|ALTER)\b/g) ?? [];
-    expect(statements).toEqual(['UPDATE', 'UPDATE']);
+    expect(statements).toEqual(['UPDATE', 'UPDATE', 'UPDATE']);
   });
 
   it('CONTROL: that matcher finds the keywords it is looking for', () => {
@@ -237,7 +239,8 @@ describe('the blast radius of this route, asserted on the source', () => {
     const SRC = code(read('..', '..', 'services', 'explorerGrowth', 'explorerContactActivityService.ts'));
     const tables = new Set((SRC.match(/\b(?:FROM|JOIN|UPDATE)\s+([a-z_]+)/g) ?? [])
       .map((m) => m.split(/\s+/)[1])
-      .filter((t) => t !== 'jsonb_to_recordset' && t !== 'incoming' && t !== 'targets'));
+      // CTE names, not tables. `human` is the pause write's newest-pausing-call-per-profile CTE.
+      .filter((t) => t !== 'jsonb_to_recordset' && t !== 'incoming' && t !== 'targets' && t !== 'human'));
     expect([...tables].sort()).toEqual(['explorer_journey_profiles', 'leads']);
   });
 });
