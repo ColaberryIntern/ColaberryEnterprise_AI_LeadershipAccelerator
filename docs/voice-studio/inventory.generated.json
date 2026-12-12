@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 330,
+ "total": 332,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -8,8 +8,8 @@
   "CALLER": 12,
   "CONFIG": 20,
   "UI": 38,
-  "CONSUMER": 94,
-  "MENTION": 154
+  "CONSUMER": 95,
+  "MENTION": 155
  },
  "rows": [
   {
@@ -437,6 +437,14 @@
    "callTypes": [],
    "envVars": [
     "VOICE_TEST_ENABLED"
+   ]
+  },
+  {
+   "path": "backend/src/routes/brandContentIdeasRouter.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_MAX_BYTES"
    ]
   },
   {
@@ -2293,6 +2301,14 @@
    "role": "UI",
    "callTypes": [],
    "envVars": []
+  },
+  {
+   "path": "nginx/nginx.conf",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_MAX_BYTES"
+   ]
   },
   {
    "path": "scripts/artifacts/tickets/c78c79Data.js",

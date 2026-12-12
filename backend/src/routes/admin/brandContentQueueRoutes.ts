@@ -1,7 +1,7 @@
 import type { Request } from 'express';
-import { isCoryAuthorizedIdentity, requireAdmin } from '../../middlewares/authMiddleware';
-import type { ProgramView } from '../../services/brandContent/programStore';
+import { requireAdmin } from '../../middlewares/authMiddleware';
 import { makeQueueRouter, type QueueAccess } from '../brandContentQueueRouter';
+import { makeIdeasRouter } from '../brandContentIdeasRouter';
 import { defaultPermission, type PermissionCheck } from './brandContentProgramRoutes';
 
 /**
@@ -15,14 +15,9 @@ import { defaultPermission, type PermissionCheck } from './brandContentProgramRo
  *     Ali (or the approver he names) approves every post, not anyone who can edit the brand.
  * The admin's own id is the actor on every decision.
  */
-type AdminPayload = { sub?: string; email?: string; role?: string };
+import { isProgramApprover, type AdminPayload } from '../../services/brandContent/approverRule';
 
-/** The brand's approver: approver_admin_id when set (matched on the admin id), otherwise Ali. */
-export function isProgramApprover(admin: AdminPayload, program: Pick<ProgramView, 'fields'>): boolean {
-  const approverId = (program.fields.approver_admin_id as string | null | undefined) ?? null;
-  if (approverId) return !!admin.sub && admin.sub === approverId;
-  return isCoryAuthorizedIdentity({ email: admin.email?.toLowerCase() }); // email case never decides access
-}
+export { isProgramApprover }; // moved to services/brandContent/approverRule.ts (BE4.1); re-exported for existing importers
 
 export function adminQueueAccess(permitted: PermissionCheck = defaultPermission): QueueAccess {
   return {
@@ -36,5 +31,7 @@ export function adminQueueAccess(permitted: PermissionCheck = defaultPermission)
 }
 
 export function brandContentQueueRoutes(access: QueueAccess = adminQueueAccess()) {
-  return makeQueueRouter('/api/admin/marketing/brand-content/queue', requireAdmin, access, 'admin');
+  const router = makeQueueRouter('/api/admin/marketing/brand-content/queue', requireAdmin, access, 'admin');
+  router.use(makeIdeasRouter('/api/admin/marketing/brand-content/ideas', requireAdmin, access, 'admin')); // BE3.1, same approver rule
+  return router;
 }

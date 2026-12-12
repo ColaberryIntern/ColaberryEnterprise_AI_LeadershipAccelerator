@@ -1,6 +1,6 @@
-diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/brandenginetest.js tb-be23/brandenginetest.js
---- tb-be23-base/brandenginetest.js	1969-12-31 18:00:00.000000000 -0600
-+++ tb-be23/brandenginetest.js	2026-12-11 08:34:12.025358000 -0600
+diff -ruN -x node_modules -x shots -x '*.vsix' -x '*.bak-*' -x __pycache__ tb-be27-base/brandenginetest.js tb-be27/brandenginetest.js
+--- tb-be27-base/brandenginetest.js	1969-12-31 18:00:00.000000000 -0600
++++ tb-be27/brandenginetest.js	2026-12-11 13:48:18.625181400 -0600
 @@ -0,0 +1,196 @@
 +'use strict';
 +// Brand engine tab controller (BE2.3, CC-20261210-86k5). Run: node --test brandenginetest.js. Enterprise is a fake here.
@@ -198,9 +198,9 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
 +  assert.equal(r.brand.view().brandId, BRAND2);
 +  assert.ok(r.calls.at(-1)[1].endsWith(`brandId=${BRAND2}`));
 +});
-diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/brandpagetest.js tb-be23/brandpagetest.js
---- tb-be23-base/brandpagetest.js	1969-12-31 18:00:00.000000000 -0600
-+++ tb-be23/brandpagetest.js	2026-12-11 08:22:59.580464100 -0600
+diff -ruN -x node_modules -x shots -x '*.vsix' -x '*.bak-*' -x __pycache__ tb-be27-base/brandpagetest.js tb-be27/brandpagetest.js
+--- tb-be27-base/brandpagetest.js	1969-12-31 18:00:00.000000000 -0600
++++ tb-be27/brandpagetest.js	2026-12-11 13:48:18.642258400 -0600
 @@ -0,0 +1,128 @@
 +'use strict';
 +// The Brand engine page in a real browser (full build only; BE2.3, CC-20261210-86k5). Run: node brandpagetest.js [shotDir]
@@ -330,9 +330,9 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
 +  await b.close();
 +  console.log('brandpagetest: all passed');
 +})().catch((e) => { console.error('FAIL', e && e.stack || e); process.exit(1); });
-diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/checkInternVsix.js tb-be23/checkInternVsix.js
---- tb-be23-base/checkInternVsix.js	2026-12-11 08:17:12.042455800 -0600
-+++ tb-be23/checkInternVsix.js	2026-12-11 08:21:24.596008700 -0600
+diff -ruN -x node_modules -x shots -x '*.vsix' -x '*.bak-*' -x __pycache__ tb-be27-base/checkInternVsix.js tb-be27/checkInternVsix.js
+--- tb-be27-base/checkInternVsix.js	2026-12-08 15:09:17.000000000 -0600
++++ tb-be27/checkInternVsix.js	2026-12-11 13:48:18.659854600 -0600
 @@ -13,7 +13,7 @@
  
  // CC-20261201-4x3a: the Inbox and Basecamp pages ship to staff (inboxwire, inbox*, workwire, work, gmailmail, entworksource);
@@ -360,9 +360,9 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
      problems.push(...libraryContent(e));
      if (e.name.startsWith('extension/skills/') && e.name !== 'extension/skills/brief-me/SKILL.md') problems.push(`unexpected skill file ${e.name}`);
      const text = e.data.toString('utf8');
-diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/checkSchoolVsix.js tb-be23/checkSchoolVsix.js
---- tb-be23-base/checkSchoolVsix.js	2026-12-11 08:17:11.851898200 -0600
-+++ tb-be23/checkSchoolVsix.js	2026-12-11 08:21:29.191943600 -0600
+diff -ruN -x node_modules -x shots -x '*.vsix' -x '*.bak-*' -x __pycache__ tb-be27-base/checkSchoolVsix.js tb-be27/checkSchoolVsix.js
+--- tb-be27-base/checkSchoolVsix.js	2026-12-08 15:09:17.000000000 -0600
++++ tb-be27/checkSchoolVsix.js	2026-12-11 13:48:18.673128400 -0600
 @@ -20,6 +20,7 @@
    [/^extension\/lib(review|reviewpage|decide|global|globalview|globalprompts)\.js$/, 'Library approvals'],
    [/^extension\/strat[a-z]*\.js$/, 'Strategy'],
@@ -371,9 +371,9 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
    [/^extension\/(reqbrief|reqbriefpage|reqflow|rubricbrief|decisionfile|decisionbrief|govassign|govassignwire|govdecisionfile|govbriefpage|onboardview|onboarddrafts|entintaketabs|entwire|entview|entactions|entprompts|entworksource|rolewire|roleview|rolebrief)\.js$/, 'an approver or staff page'],
    [/^extension\/(connect|entconnectwire|connstatus)\.js$/, 'the staff connectors (connect.js)'],
    [/^extension\/(remote\/|newbuild|boardsources|inboxdefaults|inboxdocument)/, "Ali's sources or New build"],
-diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/extension/brandsetup.js tb-be23/extension/brandsetup.js
---- tb-be23-base/extension/brandsetup.js	1969-12-31 18:00:00.000000000 -0600
-+++ tb-be23/extension/brandsetup.js	2026-12-11 08:19:24.877135600 -0600
+diff -ruN -x node_modules -x shots -x '*.vsix' -x '*.bak-*' -x __pycache__ tb-be27-base/extension/brandsetup.js tb-be27/extension/brandsetup.js
+--- tb-be27-base/extension/brandsetup.js	1969-12-31 18:00:00.000000000 -0600
++++ tb-be27/extension/brandsetup.js	2026-12-11 13:48:18.692955000 -0600
 @@ -0,0 +1,20 @@
 +'use strict';
 +// The Brand engine tab's setup (full build only; BE2.3, CC-20261210-86k5), kept out of extension.js (over the size ceiling).
@@ -395,9 +395,9 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
 +}
 +
 +module.exports = { setupBrand };
-diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/extension/brandview.js tb-be23/extension/brandview.js
---- tb-be23-base/extension/brandview.js	1969-12-31 18:00:00.000000000 -0600
-+++ tb-be23/extension/brandview.js	2026-12-11 08:21:29.314897700 -0600
+diff -ruN -x node_modules -x shots -x '*.vsix' -x '*.bak-*' -x __pycache__ tb-be27-base/extension/brandview.js tb-be27/extension/brandview.js
+--- tb-be27-base/extension/brandview.js	1969-12-31 18:00:00.000000000 -0600
++++ tb-be27/extension/brandview.js	2026-12-11 13:48:18.698530800 -0600
 @@ -0,0 +1,83 @@
 +'use strict';
 +// Browser code for the Brand engine page (full build only; BE2.3, CC-20261210-86k5), inserted into view.js's script. Draws
@@ -416,7 +416,7 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
 +.bqpill.again{background:var(--vscode-charts-orange,#d18616);color:#fff}.bqpill.ok{background:var(--vscode-charts-green,#2ea043);color:#fff}
 +.bqbody{white-space:pre-wrap;margin:6px 0 0;font-size:13px}
 +.bqatt{font-size:12px;margin:4px 0 0;color:var(--vscode-descriptionForeground)}
-+.bqbtns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.bqbtns button{flex:1 1 60px;max-width:100%;white-space:normal}.bqbtns .main{font-weight:800}
++.bqbtns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.bqbtns button{flex:1 1 auto;max-width:100%;white-space:nowrap}.bqbtns button:disabled{opacity:.45;cursor:default}.bqbtns .main{font-weight:800}
 +.bqnote{font-size:12px;margin:5px 0 0;color:var(--vscode-errorForeground,#c74e39)}
 +.bqday{display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px;margin:0 0 4px}
 +.bqd{font-weight:800;font-size:12px;padding-top:4px}.bqd.today{color:var(--vscode-charts-orange,#d18616)}
@@ -482,9 +482,9 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
 +`;
 +
 +module.exports = { css, js };
-diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/extension/brandwire.js tb-be23/extension/brandwire.js
---- tb-be23-base/extension/brandwire.js	1969-12-31 18:00:00.000000000 -0600
-+++ tb-be23/extension/brandwire.js	2026-12-11 08:36:53.896929000 -0600
+diff -ruN -x node_modules -x shots -x '*.vsix' -x '*.bak-*' -x __pycache__ tb-be27-base/extension/brandwire.js tb-be27/extension/brandwire.js
+--- tb-be27-base/extension/brandwire.js	1969-12-31 18:00:00.000000000 -0600
++++ tb-be27/extension/brandwire.js	2026-12-11 13:48:18.728308100 -0600
 @@ -0,0 +1,229 @@
 +'use strict';
 +// Brand engine tab controller (full build only; Brand Content Engine BE2.3, CC-20261210-86k5). Reads and writes Enterprise's
@@ -715,9 +715,9 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
 +}
 +
 +module.exports = { createBrand, cleanWeek, cleanSlot, cleanBrands, centralToIso, centralStamp, centralWhen, allowed };
-diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/extension/extension.js tb-be23/extension/extension.js
---- tb-be23-base/extension/extension.js	2026-12-11 08:17:11.953231300 -0600
-+++ tb-be23/extension/extension.js	2026-12-11 08:20:39.929613100 -0600
+diff -ruN -x node_modules -x shots -x '*.vsix' -x '*.bak-*' -x __pycache__ tb-be27-base/extension/extension.js tb-be27/extension/extension.js
+--- tb-be27-base/extension/extension.js	2026-12-11 12:00:17.000000000 -0600
++++ tb-be27/extension/extension.js	2026-12-11 13:48:18.744857400 -0600
 @@ -44,6 +44,7 @@
  // zip has none of its modules (package.py FULL_ONLY), no E-Intake button, and no E-Intake message is handled there.
  const { setupEIntake } = FULL ? require('./eintakesetup') : { setupEIntake: () => ({ view: () => null, handle: async () => undefined }) };
@@ -726,7 +726,7 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
  
  const POLL_MS = 4000;
  const DONE_KEY = 'tabBoard.done';
-@@ -253,6 +254,7 @@
+@@ -256,6 +257,7 @@
    // CC-20261201-4x3a: the E-Intake queue, its customer tabs and Brief (eintakesetup.js, full only).
    const eintake = setupEIntake({ vscode, context, home, entr, post: (v) => { if (last) { last.eintake = v; for (const w of surfaces) w.postMessage(last); } } });
    const market = setupMarket({ vscode, context, entr, post: (v) => { if (last) { last.market = v; for (const w of surfaces) w.postMessage(last); } } }); // MK2.5, full only
@@ -734,7 +734,7 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
    const lib = createLib({ folder, home, prompts: createPrompts({ claudeDir: home }), ui: libui.ui, ent: entr.ent, // Library page (LB1.2, LB1.3; Share LB3.1)
      tabs: { rows: allRows, findFile: (id) => reader.findTranscript(id), readFile: libui.readTail, fill, push: (id, t) => pushInto(id, t), send: (t) => openWithPrompt(t, { clicks: () => userAt, label: 'Use a saved prompt', ...(context.typer ? { typer: context.typer, settle: 5 } : {}) }) },
      onChange: () => { if (last) { last.lib = lib.view(); for (const w of surfaces) w.postMessage(last); } } });
-@@ -287,6 +289,7 @@
+@@ -294,6 +296,7 @@
      last.strat = strat.view();
      last.eintake = eintake.view();
      last.market = market.view();
@@ -742,7 +742,7 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
      last.lib = lib.tick();
  
      const n = groups.needs.length;
-@@ -447,7 +450,7 @@
+@@ -454,7 +457,7 @@
  
    function wire(webview, onGone) {
      webview.options = { enableScripts: true, localResourceRoots: [] };
@@ -751,17 +751,17 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
      surfaces.add(webview);
      onGone(() => surfaces.delete(webview));
      webview.onDidReceiveMessage(async (m) => {
-@@ -464,6 +467,7 @@
+@@ -471,6 +474,7 @@
        else if (FULL && m.type === 'stab') await strat.openMove(m.id); // a Strategy move opens (or goes to) its own tab
        else if (FULL && typeof m.type === 'string' && /^x(list|open|back|cc|demo|ent|bc|ask|tab|brief|all|ticket|l)$/.test(m.type)) await eintake.handle(m); // E-Intake (EI1.3; xl = the EI2 links drawer)
        else if (FULL && typeof m.type === 'string' && /^mk(list|all|pull|paste|brief|open|link|post|draft|copy|status|sync|ladder)$/.test(m.type)) await market.handle(m); // Marketplace (MK2.5)
 +      else if (FULL && typeof m.type === 'string' && /^bq(list|brand|approve|move|skip|edit)$/.test(m.type)) await brand.handle(m); // Brand engine (BE2.3)
        else if (FULL && typeof m.type === 'string' && /^l(refresh|read|file|close|use|runon|new|edit|save|cancel|delete|undo|fromtab|s(hare|prev|edit|send|retry|cancel|look|forget|withdraw|fix|mine)|g(open|refresh|more|type|read|close|file|copy|add|addpick|addclose|addsettle|pull)|mremove|up(compare|do|keep|restore|close))$/.test(m.type)) await lib.handle(m); // gadd*, mremove: LB4.1 (were missing until 1.46.1); up*: LB4.2; gpull: LB4.4
        else if (typeof m.type === 'string' && /^w(start|open|remind|cancel|refresh|all)$/.test(m.type)) await worker.handle(m);
-       // ENT_MESSAGES is the only door to the Enterprise handler. 1.31.0-1.32.0 added Brief (ebrief/rbrief) to the pages and the
-diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/extension/view.js tb-be23/extension/view.js
---- tb-be23-base/extension/view.js	2026-12-11 08:17:11.949231300 -0600
-+++ tb-be23/extension/view.js	2026-12-11 08:34:20.298281400 -0600
+       else if (autopilot && typeof m.type === 'string' && /^ap(arm|digest|toggle)$/.test(m.type)) { await autopilot.handle(m); await refresh(); } // Autopilot strip + row switch
+diff -ruN -x node_modules -x shots -x '*.vsix' -x '*.bak-*' -x __pycache__ tb-be27-base/extension/view.js tb-be27/extension/view.js
+--- tb-be27-base/extension/view.js	2026-12-11 12:44:22.000000000 -0600
++++ tb-be27/extension/view.js	2026-12-11 13:48:18.761878000 -0600
 @@ -19,6 +19,7 @@
    const bv = opts.library === false ? null : require('./libview');
    const sg = opts.strategy ? require('./stratview') : null; // Strategy page: full build only (extension.js passes FULL)
@@ -770,7 +770,7 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
    const mv = opts.market ? require('./marketview') : null; // Marketplace page: full build only (MK2.5; extension.js passes FULL)
    return `<!doctype html><html lang="en"><head><meta charset="utf-8">
  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'">
-@@ -73,18 +74,18 @@
+@@ -74,18 +75,18 @@
  ${wv.css}
  ${hv.css}
  ${lv.css}
@@ -795,7 +795,7 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
  // Every typed word must appear in the tab's name, ask or reminder, in any order.
  const words=()=>q.value.toLowerCase().split(' ').filter(Boolean);
  const hit=(r,w)=>{const t=[r.title,r.ask,r.remind,r.running,r.who&&'waiting on '+r.who,r.email&&['email',r.email.account,r.email.from,r.email.subject].join(' '),r.request&&['request',r.request.title,r.request.context,askedBy(r.request)].join(' ')].join(' ').toLowerCase();return w.every(x=>t.includes(x))};
-@@ -101,6 +102,7 @@
+@@ -102,6 +103,7 @@
    const lean=d.flavor==='intern', ib=lean&&!(d.inbox&&d.inbox.staff&&!d.inbox.off), wb=lean&&!(d.work&&d.work.staff&&!d.work.off); pi.hidden=ib; pw.hidden=wb;
    if((ib&&page==='inbox')||(wb&&page==='work')){page='tabs';api.setState({...(api.getState()||{}),page});pt.setAttribute('aria-selected',true);pi.setAttribute('aria-selected',false);pw.setAttribute('aria-selected',false);}
    // 1.71.0 AB1.1: the role tab is named after the person's management role; no role, no tab.
@@ -803,18 +803,18 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
    const rt=d.ent&&d.ent.role&&d.ent.role.tab; pr.hidden=!rt; if(rt)document.getElementById('prl').textContent=rt.label;
    // AB2.1: unread messages as a badge on the tab that shows them: the role tab when there is one, else Enterprise (interns).
    {const un=(d.ent&&d.ent.role&&d.ent.role.messages&&d.ent.role.messages.unread)||0;document.getElementById('nr').textContent=rt&&un?un:'';document.getElementById('nn').textContent=!rt&&un?un:'';pr.title=un?'Your management role · '+un+' unread message'+(un>1?'s':''):'Your management role: capability requests waiting on you'} if(!rt&&page==='role'){page='ent';api.setState({...(api.getState()||{}),page});pn.setAttribute('aria-selected',true);pr.setAttribute('aria-selected',false)}
-@@ -110,8 +112,8 @@
+@@ -111,8 +113,8 @@
    const act=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.k:'';
    const ae=document.activeElement, as=ae&&ae.closest?ae.closest('section'):null, sec=as?as.className:'';
    needsDrawn=null;
--  const y=scrollY, out=page==='inbox'?drawInbox(d.inbox):page==='eff'?drawEff(d.eff):page==='work'?drawWork(d.work):page==='ent'?drawEnt(d.ent):page==='role'?drawRole(d.ent&&d.ent.role):page==='setup'?drawWSetup(d.ent):page==='conn'?[...drawWConnect(d.ent),...drawGovOnline(d.ent)]:page==='lib'?drawLib(d.lib):page==='strat'&&ps?drawStrat(d.strat):page==='eintake'&&px?drawEIntake(d.eintake):page==='market'&&pm?drawMarket(d.market):drawTabs(d,w);
+-  const y=scrollY, out=page==='inbox'?drawInbox(d.inbox):page==='eff'?drawEff(d.eff):page==='work'?drawWork(d.work):page==='ent'?drawEnt(d.ent):page==='role'?drawRole(d.ent&&d.ent.role):page==='setup'?[...(d.autopilot?[apStrip(d.autopilot)]:[]),...drawWSetup(d.ent)]:page==='conn'?[...drawWConnect(d.ent),...drawGovOnline(d.ent)]:page==='lib'?drawLib(d.lib):page==='strat'&&ps?drawStrat(d.strat):page==='eintake'&&px?drawEIntake(d.eintake):page==='market'&&pm?drawMarket(d.market):drawTabs(d,w);
 -  document.getElementById('nt').textContent=needsDrawn!=null?needsDrawn:(d.groups.needs||[]).length+needsCardCount(d.ent);{const ncx=document.getElementById('nc'),lv=d.ent&&d.ent.live&&d.ent.live.people;ncx.textContent=lv?lv.filter(p=>p.status!=='offline'&&p.kind!=='other').length:''}document.getElementById('ni').textContent=d.inbox&&d.inbox.sections?d.inbox.need:'';document.getElementById('nw').textContent=d.work&&d.work.ready?d.work.need:'';{const nlx=document.getElementById('nl');if(nlx)nlx.textContent=d.lib&&!d.lib.loading?d.lib.items.length:''}{const nxx=document.getElementById('nx');if(nxx)nxx.textContent=d.eintake&&d.eintake.count?d.eintake.count:''}{const nmx=document.getElementById('nm');if(nmx)nmx.textContent=d.market&&d.market.count?d.market.count:''}document.getElementById('ne').textContent=d.eff&&d.eff.score?(d.eff.score.pct>0?'+':'')+d.eff.score.pct+'%':'';
-+  const y=scrollY, out=page==='inbox'?drawInbox(d.inbox):page==='eff'?drawEff(d.eff):page==='work'?drawWork(d.work):page==='ent'?drawEnt(d.ent):page==='role'?drawRole(d.ent&&d.ent.role):page==='setup'?drawWSetup(d.ent):page==='conn'?[...drawWConnect(d.ent),...drawGovOnline(d.ent)]:page==='lib'?drawLib(d.lib):page==='strat'&&ps?drawStrat(d.strat):page==='eintake'&&px?drawEIntake(d.eintake):page==='market'&&pm?drawMarket(d.market):page==='brand'&&pq?drawBrand(d.brand):drawTabs(d,w);
++  const y=scrollY, out=page==='inbox'?drawInbox(d.inbox):page==='eff'?drawEff(d.eff):page==='work'?drawWork(d.work):page==='ent'?drawEnt(d.ent):page==='role'?drawRole(d.ent&&d.ent.role):page==='setup'?[...(d.autopilot?[apStrip(d.autopilot)]:[]),...drawWSetup(d.ent)]:page==='conn'?[...drawWConnect(d.ent),...drawGovOnline(d.ent)]:page==='lib'?drawLib(d.lib):page==='strat'&&ps?drawStrat(d.strat):page==='eintake'&&px?drawEIntake(d.eintake):page==='market'&&pm?drawMarket(d.market):page==='brand'&&pq?drawBrand(d.brand):drawTabs(d,w);
 +  document.getElementById('nt').textContent=needsDrawn!=null?needsDrawn:(d.groups.needs||[]).length+needsCardCount(d.ent);{const ncx=document.getElementById('nc'),lv=d.ent&&d.ent.live&&d.ent.live.people;ncx.textContent=lv?lv.filter(p=>p.status!=='offline'&&p.kind!=='other').length:''}document.getElementById('ni').textContent=d.inbox&&d.inbox.sections?d.inbox.need:'';document.getElementById('nw').textContent=d.work&&d.work.ready?d.work.need:'';{const nlx=document.getElementById('nl');if(nlx)nlx.textContent=d.lib&&!d.lib.loading?d.lib.items.length:''}{const nxx=document.getElementById('nx');if(nxx)nxx.textContent=d.eintake&&d.eintake.count?d.eintake.count:''}{const nmx=document.getElementById('nm');if(nmx)nmx.textContent=d.market&&d.market.count?d.market.count:''}{const nqx=document.getElementById('nq');if(nqx)nqx.textContent=d.brand&&d.brand.count?d.brand.count:''}document.getElementById('ne').textContent=d.eff&&d.eff.score?(d.eff.score.pct>0?'+':'')+d.eff.score.pct+'%':'';
    board.replaceChildren(...out); scrollTo(0,y);
    if(act)for(const b of board.querySelectorAll('button'))if(b.dataset.k===act){
      // A row that changed group must not drag the view along with it.
-@@ -227,6 +229,7 @@
+@@ -240,6 +242,7 @@
  ${sg ? sg.js : ''}
  ${xv ? xv.js : ''}
  ${mv ? mv.js : ''}
@@ -822,9 +822,23 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
  show(page);
  addEventListener('message',e=>{if(e.data&&e.data.groups&&e.data.groups.needs)draw(e.data)});
  api.postMessage({type:'ready'});
-diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/libnoautotest.js tb-be23/libnoautotest.js
---- tb-be23-base/libnoautotest.js	2026-12-11 08:17:11.976689700 -0600
-+++ tb-be23/libnoautotest.js	2026-12-11 09:25:36.016949100 -0600
+diff -ruN -x node_modules -x shots -x '*.vsix' -x '*.bak-*' -x __pycache__ tb-be27-base/libchecktest.js tb-be27/libchecktest.js
+--- tb-be27-base/libchecktest.js	2026-12-08 15:09:17.000000000 -0600
++++ tb-be27/libchecktest.js	2026-12-11 14:02:27.035324300 -0600
+@@ -136,7 +136,9 @@
+   for (const d of ['extension', 'intern-skills']) fs.cpSync(path.join(HERE, d), path.join(dir, d), { recursive: true });
+   return dir;
+ }
+-const build = (dir, ...args) => execFileSync(py(), ['package.py', ...args], { cwd: dir, stdio: 'pipe', env: { ...process.env, TAB_BOARD_BACKEND: lib.backendDir() } });
++// HOME/USERPROFILE point at the scratch dir: a full build writes ~/.synapse/full-release.json, and a test build must
++// never repoint Ali's real Update button at a temp .vsix that is deleted when the test ends (seen 2026-12-11).
++const build = (dir, ...args) => execFileSync(py(), ['package.py', ...args], { cwd: dir, stdio: 'pipe', env: { ...process.env, TAB_BOARD_BACKEND: lib.backendDir(), HOME: dir, USERPROFILE: dir } });
+ 
+ test('both downloads carry the check and its rules, and the unzipped checker gets every example right', () => {
+   const { check: intern, entries } = require('./checkInternVsix');
+diff -ruN -x node_modules -x shots -x '*.vsix' -x '*.bak-*' -x __pycache__ tb-be27-base/libnoautotest.js tb-be27/libnoautotest.js
+--- tb-be27-base/libnoautotest.js	2026-12-09 09:39:37.000000000 -0600
++++ tb-be27/libnoautotest.js	2026-12-11 13:48:18.778599200 -0600
 @@ -216,7 +216,10 @@
      // onclick. The "m" posts are the E-Intake links drawer (eintakelinks.js xlinks), whose ONLY send is its own buttons'
      // onclick with { type: 'xl', act, id }; eintakebriefpage's btn() is a button onclick too. None is an install message.
@@ -837,9 +851,9 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
    assert.deepStrictEqual(posts.sort(), [...OWN_PANEL_HELPERS].sort());
    // The dispatch in extension.js and libwire.js routes them only from the message handler.
    for (const re of [/lgadd/, /lmremove/, /lup/, /lgpull/]) assert.ok(HOST.some((h) => h.file === 'libwire.js' && re.test(h.sf.text)), String(re));
-diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/package.py tb-be23/package.py
---- tb-be23-base/package.py	2026-12-11 08:17:12.086139400 -0600
-+++ tb-be23/package.py	2026-12-11 08:21:24.595488500 -0600
+diff -ruN -x node_modules -x shots -x '*.vsix' -x '*.bak-*' -x __pycache__ tb-be27-base/package.py tb-be27/package.py
+--- tb-be27-base/package.py	2026-12-10 13:16:12.000000000 -0600
++++ tb-be27/package.py	2026-12-11 13:48:18.794412200 -0600
 @@ -44,7 +44,7 @@
  FORK = re.compile(r"__dirname,\s*'([A-Za-z0-9_/-]+)\.js'")
  # Required only behind `FULL ? ... : ...` (extension.js) or `opts.library` (view.js). The Library page is full-only until
@@ -849,3 +863,17 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
               'boardsources': {'mail', 'inboxdefaults', 'inboxdocument', 'worksource'}}  # boardsources: CC-20261201-4x3a, Ali's sources behind FULL
  
  
+diff -ruN -x node_modules -x shots -x '*.vsix' -x '*.bak-*' -x __pycache__ tb-be27-base/vsix-manifest.txt tb-be27/vsix-manifest.txt
+--- tb-be27-base/vsix-manifest.txt	2026-12-10 21:08:50.000000000 -0600
++++ tb-be27/vsix-manifest.txt	2026-12-11 14:00:28.747076700 -0600
+@@ -1,6 +1,10 @@
+ extension/activity.js
+ extension/adopt.js
+ extension/askpanel.js
++extension/autoclose.js
++extension/autopilot.js
++extension/autopilotdigest.js
++extension/autopilotwire.js
+ extension/board.js
+ extension/boardsources.js
+ extension/brief.js

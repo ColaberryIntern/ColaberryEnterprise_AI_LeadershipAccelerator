@@ -62,7 +62,10 @@ export const TRAINING_AS_TALENT_RULE: ProhibitedClaim = {
     + '|\\b(hire|hiring|recruit|recruiting)\\s+[^.!?\\n]*\\b(from|through|via|out\\s+of)\\s+Colaberry\\s+Training\\b'
     + '|\\b(talent|staff|staffing|candidates?|hires)\\s+(from|through|via|out\\s+of)\\s+Colaberry\\s+Training\\b'
     + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\bworkforce\\b'
-    + '|\\bhire\\s+(our|my)\\s+(graduates|grads|students|learners|alumni)\\b',
+    + '|\\bhire\\s+(our|my)\\s+(graduates|grads|students|learners|alumni)\\b'
+    // Release 2 (carried from the R1 handoff): "Colaberry Training has talent ready" and "Colaberry Training hires are ...".
+    + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(has|have)\\s+(talent|candidates|hires|analysts|engineers|developers)\\s+(ready|available|waiting|on\\s+hand|for\\s+(you|your))\\b'
+    + '|\\bColaberry\\s+Training\\s+(hires|talent)\\s+(are|is|can|will|ready|available)\\b',
   reason: 'Colaberry Training presented as talent or staffing for businesses. Training is where individuals learn to build with AI.',
 };
 
@@ -70,6 +73,18 @@ export const YOUTUBE_LINK_RULE: ProhibitedClaim = {
   id: 'bce-no-youtube-link-in-linkedin',
   pattern: '\\b(youtube\\.com|youtu\\.be)\\/',
   reason: 'YouTube link in a LinkedIn post body. Never link YouTube from LinkedIn; upload the clip natively.',
+};
+
+/**
+ * Placeholders block approval (BE3.4, BCE-16). The drafter writes `[number of steps]` for a fact the source
+ * does not have, and `[check: 40%]` for one it could not trace to the source. Every approval path runs
+ * validateItem first (sendForApproval and schedule both gate on it), so a draft with one cannot be approved
+ * until Ali fills it in or removes it. Same shape as the composer's findPlaceholders.
+ */
+export const PLACEHOLDER_RULE: ProhibitedClaim = {
+  id: 'bce-no-placeholder',
+  pattern: '\\[[^\\]\\n]{2,60}\\]',
+  reason: 'Unresolved [placeholder]. Fill it in or remove it before this post can be approved.',
 };
 
 export const BRAND_CONTENT_PROHIBITED: readonly ProhibitedClaim[] = [
@@ -81,6 +96,7 @@ export const BRAND_CONTENT_PROHIBITED: readonly ProhibitedClaim[] = [
   HASHTAG_CAP_RULE,
   TRAINING_AS_TALENT_RULE,
   YOUTUBE_LINK_RULE,
+  PLACEHOLDER_RULE,
 ];
 
 /**

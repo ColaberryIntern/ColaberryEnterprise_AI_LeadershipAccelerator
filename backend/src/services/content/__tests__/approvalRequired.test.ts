@@ -148,3 +148,43 @@ describe('after a failed publish', () => {
     expect(await jobsFor(id)).toHaveLength(2);
   });
 });
+
+describe('the composer cannot approve a brand slot\'s post back after its cutoff (BE4.5, BCE-22)', () => {
+  async function onSlot(state: string, at: Date): Promise<string> {
+    const id = await draftPost();
+    await sendForApproval(id, AUTHOR);
+    await models.ContentPlanSlot.create({ brand_id: (await load(id)).brand_id, slot_key: 'k', scheduled_for: at, state, content_item_id: id });
+    return id;
+  }
+
+  it('approving a missed slot\'s post is refused; the post stays in review with its request open', async () => {
+    const id = await onSlot('missed', WHEN);
+    await expect(decideApproval(id, 'approved', REVIEWER, null, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'SlotMissed' });
+    expect((await load(id)).status).toBe('ready_for_review');
+    expect((await load(id)).human_approved).toBe(false);
+    expect((await models.ContentApprovalRequest.findOne({ where: { content_item_id: id } }))!.status).toBe('pending');
+  });
+
+  it('approving inside the 30 minutes is refused; one minute earlier it works', async () => {
+    const at = new Date(NOW.getTime() + 30 * 60_000);
+    const id = await onSlot('drafted', at);
+    await expect(decideApproval(id, 'approved', REVIEWER, null, NOW)).rejects.toMatchObject({ errorClass: 'ApprovalCutoff' });
+    await decideApproval(id, 'approved', REVIEWER, null, new Date(NOW.getTime() - 60_000));
+    expect((await load(id)).status).toBe('approved');
+  });
+
+  it('asking for changes on a missed slot\'s post is still allowed', async () => {
+    const id = await onSlot('missed', WHEN);
+    await decideApproval(id, 'changes_requested', REVIEWER, 'Tighten it', NOW);
+    expect((await load(id)).status).toBe('changes_requested');
+  });
+
+  it('an approved post cannot be scheduled again once its slot is missed, and no job is created', async () => {
+    const id = await draftPost();
+    await sendForApproval(id, AUTHOR);
+    await decideApproval(id, 'approved', REVIEWER, null, NOW);
+    await models.ContentPlanSlot.create({ brand_id: (await load(id)).brand_id, slot_key: 'k', scheduled_for: WHEN, state: 'missed', content_item_id: id });
+    await expect(schedule(id, WHEN, NOW)).rejects.toMatchObject({ errorClass: 'SlotMissed' });
+    expect(await jobsFor(id)).toHaveLength(0);
+  });
+});

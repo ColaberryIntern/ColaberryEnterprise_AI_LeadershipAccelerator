@@ -1,6 +1,7 @@
 import { ExternalPublication, PlatformDeliveryEvent, PublishingJob } from '../../models';
 import type { Actor } from '../content/contentWorkflowService';
 import { WorkflowError } from '../content/contentWorkflowService';
+import { assertBrandSlotOpen } from '../content/brandSlotGuard';
 import type { PublishingJobState } from './publishingQueueQuery';
 import { reconcileItemStatus } from './publishingWorker';
 
@@ -70,13 +71,15 @@ export async function completeHandoff(
   return pub;
 }
 
-export async function retryJob(jobId: string, actor: Actor): Promise<PublishingJob> {
+export async function retryJob(jobId: string, actor: Actor, now: Date = new Date()): Promise<PublishingJob> {
   const job = await PublishingJob.findByPk(jobId);
   if (!job) throw new WorkflowError('Job not found', 404, 'NotFound');
   const state = job.state as PublishingJobState;
   if (state !== 'dead_lettered' && state !== 'failed') {
     throw new WorkflowError(`Only failed or dead-lettered jobs can be retried; this one is ${state}.`, 409, 'NotRetryable');
   }
+  // BCE-22 (BE4.5): a brand slot's post cannot be put back in the queue once its slot is missed or inside its cutoff.
+  await assertBrandSlotOpen(job.content_item_id, now);
   await job.update({
     state: 'pending' as PublishingJobState,
     next_retry_at: null,

@@ -8,6 +8,8 @@ import {
 } from '../ensureBrandContentSchema';
 import {
   BrandAiUsage,
+  BrandContentActionToken,
+  BrandContentApprovalDigest,
   BrandContentProgram,
   BrandContentProgramEdit,
   ContentPlanSlot,
@@ -35,12 +37,17 @@ const EDITS = ['id', 'program_id', 'actor_admin_id', 'diff', 'created_at'];
 const SLOTS = ['id', 'tenant_id', 'brand_id', 'local_date', 'slot_key', 'scheduled_for', 'pillar', 'format', 'fallback_format',
   'cta_audience', 'idea_item_id', 'content_item_id', 'state', 'reason', 'mix_report', 'created_at', 'updated_at'];
 const USAGE = ['id', 'brand_id', 'usage_date', 'kind', 'cost_usd', 'calls', 'updated_at'];
+const TOKENS = ['id', 'brand_id', 'slot_id', 'content_item_id', 'revision', 'action', 'token_hash', 'actor_admin_id', 'actor_email',
+  'expires_at', 'used_at', 'outcome', 'created_at'];
+const DIGESTS = ['id', 'brand_id', 'digest_date', 'sent_at', 'message_ref', 'item_ids', 'created_at'];
 
 const CASES: Array<[string, string[], { getAttributes(): Record<string, unknown> }]> = [
   ['brand_content_programs', PROGRAMS, BrandContentProgram],
   ['brand_content_program_edits', EDITS, BrandContentProgramEdit],
   ['content_plan_slots', SLOTS, ContentPlanSlot],
   ['brand_ai_usage', USAGE, BrandAiUsage],
+  ['brand_content_action_tokens', TOKENS, BrandContentActionToken],
+  ['content_approval_digests', DIGESTS, BrandContentApprovalDigest],
 ];
 
 /** A tiny in-memory stand-in for Postgres: CREATE ... IF NOT EXISTS is a no-op the second time. */
@@ -70,9 +77,9 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(Object.keys(model.getAttributes()).sort()).toEqual([...literal].sort());
   });
 
-  it('is additive: four CREATE TABLE IF NOT EXISTS, every index IF NOT EXISTS, no ALTER or DROP', () => {
+  it('is additive: six CREATE TABLE IF NOT EXISTS (action tokens BE4.1, approval digests BE4.2), every index IF NOT EXISTS, no ALTER or DROP', () => {
     expect(SRC).not.toMatch(/ALTER TABLE|DROP TABLE|DROP INDEX/);
-    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(4);
+    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(6);
     for (const sql of BRAND_CONTENT_SCHEMA_STATEMENTS) expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
   });
 
@@ -80,7 +87,12 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_content_plan_slots_brand_date_slot ON content_plan_slots (brand_id, local_date, slot_key)');
     expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_content_programs_brand ON brand_content_programs (brand_id)');
     expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_ai_usage_brand_date_kind ON brand_ai_usage (brand_id, usage_date, kind)');
-    expect(REQUIRED_INDEXES).toHaveLength(3);
+    // BE4.1: a token hash names exactly one token, so a lookup can never act on two rows.
+    expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_content_action_tokens_hash ON brand_content_action_tokens (token_hash)');
+    expect(DDL).toContain("CHECK (action IN ('approve', 'skip', 'edit'))");
+    // BE4.2: one evening email per brand per day.
+    expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_content_approval_digests_brand_date ON content_approval_digests (brand_id, digest_date)');
+    expect(REQUIRED_INDEXES).toHaveLength(5);
   });
 
   it('limits slot states and autonomy levels in the database', () => {
@@ -97,7 +109,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(first).toEqual({ ok: true, missing: [], missingIndexes: [] });
     expect(second).toEqual(first);
     expect(JSON.stringify([...db.tables.entries()]) + [...db.indexes].sort().join(',')).toBe(snapshot);
-    expect(db.tables.size).toBe(4);
+    expect(db.tables.size).toBe(6);
   });
 
   it('failure path: a failed statement is skipped and the postcondition reports what is missing', async () => {
@@ -123,5 +135,18 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(at).toBeGreaterThan(0);
     expect(server.indexOf('await ensureContentOsSchema();')).toBeLessThan(at);
     expect(server.indexOf('await ensureBrandGovernanceSchema();')).toBeLessThan(at);
+  });
+  it('the brand undo clears every table that points at brands, directly or through a slot cascade (BE4.2)', () => {
+    const seed = fs.readFileSync(path.join(__dirname, '..', '..', 'seeds', 'seedBrandContentEngine.ts'), 'utf8');
+    const brandsAt = seed.indexOf('DELETE FROM brands WHERE');
+    expect(brandsAt).toBeGreaterThan(0);
+    const referencing = BRAND_CONTENT_SCHEMA_STATEMENTS
+      .filter((sql) => /REFERENCES brands\(id\)/.test(sql))
+      .map((sql) => ({ table: (/CREATE TABLE IF NOT EXISTS (\w+)/.exec(sql) as RegExpExecArray)[1], viaSlot: /REFERENCES content_plan_slots\(id\) ON DELETE CASCADE/.test(sql) }));
+    expect(referencing.map((r) => r.table)).toEqual(expect.arrayContaining(['content_plan_slots', 'brand_content_action_tokens', 'content_approval_digests']));
+    for (const { table, viaSlot } of referencing) {
+      const at = seed.indexOf(`DELETE FROM ${viaSlot ? 'content_plan_slots' : table} WHERE`);
+      expect({ table, cleared: at > 0 && at < brandsAt }).toEqual({ table, cleared: true });
+    }
   });
 });

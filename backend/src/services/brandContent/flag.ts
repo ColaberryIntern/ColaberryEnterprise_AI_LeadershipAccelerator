@@ -24,7 +24,7 @@ export type GateLogger = (line: string) => void;
  * flag-off release holds event "brand_content_engine" with outcome "disabled".
  */
 export function whenBrandContentEnabled(
-  surface: 'routes' | 'board_routes' | 'crons',
+  surface: 'routes' | 'board_routes' | 'crons' | 'public_routes',
   register: () => void,
   env: NodeJS.ProcessEnv = process.env,
   log: GateLogger = (line) => console.log(line),

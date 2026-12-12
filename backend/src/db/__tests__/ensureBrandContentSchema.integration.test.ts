@@ -84,7 +84,7 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     expect(first).toEqual({ ok: true, missing: [], missingIndexes: [] });
     const second = await ensureBrandContentSchema();
     expect(second).toEqual({ ok: true, missing: [], missingIndexes: [] });
-    for (const t of ['brand_content_programs', 'brand_content_program_edits', 'content_plan_slots', 'brand_ai_usage']) {
+    for (const t of ['brand_content_programs', 'brand_content_program_edits', 'content_plan_slots', 'brand_ai_usage', 'brand_content_action_tokens', 'content_approval_digests']) {
       expect(await count(`SELECT count(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = :t`, { t })).toBe(1);
     }
   });
@@ -123,8 +123,11 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
 
   it('--undo removes only this brand\'s rows; a second --undo finds nothing to do', async () => {
     const brandId = (await runBrandContentSeed(repo, 'dry')).brand.id;
+    // BE4.2: a sent evening email points at the brand; undo must clear it, not fail on the foreign key.
+    await sequelize.query("INSERT INTO content_approval_digests (brand_id, digest_date, sent_at) VALUES (:brandId, '2026-12-14', NOW())", { replacements: { brandId } });
     const report = await runBrandContentSeed(repo, 'undo');
     expect(report.brand.action).toBe('removed');
+    expect(report.removed).toMatchObject({ content_approval_digests: 1 });
     expect(report.otherBrands.unchanged).toBe(true);
     expect(report.removed).toMatchObject({ brands: 1, brand_content_programs: 1 });
     expect(await count('SELECT count(*) AS n FROM brands WHERE id = :brandId', { brandId })).toBe(0);
