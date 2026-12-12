@@ -7,6 +7,7 @@ jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (
 jest.mock('../../services/board/boardQueue', () => ({ ...jest.requireActual('../../services/board/boardQueue'), loadQueue: (...a: unknown[]) => mockLoadQueue(...a) }));
 jest.mock('../../services/board/govNeedCounts', () => ({ ...jest.requireActual('../../services/board/govNeedCounts'), sqlNeedRows: (...a: unknown[]) => mockNeedRows(...a) }));
 jest.mock('../../services/board/govProgressCards', () => ({ ...jest.requireActual('../../services/board/govProgressCards'), sqlProgressRows: (...a: unknown[]) => mockProgressRows(...a) })); // GP4 attempt 2
+jest.mock('../../services/board/govBcFeed', () => ({ govBcFeed: () => ({ peekActivityAt: () => null }) })); // no Basecamp in a route test
 jest.mock('../../services/board/govAssigned', () => ({ ...jest.requireActual('../../services/board/govAssigned'), assignedGovProjects: (...a: unknown[]) => mockAssigned(...a) }));
 
 import express from 'express';

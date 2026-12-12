@@ -11,6 +11,7 @@ import { BidRubricIn, RubricOut, rubricProblems } from '../../services/board/bid
 import { assignedGovProjects, markAssigned } from '../../services/board/govAssigned';
 import { sqlNeedRows, withNeedCounts } from '../../services/board/govNeedCounts';
 import { sqlProgressRows, withProgressFlags } from '../../services/board/govProgressCards';
+import { govBcFeed } from '../../services/board/govBcFeed';
 import { sqlRetiredIds, withoutRetired } from '../../services/board/govRetired';
 
 /**
@@ -75,7 +76,8 @@ router.get('/api/board/queue', requireGovTeam, async (req, res) => {
     // GP1b: every card's open + blocking need counts for this viewer, ONE batched read; a failed read leaves them unset + one warn.
     const counted = await withNeedCounts(assigned, req.board!, (ids) => sqlNeedRows(ids), (event, err) => logFailure(event, err, 'warn'));
     // GP4 attempt 2: the progress poster's flags on every card, ONE batched read; a failed read leaves them unset + one warn.
-    const gov = await withProgressFlags(counted, new Date(), (ids) => sqlProgressRows(ids), (event, err) => logFailure(event, err, 'warn'));
+    const feed = govBcFeed();
+    const gov = await withProgressFlags(counted, new Date(), (ids) => sqlProgressRows(ids), (event, err) => logFailure(event, err, 'warn'), (id) => feed.peekActivityAt(id));
     sendValidated(res, QueueOut, { ...out, gov }, 'board_queue');
   } catch (err) { fail(res, err, 'board_queue_failed'); }
 });
