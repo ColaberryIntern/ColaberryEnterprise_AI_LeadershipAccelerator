@@ -18,6 +18,8 @@ const mockApprovalUpdate = jest.fn();
 const mockApprovalCreate = jest.fn();
 const mockApprovalFindOne = jest.fn();
 const mockValidateItem = jest.fn();
+// Brand slots the item sits on (BE4.5, the 30-minute rule everywhere). Empty: an ordinary composer post.
+const mockSlots: Array<{ state: string; scheduled_for: Date }> = [];
 
 jest.mock('../../../models', () => ({
   ContentItem: { findByPk: jest.fn(async (id: string) => (id === 'ci-1' ? mockItem : null)) },
@@ -26,6 +28,7 @@ jest.mock('../../../models', () => ({
   // No account connected. Both providers here are handoff, so the scheduler must not complain.
   // `resolveAccountFor` reads findAll, not findOne: since 2026-09-29 it counts the candidates so
   // it can log when it has to choose between two accounts on one brand rather than pick silently.
+  ContentPlanSlot: { findAll: jest.fn(async () => mockSlots) },
   ChannelAccount: { findOne: jest.fn(async () => null), findAll: jest.fn(async () => []) },
   PublishingJob: {
     findOrCreate: jest.fn(async ({ where }: { where: { idempotency_key: string } }) => {
@@ -55,6 +58,7 @@ beforeEach(() => {
   mockApprovalCreate.mockReset().mockImplementation(async (v: Record<string, unknown>) => ({ id: 'ar-1', ...v }));
   mockApprovalFindOne.mockReset().mockResolvedValue(null);
   mockValidateItem.mockReset().mockResolvedValue(OK);
+  mockSlots.length = 0;
 });
 
 describe('schedule', () => {
@@ -182,5 +186,42 @@ describe('save_draft', () => {
   it('from scheduled: not a legal way back (unschedule is a different action)', async () => {
     mockItem.status = 'scheduled';
     await expect(saveDraft('ci-1')).rejects.toMatchObject({ status: 409, errorClass: 'IllegalTransition' });
+  });
+});
+
+describe('a brand slot\'s 30-minute rule holds in the composer too (BE4.5, BCE-22)', () => {
+  const NOW = new Date('2026-11-01T12:00:00Z');
+  const SLOT_AT = new Date('2026-11-01T12:30:00Z'); // exactly 30 minutes out: the cutoff instant
+
+  it('schedule refuses a post on a missed slot, and nothing is queued or written', async () => {
+    mockSlots.push({ state: 'missed', scheduled_for: new Date('2026-11-03T15:00:00Z') });
+    await expect(schedule('ci-1', new Date('2026-11-03T15:00:00Z'), NOW)).rejects.toMatchObject({ errorClass: 'SlotMissed', status: 409 });
+    expect(mockJobStore.size).toBe(0);
+    expect(mockItem.update).not.toHaveBeenCalled();
+    expect(mockItem.status).toBe('approved');
+  });
+
+  it('schedule refuses at the cutoff instant and inside it', async () => {
+    mockSlots.push({ state: 'approved', scheduled_for: SLOT_AT });
+    await expect(schedule('ci-1', SLOT_AT, NOW)).rejects.toMatchObject({ errorClass: 'ApprovalCutoff' });
+    await expect(schedule('ci-1', SLOT_AT, new Date(NOW.getTime() + 60_000))).rejects.toMatchObject({ errorClass: 'ApprovalCutoff' });
+    expect(mockJobStore.size).toBe(0);
+  });
+
+  it('schedule still works one minute before the cutoff', async () => {
+    mockSlots.push({ state: 'approved', scheduled_for: SLOT_AT });
+    const r = await schedule('ci-1', SLOT_AT, new Date(NOW.getTime() - 60_000));
+    expect(r.jobs).toHaveLength(2);
+  });
+
+  it('post now refuses a post on a missed slot', async () => {
+    mockSlots.push({ state: 'missed', scheduled_for: SLOT_AT });
+    await expect(publishNow('ci-1', NOW)).rejects.toMatchObject({ errorClass: 'SlotMissed' });
+    expect(mockJobStore.size).toBe(0);
+  });
+
+  it('an ordinary post on no slot is untouched by the rule', async () => {
+    const r = await publishNow('ci-1', NOW);
+    expect(r.jobs).toHaveLength(2);
   });
 });

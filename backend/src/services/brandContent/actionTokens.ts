@@ -56,7 +56,7 @@ export interface DecisionDeps {
   isApprover(brandId: string, actor: Actor): Promise<boolean>;
   approve(brandId: string, slotId: string, revision: number, actor: Actor, now: Date): Promise<{ already: boolean }>;
   skip(brandId: string, slotId: string, actor: Actor): Promise<{ already: boolean }>;
-  log?: (event: string, context: Record<string, unknown>, level?: 'info' | 'warn') => void;
+  log?: (event: string, context: Record<string, unknown>, level?: 'info' | 'warn' | 'error') => void;
 }
 
 export interface MintInput {
@@ -134,7 +134,16 @@ export async function decideActionToken(raw: string, d: DecisionDeps, now: Date)
   }
   // Re-check after the claim: the post may have been edited between look() and the claim. skipSlot takes no
   // revision, so this is the only revision guard a skip has; for approve it adds the item check assertRevision lacks.
-  const after = await d.current(token.brand_id, token.slot_id).catch(() => null);
+  let after: Awaited<ReturnType<typeof d.current>>;
+  try {
+    after = await d.current(token.brand_id, token.slot_id);
+  } catch (e) {
+    // A failed re-read is an error, not a changed post: release the claim, log it with its class, and say so.
+    await d.store.release(token.id);
+    const errorClass = (e as { errorClass?: string }).errorClass ?? (e as Error).name ?? 'UpstreamUnavailable';
+    log('brand_action_token_reread_failed', { token_id: token.id, action: token.action, error_class: errorClass }, 'error');
+    return { status: 'failed', message: 'Something went wrong on our side.', errorClass };
+  }
   if (!after || after.itemId !== token.content_item_id || after.revision !== token.revision) {
     await d.store.release(token.id);
     return { status: 'stale', view: { ...view, status: 'stale', currentRevision: after?.revision ?? null } };

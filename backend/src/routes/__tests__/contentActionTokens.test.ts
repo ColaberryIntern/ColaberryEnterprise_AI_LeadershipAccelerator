@@ -264,6 +264,25 @@ describe('POST decides once', () => {
     expect(rows[0].used_at).toBeNull();
   });
 
+  it('a failed re-read after the claim is an error, not a stale post: logged with its class, released, nothing decided', async () => {
+    const { deps, rows, approve, mint } = setup();
+    const raw = await mint();
+    let calls = 0;
+    const current = deps.current;
+    deps.current = async (b, s) => { calls += 1; if (calls === 2) throw Object.assign(new Error('read timeout at 10.0.0.7'), { errorClass: 'TimeoutError' }); return current(b, s); };
+    const events: Array<[string, Record<string, unknown>, string | undefined]> = [];
+    deps.log = (event, context, level) => { events.push([event, context, level]); };
+    const res = await request(app(deps)).post(`/api/content-action/${raw}`);
+    expect(res.text).toContain('Something went wrong on our side.');
+    expect(res.text).not.toContain('10.0.0.7');
+    expect(res.text).not.toContain('The post has changed');
+    expect(approve).not.toHaveBeenCalled();
+    expect(rows[0].used_at).toBeNull();
+    const failed = events.find(([e]) => e === 'brand_action_token_reread_failed');
+    expect(failed?.[1]).toMatchObject({ error_class: 'TimeoutError' });
+    expect(failed?.[2]).toBe('error');
+  });
+
   it('an error inside the route is a classified 500 page, not a crash, and no token text is logged', async () => {
     const { deps, mint } = setup({ isApprover: async () => { throw Object.assign(new Error('db down'), { name: 'UpstreamUnavailable' }); } });
     const raw = await mint();

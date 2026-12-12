@@ -27,9 +27,10 @@ import { QUEUE_PATH } from './actionPage';
 import { clockLabel, dayLabel, toneProblems } from './approvalDigestMail';
 import { ALI_FALLBACK_RECIPIENT } from './linkedInHealthJob';
 import { sequelizeProgramStore } from './programStore';
+import { BRAND_SLOT_APPROVAL_CUTOFF_MS } from '../content/brandSlotGuard';
 
-/** No approval by this long before the post's time: the slot is missed (BCE-22). Shared with the email links. */
-export const APPROVAL_CUTOFF_MS = 30 * 60_000;
+/** No approval by this long before the post's time: the slot is missed (BCE-22). Shared with the email links and the composer guard. */
+export const APPROVAL_CUTOFF_MS = BRAND_SLOT_APPROVAL_CUTOFF_MS;
 /** How long after its time a slot is still looked at (a backend that was down closes it on return). */
 export const LOOKBACK_MS = 24 * 3_600_000;
 /** States a slot never leaves through this job. */

@@ -1,6 +1,7 @@
 import { ContentApprovalRequest, ContentItem, ContentVariant, PublishingJob } from '../../models';
 import { transition } from './contentWorkflow';
 import { WorkflowError, type Actor } from './contentWorkflowService';
+import { assertBrandSlotOpen } from './brandSlotGuard';
 import { validateItem, type ItemValidation } from './composerService';
 import { reviewedAccountByVariant, saveAccountsForReview } from './reviewedAccounts';
 import { decidePublishMode, getProviderCapabilities, type ProviderKey } from '../publishing/providerCapabilities';
@@ -193,6 +194,7 @@ export async function schedule(itemId: string, scheduledFor: Date, now: Date = n
   const item = await loadItem(itemId);
   move(item, 'scheduled');
   assertApproved(item);
+  await assertBrandSlotOpen(itemId, now);
   const validation = await gate(itemId);
   // Jobs first: a refusal inside (no connected account) leaves the item exactly as it was.
   const jobs = await enqueueJobs(item, scheduledFor);
@@ -204,6 +206,7 @@ export async function publishNow(itemId: string, now: Date = new Date()): Promis
   const item = await loadItem(itemId);
   move(item, 'scheduled');
   assertApproved(item);
+  await assertBrandSlotOpen(itemId, now);
   const validation = await gate(itemId);
   const jobs = await enqueueJobs(item, now);
   await item.update({ scheduled_for: now, status: 'scheduled' });

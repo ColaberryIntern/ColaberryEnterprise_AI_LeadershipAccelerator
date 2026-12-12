@@ -133,7 +133,7 @@ export async function approveSlot(brandId: string, slotId: string, seenRevision:
 
   if (item.status === 'draft' || item.status === 'changes_requested') await sendForApproval(item.id, actor);
   const current = (await ContentItem.findByPk(item.id)) as unknown as Row;
-  if (current.status === 'ready_for_review') await decideApproval(item.id, 'approved', actor, 'Approved from the brand engine queue');
+  if (current.status === 'ready_for_review') await decideApproval(item.id, 'approved', actor, 'Approved from the brand engine queue', now);
   await schedule(item.id, when, now);
   return { slot: await syncSlot(slot, item.id), already: false };
 }

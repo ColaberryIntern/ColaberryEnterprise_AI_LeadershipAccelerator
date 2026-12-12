@@ -40,8 +40,10 @@ export const sequelizeTokenStore: TokenStore = {
   },
 };
 
-const logJson = (event: string, context: Record<string, unknown>, level: 'info' | 'warn' = 'info') =>
-  console.log(JSON.stringify({ timestamp: new Date().toISOString(), level, service: 'backend', event, outcome: level === 'warn' ? 'failure' : 'success', context }));
+const logJson = (event: string, context: Record<string, unknown>, level: 'info' | 'warn' | 'error' = 'info') => {
+  const line = JSON.stringify({ timestamp: new Date().toISOString(), level, service: 'backend', event, outcome: level === 'info' ? 'success' : 'failure', context });
+  if (level === 'error') console.error(line); else console.log(line);
+};
 
 export function defaultDecisionDeps(): DecisionDeps {
   return {
