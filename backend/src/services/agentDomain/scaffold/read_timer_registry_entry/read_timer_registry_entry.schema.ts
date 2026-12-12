@@ -27,8 +27,9 @@ export const readTimerRegistryEntrySchema: OpenAI.Chat.ChatCompletionTool = {
     description:
       'What schedule is this one timer on? Give one timer name (its agent_name, e.g. WeeklyStrategicBriefing). Returns its '
       + 'agent registry row (registry schedule, enabled, trigger_type) and its production schedule override if one exists '
-      + '(override schedule, or "none"), with the ids of the rows read. Read only. Names are matched exactly, as the '
-      + 'Operations page matches them. A person keeps the judgment: whether the timer is watched, and what to do about it.',
+      + '(override schedule, or "none"), with the ids of the rows read. Read only. Either the registry name or the '
+      + 'scheduler\'s name finds the timer, paired the same way the Operations page pairs them. A person keeps the '
+      + 'judgment: whether the timer is watched, and what to do about it.',
     parameters: {
       type: 'object',
       properties: {

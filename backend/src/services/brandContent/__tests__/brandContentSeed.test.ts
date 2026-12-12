@@ -28,6 +28,7 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     ['bce-no-placement-rate', 'Our placement rate is the best in Texas.', 'I placed the agent at the start of the workflow.'],
     ['bce-no-placement-rate', '92% of our graduates were hired within six months.', 'We cut 92% of the manual steps.'],
     ['bce-no-implied-partnership', 'Built in partnership with Microsoft.', 'Built with Microsoft Copilot as one of the tools.'],
+    ['bce-no-placeholder', 'We cut the review from [number of days] days to one.', 'We cut the review to one day, see note [1].'],
     ['bce-no-implied-partnership', 'This method is endorsed by industry leaders.', 'An industry leader asked how we split the work.'],
     ['bce-max-three-hashtags', 'One idea.\n\n#AI #Agents #Workflow #Automation', 'One idea.\n\n#AI #Agents #Workflow'],
     ['bce-training-not-talent', 'Need staff? Colaberry Training supplies talent for your team.', 'Colaberry Training is where people learn to build with AI.'],
@@ -50,6 +51,13 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     expect(blockingIds('Colaberry Training teaches you to build an AI recruiting workflow.')).toEqual([]);
     expect(blockingIds('In Colaberry Training we built a supply chain agent.')).toEqual([]);
     expect(blockingIds('Colaberry Training staff walked the class through it.')).toEqual([]);
+    expect(blockingIds('Colaberry Training has a new cohort starting in January.')).toEqual([]);
+    expect(blockingIds('Colaberry Training hires mentors who have shipped real systems.')).toEqual([]);
+    // Learner-support copy the grader found blocked by the first draft of the Release 2 lines (BE4.5 grade).
+    expect(blockingIds('Colaberry Training has staff available for questions every evening.')).toEqual([]);
+    expect(blockingIds('Colaberry Training has people ready to help you through your first build.')).toEqual([]);
+    expect(blockingIds('Colaberry Training learners have staff on hand during every lab.')).toEqual([]);
+    expect(blockingIds('Colaberry Training candidates are asked to finish a short assessment first.')).toEqual([]);
   });
 
   it.each([
@@ -59,6 +67,11 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     ['Candidates from Colaberry Training are ready.', 'bce-training-not-talent'],
     ['Colaberry Training builds your workforce.', 'bce-training-not-talent'],
     ['Staff from Colaberry Training can start Monday.', 'bce-training-not-talent'],
+    // Release 2: the two phrases the Release 1 handoff carried forward.
+    ['Colaberry Training has talent ready.', 'bce-training-not-talent'],
+    ['Colaberry Training has engineers available for your team.', 'bce-training-not-talent'],
+    ['Colaberry Training hires are ready to start.', 'bce-training-not-talent'],
+    ['Colaberry Training talent can start Monday.', 'bce-training-not-talent'],
   ])('a real claim stays blocked after the narrowing (BE2.6 re-grade): %s', (text, ruleId) => {
     expect(blockingIds(text)).toEqual([ruleId]);
   });

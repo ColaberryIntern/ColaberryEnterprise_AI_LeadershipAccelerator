@@ -4,6 +4,7 @@ import type { ContentItemStatus } from '../../models/ContentItem';
 import { transition } from './contentWorkflow';
 import { WorkflowError, type Actor } from './contentWorkflowService';
 import { reviewedAccountByVariant } from './reviewedAccounts';
+import { assertBrandSlotOpen } from './brandSlotGuard';
 
 /**
  * contentApprovalService — the reviewer's half of the approval loop.
@@ -34,6 +35,7 @@ export async function decideApproval(
   decision: ApprovalDecision,
   actor: Actor,
   note: string | null = null,
+  now: Date = new Date(),
 ): Promise<{ item: ContentItem; request: ContentApprovalRequest }> {
   const item = await ContentItem.findByPk(itemId);
   if (!item) throw new WorkflowError('Content item not found', 404, 'NotFound');
@@ -54,11 +56,14 @@ export async function decideApproval(
   const r = transition(item.status, target);
   if (!r.ok) throw new WorkflowError(r.reason, 409, 'IllegalTransition');
 
+  // BCE-22: approving a brand slot's post is refused once the slot is missed or inside its 30-minute cutoff.
+  // Asking for changes or rejecting stays open.
+  if (decision === 'approved') await assertBrandSlotOpen(itemId, now);
+
   // Approving vouches for the account too. Only approving: a reviewer can always ask for
   // changes or reject.
   if (decision === 'approved') await reviewedAccountByVariant(item);
 
-  const now = new Date();
   const status: ContentApprovalStatus = decision;
   await request.update({
     status,

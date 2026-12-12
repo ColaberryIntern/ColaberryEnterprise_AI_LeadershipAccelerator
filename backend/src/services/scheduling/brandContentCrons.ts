@@ -11,9 +11,34 @@ import { whenBrandContentEnabled } from '../brandContent/flag';
  * LinkedIn access ends within 7 days or needs reconnecting (services/brandContent/linkedInHealthJob.ts).
  * Admin > Agents pauses it with no deploy (registry row in agentRegistry/brandContentAgents.ts, whose
  * `schedule` is byte-identical to the expression below).
+ *
+ * BrandIdeaSources, Tuesday 5:00 AM Central (BE3.2): turns the last Monday Weekly Live class into ideas for
+ * every enabled brand (services/brandContent/ideaSourcesJob.ts). Idempotent: every idea is keyed.
+ *
+ * BrandPlannerWeekly, Friday 3:00 PM Central, and BrandPlannerDaily, 5:30 AM Central (BE3.3): plan next
+ * week's 14 slots, then fill newly opened ones (services/brandContent/plannerJob.ts). Idempotent: every
+ * slot and idea write is guarded. Each run then drafts the planned slots (BE3.4, services/brandContent/drafter.ts),
+ * stopping at the brand's daily AI cap.
+ *
+ * BrandApprovalDigest, every 15 minutes (BE4.2): sends each enabled brand's evening email with tomorrow's posts on
+ * the first tick at or after its digest_time_local (default 6:00 PM Central). Idempotent: one row per brand per
+ * day, plus the email_send_ledger (services/brandContent/approvalDigest.ts).
+ *
+ * BrandMissedSlot, every 5 minutes (BE4.3, BCE-22): a slot not approved 30 minutes before its time has its queued
+ * jobs cancelled and is marked missed, then one reminder goes (services/brandContent/missedSlot.ts).
  */
 export const BRAND_LINKEDIN_HEALTH_AGENT = 'BrandLinkedInHealth';
 export const BRAND_LINKEDIN_HEALTH_SCHEDULE = '5 8 * * *';
+export const BRAND_IDEA_SOURCES_AGENT = 'BrandIdeaSources';
+export const BRAND_IDEA_SOURCES_SCHEDULE = '0 5 * * 2';
+export const BRAND_PLANNER_WEEKLY_AGENT = 'BrandPlannerWeekly';
+export const BRAND_PLANNER_WEEKLY_SCHEDULE = '0 15 * * 5';
+export const BRAND_PLANNER_DAILY_AGENT = 'BrandPlannerDaily';
+export const BRAND_PLANNER_DAILY_SCHEDULE = '30 5 * * *';
+export const BRAND_APPROVAL_DIGEST_AGENT = 'BrandApprovalDigest';
+export const BRAND_APPROVAL_DIGEST_SCHEDULE = '*/15 * * * *';
+export const BRAND_MISSED_SLOT_AGENT = 'BrandMissedSlot';
+export const BRAND_MISSED_SLOT_SCHEDULE = '*/5 * * * *';
 
 export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env): boolean {
   return whenBrandContentEnabled('crons', () => {
@@ -23,6 +48,50 @@ export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env):
         await runBrandLinkedInHealth(defaultHealthDeps());
       }).catch((err) => {
         console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_linkedin_health_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
+      });
+    }, { timezone: 'America/Chicago' });
+    cron.schedule('0 5 * * 2', () => { // literal so the timer scan can read it; the test pins it to BRAND_IDEA_SOURCES_SCHEDULE
+      instrumentCronJob('BrandIdeaSources', async () => {
+        const { runBrandIdeaSources, defaultIdeaSourcesDeps } = await import('../brandContent/ideaSourcesJob');
+        await runBrandIdeaSources(defaultIdeaSourcesDeps());
+      }).catch((err) => {
+        console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_idea_sources_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
+      });
+    }, { timezone: 'America/Chicago' });
+    cron.schedule('0 15 * * 5', () => { // literal for the timer scan; pinned to BRAND_PLANNER_WEEKLY_SCHEDULE by the test
+      instrumentCronJob('BrandPlannerWeekly', async () => {
+        const { runBrandPlanner, defaultPlannerDeps } = await import('../brandContent/plannerJob');
+        await runBrandPlanner('weekly', defaultPlannerDeps());
+        const { runBrandDrafter, defaultDrafterDeps } = await import('../brandContent/drafter');
+        await runBrandDrafter(defaultDrafterDeps()); // BE3.4: draft what was just planned
+      }).catch((err) => {
+        console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_planner_weekly_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
+      });
+    }, { timezone: 'America/Chicago' });
+    cron.schedule('30 5 * * *', () => { // literal for the timer scan; pinned to BRAND_PLANNER_DAILY_SCHEDULE by the test
+      instrumentCronJob('BrandPlannerDaily', async () => {
+        const { runBrandPlanner, defaultPlannerDeps } = await import('../brandContent/plannerJob');
+        await runBrandPlanner('daily', defaultPlannerDeps());
+        const { runBrandDrafter, defaultDrafterDeps } = await import('../brandContent/drafter');
+        await runBrandDrafter(defaultDrafterDeps()); // BE3.4: draft what was just planned
+      }).catch((err) => {
+        console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_planner_daily_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
+      });
+    }, { timezone: 'America/Chicago' });
+    cron.schedule('*/15 * * * *', () => { // literal for the timer scan; pinned to BRAND_APPROVAL_DIGEST_SCHEDULE by the test
+      instrumentCronJob('BrandApprovalDigest', async () => {
+        const { runApprovalDigest, defaultApprovalDigestDeps } = await import('../brandContent/approvalDigest');
+        await runApprovalDigest(defaultApprovalDigestDeps());
+      }).catch((err) => {
+        console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_approval_digest_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
+      });
+    }, { timezone: 'America/Chicago' });
+    cron.schedule('*/5 * * * *', () => { // literal for the timer scan; pinned to BRAND_MISSED_SLOT_SCHEDULE by the test
+      instrumentCronJob('BrandMissedSlot', async () => {
+        const { runMissedSlots, defaultMissedDeps } = await import('../brandContent/missedSlot');
+        await runMissedSlots(defaultMissedDeps());
+      }).catch((err) => {
+        console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_missed_slot_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
       });
     }, { timezone: 'America/Chicago' });
   }, env);

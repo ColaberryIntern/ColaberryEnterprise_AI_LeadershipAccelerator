@@ -1,0 +1,47 @@
+/**
+ * BrandIdeaSources (BE3.2): Tuesday 5:00 AM Central, turns the last Monday Weekly Live class into ideas
+ * for every brand whose content program is enabled (ideaSources/mondaySession.ts).
+ *
+ * FAILURE. Each brand runs on its own: one brand failing is logged with its error class and the next
+ * brand still runs. The run is idempotent (every idea is keyed), so the cron's next run, or a manual
+ * re-run, simply finishes the work. Nothing retries inside the job: Weekly Live reads are local DB reads.
+ */
+import { centralDateKey } from '../centralDate';
+import { listPrograms, type ProgramView } from './programStore';
+import { defaultInboxDeps, type InboxDeps } from './ideasInbox';
+import { runMondaySession, sqlSessionSource, type MondayReport, type SessionSource } from './ideaSources/mondaySession';
+
+export interface IdeaSourcesDeps { programs: () => Promise<ProgramView[]>; now: () => Date; source: SessionSource; inbox: InboxDeps }
+
+export const defaultIdeaSourcesDeps = (): IdeaSourcesDeps => ({ programs: listPrograms, now: () => new Date(), source: sqlSessionSource, inbox: defaultInboxDeps() });
+
+export interface IdeaSourcesResult { today: string; reports: MondayReport[]; failed: Array<{ brand_id: string; error_class: string }> }
+
+export async function runBrandIdeaSources(d: IdeaSourcesDeps = defaultIdeaSourcesDeps()): Promise<IdeaSourcesResult> {
+  const started = Date.now();
+  const today = centralDateKey(d.now().getTime());
+  const result: IdeaSourcesResult = { today, reports: [], failed: [] };
+  for (const program of await d.programs()) {
+    if (program.fields.enabled !== true) continue;
+    try {
+      const report = await runMondaySession(program, today, d.source, d.inbox);
+      result.reports.push(report);
+      log('info', 'brand_idea_sources_monday', { ...report, ...(report.missing.length ? { note: `missing: ${report.missing.join(', ')}` } : {}) });
+    } catch (err) {
+      const errorClass = (err as { error_class?: string; name?: string })?.error_class ?? (err as Error)?.name ?? 'UnknownError';
+      result.failed.push({ brand_id: program.brand_id, error_class: errorClass });
+      log('error', 'brand_idea_sources_brand_failed', { brand_id: program.brand_id, message: String((err as Error)?.message ?? '').slice(0, 200) }, errorClass);
+    }
+  }
+  log(result.failed.length ? 'error' : 'info', 'brand_idea_sources_run', {
+    today, brands: result.reports.length, failed: result.failed.length, created: result.reports.reduce((n, r) => n + r.created, 0), duration_ms: Date.now() - started,
+  }, result.failed.length ? 'PartialFailure' : undefined);
+  return result;
+}
+
+function log(level: 'info' | 'error', event: string, context: Record<string, unknown>, errorClass?: string): void {
+  console.log(JSON.stringify({
+    timestamp: new Date().toISOString(), level, service: 'brand_content', event, outcome: errorClass ? (errorClass === 'PartialFailure' ? 'partial' : 'failure') : 'success',
+    ...(errorClass ? { error_class: errorClass } : {}), context,
+  }));
+}

@@ -6,6 +6,7 @@ import { WorkflowError, type Actor } from '../content/contentWorkflowService';
 import { centralDateKey } from '../centralDate';
 import { listItemMedia, type ItemMediaView } from '../media/mediaAssetService';
 import { addDays, isoWeekday } from './zonedTime';
+import { pastCutoff } from './missedSlot';
 
 /**
  * The approval queue (BE2.1, BCE-19, BCE-22): the brand's week of slots and the four things the
@@ -124,12 +125,15 @@ export async function approveSlot(brandId: string, slotId: string, seenRevision:
   if (item.status === 'scheduled' && iso(item.scheduled_for) === when.toISOString()) {
     return { slot: await syncSlot(slot, item.id), already: true };
   }
+  // BCE-22 (BE4.3): a missed slot, or one inside its 30-minute cutoff, cannot be approved back into the queue.
+  if (slot.state === 'missed') throw new WorkflowError('This slot was missed: it was not approved 30 minutes before its time. Reschedule it to post it.', 409, 'SlotMissed');
   assertRevision(item, seenRevision);
   if (when.getTime() <= now.getTime()) throw new WorkflowError('This slot\'s time has passed. Reschedule it first.', 409, 'SlotPassed');
+  if (pastCutoff(when, now)) throw new WorkflowError('Approvals close 30 minutes before the post. Reschedule it to post it.', 409, 'ApprovalCutoff');
 
   if (item.status === 'draft' || item.status === 'changes_requested') await sendForApproval(item.id, actor);
   const current = (await ContentItem.findByPk(item.id)) as unknown as Row;
-  if (current.status === 'ready_for_review') await decideApproval(item.id, 'approved', actor, 'Approved from the brand engine queue');
+  if (current.status === 'ready_for_review') await decideApproval(item.id, 'approved', actor, 'Approved from the brand engine queue', now);
   await schedule(item.id, when, now);
   return { slot: await syncSlot(slot, item.id), already: false };
 }
@@ -161,7 +165,8 @@ export async function rescheduleSlot(brandId: string, slotId: string, seenRevisi
     if (item.status === 'scheduled' || item.status === 'approved') await updateItemDraft(item.id, { scheduled_for: null }, actor);
     await updateItemDraft(item.id, { scheduled_for: to.toISOString() }, actor);
   }
-  await slot.update({ scheduled_for: to, local_date: localDate });
+  // A missed slot with no post reopens when moved; one with a post takes its state from the post (syncSlot).
+  await slot.update({ scheduled_for: to, local_date: localDate, ...(slot.state === 'missed' && !item ? { state: 'open', reason: null } : {}) });
   return item ? syncSlot(slot, item.id) : view(slot, null);
 }
 

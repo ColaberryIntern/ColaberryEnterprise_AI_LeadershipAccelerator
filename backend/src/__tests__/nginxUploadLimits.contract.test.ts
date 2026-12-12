@@ -84,6 +84,16 @@ const MULTER_FILES_WITHOUT_ROUTES: Record<string, string> = {
   'backend/src/config/clientPortalUpload.ts': 'middleware definition only (client portal, EP1.5)',
   'backend/src/routes/clientPortalUploadHandler.ts': 'exports withPortalUpload, used by POST /api/portal/client/files and POST /api/admin/enterprise-clients/:id/portal/files, both raised to 26m',
   'backend/src/routes/admin/enterpriseClientPortalFileRoutes.ts': 'POST ${PORTAL_BASE}/files via withPortalUpload (path built from a shared constant); raised to 26m with the client path',
+  // Brand Content Engine voice memos (BE3.1). One router factory, makeIdeasRouter(base), mounts POST ${base}/voice at
+  // two bases; the path is a parameter, so this detector cannot read it and the taint runs up the mount chain. Both
+  // paths are raised to 26m (multer cap 25 MB) by one anchored nginx location, pinned by
+  // routes/__tests__/brandContentIdeas.nginx.test.ts, which also checks no earlier regex location takes them first.
+  'backend/src/routes/brandContentIdeasRouter.ts': 'makeIdeasRouter(base): POST ${base}/voice, mounted at /api/admin/marketing/brand-content/ideas and /api/board/brand-engine/ideas, both raised to 26m',
+  'backend/src/routes/admin/brandContentQueueRoutes.ts': 'mounts makeIdeasRouter at /api/admin/marketing/brand-content/ideas (voice upload raised to 26m)',
+  'backend/src/routes/board/boardBrandEngineRoutes.ts': 'mounts makeIdeasRouter at /api/board/brand-engine/ideas (voice upload raised to 26m)',
+  'backend/src/routes/admin/brandContentMount.ts': 'mounts brandContentQueueRoutes and boardBrandEngineRoutes; no upload route of its own',
+  'backend/src/routes/adminRoutes.ts': 'mounts the brand content routers via brandContentMount; no upload route of its own',
+  'backend/src/routes/boardRoutes.ts': 'mounts the board brand engine routes via brandContentMount; no upload route of its own here',
 };
 
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
