@@ -1,0 +1,325 @@
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be51/brandenginetest.js tb-be52/brandenginetest.js
+--- tb-be51/brandenginetest.js	2026-12-12 07:58:45.732572700 -0600
++++ tb-be52/brandenginetest.js	2026-12-12 09:08:19.075484000 -0600
+@@ -71,7 +71,7 @@
+   assert.deepEqual(v.todaySlots.map((s) => s.id), [S1, S2]);
+   assert.equal(v.count, 1);
+   assert.equal(v.week.find((s) => s.id === S2).pill, 'Approved and queued');
+-  assert.deepEqual(r.calls.map((c) => c[1]), ['/api/board/brand-engine/brands', `/api/board/brand-engine/queue?brandId=${BRAND}`, `/api/board/brand-engine/ideas?brandId=${BRAND}`, `/api/board/brand-engine/videos?brandId=${BRAND}`]); // ideas BE3.1, videos BE5.1
++  assert.deepEqual(r.calls.map((c) => c[1]), ['/api/board/brand-engine/brands', `/api/board/brand-engine/queue?brandId=${BRAND}`, `/api/board/brand-engine/ideas?brandId=${BRAND}`, `/api/board/brand-engine/videos?brandId=${BRAND}`, `/api/board/brand-engine/videos/transcripts?brandId=${BRAND}`]); // ideas BE3.1, videos BE5.1, transcripts BE5.2
+ });
+ 
+ test('engine off (404), not theirs (403), signed out: no tab and no week read', async () => {
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be51/brandpagetest.js tb-be52/brandpagetest.js
+--- tb-be51/brandpagetest.js	2026-12-12 07:59:16.398361200 -0600
++++ tb-be52/brandpagetest.js	2026-12-12 09:08:49.919535400 -0600
+@@ -96,21 +96,30 @@
+ 
+     // Videos (BE5.1): the list, tags as text, a long title wraps, the two buttons send their messages, busy disables them.
+     const VV = { ...V, videosLoaded: true, videoBusy: '', videoError: '', videoNote: 'Added 2, already here 1.', videos: [
+-      { id: id(1), title: evil + 'Month-end close in three days, a very long title that has to wrap inside the side bar', source: 'youtube.com', length: '', problem: ['month-end close'], audience: ['cfo'], session: [], monday: false },
+-      { id: id(2), title: 'Monday session 2026-12-07: Week 8', source: 'Uploaded', length: '1:34', problem: [], audience: [], session: ['2026-12-07'], monday: true },
++      { id: id(1), title: evil + 'Month-end close in three days, a very long title that has to wrap inside the side bar', source: 'youtube.com', length: '', problem: ['month-end close'], audience: ['cfo'], session: [], monday: false, transcript: { text: 'Links cannot be transcribed here.', tone: 'muted', action: '' } },
++      { id: id(2), title: 'Monday session 2026-12-07: Week 8', source: 'Uploaded', length: '1:34', problem: [], audience: [], session: ['2026-12-07'], monday: true, transcript: { text: 'Transcript failed: the transcription service did not answer.', tone: 'bad', action: 'retry' } },
++      { id: id(3), title: 'Close in 3 days', source: 'Uploaded', length: '', problem: [], audience: [], session: [], monday: false, transcript: { text: 'No transcript yet.', tone: 'muted', action: 'transcribe' } },
+     ] };
+     await send(data(VV));
+     await p.click('[data-k="bqtab:videos"]');
+     t = await p.textContent('#board');
+-    assert.ok(t.includes('Videos (2)') && t.includes('youtube.com') && t.includes('Uploaded · 1:34') && t.includes('Monday session') && t.includes('Problem: month-end close · Audience: cfo') && t.includes('Added 2, already here 1.'), t.slice(0, 500));
++    assert.ok(t.includes('Videos (3)') && t.includes('youtube.com') && t.includes('Uploaded · 1:34') && t.includes('Monday session') && t.includes('Problem: month-end close · Audience: cfo') && t.includes('Added 2, already here 1.'), t.slice(0, 500));
+     assert.ok(t.includes(evil + 'Month-end close'), 'a video title with markup is text');
+     assert.equal(await p.evaluate(() => window.pwned), undefined);
+     assert.equal(await p.$$eval('#board a', (e) => e.length), 0, 'no video link is clickable on the board');
+     await p.click('[data-k="bqvadd"]'); await p.click('[data-k="bqvrec"]');
+     assert.deepEqual(await sent(), [{ type: 'bqvadd' }, { type: 'bqvrec' }]);
++    // Transcripts (BE5.2): one line per video, one button where it is needed, sending the video id.
++    t = await p.textContent('#board');
++    assert.ok(t.includes('Links cannot be transcribed here.') && t.includes('Transcript failed: the transcription service did not answer.') && t.includes('No transcript yet.'), t.slice(0, 600));
++    assert.equal(await p.$$eval('[data-k^="bqvtrans:"]', (e) => e.length), 2);
++    assert.equal(await p.textContent(`[data-k="bqvtrans:${id(2)}"]`), 'Retry transcript');
++    await p.click(`[data-k="bqvtrans:${id(3)}"]`); await p.click(`[data-k="bqvtrans:${id(2)}"]`);
++    assert.deepEqual(await sent(), [{ type: 'bqvtrans', id: id(3) }, { type: 'bqvtrans', id: id(2) }]);
+     await narrow('videos'); await shot('videos');
+     await send(data({ ...VV, videoBusy: 'add' }));
+     assert.equal(await p.isDisabled('[data-k="bqvadd"]'), true); assert.equal(await p.isDisabled('[data-k="bqvrec"]'), true);
++    assert.equal(await p.isDisabled(`[data-k="bqvtrans:${id(3)}"]`), true, 'a transcript button waits too');
+     assert.ok((await p.textContent('#board')).includes('Adding...'));
+     await send(data({ ...VV, videos: [], videoNote: '' }));
+     assert.ok((await p.textContent('#board')).includes('No videos yet.'));
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be51/brandtranscriptstest.js tb-be52/brandtranscriptstest.js
+--- tb-be51/brandtranscriptstest.js	1969-12-31 18:00:00.000000000 -0600
++++ tb-be52/brandtranscriptstest.js	2026-12-12 09:08:05.508152900 -0600
+@@ -0,0 +1,111 @@
++'use strict';
++// Brand engine transcripts in the Videos view (BE5.2, CC-20261210-86k5). Run: node --test brandtranscriptstest.js.
++// Enterprise is a fake here.
++const test = require('node:test'), assert = require('assert');
++const { createBrand, cleanTranscript, transcriptLine } = require('./extension/brandwire');
++
++const BRAND = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
++const UP = '11111111-1111-4111-8111-111111111111', YT = '22222222-2222-4222-8222-222222222222', BAD = '33333333-3333-4333-8333-333333333333';
++const video = (id, o) => ({ id, kind: 'file', title: 'Close in 3 days', source: 'upload', url: null, duration_ms: null, problem: [], audience: [], session: [],
++  tags: [], live_session_id: null, created_at: '2026-12-12T13:00:00.000Z', ...o });
++const state = (id, o) => ({ video_id: id, provider: 'whisper', status: 'queued', error_class: null, attempts: 0, can_retry: false, duration_s: null, ...o });
++class Err extends Error { constructor(cls, msg, status, serverClass) { super(msg); this.errorClass = cls; this.status = status; if (serverClass) this.serverClass = serverClass; } }
++
++function rig({ transcripts = { transcripts: [] }, post = () => ({}) } = {}) {
++  const calls = [];
++  let current = transcripts;
++  const ent = {
++    signedIn: async () => true, baseUrl: () => 'https://enterprise.colaberry.ai',
++    get: async (p) => {
++      calls.push(['GET', p]);
++      if (p.endsWith('/brands')) return { brands: [{ brand_id: BRAND, name: 'Split the Work' }] };
++      if (p.includes('/videos/transcripts')) { if (current instanceof Error) throw current; return current; }
++      if (p.includes('/videos')) return { videos: [video(UP), video(YT, { kind: 'link', source: 'youtube.com', url: 'https://youtu.be/x' }), video(BAD)] };
++      if (p.includes('/ideas')) return { ideas: [] };
++      return { week_start: '2026-12-14', today: '2026-12-14', week: [] };
++    },
++    post: async (p, body) => { calls.push(['POST', p, body]); const r = post(p); if (r instanceof Error) throw r; return r; },
++  };
++  const brand = createBrand({ ent, openExternal: () => {}, confirm: async () => true, askMove: async () => null, askLinks: async () => null,
++    onChange: () => {}, timers: { setInterval: () => 1, clearInterval: () => {} } });
++  return { brand, calls, set: (t) => { current = t; } };
++}
++const lines = (v) => v.videos.map((x) => [x.transcript.text, x.transcript.action]);
++
++test('cleaning: a malformed state is dropped; an unknown status is dropped', () => {
++  assert.equal(cleanTranscript({ video_id: 'x', status: 'done' }), null);
++  assert.equal(cleanTranscript(state(UP, { status: 'exploded' })), null);
++  assert.deepEqual(cleanTranscript(state(UP, { status: 'done', duration_s: 94 })), { videoId: UP, status: 'done', errorClass: '', canRetry: false, seconds: 94 });
++});
++
++test('the line for each state, in the phone page\'s words', () => {
++  const file = { link: false };
++  assert.deepEqual(transcriptLine(null, file), { text: 'No transcript yet.', tone: 'muted', action: 'transcribe' });
++  assert.deepEqual(transcriptLine(null, { link: true }), { text: 'Links cannot be transcribed here.', tone: 'muted', action: '' });
++  const t = (o) => transcriptLine(cleanTranscript(state(UP, o)), file);
++  assert.equal(t({ status: 'done', duration_s: 94 }).text, 'Transcript ready (1:34).');
++  assert.equal(t({ status: 'queued', error_class: 'WaitingForRecording' }).text, 'Waiting for Zoom to finish the recording.');
++  assert.equal(t({ status: 'queued' }).text, 'Transcript queued; it runs within 10 minutes.');
++  assert.deepEqual(t({ status: 'failed', error_class: 'TooLong', can_retry: true }), { text: 'Transcript failed: the video is over about 69 minutes.', tone: 'bad', action: 'retry' });
++  assert.deepEqual(t({ status: 'failed', error_class: 'Whatever', can_retry: false }), { text: 'Transcript failed: something went wrong. It will not be retried.', tone: 'bad', action: '' });
++  assert.equal(t({ status: 'needs_setup', error_class: 'ZoomNotConfigured', can_retry: true }).text, 'Needs setup: Zoom is not connected.');
++  assert.equal(t({ status: 'paused_cap', can_retry: true }).action, 'retry');
++});
++
++test('loading reads the states with the videos, and each card carries its line', async () => {
++  const r = rig({ transcripts: { transcripts: [state(BAD, { status: 'failed', error_class: 'RateLimitError', can_retry: true, attempts: 1 })] } });
++  await r.brand.handle({ type: 'bqlist' });
++  assert.deepEqual(lines(r.brand.view()), [
++    ['No transcript yet.', 'transcribe'],
++    ['Links cannot be transcribed here.', ''],
++    ['Transcript failed: the transcription service was busy.', 'retry'],
++  ]);
++});
++
++test('Transcribe posts /transcript, Retry posts /transcript/retry, each once, then reads the list again', async () => {
++  const r = rig({ transcripts: { transcripts: [state(BAD, { status: 'failed', error_class: 'Stale', can_retry: true })] } });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqvtrans', id: UP });
++  await r.brand.handle({ type: 'bqvtrans', id: BAD });
++  const posts = r.calls.filter((c) => c[0] === 'POST').map((c) => c[1]);
++  assert.deepEqual(posts, [
++    `/api/board/brand-engine/videos/${UP}/transcript?brandId=${BRAND}`,
++    `/api/board/brand-engine/videos/${BAD}/transcript/retry?brandId=${BRAND}`,
++  ]);
++  assert.equal(r.brand.view().videoNote, 'Transcript queued for "Close in 3 days". It runs within 10 minutes.');
++  assert.ok(r.calls.filter((c) => c[1].includes('/videos/transcripts')).length >= 3);
++});
++
++test('nothing is posted for a plain link, an unknown id, or a done transcript', async () => {
++  const r = rig({ transcripts: { transcripts: [state(UP, { status: 'done' })] } });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqvtrans', id: YT });
++  await r.brand.handle({ type: 'bqvtrans', id: UP });
++  await r.brand.handle({ type: 'bqvtrans', id: '99999999-9999-4999-8999-999999999999' });
++  assert.equal(r.calls.filter((c) => c[0] === 'POST').length, 0);
++});
++
++test('a double press sends one request', async () => {
++  let release;
++  const r = rig({ post: () => new Promise((res) => { release = res; }) });
++  await r.brand.handle({ type: 'bqlist' });
++  const first = r.brand.handle({ type: 'bqvtrans', id: UP });
++  await r.brand.handle({ type: 'bqvtrans', id: UP });
++  release({});
++  await first;
++  assert.equal(r.calls.filter((c) => c[0] === 'POST').length, 1);
++});
++
++test('a refusal shows the server\'s words; failing to read the states keeps the videos and the last states', async () => {
++  const r = rig({ post: () => new Err('ValidationError', 'This transcript is already queued.', 409, 'AlreadyQueued'),
++    transcripts: { transcripts: [state(BAD, { status: 'failed', can_retry: true })] } });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqvtrans', id: BAD });
++  assert.equal(r.brand.view().videoError, 'This transcript is already queued.');
++  r.set(new Err('TimeoutError', 'slow'));
++  await r.brand.handle({ type: 'bqlist' });
++  const v = r.brand.view();
++  assert.equal(v.videos.length, 3);
++  assert.equal(v.videoError, '');
++  assert.equal(v.videos[2].transcript.action, 'retry');
++});
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be51/brandvideostest.js tb-be52/brandvideostest.js
+--- tb-be51/brandvideostest.js	2026-12-12 07:58:45.847213200 -0600
++++ tb-be52/brandvideostest.js	2026-12-12 09:07:42.231052200 -0600
+@@ -40,7 +40,7 @@
+   assert.equal(cleanVideo({ id: 'x' }), null);
+   assert.equal(cleanVideo(null), null);
+   const v = cleanVideo(video({}));
+-  assert.deepEqual(Object.keys(v).sort(), ['audience', 'id', 'length', 'monday', 'problem', 'session', 'source', 'title']);
++  assert.deepEqual(Object.keys(v).sort(), ['audience', 'id', 'length', 'link', 'monday', 'problem', 'session', 'source', 'title']);
+   assert.equal(v.source, 'youtube.com');
+   assert.equal(cleanVideo(video({ kind: 'file', source: 'upload' })).source, 'Uploaded');
+   assert.equal(cleanVideo(video({ title: '' })).title, 'Video');
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be51/extension/brandview.js tb-be52/extension/brandview.js
+--- tb-be51/extension/brandview.js	2026-12-12 07:58:05.491434900 -0600
++++ tb-be52/extension/brandview.js	2026-12-12 09:07:35.359777200 -0600
+@@ -24,6 +24,7 @@
+ .bqcell[aria-pressed=true]{outline:2px solid var(--vscode-focusBorder)}
+ .bqempty{font-size:12px;color:var(--vscode-descriptionForeground);padding:4px 0}
+ .bqidea{font-size:12px;margin:4px 0 0;color:var(--vscode-descriptionForeground)}
++.bqtx{font-size:12px;flex:1 1 auto;min-width:0}.bqtx.ok{color:var(--vscode-charts-green,#2ea043)}.bqtx.bad{color:var(--vscode-errorForeground,#c74e39)}.bqtx.wait,.bqtx.muted{color:var(--vscode-descriptionForeground)}
+ `;
+ 
+ const js = String.raw`
+@@ -77,6 +78,9 @@
+     c.append(el('div','',v.title));
+     const tags=[...v.problem.map((t)=>'Problem: '+t),...v.audience.map((t)=>'Audience: '+t),...v.session.map((t)=>'Session: '+t)];
+     if(tags.length)c.append(el('div','bqidea',tags.join(' · ')));
++    const t=v.transcript;if(t){const tl=el('div','bqbtns');tl.dataset.k='bqvt:'+v.id;tl.append(el('span','bqtx '+t.tone,t.text));
++      if(t.action){const b=el('button','',d.videoBusy==='t:'+v.id?'Queuing...':t.action==='retry'?'Retry transcript':'Transcribe');b.dataset.k='bqvtrans:'+v.id;b.disabled=!!d.videoBusy;b.onclick=()=>api.postMessage({type:'bqvtrans',id:v.id});tl.append(b)}
++      c.append(tl)}
+     w.append(c);
+   }
+   return out;
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be51/extension/brandwire.js tb-be52/extension/brandwire.js
+--- tb-be51/extension/brandwire.js	2026-12-12 07:57:50.869077600 -0600
++++ tb-be52/extension/brandwire.js	2026-12-12 09:07:31.651416800 -0600
+@@ -147,10 +147,40 @@
+     id: v.id, title: str(v.title, 300) || 'Video', source: v.kind === 'file' ? 'Uploaded' : (str(v.source, 80) || 'Link'),
+     length: videoLength(v.duration_ms), problem: tagList(v.problem), audience: tagList(v.audience), session: tagList(v.session),
+     monday: typeof v.live_session_id === 'string' && v.live_session_id !== '',
++    link: v.kind === 'link' && !(typeof v.live_session_id === 'string' && v.live_session_id !== ''), // a plain link: no transcript (BE5.2)
+   };
+ }
+ const cleanVideos = (r) => (Array.isArray(r && r.videos) ? r.videos : []).slice(0, 200).map(cleanVideo).filter(Boolean);
+ 
++// Transcripts (BE5.2): GET /videos/transcripts gives each video's transcript state. A press POSTs /videos/:id/transcript
++// (or /retry); that only queues it, and the BrandTranscripts job on the server does the work within 10 minutes.
++const T_STATUSES = new Set(['queued', 'running', 'done', 'failed', 'needs_setup', 'unavailable', 'paused_cap']);
++const T_REASONS = {
++  NoZoomRecording: 'Zoom has no recording of this class', NoZoomTranscript: 'Zoom made no transcript of this class',
++  EmptyTranscript: 'no speech was heard', TooLong: 'the video is over about 69 minutes', MediaError: 'the audio could not be read',
++  MediaMissing: 'the video file is missing', RateLimitError: 'the transcription service was busy',
++  AuthError: 'the transcription service refused the key', UpstreamUnavailable: 'the transcription service did not answer',
++  Stale: 'the last run stopped part way', SessionMissing: 'the Monday session is gone',
++};
++function cleanTranscript(t) {
++  if (!t || typeof t !== 'object' || !UUID.test(String(t.video_id)) || !T_STATUSES.has(t.status)) return null;
++  const d = Number(t.duration_s);
++  return { videoId: t.video_id, status: t.status, errorClass: str(t.error_class, 64), canRetry: t.can_retry === true, seconds: Number.isFinite(d) && d > 0 ? d : 0 };
++}
++/** One plain line and the one action a video's transcript needs: same words as the phone page (brandVideosApi.ts). */
++function transcriptLine(t, video) {
++  if (!t) return video.link ? { text: 'Links cannot be transcribed here.', tone: 'muted', action: '' } : { text: 'No transcript yet.', tone: 'muted', action: 'transcribe' };
++  switch (t.status) {
++    case 'done': return { text: 'Transcript ready' + (t.seconds ? ' (' + videoLength(t.seconds * 1000) + ')' : '') + '.', tone: 'ok', action: '' };
++    case 'queued': return { text: t.errorClass.startsWith('Waiting') ? 'Waiting for Zoom to finish the recording.' : 'Transcript queued; it runs within 10 minutes.', tone: 'wait', action: '' };
++    case 'running': return { text: 'Transcribing now.', tone: 'wait', action: '' };
++    case 'paused_cap': return { text: 'Paused: today\'s AI limit is reached. Retry tomorrow.', tone: 'wait', action: t.canRetry ? 'retry' : '' };
++    case 'needs_setup': return { text: t.errorClass === 'ZoomNotConfigured' ? 'Needs setup: Zoom is not connected.' : 'Needs setup: the transcription service is not connected.', tone: 'bad', action: t.canRetry ? 'retry' : '' };
++    case 'unavailable': return { text: 'Links cannot be transcribed here.', tone: 'muted', action: '' };
++    default: return { text: 'Transcript failed: ' + (T_REASONS[t.errorClass] || 'something went wrong') + '.' + (t.canRetry ? '' : ' It will not be retried.'), tone: 'bad', action: t.canRetry ? 'retry' : '' };
++  }
++}
++
+ /** Which buttons can work for a slot (the server is the real gate). */
+ function allowed(slot) {
+   const has = !!slot.item, live = ACTIVE.has(slot.state);
+@@ -161,6 +191,7 @@
+   let brands = null, brandId = null, week = null, listError = '', loading = false, note = '';
+   let ideas = null, ideaError = '', adding = false;
+   let videos = null, videoError = '', videoBusy = '', videoNote = ''; // BE5.1
++  let transcripts = new Map(); // BE5.2: video id -> transcript state
+   const ideaBusy = new Map(); // idea id -> action running
+   const ideaRowNote = new Map(); // idea id -> last message
+   const busy = new Map();    // slot id -> action running
+@@ -200,7 +231,12 @@
+   async function loadVideos() {
+     if (!brandId) return;
+     try { videos = cleanVideos(await ent.get('/api/board/brand-engine/videos' + q())); videoError = ''; }
+-    catch (e) { videoError = why(e); }
++    catch (e) { videoError = why(e); return; }
++    // A second, optional read: if it fails the videos still show, with the transcript states last known.
++    try {
++      const r = await ent.get('/api/board/brand-engine/videos/transcripts' + q());
++      transcripts = new Map((Array.isArray(r && r.transcripts) ? r.transcripts : []).slice(0, 1000).map(cleanTranscript).filter(Boolean).map((t) => [t.videoId, t]));
++    } catch (e) { /* the states stay as last read; the list above already answered */ }
+   }
+   /** One videos action at a time: a double press sends one request. The list is read again after. */
+   async function onVideos(action, fn) {
+@@ -221,6 +257,17 @@
+     const made = Number(r && r.created) || 0, had = Number(r && r.already) || 0;
+     return made + had === 0 ? 'No Monday recordings with a link in the last 12 weeks.' : `Monday recordings: added ${made}, already here ${had}.`;
+   });
++  /** Queue a transcript, or retry one: the server decides which is allowed and says why when not. */
++  const transcribe = (id) => {
++    const v = (videos || []).find((x) => x.id === id);
++    if (!v) return undefined;
++    const line = transcriptLine(transcripts.get(id), v);
++    if (!line.action) return undefined;
++    return onVideos('t:' + id, async () => {
++      await ent.post('/api/board/brand-engine/videos/' + encodeURIComponent(id) + '/transcript' + (line.action === 'retry' ? '/retry' : '') + q(), {});
++      return 'Transcript queued for "' + v.title + '". It runs within 10 minutes.';
++    });
++  };
+   async function load() {
+     if (loading) return;
+     loading = true; onChange();
+@@ -313,7 +360,7 @@
+     const id = String(m.id || '');
+     switch (m.type) {
+       case 'bqlist': return load();
+-      case 'bqbrand': if (brands && brands.some((b) => b.id === id)) { brandId = id; week = null; ideas = null; videos = null; videoNote = ''; sentBack.clear(); await load(); } return undefined;
++      case 'bqbrand': if (brands && brands.some((b) => b.id === id)) { brandId = id; week = null; ideas = null; videos = null; transcripts = new Map(); videoNote = ''; sentBack.clear(); await load(); } return undefined;
+       case 'bqapprove': return approve(id);
+       case 'bqmove': return move(id);
+       case 'bqskip': return skip(id);
+@@ -323,6 +370,7 @@
+       case 'bqiretry': return retryIdea(id);
+       case 'bqvadd': return addVideos();
+       case 'bqvrec': return linkRecordings();
++      case 'bqvtrans': return transcribe(id);
+       default: return undefined;
+     }
+   }
+@@ -339,7 +387,7 @@
+       visible, brands, brandId, weekStart: week ? week.weekStart : '', today: week ? week.today : '', todaySlots: today, week: slots,
+       loaded: !!week, loading, listError, note,
+       ideas: (ideas || []).map((i) => ({ ...i, busy: ideaBusy.get(i.id) || '', rowNote: ideaRowNote.get(i.id) || '' })), ideasLoaded: !!ideas, ideaError, adding,
+-      videos: videos || [], videosLoaded: !!videos, videoError, videoBusy, videoNote,
++      videos: (videos || []).map((v) => ({ ...v, transcript: transcriptLine(transcripts.get(v.id), v) })), videosLoaded: !!videos, videoError, videoBusy, videoNote,
+       count: today.filter((s) => s.item && (s.state === 'drafted' || s.state === 'ready_for_review')).length,
+     };
+   }
+@@ -347,4 +395,4 @@
+   return { view, handle, poll, dispose: () => timers.clearInterval(timer) };
+ }
+ 
+-module.exports = { createBrand, cleanWeek, cleanSlot, cleanBrands, cleanIdea, ideaNote, cleanVideo, videoLength, centralToIso, centralStamp, centralWhen, allowed };
++module.exports = { createBrand, cleanWeek, cleanSlot, cleanBrands, cleanIdea, ideaNote, cleanVideo, videoLength, cleanTranscript, transcriptLine, centralToIso, centralStamp, centralWhen, allowed };
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be51/extension/extension.js tb-be52/extension/extension.js
+--- tb-be51/extension/extension.js	2026-12-12 07:58:05.648470600 -0600
++++ tb-be52/extension/extension.js	2026-12-12 09:07:31.651416800 -0600
+@@ -478,7 +478,7 @@
+       else if (FULL && m.type === 'stab') await strat.openMove(m.id); // a Strategy move opens (or goes to) its own tab
+       else if (FULL && typeof m.type === 'string' && /^x(list|open|back|cc|demo|ent|bc|ask|tab|brief|all|ticket|l)$/.test(m.type)) await eintake.handle(m); // E-Intake (EI1.3; xl = the EI2 links drawer)
+       else if (FULL && typeof m.type === 'string' && /^mk(list|all|pull|paste|brief|open|link|post|draft|copy|status|sync|ladder)$/.test(m.type)) await market.handle(m); // Marketplace (MK2.5)
+-      else if (FULL && typeof m.type === 'string' && /^bq(list|brand|approve|move|skip|edit|idea|idismiss|iretry|vadd|vrec)$/.test(m.type)) await brand.handle(m); // Brand engine (BE2.3; ideas BE3.1; videos BE5.1)
++      else if (FULL && typeof m.type === 'string' && /^bq(list|brand|approve|move|skip|edit|idea|idismiss|iretry|vadd|vrec|vtrans)$/.test(m.type)) await brand.handle(m); // Brand engine (BE2.3; ideas BE3.1; videos BE5.1; transcripts BE5.2)
+       else if (FULL && typeof m.type === 'string' && /^l(refresh|read|file|close|use|runon|new|edit|save|cancel|delete|undo|fromtab|s(hare|prev|edit|send|retry|cancel|look|forget|withdraw|fix|mine)|g(open|refresh|more|type|read|close|file|copy|add|addpick|addclose|addsettle|pull)|mremove|up(compare|do|keep|restore|close))$/.test(m.type)) await lib.handle(m); // gadd*, mremove: LB4.1 (were missing until 1.46.1); up*: LB4.2; gpull: LB4.4
+       else if (typeof m.type === 'string' && /^w(start|open|remind|cancel|refresh|all)$/.test(m.type)) await worker.handle(m);
+       else if (autopilot && typeof m.type === 'string' && /^ap(arm|digest|toggle|boost)$/.test(m.type)) { await autopilot.handle(m); await refresh(); } // Autopilot strip + row switch
