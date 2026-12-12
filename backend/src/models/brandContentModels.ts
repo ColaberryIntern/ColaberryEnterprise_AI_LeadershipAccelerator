@@ -284,3 +284,71 @@ ClipSuggestion.init(
   },
   { sequelize, tableName: 'clip_suggestions', timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at' },
 );
+
+/** BE6.1: one producer brief per planned video slot; see ensureBrandContentSchema.ts (video_briefs). */
+export class VideoBrief extends Model {
+  declare id: string;
+  declare tenant_id: string;
+  declare brand_id: string;
+  declare slot_id: string | null;
+  declare local_date: string;
+  declare slot_key: string;
+  declare series_key: string;
+  declare series_name: string;
+  declare host: 'real' | 'avatar';
+  declare format: 'short' | 'long_form';
+  declare script_kind: 'script' | 'outline';
+  declare script: string;
+  declare script_hash: string;
+  declare hook: string;
+  declare on_screen_text: string[];
+  declare length_s_min: number;
+  declare length_s_max: number;
+  declare aspect_ratio: string;
+  declare next_step: string;
+  declare source_links: string[];
+  declare due_date: string;
+  declare disclosure_line: string | null;
+  declare blocked_topics: string[];
+  declare status: 'waiting_on_ali' | 'ready' | 'delivered' | 'cancelled';
+  declare script_approved_hash: string | null;
+  declare script_approved_by: string | null;
+  declare script_approved_at: Date | null;
+  declare created_at: Date;
+  declare updated_at: Date;
+}
+
+VideoBrief.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    tenant_id: { type: DataTypes.UUID, allowNull: false },
+    brand_id: { type: DataTypes.UUID, allowNull: false },
+    slot_id: { type: DataTypes.UUID, allowNull: true },
+    local_date: { type: DataTypes.DATEONLY, allowNull: false },
+    slot_key: { type: DataTypes.STRING(8), allowNull: false },
+    series_key: { type: DataTypes.STRING(48), allowNull: false },
+    series_name: { type: DataTypes.STRING(120), allowNull: false },
+    host: { type: DataTypes.STRING(8), allowNull: false },
+    format: { type: DataTypes.STRING(12), allowNull: false },
+    script_kind: { type: DataTypes.STRING(8), allowNull: false },
+    script: { type: DataTypes.TEXT, allowNull: false },
+    script_hash: { type: DataTypes.CHAR(64), allowNull: false },
+    hook: { type: DataTypes.TEXT, allowNull: false },
+    on_screen_text: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    length_s_min: { type: DataTypes.INTEGER, allowNull: false },
+    length_s_max: { type: DataTypes.INTEGER, allowNull: false },
+    aspect_ratio: { type: DataTypes.STRING(8), allowNull: false },
+    next_step: { type: DataTypes.TEXT, allowNull: false },
+    source_links: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    due_date: { type: DataTypes.DATEONLY, allowNull: false },
+    disclosure_line: { type: DataTypes.TEXT, allowNull: true },
+    blocked_topics: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    status: { type: DataTypes.STRING(16), allowNull: false },
+    script_approved_hash: { type: DataTypes.CHAR(64), allowNull: true },
+    script_approved_by: { type: DataTypes.UUID, allowNull: true },
+    script_approved_at: { type: DataTypes.DATE, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, tableName: 'video_briefs', timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at' },
+);

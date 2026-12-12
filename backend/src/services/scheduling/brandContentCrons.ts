@@ -19,7 +19,8 @@ import { whenBrandContentEnabled } from '../brandContent/flag';
  * week's 14 slots, then fill newly opened ones (services/brandContent/plannerJob.ts). Idempotent: every
  * slot and idea write is guarded. Each run then drafts the planned slots (BE3.4, services/brandContent/drafter.ts),
  * stopping at the brand's daily AI cap. The daily run also does the backlog pass (BE5.4, backlogPass.ts) between
- * planning and drafting, and plans once more when it queued evergreen clips.
+ * planning and drafting, and plans once more when it queued evergreen clips. Both runs end with the video briefs (BE6.1,
+ * videoBriefs.ts): Friday writes next week's, the daily run fills any still missing. Idempotent on (brand, date, slot).
  *
  * BrandApprovalDigest, every 15 minutes (BE4.2): sends each enabled brand's evening email with tomorrow's posts on
  * the first tick at or after its digest_time_local (default 6:00 PM Central). Idempotent: one row per brand per
@@ -73,6 +74,8 @@ export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env):
         await runBrandPlanner('weekly', defaultPlannerDeps());
         const { runBrandDrafter, defaultDrafterDeps } = await import('../brandContent/drafter');
         await runBrandDrafter(defaultDrafterDeps()); // BE3.4: draft what was just planned
+        const { runVideoBriefs } = await import('../brandContent/videoBriefs');
+        await runVideoBriefs('weekly'); // BE6.1: next week's producer briefs
       }).catch((err) => {
         console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_planner_weekly_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
       });
@@ -85,6 +88,8 @@ export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env):
         if ((await runBacklogPass()).queued > 0) await runBrandPlanner('daily', defaultPlannerDeps()); // BE5.4: place them
         const { runBrandDrafter, defaultDrafterDeps } = await import('../brandContent/drafter');
         await runBrandDrafter(defaultDrafterDeps()); // BE3.4: draft what was just planned
+        const { runVideoBriefs } = await import('../brandContent/videoBriefs');
+        await runVideoBriefs('daily'); // BE6.1: fill briefs still missing
       }).catch((err) => {
         console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_planner_daily_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
       });

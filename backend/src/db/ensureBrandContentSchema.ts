@@ -13,6 +13,8 @@ import { sequelize } from '../config/database';
  * - media_transcripts (BE5.2): one transcript per media asset with timed segments, provider and status.
  * - clip_suggestions (BE5.3): 30 to 90 second windows of a source video, their review status, the derived asset
  *   an accepted clip becomes, its clip spec and, when the cutter is on, the cut's progress.
+ * - video_briefs (BE6.1): one producer brief per planned video slot. UNIQUE (brand_id, local_date, slot_key) lets the
+ *   brief job run twice. A CHECK keeps an avatar brief from being released unless the approved script is the current one.
  *
  * Why not weekly_live_content_pieces: that table is in use for the four weekly Shorts and is keyed
  * (session_id, piece_key), which cannot hold a per-brand, per-day plan (REPO_FACTS.md).
@@ -165,6 +167,43 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_clip_suggestions_source_range ON clip_suggestions (source_asset_id, start_ms, end_ms)`,
   `CREATE INDEX IF NOT EXISTS idx_clip_suggestions_produce ON clip_suggestions (produce_status, updated_at) WHERE produce_status IN ('queued', 'cutting')`,
+  // BE6.1 (BCE-39, BCE-41): producer briefs. An avatar brief stays 'waiting_on_ali' until Ali approves this exact script;
+  // editing the script clears the approval. The CHECK is the last guard: a released avatar brief must carry the hash of
+  // the script Ali approved, equal to the script it holds now.
+  `CREATE TABLE IF NOT EXISTS video_briefs (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     tenant_id UUID NOT NULL,
+     brand_id UUID NOT NULL REFERENCES brands(id),
+     slot_id UUID REFERENCES content_plan_slots(id) ON DELETE SET NULL,
+     local_date DATE NOT NULL,
+     slot_key VARCHAR(8) NOT NULL,
+     series_key VARCHAR(48) NOT NULL,
+     series_name VARCHAR(120) NOT NULL,
+     host VARCHAR(8) NOT NULL CHECK (host IN ('real', 'avatar')),
+     format VARCHAR(12) NOT NULL CHECK (format IN ('short', 'long_form')),
+     script_kind VARCHAR(8) NOT NULL CHECK (script_kind IN ('script', 'outline')),
+     script TEXT NOT NULL,
+     script_hash CHAR(64) NOT NULL,
+     hook TEXT NOT NULL,
+     on_screen_text JSONB NOT NULL DEFAULT '[]'::jsonb,
+     length_s_min INTEGER NOT NULL,
+     length_s_max INTEGER NOT NULL,
+     aspect_ratio VARCHAR(8) NOT NULL,
+     next_step TEXT NOT NULL,
+     source_links JSONB NOT NULL DEFAULT '[]'::jsonb,
+     due_date DATE NOT NULL,
+     disclosure_line TEXT,
+     blocked_topics JSONB NOT NULL DEFAULT '[]'::jsonb,
+     status VARCHAR(16) NOT NULL CHECK (status IN ('waiting_on_ali', 'ready', 'delivered', 'cancelled')),
+     script_approved_hash CHAR(64),
+     script_approved_by UUID,
+     script_approved_at TIMESTAMPTZ,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     CONSTRAINT ck_video_briefs_avatar_release CHECK (host <> 'avatar' OR status IN ('waiting_on_ali', 'cancelled') OR script_approved_hash = script_hash)
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_video_briefs_brand_date_slot ON video_briefs (brand_id, local_date, slot_key)`,
+  `CREATE INDEX IF NOT EXISTS idx_video_briefs_status ON video_briefs (brand_id, status, due_date)`,
 ];
 
 const REQUIRED_COLUMNS: Record<string, string[]> = {
@@ -176,6 +215,7 @@ const REQUIRED_COLUMNS: Record<string, string[]> = {
   content_approval_digests: ['id', 'brand_id', 'digest_date', 'sent_at', 'item_ids'],
   media_transcripts: ['id', 'brand_id', 'media_asset_id', 'provider', 'status', 'segments', 'attempts', 'recording_started_at'],
   clip_suggestions: ['id', 'brand_id', 'source_asset_id', 'start_ms', 'end_ms', 'status', 'derived_asset_id', 'spec', 'produce_status'],
+  video_briefs: ['id', 'brand_id', 'slot_id', 'local_date', 'slot_key', 'host', 'script', 'script_hash', 'status', 'script_approved_hash', 'due_date'],
 };
 
 export const REQUIRED_INDEXES = [
@@ -186,6 +226,7 @@ export const REQUIRED_INDEXES = [
   'uq_content_approval_digests_brand_date',
   'uq_media_transcripts_asset',
   'uq_clip_suggestions_source_range',
+  'uq_video_briefs_brand_date_slot',
 ];
 
 export interface BrandContentSchemaResult {

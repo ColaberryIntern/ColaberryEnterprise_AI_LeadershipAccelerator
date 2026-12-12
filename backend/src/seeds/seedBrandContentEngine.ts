@@ -95,6 +95,7 @@ export const sequelizeSeedRepo: SeedRepo = {
         const [, meta] = await sequelize.query(sql, { replacements: { brandId }, transaction });
         removed[key] = (meta as { rowCount?: number })?.rowCount ?? 0;
       };
+      await del('video_briefs', 'DELETE FROM video_briefs WHERE brand_id = :brandId'); // BE6.1, before the slots it points at
       await del('content_plan_slots', 'DELETE FROM content_plan_slots WHERE brand_id = :brandId');
       await del('brand_content_program_edits', 'DELETE FROM brand_content_program_edits WHERE program_id IN (SELECT id FROM brand_content_programs WHERE brand_id = :brandId)');
       await del('brand_content_programs', 'DELETE FROM brand_content_programs WHERE brand_id = :brandId');

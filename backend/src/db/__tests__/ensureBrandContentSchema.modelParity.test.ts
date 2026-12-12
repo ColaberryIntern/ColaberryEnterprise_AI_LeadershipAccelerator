@@ -15,6 +15,7 @@ import {
   ContentPlanSlot,
   ClipSuggestion,
   MediaTranscript,
+  VideoBrief,
 } from '../../models/brandContentModels';
 
 /**
@@ -46,6 +47,9 @@ const TRANSCRIPTS = ['id', 'brand_id', 'media_asset_id', 'provider', 'status', '
   'started_at', 'recording_started_at', 'created_at', 'updated_at'];
 const CLIPS = ['id', 'brand_id', 'source_asset_id', 'start_ms', 'end_ms', 'hook', 'problem', 'confidence', 'status', 'derived_asset_id', 'spec',
   'produce_status', 'produce_error', 'produce_attempts', 'created_at', 'updated_at'];
+const BRIEFS = ['id', 'tenant_id', 'brand_id', 'slot_id', 'local_date', 'slot_key', 'series_key', 'series_name', 'host', 'format', 'script_kind',
+  'script', 'script_hash', 'hook', 'on_screen_text', 'length_s_min', 'length_s_max', 'aspect_ratio', 'next_step', 'source_links', 'due_date',
+  'disclosure_line', 'blocked_topics', 'status', 'script_approved_hash', 'script_approved_by', 'script_approved_at', 'created_at', 'updated_at'];
 
 const CASES: Array<[string, string[], { getAttributes(): Record<string, unknown> }]> = [
   ['brand_content_programs', PROGRAMS, BrandContentProgram],
@@ -56,6 +60,7 @@ const CASES: Array<[string, string[], { getAttributes(): Record<string, unknown>
   ['content_approval_digests', DIGESTS, BrandContentApprovalDigest],
   ['media_transcripts', TRANSCRIPTS, MediaTranscript],
   ['clip_suggestions', CLIPS, ClipSuggestion],
+  ['video_briefs', BRIEFS, VideoBrief],
 ];
 
 /** A tiny in-memory stand-in for Postgres: CREATE ... IF NOT EXISTS is a no-op the second time. */
@@ -97,9 +102,9 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(Object.keys(model.getAttributes()).sort()).toEqual([...literal].sort());
   });
 
-  it('is additive: eight CREATE TABLE IF NOT EXISTS (action tokens BE4.1, approval digests BE4.2, transcripts BE5.2, clips BE5.3), every index IF NOT EXISTS, no ALTER or DROP', () => {
+  it('is additive: nine CREATE TABLE IF NOT EXISTS (action tokens BE4.1, approval digests BE4.2, transcripts BE5.2, clips BE5.3, briefs BE6.1), every index IF NOT EXISTS, no ALTER or DROP', () => {
     expect(SRC).not.toMatch(/ALTER TABLE|DROP TABLE|DROP INDEX/);
-    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(8);
+    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(9);
     for (const sql of BRAND_CONTENT_SCHEMA_STATEMENTS) expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
   });
 
@@ -117,7 +122,11 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     // BE5.3: a second suggest run over the same windows inserts nothing.
     expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_clip_suggestions_source_range ON clip_suggestions (source_asset_id, start_ms, end_ms)');
     expect(DDL).toContain('CHECK (end_ms - start_ms BETWEEN 30000 AND 90000)');
-    expect(REQUIRED_INDEXES).toHaveLength(7);
+    // BE6.1: one brief per brand, date and slot, so the brief job can run twice; and no released avatar brief
+    // whose approved script is not the one it holds.
+    expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_video_briefs_brand_date_slot ON video_briefs (brand_id, local_date, slot_key)');
+    expect(DDL).toContain("CHECK (host <> 'avatar' OR status IN ('waiting_on_ali', 'cancelled') OR script_approved_hash = script_hash)");
+    expect(REQUIRED_INDEXES).toHaveLength(8);
   });
 
   it('limits slot states and autonomy levels in the database', () => {
@@ -134,7 +143,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(first).toEqual({ ok: true, missing: [], missingIndexes: [] });
     expect(second).toEqual(first);
     expect(JSON.stringify([...db.tables.entries()]) + [...db.indexes].sort().join(',')).toBe(snapshot);
-    expect(db.tables.size).toBe(8);
+    expect(db.tables.size).toBe(9);
   });
 
   it('failure path: a failed statement is skipped and the postcondition reports what is missing', async () => {
@@ -162,7 +171,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
       .map((sql) => /^CREATE UNIQUE INDEX IF NOT EXISTS (\w+) ON (\w+)/.exec(sql))
       .filter((m): m is RegExpExecArray => !!m && REQUIRED_INDEXES.includes(m[1]))
       .map((m) => m[2]));
-    expect([...owners].sort()).toEqual(['brand_ai_usage', 'brand_content_action_tokens', 'brand_content_programs', 'clip_suggestions', 'content_approval_digests', 'content_plan_slots', 'media_transcripts']);
+    expect([...owners].sort()).toEqual(['brand_ai_usage', 'brand_content_action_tokens', 'brand_content_programs', 'clip_suggestions', 'content_approval_digests', 'content_plan_slots', 'media_transcripts', 'video_briefs']);
     expect(REQUIRED_INDEXES.every((n) => BRAND_CONTENT_SCHEMA_STATEMENTS.some((s) => s.includes(`INDEX IF NOT EXISTS ${n} `)))).toBe(true);
   });
 

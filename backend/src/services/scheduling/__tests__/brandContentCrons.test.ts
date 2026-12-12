@@ -31,6 +31,9 @@ jest.mock('../../brandContent/clipProduce', () => ({
 jest.mock('../../brandContent/backlogPass', () => ({
   runBacklogPass: jest.fn().mockResolvedValue({ queued: 0 }),
 }));
+jest.mock('../../brandContent/videoBriefs', () => ({
+  runVideoBriefs: jest.fn().mockResolvedValue([]),
+}));
 jest.mock('../../brandContent/drafter', () => ({
   runBrandDrafter: jest.fn().mockResolvedValue({}),
   defaultDrafterDeps: jest.fn(() => ({ marker: 'drafter' })),
@@ -46,6 +49,7 @@ import { runBrandIdeaSources } from '../../brandContent/ideaSourcesJob';
 import { runBrandPlanner } from '../../brandContent/plannerJob';
 import { runBrandDrafter } from '../../brandContent/drafter';
 import { runBacklogPass } from '../../brandContent/backlogPass';
+import { runVideoBriefs } from '../../brandContent/videoBriefs';
 import { runApprovalDigest } from '../../brandContent/approvalDigest';
 import { runMissedSlots } from '../../brandContent/missedSlot';
 import { runTranscripts } from '../../brandContent/mediaTranscripts';
@@ -151,6 +155,11 @@ it.each([
   expect(runBrandIdeaSources).not.toHaveBeenCalled();
   expect(runBacklogPass).toHaveBeenCalledTimes(mode === 'daily' ? 1 : 0); // BE5.4: the backlog pass is the daily run's
   (runBacklogPass as jest.Mock).mockClear();
+  // BE6.1: both runs end with the video briefs, in their own mode, after the drafts the briefs read their framing from
+  expect(runVideoBriefs).toHaveBeenCalledWith(mode);
+  const drafts = (runBrandDrafter as jest.Mock).mock.invocationCallOrder;
+  expect(drafts[drafts.length - 1]).toBeLessThan((runVideoBriefs as jest.Mock).mock.invocationCallOrder[0]);
+  (runVideoBriefs as jest.Mock).mockClear();
 
   (instrumentCronJob as jest.Mock).mockImplementationOnce(() => Promise.reject(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' })));
   const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);

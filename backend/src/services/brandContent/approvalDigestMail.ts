@@ -16,7 +16,10 @@ export interface DigestLinks { approve?: string; edit?: string; skip?: string }
 /** One expected post time tomorrow: the grid's slot, the plan's row if one exists, and the links minted for it. */
 export interface DigestEntry { grid: Pick<GridSlot, 'slot_key' | 'local_time' | 'label' | 'pillar' | 'format'>; slot: QueueSlot | null; links: DigestLinks }
 
-export interface DigestInput { brandName: string; date: string; entries: DigestEntry[]; queueUrl: string }
+/** An avatar video script waiting on Ali (BE6.1, BCE-41). Approved in the Brand tab, never by a link in this mail. */
+export interface DigestScript { local_date: string; series_name: string; script: string; due_date: string; blocked_topics: string[] }
+
+export interface DigestInput { brandName: string; date: string; entries: DigestEntry[]; queueUrl: string; scripts?: DigestScript[] }
 export interface DigestMail { subject: string; text: string; allApproved: boolean }
 
 const DAY_NAMES: Record<string, string> = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
@@ -72,20 +75,40 @@ function section(e: DigestEntry, n: number): string[] {
   return out;
 }
 
+/** The scripts section: each waiting avatar script in full, so Ali reads exactly what he will approve in the tab. */
+function scriptsSection(scripts: readonly DigestScript[], queueUrl: string): string[] {
+  if (scripts.length === 0) return [];
+  const out = ['', `Video scripts waiting on you: ${scripts.length}. An avatar video is not made until you approve its script in the Brand tab.`];
+  scripts.forEach((s, i) => {
+    out.push('', `Script ${i + 1}. ${s.series_name}, ${dayLabel(s.local_date)}. The producers need it by ${dayLabel(s.due_date)}.`);
+    if (s.blocked_topics.length) out.push(`It names a topic the avatar never covers (${s.blocked_topics.join(', ')}). Change it before approving.`);
+    out.push('', s.script.trim());
+  });
+  out.push('', `Approve or edit scripts: ${queueUrl}`);
+  return out;
+}
+
 export function renderDigest(input: DigestInput): DigestMail {
   const day = dayLabel(input.date);
   const subject = `Tomorrow's posts for ${input.brandName}: ${day}`;
   const allApproved = input.entries.length > 0 && input.entries.every(isApproved);
-  if (allApproved) {
+  const scripts = scriptsSection(input.scripts ?? [], input.queueUrl);
+  if (allApproved && scripts.length === 0) {
     const times = input.entries.map((e) => clockLabel(e.grid.local_time)).join(' and ');
     const both = input.entries.length === 2 ? 'Both posts' : `All ${input.entries.length} posts`;
     return { subject, allApproved, text: `${both} for ${day} (${times} Central) are approved. Nothing to do.\n\nQueue: ${input.queueUrl}\n` };
+  }
+  if (allApproved) {
+    const times = input.entries.map((e) => clockLabel(e.grid.local_time)).join(' and ');
+    const both = input.entries.length === 2 ? 'Both posts' : `All ${input.entries.length} posts`;
+    return { subject, allApproved, text: [`${both} for ${day} (${times} Central) are approved.`, ...scripts, '', `Queue: ${input.queueUrl}`, ''].join('\n') };
   }
   const open = input.entries.filter((e) => !e.slot || !e.slot.item).map((e) => `${clockLabel(e.grid.local_time)}${e.grid.label ? ` (${e.grid.label})` : ''}`);
   const lines = [`${input.brandName} has ${input.entries.length} post time${input.entries.length === 1 ? '' : 's'} on ${day}.`];
   if (open.length) lines.push(`Open slot${open.length === 1 ? '' : 's'} with no post yet: ${open.join(', ')} Central.`);
   lines.push('Each link opens a confirm page; nothing changes until you press its button.');
   input.entries.forEach((e, i) => lines.push('', ...section(e, i + 1)));
+  lines.push(...scripts);
   lines.push('', `Queue: ${input.queueUrl}`, '');
   return { subject, allApproved, text: lines.join('\n') };
 }
