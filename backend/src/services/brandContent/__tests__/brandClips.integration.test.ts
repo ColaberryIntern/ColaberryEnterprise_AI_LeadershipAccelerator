@@ -51,7 +51,7 @@ describeIfDb('Brand clip store (requires DATABASE_URL)', () => {
     { brand_id: brandId, source_asset_id: source, start_ms: 60_000, end_ms: 110_000, hook: 'Hook one', problem: 'Problem one', confidence: 'lower' },
     { brand_id: brandId, source_asset_id: source, start_ms: 300_000, end_ms: 350_000, hook: 'Hook two', problem: 'Problem two', confidence: 'lower' },
   ];
-  const plan = (cutter: boolean) => (row: any, src: any) => {
+  const plan = (cutter: boolean) => (row: unknown, src: unknown) => {
     const spec = buildClipSpec(row, []);
     return { ...derivedFor(row, src, spec, cutter), spec };
   };
@@ -99,9 +99,9 @@ describeIfDb('Brand clip store (requires DATABASE_URL)', () => {
     const src = await asset('file');
     await store.insertMany(windows(src));
     const [first] = await store.listBySource(brandId, src);
-    const outs = await Promise.all(Array.from({ length: 5 }, () => store.accept(brandId, first.id, plan(false), null)));
-    expect(new Set(outs.map((o: any) => o.row.derived_asset_id)).size).toBe(1);
-    expect(outs.filter((o: any) => !o.already)).toHaveLength(1);
+    const outs: Array<{ row: { derived_asset_id: string }; already: boolean }> = await Promise.all(Array.from({ length: 5 }, () => store.accept(brandId, first.id, plan(false), null)));
+    expect(new Set(outs.map((o) => o.row.derived_asset_id)).size).toBe(1);
+    expect(outs.filter((o) => !o.already)).toHaveLength(1);
     const [[d]] = await sequelize.query('SELECT kind, storage_key, derived_from_id, tags, metadata FROM media_assets WHERE derived_from_id = :src', { replacements: { src } });
     expect(d).toMatchObject({ kind: 'file', derived_from_id: src, tags: ['clip'] });
     expect(d.metadata.clip).toMatchObject({ spec_only: true, start_ms: 60_000, end_ms: 110_000 });
@@ -137,8 +137,8 @@ describeIfDb('Brand clip store (requires DATABASE_URL)', () => {
     await store.insertMany(windows(src));
     const [c] = await store.listBySource(brandId, src);
     await store.accept(brandId, c.id, plan(true), null);
-    const claims = await Promise.all([store.claimCut([]), store.claimCut([])]);
-    const mine = claims.filter((x: any) => x && x.id === c.id);
+    const claims: Array<{ id: string } | null> = await Promise.all([store.claimCut([]), store.claimCut([])]);
+    const mine = claims.filter((x) => x && x.id === c.id);
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ produce_status: 'cutting', produce_attempts: 1 });
     expect(await store.claimCut([c.id])).toBeNull();
