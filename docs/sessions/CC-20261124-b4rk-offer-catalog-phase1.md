@@ -88,7 +88,9 @@ column is plain TEXT with no CHECK, exactly as on the capability catalog, so adm
 | Allowlist mutation (a sixth file reads the store) | **caught** |
 | `scripts/checkPriceAgreement.js --self-test` | **35/35**; real run clean |
 | TypeScript parse (Node 26 type stripping) | all four files parse; **control error planted and caught** before trusting it |
-| `tsc --noEmit`, jest | **NOT RUN LOCALLY.** This worktree has no `node_modules`, and installing one inside a worktree prunes the main checkout's. CI is the gate. |
+| `tsc --noEmit` (CI) | **PASS** - Backend, Frontend and Test-file typecheck all green on `bc9bab4a5` |
+| Backend unit tests (CI, first run) | **FAILED on 2 suites, both mine.** Fixed in the follow-up commit; see below |
+| `tsc --noEmit`, jest, locally | **NOT RUN.** This worktree has no `node_modules`, and installing one inside a worktree prunes the main checkout's. CI is the gate. |
 
 ### Two bugs the harness found before CI did
 
@@ -117,3 +119,45 @@ a guard deleted rather than fixed.
   predates the merge and a later merge's image build came back cancelled.
 - The approved readiness audit lands on the same figure as the already-published AI Pilot price: one number,
   two different offers. A pricing decision, not a code change.
+
+## What CI caught that nothing local could
+
+The first run of #4882 went 11 green, 2 red. Both failures were mine, and neither was reachable by any
+check available in this worktree - they are repo-wide sweeps that need the installed test runner.
+
+### 1. `modelTimestampTypeLies.test.ts` - my models declared a timestamp they do not define
+
+Both models carried `declare created_at: Date` and `declare updated_at: Date` while `init()` ran with
+`timestamps: true, underscored: true`. Under that option Sequelize manages the attributes as `createdAt` /
+`updatedAt` and maps them to the snake_case columns, so `declare created_at` is a **type-only declaration with
+no runtime property behind it**: `tsc` types the read as a `Date` and the value is `undefined`.
+
+This is not a style point. The same lie was found in production in `Project.ts` on 2026-10-17, where a guard
+reading `project.created_at` silently refused all 62 legacy student projects. A unit test had covered that
+branch and passed, because its fixture was built from the declaration rather than from a real instance.
+
+**Fix: removed the declarations from both the interface and the class**, with a comment saying why, rather than
+adding the models to the test's `GRANDFATHERED` list - that list is frozen debt and the test states plainly
+that nothing new may join it. Verified by applying the guard's own rule (`declare <field>:` present and
+`<field>: {` absent) to both files: clean. DDL/model parity is unaffected, because `modelColumnNames` resolves
+an attribute through its `field`, so `createdAt` still answers for the `created_at` column.
+
+### 2. `scanTimers.test.ts` - the committed timer scan records line numbers in `server.ts`
+
+`backend/src/data/platformOperations/timerScan.ts` is a generated record of every scheduled-timer call site,
+by file AND line. My registration added 1 import line at 129 and 11 lines at 3863, which moved all 11 recorded
+`server.ts` crons down by exactly 12.
+
+Regenerating it properly needs `npx ts-node backend/src/scripts/scanUntrackedTimers.ts`, and the scanner
+imports the TypeScript compiler API, so it cannot run here. **Instead of guessing, I used the scanner's own
+output**: the CI failure prints the freshly scanned values, and I shifted the artifact to match them. Ten of
+the eleven matched directly. The eleventh looked at first like a discrepancy and is not: the uniform +12 maps
+the old `4091` onto the old `4103`, so jest's diff showed `4103` as an unchanged line. The shifted set is
+exactly the set CI's scanner produced.
+
+Guarded the edit: asserted no recorded site sits inside the edited region, that exactly 11 sites shifted, that
+the file's line count is unchanged, that exactly 11 lines differ, and that the result is still sorted and
+duplicate-free (which a sibling assertion in the same suite checks).
+
+**The general lesson, already in the operating notes for crons and now true for any `server.ts` edit:** adding
+lines to `server.ts` invalidates a committed artifact that nothing in the diff mentions.

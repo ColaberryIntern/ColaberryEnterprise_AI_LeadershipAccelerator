@@ -31,8 +31,9 @@ export interface CommercialOfferServiceLinkAttributes {
   rationale?: string | null;
   decided_by?: string | null;
   decided_at?: Date | null;
-  created_at?: Date;
-  updated_at?: Date;
+  /** No `created_at` / `updated_at`: see the note in CommercialOffer.ts. Sequelize names them
+   *  `createdAt` / `updatedAt` at runtime, so declaring the snake_case form types a value that is
+   *  `undefined` — the lie modelTimestampTypeLies.test.ts exists to stop spreading. */
 }
 
 export class CommercialOfferServiceLink
@@ -45,8 +46,6 @@ export class CommercialOfferServiceLink
   declare rationale: string | null;
   declare decided_by: string | null;
   declare decided_at: Date | null;
-  declare created_at: Date;
-  declare updated_at: Date;
 }
 
 CommercialOfferServiceLink.init(

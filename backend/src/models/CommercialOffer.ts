@@ -60,8 +60,17 @@ export interface CommercialOfferAttributes {
   claim_key?: string | null;
   notes?: string | null;
   created_by?: string | null;
-  created_at?: Date;
-  updated_at?: Date;
+  /**
+   * NO `created_at` / `updated_at` HERE, and none declared on the class below.
+   *
+   * With `timestamps: true, underscored: true` Sequelize manages the attributes under the names
+   * `createdAt` / `updatedAt`, mapping them to the snake_case COLUMNS. A `declare created_at: Date`
+   * would therefore be a type-only declaration with no runtime property behind it: `tsc` types the
+   * read as a Date and the value is `undefined`. That exact lie was found in production in
+   * `Project.ts` on 2026-10-17, where it silently refused all 62 legacy student projects, and
+   * `models/__tests__/modelTimestampTypeLies.test.ts` now sweeps for it. This model does not join
+   * that list. Read the timestamps off the instance as `createdAt` / `updatedAt`.
+   */
 }
 
 export class CommercialOffer extends Model<CommercialOfferAttributes> implements CommercialOfferAttributes {
@@ -82,8 +91,6 @@ export class CommercialOffer extends Model<CommercialOfferAttributes> implements
   declare claim_key: string | null;
   declare notes: string | null;
   declare created_by: string | null;
-  declare created_at: Date;
-  declare updated_at: Date;
 }
 
 CommercialOffer.init(
