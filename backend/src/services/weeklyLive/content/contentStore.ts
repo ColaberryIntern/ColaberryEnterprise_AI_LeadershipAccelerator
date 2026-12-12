@@ -1,6 +1,7 @@
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../../config/database';
 import type { PlannedShort, Slot } from '../shorts/shortMix';
+import { beatsFrom, type DatedStory, type PriorRoundup } from '../shorts/newsFreshness';
 import type { ContentPlan } from './contentPlan';
 
 /**
@@ -15,6 +16,10 @@ import type { ContentPlan } from './contentPlan';
  * Short, uploaded it, or posted it, regenerating the plan must not quietly reset it to planned and throw
  * away where it got to. Those rows are skipped and reported, so the caller can see that the plan on
  * screen is not the plan in flight.
+ *
+ * It is also where next week's freshness check gets its history: priorBeatsFor reads the previous
+ * class's slot-C roundup and returns the beats it covered, so a story that continues last week can be
+ * named rather than guessed at.
  *
  * Failure modes handled: a session that does not exist (the foreign key rejects it, surfaced as a
  * DatabaseError), and a partial write (every piece saves inside one transaction, so a failure on the
@@ -91,6 +96,44 @@ export async function savePlan(plan: ContentPlan): Promise<SaveResult> {
     }
     return { saved, skipped };
   });
+}
+
+/**
+ * How many earlier classes count as "the previous roundup". One, because the rule Ali set is about last
+ * week, and because a story that continues a beat from a fortnight ago is almost always also too old.
+ */
+export const PRIOR_ROUNDUPS = 1;
+
+/**
+ * A rejected piece never reached a viewer, so its beats are not history. Every other status does count,
+ * including 'planned'. That is deliberate: nothing in the pipeline advances these statuses yet, so
+ * requiring a delivered status would make the repeat check quietly do nothing, which is the exact
+ * failure that let last week's story through in the first place. A planned roundup is what Piyush was
+ * told to make, and a false repeat is a visible rejection a human can overrule; a missed repeat is
+ * invisible.
+ */
+export const BEATS_FROM_STATUSES: readonly PieceStatus[] = ['planned', 'assigned', 'uploaded', 'approved', 'scheduled', 'posted'];
+
+/**
+ * The beats the previous class's news roundup covered, newest first. Empty when no earlier class has a
+ * stored slot-C piece, which is the honest answer rather than a reason to skip the check.
+ */
+export async function priorBeatsFor(airDate: string, limit: number = PRIOR_ROUNDUPS): Promise<PriorRoundup[]> {
+  const rows = await sequelize.query<{ session_date: Date | string; plan: PlannedShort }>(
+    `SELECT s.session_date, p.plan
+       FROM weekly_live_content_pieces p
+       JOIN live_sessions s ON s.id = p.session_id
+      WHERE p.piece_key = 'C'
+        AND s.session_date < :airDate
+        AND p.status IN (:statuses)
+      ORDER BY s.session_date DESC
+      LIMIT :limit`,
+    { replacements: { airDate, statuses: BEATS_FROM_STATUSES as PieceStatus[], limit }, type: QueryTypes.SELECT },
+  );
+  return rows.map((r) => ({
+    airDate: new Date(r.session_date).toISOString().slice(0, 10),
+    beats: beatsFrom((r.plan?.stories ?? []) as DatedStory[]),
+  }));
 }
 
 /** The stored pieces for a class, A to D. Empty when no plan has been saved. */

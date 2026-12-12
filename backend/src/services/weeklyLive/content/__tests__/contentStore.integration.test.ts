@@ -2,6 +2,7 @@
  * Content plan store (WL6.1) against a REAL Postgres (CI integration tier): saving the same plan twice
  * leaves four rows and not eight, a re-save rewrites a piece that is still planned, and a piece that has
  * moved on (assigned, uploaded, posted) is left exactly as it was and reported back as skipped.
+ * Also priorBeatsFor: the beats last week's news roundup covered, read back by date across sessions.
  * SKIPS without DATABASE_URL. Never point it at production: it creates tables.
  */
 export {};
@@ -21,12 +22,13 @@ describeIfDb('content plan store against Postgres', () => {
   const COHORT = '0c1f6a2e-9e44-4a7a-9c0b-5d7f0b0d4e02';
   let SID = '';
 
-  const session = async () => {
+  const sessionOn = async (date: string, n: number) => {
     const [rows] = await sequelize.query(
       `INSERT INTO live_sessions (id, cohort_id, session_number, title, session_date, start_time, end_time, session_type, status)
-       VALUES (gen_random_uuid(), '${COHORT}', 9, 'Class 9', '2099-12-14', '18:30', '19:30', 'core', 'scheduled') RETURNING id`);
+       VALUES (gen_random_uuid(), '${COHORT}', ${n}, 'Class ${n}', '${date}', '18:30', '19:30', 'core', 'scheduled') RETURNING id`);
     return (rows as { id: string }[])[0].id;
   };
+  const session = async () => sessionOn('2099-12-14', 9);
 
   const plan = (over: Partial<import('../contentPlan').ContentPlan> = {}) => ({
     ...build({ sessionId: SID, airDate: '2099-12-14', classTopic: 'Get your Mondays back', now: new Date('2099-12-14T23:00:00Z') }),
@@ -58,6 +60,13 @@ describeIfDb('content plan store against Postgres', () => {
   const statusOf = async (key: string) => {
     const rows = await sequelize.query<{ status: string }>(
       `SELECT status FROM weekly_live_content_pieces WHERE session_id = '${SID}' AND piece_key = '${key}'`,
+      { type: (await import('sequelize')).QueryTypes.SELECT });
+    return rows[0]?.status ?? null;
+  };
+
+  const statusOf2 = async (sid: string, key: string) => {
+    const rows = await sequelize.query<{ status: string }>(
+      `SELECT status FROM weekly_live_content_pieces WHERE session_id = '${sid}' AND piece_key = '${key}'`,
       { type: (await import('sequelize')).QueryTypes.SELECT });
     return rows[0]?.status ?? null;
   };
@@ -129,5 +138,92 @@ describeIfDb('content plan store against Postgres', () => {
 
     await expect(st.savePlan(broken)).rejects.toThrow();
     expect(await st.loadPlan(SID)).toEqual([]);
+  });
+
+  // --- priorBeatsFor: where next week's repeat check gets its history ---
+
+  const video = (title: string) => ({
+    id: 'v1', url: 'https://youtu.be/v1', title, channel: 'A channel', description: '',
+    views: 900_000, publishedAt: '2099-12-10T00:00:00.000Z', ageDays: 4,
+  });
+
+  /** Save a plan for `sid` whose C roundup covered these story labels. */
+  const roundup = async (sid: string, labels: string[]) => {
+    const p = plan({ sessionId: sid });
+    p.shorts[2].stories = labels.map((label, i) => ({
+      kind: (['revolutionary', 'informational', 'exciting', 'entertaining'] as const)[i],
+      label, pass: true, fresh: true, proof: video(`${label} explained`),
+    }));
+    await st.savePlan(p);
+  };
+
+  it('reads back the labels the previous class\'s roundup covered', async () => {
+    const earlier = await sessionOn('2099-12-07', 8);
+    await roundup(earlier, ['the Nvidia chip story', 'the Microsoft warning']);
+
+    const priors = await st.priorBeatsFor('2099-12-14');
+    expect(priors).toHaveLength(1);
+    expect(priors[0].airDate).toBe('2099-12-07');
+    expect(priors[0].beats).toEqual(['the Nvidia chip story', 'the Microsoft warning']);
+  });
+
+  it('returns nothing when no earlier class has a stored roundup', async () => {
+    await roundup(SID, ['this class\'s own story']);
+    expect(await st.priorBeatsFor('2099-12-14')).toEqual([]);
+  });
+
+  it('never reads the class it is building a plan for, only classes before it', async () => {
+    const earlier = await sessionOn('2099-12-07', 8);
+    await roundup(earlier, ['last week']);
+    await roundup(SID, ['this week']);
+
+    const priors = await st.priorBeatsFor('2099-12-14');
+    expect(priors.flatMap((p) => p.beats)).toEqual(['last week']);
+  });
+
+  it('takes the most recent prior class, not the oldest', async () => {
+    await roundup(await sessionOn('2099-11-30', 6), ['a fortnight ago']);
+    await roundup(await sessionOn('2099-12-07', 8), ['last week']);
+
+    const priors = await st.priorBeatsFor('2099-12-14');
+    expect(priors).toHaveLength(1);
+    expect(priors[0].beats).toEqual(['last week']);
+  });
+
+  it('reaches further back when asked for more than one roundup', async () => {
+    await roundup(await sessionOn('2099-11-30', 6), ['a fortnight ago']);
+    await roundup(await sessionOn('2099-12-07', 8), ['last week']);
+
+    const priors = await st.priorBeatsFor('2099-12-14', 2);
+    expect(priors.map((p) => p.airDate)).toEqual(['2099-12-07', '2099-11-30']);
+  });
+
+  it('ignores a rejected roundup, because it never reached a viewer', async () => {
+    const earlier = await sessionOn('2099-12-07', 8);
+    await roundup(earlier, ['a story we pulled']);
+    await sequelize.query(`UPDATE weekly_live_content_pieces SET status = 'rejected' WHERE session_id = '${earlier}' AND piece_key = 'C'`);
+    expect(await st.priorBeatsFor('2099-12-14')).toEqual([]);
+  });
+
+  it('counts a roundup that is still only planned, so the check is never vacuous', async () => {
+    const earlier = await sessionOn('2099-12-07', 8);
+    await roundup(earlier, ['still just planned']);
+    expect(await statusOf2(earlier, 'C')).toBe('planned');
+    expect((await st.priorBeatsFor('2099-12-14'))[0].beats).toEqual(['still just planned']);
+  });
+
+  it('reads slot C only: the other three Shorts are not a news roundup', async () => {
+    const earlier = await sessionOn('2099-12-07', 8);
+    await roundup(earlier, ['the C story']);
+    await sequelize.query(`DELETE FROM weekly_live_content_pieces WHERE session_id = '${earlier}' AND piece_key = 'C'`);
+    expect(await st.priorBeatsFor('2099-12-14')).toEqual([]);
+  });
+
+  it('returns an empty beat list rather than throwing when a stored roundup has no stories', async () => {
+    const earlier = await sessionOn('2099-12-07', 8);
+    await st.savePlan(plan({ sessionId: earlier }));
+    const priors = await st.priorBeatsFor('2099-12-14');
+    expect(priors).toHaveLength(1);
+    expect(priors[0].beats).toEqual([]);
   });
 });

@@ -25,6 +25,8 @@ const plan = (over: Partial<ContentPlan> = {}): ContentPlan => ({
   classTopic: 'Get Your Mondays Back',
   shorts: (['A', 'B', 'C', 'D'] as Slot[]).map((s) => short(s)),
   clips: [],
+  // Required since the news rule landed: a plan carries the beats last week's roundup covered.
+  priors: [],
   problems: [],
   toWrite: [],
   ready: true,
