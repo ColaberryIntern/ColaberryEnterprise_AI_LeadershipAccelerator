@@ -54,18 +54,30 @@ const CASES: Array<[string, string[], { getAttributes(): Record<string, unknown>
 function fakeDb() {
   const tables = new Map<string, string[]>();
   const indexes = new Set<string>();
+  const indexTable = new Map<string, string>();
   const calls: string[] = [];
   const query = async (sql: string, opts?: { replacements?: Record<string, unknown> }) => {
     calls.push(sql);
     const t = sql.match(/^CREATE TABLE IF NOT EXISTS ([a-z_]+)/);
     if (t) { if (!tables.has(t[1])) tables.set(t[1], ddlColumns(t[1])); return [[], null]; }
-    const i = sql.match(/^CREATE (?:UNIQUE )?INDEX IF NOT EXISTS ([a-z_]+)/);
-    if (i) { indexes.add(i[1]); return [[], null]; }
+    const i = sql.match(/^CREATE (?:UNIQUE )?INDEX IF NOT EXISTS ([a-z_]+) ON ([a-z_]+)/);
+    if (i) { indexes.add(i[1]); indexTable.set(i[1], i[2]); return [[], null]; }
     if (sql.includes('information_schema.columns')) {
       const cols = tables.get(String(opts?.replacements?.table)) || [];
       return [cols.map((column_name) => ({ column_name })), null];
     }
-    if (sql.includes('pg_indexes')) return [[...indexes].map((indexname) => ({ indexname })), null];
+    if (sql.includes('pg_indexes')) {
+      // Filter the way Postgres would, so a lookup that cannot see an index fails here too.
+      let found = [...indexes];
+      const names = opts?.replacements?.names;
+      if (Array.isArray(names)) found = found.filter((n) => names.includes(n));
+      const tableList = /tablename IN \(([^)]*)\)/.exec(sql);
+      if (tableList) {
+        const allowed = tableList[1].split(',').map((s) => s.trim().replace(/'/g, ''));
+        found = found.filter((n) => allowed.includes(indexTable.get(n) || ''));
+      }
+      return [found.map((indexname) => ({ indexname })), null];
+    }
     throw new Error(`unexpected SQL: ${sql.slice(0, 40)}`);
   };
   return { query, tables, indexes, calls };
@@ -127,6 +139,18 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(res.ok).toBe(false);
     expect(res.missingIndexes).toEqual(['uq_content_plan_slots_brand_date_slot']);
     expect(errors.some((l) => JSON.parse(l).error_class === 'SchemaInvariantViolation')).toBe(true);
+  });
+
+  it('the index check sees every required index on every table that owns one (R2 boot false alarm)', async () => {
+    const db = fakeDb();
+    const res = await ensureBrandContentSchema(db.query);
+    expect(res.missingIndexes).toEqual([]);
+    const owners = new Set(BRAND_CONTENT_SCHEMA_STATEMENTS
+      .map((sql) => /^CREATE UNIQUE INDEX IF NOT EXISTS (\w+) ON (\w+)/.exec(sql))
+      .filter((m): m is RegExpExecArray => !!m && REQUIRED_INDEXES.includes(m[1]))
+      .map((m) => m[2]));
+    expect([...owners].sort()).toEqual(['brand_ai_usage', 'brand_content_action_tokens', 'brand_content_programs', 'content_approval_digests', 'content_plan_slots']);
+    expect(REQUIRED_INDEXES.every((n) => BRAND_CONTENT_SCHEMA_STATEMENTS.some((s) => s.includes(`INDEX IF NOT EXISTS ${n} `)))).toBe(true);
   });
 
   it('is awaited at boot, after the brands and content_items schemas it references', () => {
