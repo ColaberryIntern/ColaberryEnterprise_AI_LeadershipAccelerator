@@ -45,7 +45,9 @@ export async function portalDemoFor(intake: EnterpriseIntake, now = new Date()):
   switch (v.state) {
     case 'ready':
       if (!v.demoUrl) return say('building', PORTAL_WORDS.building);
-      return { state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: null, demoUrl: v.demoUrl, linkExpiresAt: v.linkExpiresAt };
+      // The client's "Open my demo" opens the product demo, the presentation of what they are
+      // getting, when the build made one (2026-12-11); otherwise the operating demo, as before.
+      return { state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: null, demoUrl: v.productDemoUrl ?? v.demoUrl, linkExpiresAt: v.linkExpiresAt };
     case 'no_interview':
       return say('waiting', PORTAL_WORDS.waiting);
     case 'waiting':

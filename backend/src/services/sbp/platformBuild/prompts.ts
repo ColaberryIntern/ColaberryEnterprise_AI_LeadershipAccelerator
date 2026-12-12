@@ -27,7 +27,11 @@ import type { BuildPlan } from '../planContract';
 import type { Schedule } from '../buildSchedule';
 import { commandCenterPrompt } from '../commandCenterStory';
 import { connectedDemoPrompt } from '../connectedDemoStory';
-import { PLATFORM_BUILD_MAX_CC_BYTES, PLATFORM_BUILD_MAX_DEMO_BYTES } from './uploadContract';
+import { productDemoPrompt } from '../productDemoStory';
+import {
+  PLATFORM_BUILD_MAX_CC_BYTES, PLATFORM_BUILD_MAX_DEMO_BYTES, PLATFORM_BUILD_MAX_PRODUCT_DEMO_BYTES,
+  PRODUCT_DEMO_UPLOAD_PATH,
+} from './uploadContract';
 
 /** The agent's last line when it believes it is finished. The runner checks for it. */
 export const PLATFORM_BUILD_DONE = 'PLATFORM_BUILD_DONE';
@@ -133,5 +137,50 @@ export function platformDemoPrompt(plan: BuildPlan, opts: { setupRetired?: boole
     '---',
     '',
     connectedDemoPrompt(plan),
+  ].join('\n');
+}
+
+/**
+ * Brief 3: the Product Demo (STORY-950). Writes `product-demo/index.html` only. 2026-12-11.
+ *
+ * Ali, 11 Dec: the intake should produce "your Command Center, your Customer and Mgmt Demo".
+ * Until now only a student's build had this brief; a client intake got the first two surfaces.
+ *
+ * Two places where the student brief has to be overruled here, and why:
+ *   - Links. The student brief links `command-center/index.html` and `demo/index.html`, which is
+ *     right in a repository. Here the page is served at `<base>/product-demo/`, and the person
+ *     reading it is a client, who is shown the demo but never the Command Center (Ali, 29 Nov
+ *     and 11 Dec). So it links `../demo/` only, the same rule as the demo brief's
+ *     "no Command Center link".
+ *   - Colors. The plan carries no brand colors for an intake, so the brief cannot ask for the
+ *     client's real ones without inviting a guess. Inside the product it uses one calm palette
+ *     of its own; the chrome around it is the Colaberry Enterprise blue, never the training red.
+ */
+export function platformProductDemoPrompt(plan: BuildPlan, opts: { setupRetired?: boolean } = {}): string {
+  return [
+    '# PLATFORM BUILD MODE: read this block first',
+    '',
+    ...SHARED_RULES,
+    ...(opts.setupRetired ? RETIRED_RULES : []),
+    '- The Command Center and the demo are already built beside you. Read `command-center/data-model.json` '
+      + 'and `demo/demo-spec.json` for the screens and sample data, so all three tell the same story.',
+    `- Your only output is \`${PRODUCT_DEMO_UPLOAD_PATH}\`: ONE self-contained HTML file with its CSS and `
+      + 'JavaScript inline. No other file, and no `<img>` element anywhere: draw every picture as inline SVG. '
+      + 'The platform refuses a page with an `<img>` in it.',
+    `- Keep it under ${Math.floor(PLATFORM_BUILD_MAX_PRODUCT_DEMO_BYTES / 1000) - 20} KB. The platform refuses a product demo over `
+      + `${PLATFORM_BUILD_MAX_PRODUCT_DEMO_BYTES.toLocaleString('en-US')} bytes. Check the file size before you finish.`,
+    '- Links: this page is served at `product-demo/`, beside the demo. Link to the demo as `../demo/` '
+      + '(new tab). Do NOT link to the Command Center or to `command-center/` in any form: the reader is a '
+      + 'client who is not shown it. Where the brief below says to link both, link the demo only.',
+    '- Colors: the plan names no brand colors for this client, so do not guess theirs. Inside the product '
+      + 'screens use one calm, professional palette of your own. The presentation around them is Colaberry '
+      + 'Enterprise: accent `#2E6A86`, never the training red. Name the client in plain text only.',
+    '- Present it as slides a person steps through (arrow keys and buttons), one idea per slide, with a '
+      + 'slide counter. It must also print one slide per landscape page, as the brief below explains.',
+    `- When the page is complete, end with this exact line on its own: ${PLATFORM_BUILD_DONE}`,
+    '',
+    '---',
+    '',
+    productDemoPrompt(plan),
   ].join('\n');
 }

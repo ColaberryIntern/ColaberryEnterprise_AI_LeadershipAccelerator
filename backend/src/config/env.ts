@@ -296,6 +296,10 @@ export const env = {
   // The most platform builds that may start in any 24 hours, all projects together. The client intake
   // is a public form, so this is what bounds the bill.
   platformBuildDailyMax: Math.max(0, parseInt(process.env.PLATFORM_BUILD_DAILY_MAX ?? '5', 10) || 0),
+  // Whether a platform build also makes the product demo (STORY-950), its third surface. ON unless
+  // set to 'off': Ali, 11 Dec 2026, the intake builds the Command Center, the customer demo and the
+  // management demo. 'off' is the escape hatch if the extra agent run (~15 min, cents) misbehaves.
+  platformBuildProductDemo: (process.env.PLATFORM_BUILD_PRODUCT_DEMO ?? 'on').trim().toLowerCase() !== 'off',
   // The one enrollment every client demo project is held under. Empty means client demos are refused.
   platformBuildClientEnrollment: (process.env.PLATFORM_BUILD_CLIENT_ENROLLMENT ?? '').trim(),
   // The repository whose workflow builds it. Our own repo: the runner must never be the

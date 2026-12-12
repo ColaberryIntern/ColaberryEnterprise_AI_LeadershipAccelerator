@@ -40,9 +40,10 @@ concurrency:
 
 jobs:
   build:
-    name: Build the Command Center and Demo
+    name: Build the Command Center, Demo and Product Demo
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # 30 + 15 + 15 agent minutes, plus setup. Was 60 before the product demo (2026-12-11).
+    timeout-minutes: 75
 
     env:
       PLATFORM_API_BASE: ${{ vars.PLATFORM_API_BASE || 'https://enterprise.colaberry.ai' }}
