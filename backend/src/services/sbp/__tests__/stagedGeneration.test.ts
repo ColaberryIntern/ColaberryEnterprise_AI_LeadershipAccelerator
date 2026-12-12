@@ -7,6 +7,7 @@ import { decomposeBuild } from '../decomposeService';
 import { BUILD_PLAN_JSON_SCHEMA, PlanRelease, PlanRequirement, PlanStory } from '../planContract';
 import { gatePlan, blockingViolations } from '../planGate';
 import { REQUIREMENTS_JSON_SCHEMA, buildRequirementExtractionPrompt } from '../requirementExtraction';
+import { productDemoPrompt } from '../productDemoStory';
 
 const REQ = (n: number, kind: PlanRequirement['kind'] = 'FUNC'): PlanRequirement => ({
   id: `REQ-${String(n).padStart(3, '0')}`,
@@ -259,6 +260,34 @@ describe('form_factor reaches the plan, or is absent out loud', () => {
       spy.mockRestore();
     }
     expect(lines.some((l) => l.includes('sbp_staged_generation_no_form_factor'))).toBe(false);
+  });
+
+  /*
+   * END TO END, at the level the client actually experienced the defect.
+   *
+   * Every other test here checks one seam. This one runs the real staged generation and feeds its
+   * plan to the real product demo brief, because that is the whole distance the field has to
+   * travel and a defect anywhere along it reads the same way to a reader: a deck that does not
+   * say what they are buying. Written after a mutation check showed that dropping the field from
+   * the plan assembly failed exactly ONE assertion, which is thin cover for the most expensive
+   * defect in this change.
+   */
+  it('a staged plan produces a brief that names the asset, all the way through', async () => {
+    const { client } = fakeClient(6, { kind: 'web_app', also: [], note: null });
+    const out = await generateStagedPlan({ brief: 'b', document: '', targets: { releases: 2 }, model: 'm', client });
+    const brief = productDemoPrompt(out.plan);
+    expect(brief).toContain('**What this product is:** Web application.');
+    expect(brief).toContain('Put that on the first screen, in those words.');
+    expect(brief).not.toContain('Not established');
+  });
+
+  it('and when the field is lost anywhere on that path, the brief says so instead of going quiet', async () => {
+    const { client } = fakeClient(6, null);
+    const out = await generateStagedPlan({ brief: 'b', document: '', targets: { releases: 2 }, model: 'm', client });
+    const brief = productDemoPrompt(out.plan);
+    // The old behavior was this line and nothing else, which is why the deck said nothing.
+    expect(brief).toContain('**What this product is:** Not established.');
+    expect(brief).toContain('has not been settled yet');
   });
 
   it('tells the model what the field is for, in the user message as well as the schema', () => {
