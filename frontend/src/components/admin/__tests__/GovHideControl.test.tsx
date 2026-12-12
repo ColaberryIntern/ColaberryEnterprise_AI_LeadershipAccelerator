@@ -96,4 +96,16 @@ describe('GovHideControl', () => {
     expect(mockFetchVis).toHaveBeenCalledWith('p1');
     expect(container.innerHTML).toBe('');
   });
+
+  it('renders nothing (and does not throw) when the call returns no promise, as an automocked API does', async () => {
+    mockFetchVis.mockReturnValue(undefined);
+    await render();
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('renders nothing when the call throws synchronously', async () => {
+    mockFetchVis.mockImplementation(() => { throw new Error('boom'); });
+    await render();
+    expect(container.innerHTML).toBe('');
+  });
 });
