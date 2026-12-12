@@ -20,20 +20,9 @@
 
 export const OWNER_WORKDAYS = 3;
 
-/** The Central-time calendar day of an instant, YYYY-MM-DD. Same rule as marketplaceTicket.centralDay. */
-export function centralDay(d: Date): string {
-  return d.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
-}
-
-const isWeekend = (d: Date): boolean => d.getUTCDay() === 0 || d.getUTCDay() === 6;
-
-/** `n` working days after `day` (Mon-Fri). Same rule as marketplaceTicket.addWorkdays. */
-export function addWorkdays(day: string, n: number): string {
-  const d = new Date(`${day}T12:00:00Z`);
-  while (isWeekend(d)) d.setUTCDate(d.getUTCDate() + 1);
-  for (let left = n; left > 0;) { d.setUTCDate(d.getUTCDate() + 1); if (!isWeekend(d)) left -= 1; }
-  return d.toISOString().slice(0, 10);
-}
+// The one shared copy of the day arithmetic, also used by marketplace due dates.
+import { addWorkdays, centralDay } from '../../utils/workdays';
+export { addWorkdays, centralDay };
 
 /** The due date for an owner assigned at `assignedAt`. */
 export function ownerDueOn(assignedAt: Date): string {

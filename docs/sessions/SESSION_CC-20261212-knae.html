@@ -56,7 +56,7 @@
   <header>
     <div class="eyebrow">Colaberry Accelerator · Session Change Report</div>
     <h1>What changed this session</h1>
-    <div class="meta">Generated Saturday, December 12, 2026 at 1:22 PM</div>
+    <div class="meta">Generated Saturday, December 12, 2026 at 1:28 PM</div>
     <div><span class="sid">CC-20261212-knae</span><span class="count">2 changes</span></div>
   </header>
   <main>
@@ -84,7 +84,7 @@
         </div>
         <div class="card-body">
           <div class="row"><span class="k">What changed</span><span class="v">Approving a change request used to name nobody: the ticket stayed assigned to both intern and approver, and the sync posted &quot;Work it on this ticket&quot;. The board&#39;s 15-minute ticket sync now emits an `owner` event for every approved CHANGE request, the existing backlog included. It re-assigns the to-do to the approver alone, due 3 working days (Central) from assignment, with the requester re-followed. It then posts &quot;Owner: &lt;name&gt;, due &lt;day&gt;&quot;. A completed to-do is left alone. An approver who is not in the Basecamp project gets ONE note, with the key kept and no retry loop. Transient Basecamp errors release the key, and the next run retries. The Tab Board&#39;s &quot;All intern requests&quot; row for an approved change now reads &quot;... · owner &lt;name&gt; · due &lt;day&gt;&quot; through the existing `context` line, so no extension release is needed. Rule: Ali, 2026-12-12, &quot;the approver&quot;. Not a build trigger: agentChangeRequestNoTrigger.test.ts is unchanged and green.</span></div>
-          <div class="row"><span class="k">Verification</span><span class="v ver">jest: board + ops + board routes + change-request suites, 82 passed / 4 skipped, 1155 tests; every other suite importing a changed module, 13/13, 247 tests. `tsc --noEmit` (src + test configs, 8 GB heap): no errors in touched files. The 9 src errors are missing modules in the linked worktree install (maxmind, @anthropic-ai/sdk).</span></div>
+          <div class="row"><span class="k">Verification</span><span class="v ver">jest marketplace + board + ops, 98 suites passed / 5 skipped, 1585 tests; tsc src: no errors outside the 9 environmental ones. Independent task verifier: T1 11/12, T2 12/12, T3 11/12, T4 11/12, all PASS.</span></div>
           
         <div class="row"><span class="k">Notes</span><span class="v">On deploy, 6 open tickets are re-assigned to Ali with new due dates. The other 4 are completed and skipped. Their prior assignees and due dates are snapshotted in the run folder (rollback-snapshot.json). Known limit: a sync run that straddles Central midnight can put the board&#39;s due day one day off the ticket&#39;s.</span></div>
           
