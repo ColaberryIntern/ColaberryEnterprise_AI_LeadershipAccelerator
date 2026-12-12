@@ -283,14 +283,14 @@ describe('planStorySpecs: the graded set matches the board row', () => {
     expect(ids).toContain(PRODUCT_DEMO_STORY_ID);
   });
 
-  it('on: ONE graded surface story, and it carries all 19 criteria', () => {
+  it('on: ONE graded surface story, and it carries every criterion of all three', () => {
     const specs = planStorySpecs(p, undefined, true, true, true);
     expect(specs.map((s) => s.id)).toEqual([COMMAND_CENTER_STORY_ID]);
     expect(specs[0].acceptance).toEqual(threeSurfaceAcceptance());
   });
 
   it('grades exactly the criteria the board row shows, so N/N can be reached', () => {
-    // The failure this prevents: grading 5 while the checklist lists 19, or
+    // The failure this prevents: grading 5 while the checklist lists every criterion, or
     // the reverse. Either way the student cannot reach the denominator.
     const graded = planStorySpecs(p, undefined, true, true, true)[0].acceptance;
     const onRow = commandCenterTaskColumns(plan(), null, { threeSurfaces: true }).acceptance;

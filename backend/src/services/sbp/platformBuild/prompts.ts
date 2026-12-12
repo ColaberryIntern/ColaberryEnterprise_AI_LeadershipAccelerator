@@ -155,6 +155,26 @@ export function platformDemoPrompt(plan: BuildPlan, opts: { setupRetired?: boole
  *   - Colors. The plan carries no brand colors for an intake, so the brief cannot ask for the
  *     client's real ones without inviting a guess. Inside the product it uses one calm palette
  *     of its own; the chrome around it is the Colaberry Enterprise blue, never the training red.
+ *
+ * WHAT THE FIRST ENTERPRISE RUN EXPOSED, 2026-12-12. Three defects, all of them this brief's or
+ * the story brief's, none of them the runner disobeying:
+ *   - The plan carried no `form_factor`, so the brief said "Not established" and nothing told the
+ *     runner to print that. The deck never said what was being built. Fixed in
+ *     `stagedGeneration` (the field is now asked for and carried) and in `productDemoStory`
+ *     (both the decided and the undecided case now have to appear on the first screen).
+ *   - The brief listed 14 story titles as "one walkthrough for each place a person works" for a
+ *     plan with 5 screens, and required no interactivity beyond Back and Next. The deck mentioned
+ *     three of the five screens zero times and could not be navigated. Fixed by grouping on
+ *     `workspace.ref` and requiring named per-screen navigation.
+ *   - The brief asked for "our wordmark" and supplied none, so the runner invented a mark and put
+ *     it beside the Colaberry name. Fixed by shipping the real geometry in the brief and refusing
+ *     the upload without it.
+ *
+ * STILL OPEN, and deliberately not resolved here. Ali, 2026-12-12: the demo "wasn't connected to
+ * the Command Center instead it was connected to the mgmt demo". That is this brief obeying the
+ * 29 Nov rule above, and it also contradicts `PRODUCT_DEMO_ACCEPTANCE`, which requires the page
+ * to link BOTH surfaces - so the platform path currently ships a page that cannot satisfy its own
+ * graded criterion. One of the two has to change and the choice is Ali's, not this file's.
  */
 export function platformProductDemoPrompt(plan: BuildPlan, opts: { setupRetired?: boolean } = {}): string {
   return [
@@ -175,6 +195,9 @@ export function platformProductDemoPrompt(plan: BuildPlan, opts: { setupRetired?
     '- Colors: the plan names no brand colors for this client, so do not guess theirs. Inside the product '
       + 'screens use one calm, professional palette of your own. The presentation around them is Colaberry '
       + 'Enterprise: accent `#2E6A86`, never the training red. Name the client in plain text only.',
+    '- Our mark: the brief below gives you the Colaberry Enterprise lockup as inline SVG. Paste it '
+      + 'in and draw no mark of your own. **The platform refuses a product demo that does not '
+      + 'contain that exact geometry**, so an approximation fails the upload rather than shipping.',
     '- Present it as slides a person steps through (arrow keys and buttons), one idea per slide, with a '
       + 'slide counter. It must also print one slide per landscape page, as the brief below explains.',
     `- When the page is complete, end with this exact line on its own: ${PLATFORM_BUILD_DONE}`,

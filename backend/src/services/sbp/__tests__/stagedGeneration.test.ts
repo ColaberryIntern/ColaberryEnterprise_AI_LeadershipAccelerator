@@ -6,6 +6,7 @@ import {
 import { decomposeBuild } from '../decomposeService';
 import { BUILD_PLAN_JSON_SCHEMA, PlanRelease, PlanRequirement, PlanStory } from '../planContract';
 import { gatePlan, blockingViolations } from '../planGate';
+import { REQUIREMENTS_JSON_SCHEMA, buildRequirementExtractionPrompt } from '../requirementExtraction';
 
 const REQ = (n: number, kind: PlanRequirement['kind'] = 'FUNC'): PlanRequirement => ({
   id: `REQ-${String(n).padStart(3, '0')}`,
@@ -151,7 +152,15 @@ describe('prompts', () => {
  * A fake model that answers each stage by its schema name, the way the real one is asked. It
  * writes one story per assigned requirement, which is the shape a large scope document produces.
  */
-function fakeClient(requirementCount: number) {
+/**
+ * `formFactor` defaults to a real answer because that is now what the schema requires, and a fake
+ * that omits it models a world the contract forbids. Pass `null` to model the world that shipped
+ * the 2026-12-12 defect: an extraction that returned no `form_factor` at all.
+ */
+function fakeClient(
+  requirementCount: number,
+  formFactor: unknown = { kind: 'web_app', also: [], note: null },
+) {
   const calls: string[] = [];
   const create = jest.fn(async (req: any) => {
     const name = req.response_format.json_schema.name;
@@ -159,7 +168,12 @@ function fakeClient(requirementCount: number) {
     const user: string = req.messages[1].content;
     let body: unknown;
     if (name === 'refined_requirements') {
-      body = { project_name: 'ShiftFill', descriptor: 'Fills shift gaps.', requirements: reqs(requirementCount, 3) };
+      body = {
+        project_name: 'ShiftFill',
+        descriptor: 'Fills shift gaps.',
+        ...(formFactor ? { form_factor: formFactor } : {}),
+        requirements: reqs(requirementCount, 3),
+      };
     } else if (name === 'requirement_coverage') {
       body = { missing: [] };
     } else if (name === 'release_outline') {
@@ -180,6 +194,79 @@ function fakeClient(requirementCount: number) {
   });
   return { client: { create } as any, calls, create };
 }
+
+/**
+ * THE DEFECT OF 2026-12-12, pinned at the place it was created.
+ *
+ * `form_factor` had been in `BUILD_PLAN_JSON_SCHEMA.required` since 11 Dec and was absent from all
+ * 167 stored plans, because this file assembles its plan BY HAND and the extraction stage was
+ * never asked for the field. The staged path is the default (`SBP_STAGED_GENERATION ?? 'on'`), so
+ * "required" was true only of a call nobody makes. `BuildPlan.form_factor` is optional, so tsc
+ * said nothing. The product demo brief then told the runner the product was "Not established" and
+ * the client's deck never said what was being built.
+ *
+ * Both halves are tested: that a returned form factor reaches the plan, and that a missing one
+ * stays ABSENT rather than becoming a fabricated default. The second matters as much as the first,
+ * because `planFormFactor` draws a line between "we never asked" and "we asked and it was not
+ * knowable" and a default here would erase it.
+ */
+describe('form_factor reaches the plan, or is absent out loud', () => {
+  it('carries what the extraction stage answered', async () => {
+    const { client } = fakeClient(6, { kind: 'portal', also: ['mobile_app'], note: 'field staff on phones' });
+    const out = await generateStagedPlan({ brief: 'b', document: '', targets: { releases: 2 }, model: 'm', client });
+    expect(out.plan.form_factor).toEqual({ kind: 'portal', also: ['mobile_app'], note: 'field staff on phones' });
+  });
+
+  it('asks for it: the extraction schema requires it, by the plan schema\'s own object', () => {
+    // By reference, not by copy, for the reason REQUIREMENTS_JSON_SCHEMA already states about
+    // requirements: a transcription is a second definition, and the day it drifts this stage
+    // starts accepting a form factor the plan stage rejects.
+    expect(REQUIREMENTS_JSON_SCHEMA.required).toContain('form_factor');
+    expect(REQUIREMENTS_JSON_SCHEMA.properties.form_factor)
+      .toBe((BUILD_PLAN_JSON_SCHEMA as any).properties.form_factor);
+  });
+
+  it('leaves the key ABSENT when the stage returned none, and never invents one', async () => {
+    const { client } = fakeClient(6, null);
+    const out = await generateStagedPlan({ brief: 'b', document: '', targets: { releases: 2 }, model: 'm', client });
+    // Absent, not null and not a default: formFactorLabel reads absent as "Not established",
+    // which is true, and would read a default as a product decision nobody made.
+    expect('form_factor' in out.plan).toBe(false);
+    expect(out.plan.form_factor).toBeUndefined();
+  });
+
+  it('says so in the log when it is missing, so the gap is findable without a client noticing', async () => {
+    const lines: string[] = [];
+    const spy = jest.spyOn(console, 'log').mockImplementation((l: unknown) => { lines.push(String(l)); });
+    try {
+      const { client } = fakeClient(6, null);
+      await generateStagedPlan({ brief: 'b', document: '', targets: { releases: 2 }, model: 'm', client });
+    } finally {
+      spy.mockRestore();
+    }
+    const event = lines.find((l) => l.includes('sbp_staged_generation_no_form_factor'));
+    expect(event).toBeDefined();
+    expect(JSON.parse(event as string)).toMatchObject({ outcome: 'partial' });
+  });
+
+  it('logs nothing when it is present: a warning that always fires is not a warning', async () => {
+    const lines: string[] = [];
+    const spy = jest.spyOn(console, 'log').mockImplementation((l: unknown) => { lines.push(String(l)); });
+    try {
+      const { client } = fakeClient(6);
+      await generateStagedPlan({ brief: 'b', document: '', targets: { releases: 2 }, model: 'm', client });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(lines.some((l) => l.includes('sbp_staged_generation_no_form_factor'))).toBe(false);
+  });
+
+  it('tells the model what the field is for, in the user message as well as the schema', () => {
+    const p = buildRequirementExtractionPrompt({ brief: 'b', document: '' });
+    expect(p).toContain('Also answer `form_factor`');
+    expect(p).toContain('`undecided` ONLY when the material truly does not say');
+  });
+});
 
 describe('generateStagedPlan', () => {
   it('produces a 120-story plan the one-call path could never return, and the gate finds nothing blocking', async () => {
