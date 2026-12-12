@@ -1,10 +1,17 @@
 import type { Request, Response } from 'express';
 
-jest.mock('../../services/revenueRoom/costPanelService', () => ({
-  getCostInputs: jest.fn(),
-  setAssumption: jest.fn(),
-  setPerson: jest.fn(),
-}));
+jest.mock('../../services/revenueRoom/costPanelService', () => {
+  class ConfidenceNotVouchable extends Error {
+    readonly error_class = 'ValidationError';
+    constructor(message: string) { super(message); this.name = 'ConfidenceNotVouchable'; }
+  }
+  return {
+    getCostInputs: jest.fn(),
+    setAssumption: jest.fn(),
+    setPerson: jest.fn(),
+    ConfidenceNotVouchable,
+  };
+});
 
 import {
   handleGetCostPanel,
@@ -222,5 +229,52 @@ describe('writing a person', () => {
     const b = res();
     await handleSetCostPerson(req(ALI, { personId: 'kes', unit: 'decade' }), b);
     expect(b.statusCode).toBe(400);
+  });
+});
+
+/**
+ * A refused confidence promotion must not be reported as a missing person or a server fault.
+ * Both of those send the reader hunting a bug that is not there, and the panel's credibility
+ * rests on its refusals being as legible as its numbers.
+ */
+describe('a confidence patch the service will not vouch for', () => {
+  const { ConfidenceNotVouchable } = jest.requireMock(
+    '../../services/revenueRoom/costPanelService',
+  ) as { ConfidenceNotVouchable: new (m: string) => Error };
+
+  it('answers 409 and names the reason, not 404 and not 500', async () => {
+    (setPerson as jest.Mock).mockRejectedValueOnce(
+      new ConfidenceNotVouchable('Set the amount in the same change.'),
+    );
+    const r = res();
+    await handleSetCostPerson(
+      { admin: { email: 'ali@colaberry.com', role: 'super_admin' }, body: { personId: 'kes', confidence: 'measured' } } as any,
+      r,
+    );
+    expect(r.statusCode).toBe(409);
+    expect(r.body.error).toBe('ConfidenceNotVouchable');
+    expect(r.body.detail).toContain('amount');
+  });
+
+  it('still reports a genuine fault as 500, so the two are not conflated', async () => {
+    (setPerson as jest.Mock).mockRejectedValueOnce(new Error('connection terminated'));
+    const r = res();
+    await handleSetCostPerson(
+      { admin: { email: 'ali@colaberry.com', role: 'super_admin' }, body: { personId: 'kes', amount: 1200 } } as any,
+      r,
+    );
+    expect(r.statusCode).toBe(500);
+    expect(r.body.error).toBe('CostPanelUnavailable');
+  });
+
+  it('rejects a malformed confidence at the boundary, before the service is called', async () => {
+    (setPerson as jest.Mock).mockClear();
+    const r = res();
+    await handleSetCostPerson(
+      { admin: { email: 'ali@colaberry.com', role: 'super_admin' }, body: { personId: 'kes', confidence: 'solid' } } as any,
+      r,
+    );
+    expect(r.statusCode).toBe(400);
+    expect(setPerson).not.toHaveBeenCalled();
   });
 });
