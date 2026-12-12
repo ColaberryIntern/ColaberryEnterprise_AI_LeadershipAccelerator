@@ -239,9 +239,9 @@ export const SERVICE_PAGES: readonly ServicePage[] = [
       {
         q: 'What exactly is a demo pilot?',
         a:
-          'One of your real processes, automated with Claude Code and running, with the ROI ' +
-          'case written beside it. It is how you decide whether to go further, on evidence, ' +
-          'not on a deck.',
+          'A presentation of how your finished application will look and work, made from a ' +
+          'short AI interview about one of your processes. You see it before you commit to ' +
+          'the full build.',
       },
     ],
     ctaLabel: 'Book a demo pilot',
