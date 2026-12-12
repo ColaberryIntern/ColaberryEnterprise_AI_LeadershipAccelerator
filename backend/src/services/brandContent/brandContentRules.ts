@@ -65,7 +65,11 @@ export const TRAINING_AS_TALENT_RULE: ProhibitedClaim = {
     + '|\\bhire\\s+(our|my)\\s+(graduates|grads|students|learners|alumni)\\b'
     // Release 2 (carried from the R1 handoff): "Colaberry Training has talent ready" and "Colaberry Training hires are ...".
     + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(has|have)\\s+(talent|candidates|hires|analysts|engineers|developers)\\s+(ready|available|waiting|on\\s+hand|for\\s+(you|your))\\b'
-    + '|\\bColaberry\\s+Training\\s+(hires|talent)\\s+(are|is|can|will|ready|available)\\b',
+    + '|\\bColaberry\\s+Training\\s+(hires|talent)\\s+(are|is|can|will|ready|available)\\b'
+    // Release 3 (carried from the R2 handoff): staff or people offered to a business, and candidates ready for hiring.
+    // Learner support stays allowed: "staff available for questions", "people ready to help you" name no business recipient.
+    + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(has|have)\\s+(staff|people|talent|engineers|analysts|developers)\\s+(ready|available|waiting|on\\s+hand)\\s+(for|to\\s+join)\\s+(your|you\\s+and\\s+your)\\s+(team|company|business|organi[sz]ation|org|firm|department|clients?)s?\\b'
+    + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\bcandidates?\\s+(are|is)\\s+(ready|available)\\s+(to\\s+(interview|be\\s+hired|work\\s+for)|for\\s+(hire|hiring|interviews?|your))\\b',
   reason: 'Colaberry Training presented as talent or staffing for businesses. Training is where individuals learn to build with AI.',
 };
 

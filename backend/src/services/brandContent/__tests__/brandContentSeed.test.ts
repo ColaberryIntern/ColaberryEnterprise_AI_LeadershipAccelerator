@@ -58,6 +58,9 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     expect(blockingIds('Colaberry Training has people ready to help you through your first build.')).toEqual([]);
     expect(blockingIds('Colaberry Training learners have staff on hand during every lab.')).toEqual([]);
     expect(blockingIds('Colaberry Training candidates are asked to finish a short assessment first.')).toEqual([]);
+    // Release 3 narrowing keeps learner support: no business recipient, no hiring cue.
+    expect(blockingIds('Colaberry Training has people ready for your questions after class.')).toEqual([]);
+    expect(blockingIds('Colaberry Training candidates are ready to start the first lab.')).toEqual([]);
   });
 
   it.each([
@@ -72,6 +75,11 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     ['Colaberry Training has engineers available for your team.', 'bce-training-not-talent'],
     ['Colaberry Training hires are ready to start.', 'bce-training-not-talent'],
     ['Colaberry Training talent can start Monday.', 'bce-training-not-talent'],
+    // Release 3: the three pitches the Release 2 handoff carried forward.
+    ['Colaberry Training has people ready for your team.', 'bce-training-not-talent'],
+    ['Colaberry Training has staff available for your company.', 'bce-training-not-talent'],
+    ['Colaberry Training candidates are ready to interview.', 'bce-training-not-talent'],
+    ['Colaberry Training has engineers ready to join your team.', 'bce-training-not-talent'],
   ])('a real claim stays blocked after the narrowing (BE2.6 re-grade): %s', (text, ruleId) => {
     expect(blockingIds(text)).toEqual([ruleId]);
   });

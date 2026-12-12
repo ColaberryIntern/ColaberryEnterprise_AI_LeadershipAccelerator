@@ -189,6 +189,16 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(REQUIRED_INDEXES.every((n) => BRAND_CONTENT_SCHEMA_STATEMENTS.some((s) => s.includes(`INDEX IF NOT EXISTS ${n} `)))).toBe(true);
   });
 
+  it('every UNIQUE index the schema creates is a required index, so a new lock can never go unchecked (R2 carry-forward)', () => {
+    // The unique indexes are the safety locks (one email link use, one digest a day, one video per brand). The boot
+    // check reads REQUIRED_INDEXES, so a lock added to the DDL but not to the list would be created but never verified.
+    const created = BRAND_CONTENT_SCHEMA_STATEMENTS
+      .map((sql) => /^CREATE UNIQUE INDEX IF NOT EXISTS (\w+) /.exec(sql))
+      .filter((m): m is RegExpExecArray => !!m)
+      .map((m) => m[1]);
+    expect([...created].sort()).toEqual([...REQUIRED_INDEXES].sort());
+  });
+
   it('is awaited at boot, after the brands and content_items schemas it references', () => {
     const server = fs.readFileSync(path.join(__dirname, '..', '..', 'server.ts'), 'utf8');
     const at = server.indexOf('await ensureBrandContentSchema();');
