@@ -128,6 +128,7 @@ import { ensureGovBidValueSchema } from './db/ensureGovBidValueSchema';
 import { ensureEnterpriseDealValueSchema } from './db/ensureEnterpriseDealValueSchema';
 import { ensureServiceOfferingSchema } from './db/ensureServiceOfferingSchema';
 import { ensureMarketplaceSchema } from './db/ensureMarketplaceSchema';
+import { ensureCommercialOfferSchema } from './db/ensureCommercialOfferSchema';
 import { ensureCaseStudyServiceLinkSchema } from './db/ensureCaseStudyServiceLinkSchema';
 import { ensureCaseStudyExternalImportSchema } from './db/ensureCaseStudyExternalImportSchema';
 import { ensureServiceGapSchema } from './db/ensureServiceGapSchema';
@@ -3862,6 +3863,17 @@ async function start(): Promise<void> {
   // idempotent; every existing row reads as `withdrawn_at IS NULL`, which is today's behaviour.
   // The module swallows its own statement errors, so this await is safe bare.
   await ensureUnsubscribeWithdrawalSchema();
+  // C0.7: what Colaberry SELLS (commercial_offers), kept apart from what Colaberry CAN DO
+  // (service_offerings). Two additive NEW tables; the capability catalog is touched only as a
+  // foreign-key parent. One `status` field on a capability row already drives four live surfaces
+  // at once — the gov-fit prompt, the public /government page, marketplace scoring and the
+  // proposal drafter — and no value of it means "quotable but not a bid capability", so a price
+  // list cannot live there. READ BY NOTHING YET: this creates the store and stops, so it is
+  // revertible without touching a path that serves anyone today. Registered LAST because its
+  // foreign keys name service_offerings, and a key to a table that does not exist yet is a boot
+  // error rather than a no-op. The module swallows its own statement errors, so this await is
+  // safe bare.
+  await ensureCommercialOfferSchema();
 
   // Run campaign seeding in background — it may make slow external API calls (GHL)
   // that should not block server startup
