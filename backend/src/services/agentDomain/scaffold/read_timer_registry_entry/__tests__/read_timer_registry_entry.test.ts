@@ -4,12 +4,11 @@
  * The production check of that bar is a separate read-only script; these pin the logic.
  */
 const mockAgentFindAll = jest.fn();
-const mockCronFindOne = jest.fn();
 const mockCronFindAll = jest.fn();
 jest.mock('../../../../../models/AiAgent', () => ({ __esModule: true, default: { findAll: (...a: unknown[]) => mockAgentFindAll(...a) } }));
 jest.mock('../../../../../models/CronScheduleConfig', () => ({
   __esModule: true,
-  default: { findOne: (...a: unknown[]) => mockCronFindOne(...a), findAll: (...a: unknown[]) => mockCronFindAll(...a) },
+  default: { findAll: (...a: unknown[]) => mockCronFindAll(...a) },
 }));
 const mockRecorded: Array<{ agentName: string; toolName: string; surface: string }> = [];
 jest.mock('../../../../agents/tools/toolInvocationRecorder', () => ({
@@ -34,7 +33,7 @@ const ovr = (over: Partial<OverrideRow> = {}): OverrideRow =>
 const ok = (r: ReturnType<typeof buildRecord>): TimerRecord => { expect(r).toHaveProperty('status', 'ok'); return r as TimerRecord; };
 
 beforeEach(() => {
-  mockAgentFindAll.mockReset(); mockCronFindOne.mockReset(); mockCronFindAll.mockReset(); mockRecorded.length = 0;
+  mockAgentFindAll.mockReset(); mockCronFindAll.mockReset(); mockRecorded.length = 0;
   mockCronFindAll.mockResolvedValue([]);
 });
 
@@ -50,6 +49,7 @@ describe('buildRecord (pure)', () => {
       trigger_type: 'cron',
       override_schedule: '45 7 * * 1',
       override_enabled: true,
+      override_filed_as: null,
       schedules_differ: true,
       read_rows: { ai_agents_id: 'a-1', cron_schedule_configs_id: 'c-1' },
       note: null,
@@ -116,28 +116,59 @@ describe('resolveTimer', () => {
 });
 
 describe('readTimerRegistryEntry (the tool)', () => {
-  it('reads one exact row from each table, read only, recorded against PlatformDomainAgent', async () => {
+  it('reads each table once by the timer\'s names, read only, recorded against PlatformDomainAgent', async () => {
     mockAgentFindAll.mockResolvedValue([reg()]);
-    mockCronFindOne.mockResolvedValue(ovr());
+    mockCronFindAll.mockResolvedValue([ovr()]);
     const out = JSON.parse(await readTimerRegistryEntry({ timer: 'WeeklyStrategicBriefing' }, () => NOW));
-    expect(out).toEqual(expect.objectContaining({ status: 'ok', registry_schedule: '45 6 * * 1', override_schedule: '45 7 * * 1' }));
-    expect(mockAgentFindAll).toHaveBeenCalledWith(expect.objectContaining({ where: { agent_name: 'WeeklyStrategicBriefing' }, raw: true }));
-    expect(mockCronFindOne).toHaveBeenCalledWith(expect.objectContaining({ where: { agent_name: 'WeeklyStrategicBriefing' }, raw: true }));
-    expect(mockCronFindAll).not.toHaveBeenCalled();
+    expect(out).toEqual(expect.objectContaining({ status: 'ok', registry_schedule: '45 6 * * 1', override_schedule: '45 7 * * 1', override_filed_as: null }));
+    // Not in the name map, so it is looked up under exactly one name.
+    expect(mockAgentFindAll).toHaveBeenCalledTimes(1);
+    expect(mockAgentFindAll).toHaveBeenCalledWith(expect.objectContaining({ where: { agent_name: { [Op.in]: ['WeeklyStrategicBriefing'] } }, raw: true }));
+    expect(mockCronFindAll).toHaveBeenCalledTimes(1);
+    expect(mockCronFindAll).toHaveBeenCalledWith(expect.objectContaining({ where: { agent_name: { [Op.in]: ['WeeklyStrategicBriefing'] } }, raw: true }));
     expect(mockRecorded).toEqual([{ agentName: 'PlatformDomainAgent', toolName: TOOL_NAME, surface: 'agent_domain_tool' }]);
+  });
+
+  it('a registry name pairs with the override filed under the scheduler\'s name (BC 10598552130)', async () => {
+    mockAgentFindAll.mockResolvedValue([reg({ id: 'a-9', agent_name: 'AdmissionsAssistantAgent', schedule: '*/10 * * * *' })]);
+    mockCronFindAll.mockResolvedValue([ovr({ id: 'c-9', agent_name: 'AdmissionsAssistant', active_schedule: '4,14,24,34,44,54 * * * *' })]);
+    const out = JSON.parse(await readTimerRegistryEntry({ timer: 'AdmissionsAssistantAgent' }, () => NOW));
+    expect(mockCronFindAll).toHaveBeenCalledWith(expect.objectContaining({ where: { agent_name: { [Op.in]: ['AdmissionsAssistantAgent', 'AdmissionsAssistant'] } } }));
+    expect(out).toEqual(expect.objectContaining({
+      agent_name: 'AdmissionsAssistantAgent', registry_schedule: '*/10 * * * *', override_schedule: '4,14,24,34,44,54 * * * *',
+      override_filed_as: 'AdmissionsAssistant', schedules_differ: true, read_rows: { ai_agents_id: 'a-9', cron_schedule_configs_id: 'c-9' },
+    }));
+    expect(out.note).toMatch(/scheduler's name AdmissionsAssistant/);
+  });
+
+  it('the scheduler\'s name finds the same timer, registry row included', async () => {
+    mockAgentFindAll.mockResolvedValue([reg({ id: 'a-9', agent_name: 'AdmissionsAssistantAgent', schedule: '*/10 * * * *' })]);
+    mockCronFindAll.mockResolvedValue([ovr({ id: 'c-9', agent_name: 'AdmissionsAssistant', active_schedule: '4,14,24,34,44,54 * * * *' })]);
+    const out = JSON.parse(await readTimerRegistryEntry({ timer: 'AdmissionsAssistant' }, () => NOW));
+    expect(out).toEqual(expect.objectContaining({ timer_name: 'AdmissionsAssistant', agent_name: 'AdmissionsAssistantAgent', override_filed_as: 'AdmissionsAssistant' }));
+  });
+
+  it('when rows exist under both names, the one under the registry name wins (as on the Operations page)', async () => {
+    mockAgentFindAll.mockResolvedValue([reg({ agent_name: 'AdmissionsAssistantAgent' })]);
+    mockCronFindAll.mockResolvedValue([
+      ovr({ id: 'c-short', agent_name: 'AdmissionsAssistant', active_schedule: '4 * * * *' }),
+      ovr({ id: 'c-long', agent_name: 'AdmissionsAssistantAgent', active_schedule: '9 * * * *' }),
+    ]);
+    const out = JSON.parse(await readTimerRegistryEntry({ timer: 'AdmissionsAssistantAgent' }, () => NOW));
+    expect(out).toEqual(expect.objectContaining({ override_schedule: '9 * * * *', override_filed_as: null }));
+    expect(out.read_rows.cron_schedule_configs_id).toBe('c-long');
   });
 
   it('bad input reads nothing and says what is wrong', async () => {
     const out = JSON.parse(await readTimerRegistryEntry({}, () => NOW));
     expect(out).toEqual({ error: 'invalid_input', message: expect.stringContaining('required') });
     expect(mockAgentFindAll).not.toHaveBeenCalled();
-    expect(mockCronFindOne).not.toHaveBeenCalled();
+    expect(mockCronFindAll).not.toHaveBeenCalled();
   });
 
   it('not found: asks for ignore-case matches with the LIKE wildcard escaped', async () => {
     mockAgentFindAll.mockResolvedValueOnce([]).mockResolvedValueOnce([{ agent_name: 'Weekly_Strategic' }]);
-    mockCronFindOne.mockResolvedValue(null);
-    mockCronFindAll.mockResolvedValue([{ agent_name: 'Weekly_Strategic' }]);
+    mockCronFindAll.mockResolvedValueOnce([]).mockResolvedValueOnce([{ agent_name: 'Weekly_Strategic' }]);
     const out = JSON.parse(await readTimerRegistryEntry({ timer: 'weekly_strategic' }, () => NOW));
     expect(out).toEqual(expect.objectContaining({ status: 'not_found', did_you_mean: ['Weekly_Strategic'] }));
     expect(mockCronFindAll).toHaveBeenCalledWith(expect.objectContaining({ where: { agent_name: { [Op.iLike]: 'weekly\\_strategic' } } }));
@@ -145,7 +176,6 @@ describe('readTimerRegistryEntry (the tool)', () => {
 
   it('failure path: a database error becomes an error payload, never a throw', async () => {
     mockAgentFindAll.mockRejectedValue(new Error('connection terminated'));
-    mockCronFindOne.mockResolvedValue(null);
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const out = JSON.parse(await readTimerRegistryEntry({ timer: 'X' }, () => NOW));
     expect(out).toEqual({ error: 'Tool execution failed', message: expect.stringContaining('could not be read') });
@@ -155,7 +185,7 @@ describe('readTimerRegistryEntry (the tool)', () => {
 
   it('idempotent: the same rows give the same answer twice, and the handler has no write call', async () => {
     mockAgentFindAll.mockResolvedValue([reg()]);
-    mockCronFindOne.mockResolvedValue(ovr());
+    mockCronFindAll.mockResolvedValue([ovr()]);
     const a = await readTimerRegistryEntry({ timer: 'WeeklyStrategicBriefing' }, () => NOW);
     const b = await readTimerRegistryEntry({ timer: 'WeeklyStrategicBriefing' }, () => NOW);
     expect(a).toBe(b);

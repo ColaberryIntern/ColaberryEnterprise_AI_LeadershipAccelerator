@@ -20,9 +20,10 @@ export function timerSummary(r: TimerRegistryResult): string {
 export default function TimerRegistryCard({ result }: { result: TimerRegistryResult }) {
   const rows: Array<[string, string]> = [
     ['Timer', result.timer_name],
-    ['Agent (registry name)', result.agent_name ?? 'no registry row with this exact name'],
+    ['Agent (registry name)', result.agent_name ?? 'no registry row'],
     ['Registry schedule', result.registry_schedule ?? 'none'],
     ['Override schedule', result.override_schedule],
+    ...(result.override_filed_as ? [['Override filed as', `${result.override_filed_as} (the scheduler's name)`] as [string, string]] : []),
     ['Enabled (registry)', yesNo(result.enabled)],
     ['Override enabled', yesNo(result.override_enabled)],
     ['Trigger type', result.trigger_type ?? 'no row'],
