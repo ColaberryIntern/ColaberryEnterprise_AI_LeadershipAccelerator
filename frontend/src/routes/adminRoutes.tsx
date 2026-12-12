@@ -130,6 +130,10 @@ const AdminFactoryCommandCenterPage = lazy(() => import('../pages/admin/AdminFac
 const AdminGovOpportunitiesPage = lazy(() => import('../pages/admin/AdminGovOpportunitiesPage'));
 const AdminGovQualificationPage = lazy(() => import('../pages/admin/AdminGovQualificationPage'));
 const AdminGovServicesPage = lazy(() => import('../pages/admin/AdminGovServicesPage'));
+// What we SELL (price list), as against what we CAN DO (Our Services, the line above). Its own page
+// because the two answer different questions and because AdminGovServicesPage is already near the
+// 500-line ceiling.
+const AdminOfferCatalogPage = lazy(() => import('../pages/admin/AdminOfferCatalogPage'));
 const AdminGovSectionPage = lazy(() => import('../pages/admin/AdminGovSectionPage')); // GV2.2
 const AdminCaseStudyDetailPage = lazy(() => import('../pages/admin/AdminCaseStudyDetailPage'));
 const InboxCOSPage = lazy(() => import('../pages/admin/inbox/InboxCOSPage'));
@@ -458,6 +462,7 @@ const adminRoutes = (
         <Route path="/admin/gov-opportunities" element={<AdminGovOpportunitiesPage />} />
         <Route path="/admin/gov-qualification" element={<AdminGovQualificationPage />} />
         <Route path="/admin/gov-services" element={<AdminGovServicesPage />} />
+        <Route path="/admin/offer-catalog" element={<AdminOfferCatalogPage />} />
         <Route path="/admin/my-gov-contracts" element={<AdminGovSectionPage />} />
         {/* Gov Dossier moved onto Our Services (16 Nov 2026); old links land on its section there. */}
         <Route path="/admin/gov-dossier" element={<Navigate to="/admin/gov-services#dossier" replace />} />

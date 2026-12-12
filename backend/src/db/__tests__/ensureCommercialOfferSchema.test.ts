@@ -161,19 +161,55 @@ describe('ensureCommercialOfferSchema — DDL and models agree', () => {
 /**
  * The phase boundary, asserted mechanically.
  *
- * This change creates a store and stops. The value of stopping is that it can be reviewed and reverted without
- * touching a code path that serves a customer today — and that claim is only worth making if something checks
- * it. The allowlist is the claim. A later phase that starts reading these tables widens it in the same change,
- * which is the point: the widening is visible in the diff rather than implied by it.
+ * Phase one created the store and stopped. Phase two added the admin surface that writes to it — and WIDENED
+ * THIS ALLOWLIST IN THE SAME CHANGE, which is the point of having it: the widening is visible in the diff
+ * rather than implied by it.
+ *
+ * What the boundary still means after phase two: the offer tables are reached only by the offer catalog's own
+ * admin entry surface. NOTHING THAT PRICES A CUSTOMER'S PROPOSAL READS THEM. The quoting path still grounds
+ * its allowed prices in the capability catalog (`service_offerings`), so an offer typed in here cannot yet
+ * reach a client-facing number. Phase three moves that read deliberately, and the FORBIDDEN list below is the
+ * check that it has not moved by accident.
  */
 const SRC_ROOTS = ['backend/src', 'frontend/src'];
 const ALLOWED_TO_REFERENCE = [
+  // Phase one: the store itself.
   'backend/src/db/ensureCommercialOfferSchema.ts',
   'backend/src/db/__tests__/ensureCommercialOfferSchema.test.ts',
   'backend/src/models/CommercialOffer.ts',
   'backend/src/models/CommercialOfferServiceLink.ts',
   // The boot registration, which CREATES the tables and reads nothing out of them.
   'backend/src/server.ts',
+  // Phase two: the admin entry surface. Writes offers; is read by no customer-facing path.
+  'backend/src/services/offerCatalog/commercialOfferCatalog.ts',
+  'backend/src/services/offerCatalog/__tests__/commercialOfferCatalog.test.ts',
+  'backend/src/routes/admin/commercialOfferRoutes.ts',
+  'backend/src/routes/admin/__tests__/commercialOfferRoutes.auth.test.ts',
+  'frontend/src/services/commercialOfferApi.ts',
+  'frontend/src/pages/admin/AdminOfferCatalogPage.tsx',
+  'frontend/src/components/admin/offerCatalog/OfferFormModal.tsx',
+  'frontend/src/components/admin/offerCatalog/OfferCatalogTable.tsx',
+  'frontend/src/components/admin/offerCatalog/OfferCapabilityModal.tsx',
+  'frontend/src/components/admin/offerCatalog/__tests__/OfferFormModal.test.tsx',
+];
+
+/**
+ * The files that decide what a customer is quoted, and the two public surfaces. None of them may learn about
+ * commercial offers without that being a deliberate, reviewed phase — so each is asserted individually rather
+ * than left to the allowlist, which only says "not in the permitted set" and would pass if one of these were
+ * added to the permitted set by hand.
+ */
+const MUST_NOT_REFERENCE = [
+  // The proposal drafter's allowed-price set: the one place a figure becomes a client-facing number.
+  'backend/src/services/marketplace/draftProposalCheck.ts',
+  'backend/src/services/marketplace/marketplaceBriefData.ts',
+  'backend/src/services/marketplace/draftProposalRender.ts',
+  // The gov-bid capability fit prompt and the public services page.
+  'backend/src/services/factory/govCapabilityFit.ts',
+  'backend/src/services/factory/govCapabilityFitWithProof.ts',
+  'backend/src/services/factory/publicGovServices.ts',
+  // The capability catalog's own write path, which must stay the capability catalog's.
+  'backend/src/services/factory/serviceCatalog.ts',
 ];
 const NEEDLE = /commercial_offers|commercial_offer_service_links|CommercialOffer/;
 
@@ -217,15 +253,29 @@ const REFERENCING_FILES = SOURCE_FILES
   .map((f) => path.relative(REPO_ROOT, f).split(path.sep).join('/'))
   .sort();
 
-describe('ensureCommercialOfferSchema — the offer store is read by nothing yet', () => {
+describe('ensureCommercialOfferSchema — the offer store is reached only by its own admin surface', () => {
   it('sweeps a real population, so a passing sweep is not an empty one', () => {
     // Without this, a wrong root path would make the assertion below pass by finding nothing at all.
     expect(SOURCE_FILES.length).toBeGreaterThan(1000);
   });
 
-  it('is referenced only by its own schema, models, test and the boot registration', () => {
+  it('is referenced only by the offer catalog\'s own store, admin surface and boot registration', () => {
     expect(REFERENCING_FILES).toEqual([...ALLOWED_TO_REFERENCE].sort());
   }, 60000);
+
+  it('is referenced by NO file that decides what a customer is quoted', () => {
+    for (const rel of MUST_NOT_REFERENCE) {
+      const full = path.join(REPO_ROOT, rel);
+      // A renamed or moved file would make this pass vacuously, so prove it is still there.
+      expect(fs.existsSync(full)).toBe(true);
+      expect(NEEDLE.test(fs.readFileSync(full, 'latin1'))).toBe(false);
+    }
+  });
+
+  it('keeps the two lists disjoint, so a file cannot be both permitted and forbidden', () => {
+    const permitted = new Set(ALLOWED_TO_REFERENCE);
+    for (const rel of MUST_NOT_REFERENCE) expect(permitted.has(rel)).toBe(false);
+  });
 
   it('names every allowlisted file as one that really exists', () => {
     // A stale allowlist entry would quietly widen what the sweep permits.
