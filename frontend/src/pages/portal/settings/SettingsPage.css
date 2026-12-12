@@ -288,3 +288,11 @@
 }
 .set-enroll-callout .ttl { font-size: 13px; font-weight: 800; color: #3C7A26; margin-bottom: 4px; }
 .set-enroll-callout p { font-size: 12.5px; color: var(--color-text, #1A1A1A); line-height: 1.55; margin: 0; }
+
+/* Dec 2026 transition offer card (shown to the transition list only) */
+.set-transition-offer {
+  padding: 14px 16px; margin-bottom: 4px; border-radius: 10px;
+  background: var(--berry-bg, #EAF2F6); border: 1px solid var(--berry, #367895);
+}
+.set-transition-offer .ttl { font-size: 14px; font-weight: 800; color: var(--berry-hover, #2E6A86); margin-bottom: 4px; }
+.set-transition-offer p { font-size: 13px; color: var(--color-text, #1A1A1A); line-height: 1.55; margin: 0 0 10px; }

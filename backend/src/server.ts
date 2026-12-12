@@ -1065,6 +1065,7 @@ async function ensureSubscriptionSchema() {
     `CREATE INDEX IF NOT EXISTS idx_subscriptions_status ON subscriptions (status)`,
     // Account-credit applied to this checkout's first charge (added 2026-07 with account_credits).
     `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS applied_credit_cents INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS surcharge_cents INTEGER NOT NULL DEFAULT 0`,
     // The standing PaySimple schedule, once one exists (added 2026-08 with recurring
     // billing). NULL means the member is still on manual renewal. This MUST land
     // before or with the deploy that ships the model field: Sequelize selects every

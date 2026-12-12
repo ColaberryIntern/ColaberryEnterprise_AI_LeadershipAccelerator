@@ -12,21 +12,7 @@ import {
 import { retireRedundantExplorerAccounts } from './enrollmentService';
 import { MEMBERSHIP_PRICE, ANNUAL_TERM_MONTHS } from './membershipPrice';
 import { ALUMNI_REASON } from './alumniDiscountRules';
-
-/** Grant the Open House flash credit if this member qualifies. Never blocks the caller.
- *  Loaded lazily: it queries the database directly, and this module is unit-tested
- *  against mocked models. */
-/** Grant any annual offer this member qualifies for, as an account credit the
- *  checkout then applies. Alumni first: it lasts to year end, while a flash
- *  offer closes the same night, and the two never stack. Best-effort: a failure
- *  here never blocks a checkout. */
-async function applyFlashOffer(enrollmentId: string, nowMs: number): Promise<void> {
-  if (process.env.JEST_WORKER_ID) return;
-  try { const { ensureAlumniCredit } = await import('./alumniDiscountService'); await ensureAlumniCredit(enrollmentId, nowMs); }
-  catch (err: any) { console.error('[Subscription] alumni offer check failed (non-fatal):', err?.message); }
-  try { const { ensureFlashCredit } = await import('./openHouseFlashDiscountService'); await ensureFlashCredit(enrollmentId, nowMs); }
-  catch (err: any) { console.error('[Subscription] flash offer check failed (non-fatal):', err?.message); }
-}
+import { applyFlashOffer, resolveTransitionTerms, appliedSurchargeCents, afterTransitionPaid, transitionView } from './billing/checkoutOffers';
 import { resolvePaidBatchPlacement } from './batch/batchPlacementService';
 import { recountCohortSeats } from './cohortSeatCounter';
 import type { SubscriptionPlan } from '../models/Subscription';
@@ -201,6 +187,9 @@ export interface SubscriptionView {
   /** True when the annual credit is the 2026 alumni discount, so the plans
    *  page names it correctly instead of calling it an Open House credit. */
   has_alumni_credit: boolean;
+  /** Dec 2026 transition offer: show the $999 card; the $105 a plain annual checkout would add. */
+  transition_offer_eligible: boolean;
+  annual_surcharge_cents: number;
   subscription: null | {
     plan: SubscriptionPlan;
     status: string;
@@ -216,7 +205,7 @@ export interface SubscriptionView {
 
 export async function getSubscription(enrollmentId: string, nowMs: number = Date.now()): Promise<SubscriptionView> {
   const enrollment = await Enrollment.findByPk(enrollmentId, {
-    attributes: ['enrollment_type', 'cohort_id', 'payment_status'],
+    attributes: ['enrollment_type', 'cohort_id', 'payment_status', 'email'],
   });
   // Drives `needs_subscription` below, so it has to mean "free Explorer", not "started out
   // as an Explorer". `enrollment_type` records origin; once the payment path stops
@@ -241,6 +230,7 @@ export async function getSubscription(enrollmentId: string, nowMs: number = Date
     monthly: await getAvailableCreditCents(enrollmentId, 'monthly'),
   };
   const has_alumni_credit = (await availableCreditRows(enrollmentId, 'annual', nowMs)).some((r) => r.reason === ALUMNI_REASON);
+  const { transition_offer_eligible, annual_surcharge_cents } = await transitionView({ id: enrollmentId, email: (enrollment as any)?.email }, has_alumni_credit, nowMs);
 
   // The class this student's payment counts toward (their selection, else the
   // default target cohort) — lets the UI explain the early-pay billing anchor.
@@ -256,7 +246,7 @@ export async function getSubscription(enrollmentId: string, nowMs: number = Date
     : null;
 
   if (!sub || sub.status === 'pending') {
-    return { plans, needs_subscription: isExplorer, class_start, available_credit_cents, credit_cents_by_plan, has_alumni_credit, subscription: null };
+    return { plans, needs_subscription: isExplorer, class_start, available_credit_cents, credit_cents_by_plan, has_alumni_credit, transition_offer_eligible, annual_surcharge_cents, subscription: null };
   }
 
   const periodEnd = sub.current_period_end ? new Date(sub.current_period_end) : null;
@@ -273,6 +263,8 @@ export async function getSubscription(enrollmentId: string, nowMs: number = Date
     available_credit_cents,
     credit_cents_by_plan,
     has_alumni_credit,
+    transition_offer_eligible,
+    annual_surcharge_cents,
     subscription: {
       plan: sub.plan,
       status: sub.status,
@@ -288,7 +280,7 @@ export async function getSubscription(enrollmentId: string, nowMs: number = Date
 }
 
 export type CheckoutResult =
-  | { ok: true; payment_link: string; plan: SubscriptionPlan; amount: number; full_amount: number; applied_credit: number }
+  | { ok: true; payment_link: string; plan: SubscriptionPlan; amount: number; full_amount: number; applied_credit: number; surcharge: number }
   | { ok: false; reason: 'unknown_plan' | 'enrollment_not_found' | 'billing_unconfigured' | 'checkout_failed' | 'payments_unavailable'; message?: string }
   | { ok: false; reason: 'already_subscribed'; message: string; renews_on: string | null };
 
@@ -303,7 +295,7 @@ export async function startCheckout(
   enrollmentId: string,
   plan: SubscriptionPlan,
   nowMs: number = Date.now(),
-  opts: { trigger?: CheckoutTrigger } = {},
+  opts: { trigger?: CheckoutTrigger; offer?: string | null } = {},
 ): Promise<CheckoutResult> {
   // Only the two self-serve paid plans are checkout-able. 'comp' (Free Access) is
   // admin-granted, never chargeable, so it must never reach a hosted checkout.
@@ -327,10 +319,13 @@ export async function startCheckout(
   // pick whole credit rows up to the payable target so the amount PaySimple is
   // asked to charge is reduced. The credit is not consumed until the payment
   // settles (activateByRef) — a checkout the student abandons keeps the credit.
+  // Dec 2026 transition offer: 50% credit + one-time $105 release (billing/checkoutOffers).
+  const transition = await resolveTransitionTerms({ id: enrollmentId, email: enrollment.email }, plan, opts.offer, nowMs);
   if (plan === 'annual') await applyFlashOffer(enrollmentId, nowMs);
   const creditRows = await availableCreditRows(enrollmentId, plan, nowMs);
-  const { appliedCents } = selectCreditsUpTo(creditRows, creditApplyTarget(cfg.amount_cents));
-  const chargeCents = cfg.amount_cents - appliedCents;
+  const { appliedCents, creditIds } = selectCreditsUpTo(creditRows, creditApplyTarget(cfg.amount_cents));
+  const surchargeCents = appliedSurchargeCents(transition, creditRows, creditIds);
+  const chargeCents = cfg.amount_cents - appliedCents + surchargeCents;
   const chargeAmount = round2(chargeCents / 100);
 
   // PaySimple caps external_id at 50 chars. UUID-with-dashes (36) + prefix +
@@ -345,7 +340,8 @@ export async function startCheckout(
 
     const link = await createPaymentLink({
       externalId,
-      cohortName: appliedCents > 0 ? `${cfg.label} (−$${round2(appliedCents / 100)} credit)` : `${cfg.label} plan`,
+      cohortName: surchargeCents > 0 ? 'Transition offer: Annual + contract release'
+        : appliedCents > 0 ? `${cfg.label} (−$${round2(appliedCents / 100)} credit)` : `${cfg.label} plan`,
       // Real plan amount less any account credit, on prod (live mode). On dev
       // (PAYMENT_MODE=test) the service reduces this to $0.01 so checkout can be
       // tested without a real charge.
@@ -361,6 +357,7 @@ export async function startCheckout(
       status: 'pending',
       amount_cents: cfg.amount_cents,          // full recurring price (unchanged by the credit)
       applied_credit_cents: appliedCents,      // discount taken off this first charge
+      surcharge_cents: surchargeCents,         // one-time add-on to this first charge (transition contract release)
       payment_ref: externalId,
       paysimple_customer_id: customerId,
       created_at: new Date(nowMs),
@@ -369,7 +366,7 @@ export async function startCheckout(
 
     // The customer id is already saved on the enrollment by resolveCheckoutCustomerId
     // (before the payment link), which is what the missed-webhook reconciler scans.
-    return { ok: true, payment_link: link.payment_link, plan, amount: chargeAmount, full_amount: cfg.price, applied_credit: round2(appliedCents / 100) };
+    return { ok: true, payment_link: link.payment_link, plan, amount: chargeAmount, full_amount: cfg.price, applied_credit: round2(appliedCents / 100), surcharge: round2(surchargeCents / 100) };
   } catch (err: any) {
     if (isPaymentsOutage(err)) {
       console.error('[Subscription] checkout failed: payments unavailable:', String(err?.message || '').slice(0, 200));
@@ -436,6 +433,9 @@ export async function activateByRef(
     cancel_reason: null,
     updated_at: now,
   });
+
+  // Transition offer paid: email Taiwo to end the old contract. Once only (active rows return above).
+  await afterTransitionPaid(sub, enrollment, opts.amount);
 
   // A renewal paid through the reminder link is a NEW checkout, so it arrives as
   // a second row for the same enrollment. Until 2026-09-17 the first row stayed
