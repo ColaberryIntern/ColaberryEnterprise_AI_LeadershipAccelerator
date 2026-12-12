@@ -223,6 +223,10 @@ jobs:
           node-version: '20'
       - name: node --test scripts/gov/__tests__/
         run: node --test scripts/gov/__tests__/
+      # The morning ZIP-upload skill's dead-token guard: without it, an expired admin JWT
+      # silently stranded every upload from 2026-12-02 to 2026-12-11.
+      - name: node --test .claude/skills/gov-pursuit-morning/scripts/__tests__/
+        run: node --test .claude/skills/gov-pursuit-morning/scripts/__tests__/
 
   send-as-ali-tests:
     name: Send-as-Ali guards
