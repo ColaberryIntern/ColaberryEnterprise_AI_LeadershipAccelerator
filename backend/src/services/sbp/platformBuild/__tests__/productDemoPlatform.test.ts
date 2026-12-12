@@ -93,9 +93,15 @@ describe('the brief the builder is given', () => {
     expect(p).toContain('250,000 bytes');
   });
 
-  it('links the demo only: a client is never sent to the Command Center', () => {
+  it('links BOTH other surfaces, at the paths that resolve here', () => {
+    // REVERSED 2026-12-12. This test used to assert the opposite, pinning Ali's 29 Nov rule that
+    // a client is shown the demo but never the Command Center. He reversed it after the first
+    // enterprise run: "yes link the command center too". The old rule also contradicted
+    // PRODUCT_DEMO_ACCEPTANCE, which requires both links, so no platform product demo could pass
+    // its own graded criterion. Kept rather than deleted so the reversal is visible in the suite.
     expect(p).toContain('`../demo/`');
-    expect(p).toMatch(/Do NOT link to the Command Center/);
+    expect(p).toContain('the Command Center as `../`');
+    expect(p).not.toMatch(/Do NOT link to the Command Center/);
   });
 
   it('wears the Enterprise chrome, never the training red, and guesses no client colors', () => {

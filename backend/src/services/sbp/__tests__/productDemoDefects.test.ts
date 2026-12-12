@@ -14,6 +14,7 @@
 import { productDemoPrompt, PRODUCT_DEMO_ACCEPTANCE } from '../productDemoStory';
 import { platformProductDemoPrompt } from '../platformBuild/prompts';
 import { checkProductDemo } from '../platformBuild/uploadContract';
+import { resolveServePath } from '../platformBuild/serveMap';
 import { ENTERPRISE_LOCKUP_HTML, ENTERPRISE_MARK_SIGNATURE } from '../colaberryMark';
 import type { BuildPlan, PlanStory } from '../planContract';
 import type { PlanFormFactor } from '../planFormFactor';
@@ -180,6 +181,52 @@ describe('"it\'s using incorrect logos on the Colaberry Enterprise branding"', (
   it('is graded on it: a criterion demands the supplied geometry, unaltered', () => {
     const joined = PRODUCT_DEMO_ACCEPTANCE.join('\n');
     expect(joined).toContain('the lockup geometry the brief supplies, unaltered');
+  });
+});
+
+describe('"wasn\'t connected to the Command Center instead it was connected to the mgmt demo"', () => {
+  /*
+   * The only one of the four that was not a defect when reported: it was Ali's own rule of 29 Nov,
+   * which brief 3 cited in its header. Asked rather than changed, and reversed the same day:
+   * "yes link the command center too".
+   */
+  it('links BOTH surfaces, at the paths that work on this surface', () => {
+    const p = platformProductDemoPrompt(planWith({ formFactor: WEB_APP }), {});
+    expect(p).toContain('Link to BOTH, each in a new tab: the demo as `../demo/`, and the Command Center as `../`');
+  });
+
+  it('no longer forbids the link it is now required to carry', () => {
+    const p = platformProductDemoPrompt(planWith({ formFactor: WEB_APP }), {});
+    expect(p).not.toContain('Do NOT link to the Command Center');
+    expect(p).not.toContain('link the demo only');
+  });
+
+  it('warns that the repository paths the student brief names would 404 here', () => {
+    // The brief below still says `command-center/index.html`, which is right in a repo. Silently
+    // contradicting it is how a runner ends up guessing; saying which path wins is not.
+    const p = platformProductDemoPrompt(planWith({ formFactor: WEB_APP }), {});
+    expect(p).toContain('would 404 on this surface');
+    expect(p).toContain('command-center/index.html');
+  });
+
+  it('points at a path the serve map actually resolves, so the link is not a dead door', () => {
+    // THE reason the demo brief still forbids its own Command Center link: there, the path
+    // resolves to nothing. Here it resolves to the Command Center, which is what makes Ali's
+    // reversal implementable rather than a broken promise. Asserted against the serve map itself
+    // so a change to either side fails rather than shipping a 404 to a client.
+    expect(resolveServePath('')).toEqual({ kind: 'cc_file', path: 'index.html' });
+    expect(resolveServePath('index.html')).toEqual({ kind: 'cc_file', path: 'index.html' });
+    // And the page doing the linking is served one level below it, so `../` is the right hop.
+    expect(resolveServePath('product-demo/')).toEqual({ kind: 'product_demo' });
+  });
+
+  it('the graded criterion requiring both links is now satisfiable', () => {
+    const joined = PRODUCT_DEMO_ACCEPTANCE.join('\n');
+    expect(joined).toContain('links to command-center/index.html and demo/index.html');
+    // Before the reversal this criterion graded the platform page on a link the platform brief
+    // forbade, so no platform product demo could ever pass it.
+    const p = platformProductDemoPrompt(planWith({ formFactor: WEB_APP }), {});
+    expect(p).toContain('the Command Center as `../`');
   });
 });
 
