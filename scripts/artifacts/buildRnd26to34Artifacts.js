@@ -399,7 +399,7 @@ structure failure.</p>
 The module carries a set of truncation codes it will not write notes for. A mutation disabling that
 set changed nothing, because none of those codes has an instruction to suppress today. So it is
 <b>belt-and-braces, not load-bearing</b>, and the code says so, with three tests pinning the
-condition under which it is redundant. A guard that enforces nothing is worth labelling, because
+condition under which it is redundant. A guard that enforces nothing is worth labeling, because
 the next person will otherwise trust it.
 </div>
 
@@ -458,7 +458,7 @@ plausible idea rather than a measured one.</p>
 <p>A set of truncation codes is excluded from note-building, on the principle that telling a model
 "you were cut off" is not a correction. A mutation disabling that set changed no test outcome,
 because none of the truncation codes currently has an instruction to suppress. Rather than delete
-it or pretend it was load-bearing, it is exported, labelled belt-and-braces in the file header, and
+it or pretend it was load-bearing, it is exported, labeled belt-and-braces in the file header, and
 pinned by three tests that state the condition under which it is redundant. If someone later adds
 an instruction for a truncation code, those tests fail and the guard becomes real.</p>
 
