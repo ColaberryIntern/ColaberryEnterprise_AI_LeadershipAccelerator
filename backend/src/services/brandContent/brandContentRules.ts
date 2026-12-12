@@ -64,12 +64,12 @@ export const TRAINING_AS_TALENT_RULE: ProhibitedClaim = {
     + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\bworkforce\\b'
     + '|\\bhire\\s+(our|my)\\s+(graduates|grads|students|learners|alumni)\\b'
     // Release 2 (carried from the R1 handoff): "Colaberry Training has talent ready" and "Colaberry Training hires are ...".
-    + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(has|have)\\s+(\\w+\\s+){0,2}(talent|candidates|hires|analysts|engineers|developers)\\s+(ready|available|waiting|on\\s+hand|for\\s+(you|your))\\b'
+    + '|\\bColaberry\\s+Training\\b[^.!?\\n]*(?<!\\b(who|that|you|we|they|not|n\'t|to)\\s+)\\b(has|have)\\s+((?!(to|hire|hiring|recruit|need|be)\\b)\\w+\\s+){0,3}(talent|candidates|hires|analysts|engineers|developers)\\s+(ready|available|waiting|on\\s+hand|for\\s+(you|your))\\b'
     + '|\\bColaberry\\s+Training\\s+(hires|talent)\\s+(are|is|can|will|ready|available)\\b'
     // Release 3 (carried from the R2 handoff): staff or people offered to a business, and candidates ready for hiring.
     // Learner support stays allowed: "staff available for questions", "people ready to help you" name no business recipient.
-    + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(has|have)\\s+(\\w+\\s+){0,2}(staff|people|talent|engineers|analysts|developers)\\s+((ready|available|waiting|on\\s+hand)\\s+)?(for|to|to\\s+join|to\\s+work\\s+for)\\s+(your|you\\s+and\\s+your)\\s+(team|company|business|organi[sz]ation|org|firm|department|clients?)s?\\b'
-    + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(candidates?|graduates|grads|alumni)\\s+(are|is)\\s+(ready|available)\\s+(to\\s+(interview|be\\s+hired|work\\s+for)|for\\s+(hire|hiring|interviews?|your\\s+(team|company|business|organi[sz]ation|org|firm|department|clients?)s?))\\b',
+    + '|\\bColaberry\\s+Training\\b[^.!?\\n]*(?<!\\b(who|that|you|we|they|not|n\'t|to)\\s+)\\b(has|have)\\s+((?!(to|hire|hiring|recruit|need|be)\\b)\\w+\\s+){0,3}(staff|people|talent|engineers|analysts|developers)\\s+((ready|available|waiting|on\\s+hand)\\s+)?(for|to|to\\s+join|to\\s+work\\s+for)\\s+(your|you\\s+and\\s+your)\\s+(team|company|business|organi[sz]ation|org|firm|department)s?\\b'
+    + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(candidates?\\s+(are|is)\\s+(ready|available)\\s+for\\s+interviews?|(candidates?|graduates|grads|alumni)\\s+(are|is)\\s+(ready|available)\\s+(to\\s+(interview|be\\s+hired|work\\s+for)|for\\s+(hire|hiring|your\\s+(team|company|business|organi[sz]ation|org|firm|department)s?)))\\b',
   reason: 'Colaberry Training presented as talent or staffing for businesses. Training is where individuals learn to build with AI.',
 };
 

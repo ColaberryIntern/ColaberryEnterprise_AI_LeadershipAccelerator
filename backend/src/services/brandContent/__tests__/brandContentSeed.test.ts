@@ -63,6 +63,12 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     expect(blockingIds('Colaberry Training candidates are ready to start the first lab.')).toEqual([]);
     expect(blockingIds('Colaberry Training candidates are ready for your feedback on their demos.')).toEqual([]);
     expect(blockingIds('Colaberry Training has experienced mentors ready to help you every week.')).toEqual([]);
+    // False positives the f464630fa grade found: the brand's core line, a podcast, and advice to leaders.
+    expect(blockingIds('With Colaberry Training you don\'t have to hire people for your team.')).toEqual([]);
+    expect(blockingIds('Colaberry Training alumni are available for interviews on the podcast.')).toEqual([]);
+    expect(blockingIds('Colaberry Training shows leaders who have people available to your clients how to cut the wait.')).toEqual([]);
+    expect(blockingIds('After Colaberry Training you do not have to recruit engineers for your team.')).toEqual([]);
+    expect(blockingIds('After Colaberry Training you will not need to have developers ready for every request.')).toEqual([]);
   });
 
   it.each([
@@ -90,6 +96,8 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     ['Colaberry Training has people available to your company.', 'bce-training-not-talent'],
     ['Colaberry Training has people ready to work for your company.', 'bce-training-not-talent'],
     ['Colaberry Training has staff for your team.', 'bce-training-not-talent'],
+    ['Colaberry Training has dozens of trained analysts available for your firm.', 'bce-training-not-talent'],
+    ['Colaberry Training has a pool of developers ready for your team.', 'bce-training-not-talent'],
   ])('a real claim stays blocked after the narrowing (BE2.6 re-grade): %s', (text, ruleId) => {
     expect(blockingIds(text)).toEqual([ruleId]);
   });
