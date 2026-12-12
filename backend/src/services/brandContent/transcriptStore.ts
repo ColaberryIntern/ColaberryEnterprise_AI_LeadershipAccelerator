@@ -26,6 +26,8 @@ export interface TranscriptRow {
   error_class: string | null;
   attempts: number;
   started_at: Date | null;
+  /** BE5.3: the Zoom recording start (wall clock), so marked moments map to offsets. Null for uploads. */
+  recording_started_at: Date | null;
   updated_at: Date;
 }
 
@@ -45,6 +47,7 @@ export interface TranscriptPatch {
   duration_s?: number | null;
   error_class?: string | null;
   attempts?: number;
+  recording_started_at?: Date | null;
 }
 
 /** What the worker needs to know about the video itself. */
@@ -86,7 +89,7 @@ export interface TranscriptStore {
 /** A uuid no row has, so `NOT IN (:skip)` is valid SQL when nothing is skipped yet. */
 const NO_ID = '00000000-0000-0000-0000-000000000000';
 
-const COLS = `id, brand_id, media_asset_id, provider, status, segments, text, duration_s, error_class, attempts, started_at, updated_at`;
+const COLS = `id, brand_id, media_asset_id, provider, status, segments, text, duration_s, error_class, attempts, started_at, recording_started_at, updated_at`;
 
 type Raw = Omit<TranscriptRow, 'duration_s' | 'segments'> & { duration_s: string | number | null; segments: Segment[] | null };
 const toRow = (r: Raw): TranscriptRow => ({
@@ -107,6 +110,7 @@ const setClause = (patch: Omit<TranscriptPatch, 'status'>): string => [
   patch.duration_s !== undefined ? 'duration_s = :duration_s' : '',
   patch.error_class !== undefined ? 'error_class = :error_class' : '',
   patch.attempts !== undefined ? 'attempts = :attempts' : '',
+  patch.recording_started_at !== undefined ? 'recording_started_at = :recording_started_at' : '',
 ].filter(Boolean).map((s) => `, ${s}`).join('');
 
 const patchValues = (patch: Omit<TranscriptPatch, 'status'>): Record<string, unknown> => ({
@@ -116,6 +120,7 @@ const patchValues = (patch: Omit<TranscriptPatch, 'status'>): Record<string, unk
   duration_s: patch.duration_s ?? null,
   error_class: patch.error_class ?? null,
   attempts: patch.attempts ?? 0,
+  recording_started_at: patch.recording_started_at ?? null,
 });
 
 export const sequelizeTranscriptStore: TranscriptStore = {

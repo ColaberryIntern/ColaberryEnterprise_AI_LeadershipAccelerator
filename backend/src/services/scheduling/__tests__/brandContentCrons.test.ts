@@ -24,6 +24,10 @@ jest.mock('../../brandContent/mediaTranscripts', () => ({
   runTranscripts: jest.fn().mockResolvedValue({}),
   defaultTranscriptDeps: jest.fn(() => ({ marker: 'transcripts' })),
 }));
+jest.mock('../../brandContent/clipProduce', () => ({
+  runClipCuts: jest.fn().mockResolvedValue({}),
+  defaultProduceDeps: jest.fn(() => ({ marker: 'cuts' })),
+}));
 jest.mock('../../brandContent/drafter', () => ({
   runBrandDrafter: jest.fn().mockResolvedValue({}),
   defaultDrafterDeps: jest.fn(() => ({ marker: 'drafter' })),
@@ -41,6 +45,7 @@ import { runBrandDrafter } from '../../brandContent/drafter';
 import { runApprovalDigest } from '../../brandContent/approvalDigest';
 import { runMissedSlots } from '../../brandContent/missedSlot';
 import { runTranscripts } from '../../brandContent/mediaTranscripts';
+import { runClipCuts } from '../../brandContent/clipProduce';
 import {
   registerBrandContentCrons, BRAND_LINKEDIN_HEALTH_AGENT, BRAND_LINKEDIN_HEALTH_SCHEDULE,
   BRAND_IDEA_SOURCES_AGENT, BRAND_IDEA_SOURCES_SCHEDULE,
@@ -220,6 +225,9 @@ it('BE5.2 transcripts cron: every 10 minutes Central, the tick runs the transcri
   await settle();
   expect(instrumentCronJob).toHaveBeenCalledWith(BRAND_TRANSCRIPTS_AGENT, expect.any(Function));
   expect(runTranscripts).toHaveBeenCalledWith({ marker: 'transcripts' });
+  // BE5.3: the clip cutter runs in the same tick, after the transcripts.
+  expect(runClipCuts).toHaveBeenCalledWith({ marker: 'cuts' });
+  expect((runTranscripts as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan((runClipCuts as jest.Mock).mock.invocationCallOrder[0]);
   expect(runMissedSlots).not.toHaveBeenCalled();
 
   (instrumentCronJob as jest.Mock).mockImplementationOnce(() => Promise.reject(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' })));

@@ -7,6 +7,7 @@ import { makeQueueRouter, type QueueAccess } from '../brandContentQueueRouter';
 import { makeIdeasRouter } from '../brandContentIdeasRouter';
 import { makeVideosRouter } from '../brandContentVideosRouter';
 import { makeTranscriptsRouter } from '../brandContentTranscriptsRouter';
+import { makeClipsRouter } from '../brandContentClipsRouter';
 import { logFailure, sendValidated } from '../campusRoutes';
 import { listPrograms, type ProgramView } from '../../services/brandContent/programStore';
 
@@ -77,6 +78,7 @@ export function boardBrandEngineRoutes(access: QueueAccess = boardQueueAccess(),
   router.use(makeIdeasRouter('/api/board/brand-engine/ideas', signedIn, access, 'board')); // BE3.1, same approver rule
   router.use(makeVideosRouter('/api/board/brand-engine/videos', signedIn, access, 'board')); // BE5.1, same approver rule
   router.use(makeTranscriptsRouter('/api/board/brand-engine/videos', signedIn, access, 'board')); // BE5.2
+  router.use(makeClipsRouter('/api/board/brand-engine/videos', signedIn, access, 'board')); // BE5.3
   /**
    * GET /api/board/brand-engine/brands -> { brands: [{ brand_id, name }] }: only the brands whose queue
    * this person may act on (the same rule as the queue itself). SYNAPSE shows its Brand engine tab only

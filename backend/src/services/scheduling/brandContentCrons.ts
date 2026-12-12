@@ -29,7 +29,9 @@ import { whenBrandContentEnabled } from '../brandContent/flag';
  *
  * BrandTranscripts, every 10 minutes (BE5.2, BCE-11): queues the Monday session recordings of enabled brands and works
  * queued transcripts one at a time (Zoom VTT or whisper-1), at most 5 a run and 8 minutes. Idempotent: one transcript per
- * video (services/brandContent/mediaTranscripts.ts).
+ * video (services/brandContent/mediaTranscripts.ts). Then, in the same tick, the clip cutter (BE5.3): one accepted clip at
+ * a time, at most 3 a run and 6 minutes, only for programs with clip_cutter_enabled (services/brandContent/clipProduce.ts).
+ * Two overlapping ticks are safe: both workers claim with FOR UPDATE SKIP LOCKED.
  */
 export const BRAND_LINKEDIN_HEALTH_AGENT = 'BrandLinkedInHealth';
 export const BRAND_LINKEDIN_HEALTH_SCHEDULE = '5 8 * * *';
@@ -104,6 +106,9 @@ export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env):
       instrumentCronJob('BrandTranscripts', async () => {
         const { runTranscripts, defaultTranscriptDeps } = await import('../brandContent/mediaTranscripts');
         await runTranscripts(defaultTranscriptDeps());
+        // BE5.3: then the clip cutter, one clip at a time. It only finds work when a program turned clip_cutter_enabled on.
+        const { runClipCuts, defaultProduceDeps } = await import('../brandContent/clipProduce');
+        await runClipCuts(defaultProduceDeps());
       }).catch((err) => {
         console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_transcripts_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
       });

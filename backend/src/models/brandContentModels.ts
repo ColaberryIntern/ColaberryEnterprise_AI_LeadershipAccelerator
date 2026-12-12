@@ -218,6 +218,7 @@ export class MediaTranscript extends Model {
   declare error_class: string | null;
   declare attempts: number;
   declare started_at: Date | null;
+  declare recording_started_at: Date | null;
   declare created_at: Date;
   declare updated_at: Date;
 }
@@ -235,8 +236,51 @@ MediaTranscript.init(
     error_class: { type: DataTypes.STRING(64), allowNull: true },
     attempts: { type: DataTypes.SMALLINT, allowNull: false, defaultValue: 0 },
     started_at: { type: DataTypes.DATE, allowNull: true },
+    recording_started_at: { type: DataTypes.DATE, allowNull: true },
     created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
     updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },
   { sequelize, tableName: 'media_transcripts', timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at' },
+);
+
+/** BE5.3: a 30 to 90 second window of a source video; see ensureBrandContentSchema.ts (clip_suggestions). */
+export class ClipSuggestion extends Model {
+  declare id: string;
+  declare brand_id: string;
+  declare source_asset_id: string;
+  declare start_ms: number;
+  declare end_ms: number;
+  declare hook: string;
+  declare problem: string;
+  declare confidence: 'normal' | 'lower';
+  declare status: 'suggested' | 'accepted' | 'dismissed';
+  declare derived_asset_id: string | null;
+  declare spec: Record<string, unknown> | null;
+  declare produce_status: 'spec_only' | 'queued' | 'cutting' | 'cut' | 'failed' | null;
+  declare produce_error: string | null;
+  declare produce_attempts: number;
+  declare created_at: Date;
+  declare updated_at: Date;
+}
+
+ClipSuggestion.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    brand_id: { type: DataTypes.UUID, allowNull: false },
+    source_asset_id: { type: DataTypes.UUID, allowNull: false },
+    start_ms: { type: DataTypes.INTEGER, allowNull: false },
+    end_ms: { type: DataTypes.INTEGER, allowNull: false },
+    hook: { type: DataTypes.TEXT, allowNull: false },
+    problem: { type: DataTypes.TEXT, allowNull: false },
+    confidence: { type: DataTypes.STRING(8), allowNull: false },
+    status: { type: DataTypes.STRING(12), allowNull: false, defaultValue: 'suggested' },
+    derived_asset_id: { type: DataTypes.UUID, allowNull: true },
+    spec: { type: DataTypes.JSONB, allowNull: true },
+    produce_status: { type: DataTypes.STRING(12), allowNull: true },
+    produce_error: { type: DataTypes.STRING(64), allowNull: true },
+    produce_attempts: { type: DataTypes.SMALLINT, allowNull: false, defaultValue: 0 },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, tableName: 'clip_suggestions', timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at' },
 );

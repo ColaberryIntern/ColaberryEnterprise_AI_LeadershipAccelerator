@@ -54,6 +54,8 @@ export const ProgramEditSchema = z.object({
   link_placement: z.enum(['end_of_post', 'first_comment']).optional(),
   digest_time_local: time.optional(),
   daily_ai_cap_usd: z.number().min(0).max(100).optional(),
+  // BE5.3 (M0 Q6): the ffmpeg clip cutter. Off by default; off means an accepted clip yields its clip spec only.
+  clip_cutter_enabled: z.boolean().optional(),
 }).strict().refine((e) => Object.keys(e).length > 0, { message: 'Nothing to change' });
 
 export type ProgramEdit = z.infer<typeof ProgramEditSchema>;

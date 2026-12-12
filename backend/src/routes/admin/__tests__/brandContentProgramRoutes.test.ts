@@ -86,6 +86,7 @@ describe('BE1.4 content program routes (flag on)', () => {
     ['a slot whose key has no time', { slot_grid: { slot_times_local: { am: '07:45' }, slots: [{ day: 'mon', slot_key: 'pm', pillar: 'build', format: 'text' }] } }],
     ['a pillar whose minimum exceeds its maximum', { pillars: [{ key: 'pov', label: 'Point of view', min_per_week: 3, max_per_week: 2 }] }],
     ['a negative daily AI cap', { daily_ai_cap_usd: -1 }],
+    ['a clip cutter setting that is not true or false', { clip_cutter_enabled: 'yes' }],
     ['an unknown field', { enabled: true }],
     ['an empty edit', {}],
     ['an approver that is not a UUID', { approver_admin_id: 'ali' }],
@@ -112,6 +113,16 @@ describe('BE1.4 content program routes (flag on)', () => {
     expect(h.body.history).toHaveLength(1);
     expect(h.body.history[0]).toMatchObject({ actor_admin_id: ALI, diff: { autonomy_level: { before: 2, after: 1 }, digest_time_local: { before: '18:00', after: '17:30' } } });
     expect(Number.isNaN(Date.parse(h.body.history[0].created_at))).toBe(false);
+  });
+
+  it('BE5.3: Ali can turn the clip cutter on (M0 Q6 default off), and the change is in history', async () => {
+    const { store } = fakeStore();
+    const app = appWith(store);
+    const put = await request(app).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`).send({ clip_cutter_enabled: true });
+    expect(put.status).toBe(200);
+    expect(put.body.changed).toEqual(['clip_cutter_enabled']);
+    const h = await request(app).get(`${BASE}/history?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`);
+    expect(h.body.history[0]).toMatchObject({ diff: { clip_cutter_enabled: { before: null, after: true } } });
   });
 
   it('is idempotent: the same edit twice writes one history row', async () => {

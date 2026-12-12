@@ -192,6 +192,8 @@ describe('runTranscripts (the BrandTranscripts cron)', () => {
     expect((await runTranscripts(d)).queuedSessions).toBe(0);
     expect(store.rows.size).toBe(1);
     expect(store.rows.get(SESSION_VIDEO)?.status).toBe('done');
+    // BE5.3: the Zoom recording start is kept so marked moments can be mapped to offsets.
+    expect(store.rows.get(SESSION_VIDEO)?.recording_started_at).toEqual(new Date('2026-12-08T01:00:00Z'));
   });
   it('a run that died mid-transcript is marked failed (Stale) 45 minutes later', async () => {
     const store = newStore();

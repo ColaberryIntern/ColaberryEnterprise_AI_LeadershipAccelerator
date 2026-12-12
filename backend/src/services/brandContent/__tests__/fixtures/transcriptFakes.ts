@@ -41,7 +41,7 @@ export function memoryTranscriptStore(opts: { assets?: Map<string, AssetFacts>; 
       const existing = rows.get(row.media_asset_id);
       if (existing) return { row: existing, created: false };
       n += 1;
-      const created: TranscriptRow = { id: `t${n}`, ...row, segments: [], text: '', duration_s: null, attempts: 0, started_at: null, updated_at: new Date(opts.clock().getTime() - 1000) };
+      const created: TranscriptRow = { id: `t${n}`, ...row, segments: [], text: '', duration_s: null, attempts: 0, started_at: null, recording_started_at: null, updated_at: new Date(opts.clock().getTime() - 1000) };
       rows.set(row.media_asset_id, created);
       return { row: created, created: true };
     },

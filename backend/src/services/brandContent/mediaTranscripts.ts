@@ -143,7 +143,7 @@ export async function transcriptStates(program: ProgramView, d: Pick<TranscriptD
 }
 
 type Outcome =
-  | { kind: 'done'; segments: Segment[]; duration: number; costUsd: number }
+  | { kind: 'done'; segments: Segment[]; duration: number; costUsd: number; recordingStartedAt?: Date | null }
   | { kind: 'wait'; note: string }
   | { kind: 'failed' | 'needs_setup'; error_class: string }
   | { kind: 'paused_cap' };
@@ -172,7 +172,8 @@ async function zoomOutcome(a: AssetFacts, d: TranscriptDeps, cache: RecordingCac
   if (!file) return waitForTranscript(d.now(), end, false) ? { kind: 'wait', note: 'WaitingForTranscript' } : { kind: 'failed', error_class: 'NoZoomTranscript' };
   const segments = segmentsFromVtt(parseVtt(await d.zoom.downloadVtt(file.file)));
   if (!segments.length) return { kind: 'failed', error_class: 'EmptyTranscript' };
-  return { kind: 'done', segments, duration: durationOf(segments), costUsd: 0 };
+  const recStart = Date.parse(rec.startTime);
+  return { kind: 'done', segments, duration: durationOf(segments), costUsd: 0, recordingStartedAt: Number.isFinite(recStart) ? new Date(recStart) : null };
 }
 
 async function whisperOutcome(row: TranscriptRow, a: AssetFacts, d: TranscriptDeps): Promise<Outcome> {
@@ -206,7 +207,7 @@ export async function processTranscript(row: TranscriptRow, d: TranscriptDeps, c
   try {
     if (outcome.kind === 'done') {
       if (outcome.costUsd > 0) await recordUsage(d.usage, row.brand_id, 'transcribe', outcome.costUsd, d.now());
-      await d.store.save(row.id, { status: 'done', segments: outcome.segments, text: textOf(outcome.segments), duration_s: outcome.duration, error_class: null, attempts: row.attempts + 1 });
+      await d.store.save(row.id, { status: 'done', segments: outcome.segments, text: textOf(outcome.segments), duration_s: outcome.duration, error_class: null, attempts: row.attempts + 1, ...(outcome.recordingStartedAt !== undefined ? { recording_started_at: outcome.recordingStartedAt } : {}) });
     } else if (outcome.kind === 'wait') {
       await d.store.save(row.id, { status: 'queued', error_class: outcome.note });
     } else if (outcome.kind === 'paused_cap') {

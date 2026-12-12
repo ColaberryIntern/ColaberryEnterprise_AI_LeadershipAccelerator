@@ -4,6 +4,7 @@ import { makeQueueRouter, type QueueAccess } from '../brandContentQueueRouter';
 import { makeIdeasRouter } from '../brandContentIdeasRouter';
 import { makeVideosRouter } from '../brandContentVideosRouter';
 import { makeTranscriptsRouter } from '../brandContentTranscriptsRouter';
+import { makeClipsRouter } from '../brandContentClipsRouter';
 import { defaultPermission, type PermissionCheck } from './brandContentProgramRoutes';
 
 /**
@@ -37,5 +38,6 @@ export function brandContentQueueRoutes(access: QueueAccess = adminQueueAccess()
   router.use(makeIdeasRouter('/api/admin/marketing/brand-content/ideas', requireAdmin, access, 'admin')); // BE3.1, same approver rule
   router.use(makeVideosRouter('/api/admin/marketing/brand-content/videos', requireAdmin, access, 'admin')); // BE5.1, same approver rule
   router.use(makeTranscriptsRouter('/api/admin/marketing/brand-content/videos', requireAdmin, access, 'admin')); // BE5.2
+  router.use(makeClipsRouter('/api/admin/marketing/brand-content/videos', requireAdmin, access, 'admin')); // BE5.3
   return router;
 }

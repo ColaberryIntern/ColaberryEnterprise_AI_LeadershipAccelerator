@@ -11,6 +11,8 @@ import { sequelize } from '../config/database';
  *   idempotency key that lets the planner run twice and produce the same plan (NF-1).
  * - brand_ai_usage: drafting and transcription spend per brand per day, for the daily cap (NF-6).
  * - media_transcripts (BE5.2): one transcript per media asset with timed segments, provider and status.
+ * - clip_suggestions (BE5.3): 30 to 90 second windows of a source video, their review status, the derived asset
+ *   an accepted clip becomes, its clip spec and, when the cutter is on, the cut's progress.
  *
  * Why not weekly_live_content_pieces: that table is in use for the four weekly Shorts and is keyed
  * (session_id, piece_key), which cannot hold a per-brand, per-day plan (REPO_FACTS.md).
@@ -134,11 +136,35 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      error_class VARCHAR(64),
      attempts SMALLINT NOT NULL DEFAULT 0,
      started_at TIMESTAMPTZ,
+     recording_started_at TIMESTAMPTZ, -- BE5.3: Zoom recording wall-clock start, maps marked moments to offsets
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_media_transcripts_asset ON media_transcripts (media_asset_id)`,
   `CREATE INDEX IF NOT EXISTS idx_media_transcripts_status ON media_transcripts (status, updated_at)`,
+  // BE5.3 (BCE-12, BCE-13): clip suggestions. UNIQUE (source_asset_id, start_ms, end_ms) makes a second suggest run a no-op.
+  // produce_status is NULL until accepted; spec_only with the cutter off (M0 Q6), queued -> cutting -> cut | failed with it on.
+  `CREATE TABLE IF NOT EXISTS clip_suggestions (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     brand_id UUID NOT NULL REFERENCES brands(id),
+     source_asset_id UUID NOT NULL REFERENCES media_assets(id),
+     start_ms INTEGER NOT NULL CHECK (start_ms >= 0),
+     end_ms INTEGER NOT NULL,
+     hook TEXT NOT NULL,
+     problem TEXT NOT NULL,
+     confidence VARCHAR(8) NOT NULL CHECK (confidence IN ('normal', 'lower')),
+     status VARCHAR(12) NOT NULL DEFAULT 'suggested' CHECK (status IN ('suggested', 'accepted', 'dismissed')),
+     derived_asset_id UUID REFERENCES media_assets(id),
+     spec JSONB,
+     produce_status VARCHAR(12) CHECK (produce_status IN ('spec_only', 'queued', 'cutting', 'cut', 'failed')),
+     produce_error VARCHAR(64),
+     produce_attempts SMALLINT NOT NULL DEFAULT 0,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     CHECK (end_ms - start_ms BETWEEN 30000 AND 90000)
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_clip_suggestions_source_range ON clip_suggestions (source_asset_id, start_ms, end_ms)`,
+  `CREATE INDEX IF NOT EXISTS idx_clip_suggestions_produce ON clip_suggestions (produce_status, updated_at) WHERE produce_status IN ('queued', 'cutting')`,
 ];
 
 const REQUIRED_COLUMNS: Record<string, string[]> = {
@@ -148,7 +174,8 @@ const REQUIRED_COLUMNS: Record<string, string[]> = {
   brand_ai_usage: ['id', 'brand_id', 'usage_date', 'kind', 'cost_usd'],
   brand_content_action_tokens: ['id', 'slot_id', 'revision', 'action', 'token_hash', 'expires_at', 'used_at'],
   content_approval_digests: ['id', 'brand_id', 'digest_date', 'sent_at', 'item_ids'],
-  media_transcripts: ['id', 'brand_id', 'media_asset_id', 'provider', 'status', 'segments', 'attempts'],
+  media_transcripts: ['id', 'brand_id', 'media_asset_id', 'provider', 'status', 'segments', 'attempts', 'recording_started_at'],
+  clip_suggestions: ['id', 'brand_id', 'source_asset_id', 'start_ms', 'end_ms', 'status', 'derived_asset_id', 'spec', 'produce_status'],
 };
 
 export const REQUIRED_INDEXES = [
@@ -158,6 +185,7 @@ export const REQUIRED_INDEXES = [
   'uq_brand_content_action_tokens_hash',
   'uq_content_approval_digests_brand_date',
   'uq_media_transcripts_asset',
+  'uq_clip_suggestions_source_range',
 ];
 
 export interface BrandContentSchemaResult {
