@@ -13,7 +13,7 @@ describe('YouTube URLs (BE6.4)', () => {
   });
 
   it('refuses malformed links, other hosts and bad video ids', () => {
-    for (const u of ['not a url', 'https://vimeo.com/123', `https://notyoutube.com/watch?v=${ID}`, 'https://www.youtube.com/watch?v=short', 'https://www.youtube.com/@splitthework',
+    for (const u of ['not a url', 'https://vimeo.com/123', `https://notyoutube.com/watch?v=${ID}`, 'https://www.youtube.com/watch?v=short', 'https://www.youtube.com/watch?v=abcdefghij', 'https://youtu.be/abcdefghijkl', 'https://www.youtube.com/@splitthework',
       `https://youtube.com.evil.test/watch?v=${ID}`, `ftp://youtu.be/${ID}`, 'https://youtu.be/']) {
       expect(parseYoutubeVideoUrl(u)).toBeNull();
     }

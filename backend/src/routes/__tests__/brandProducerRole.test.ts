@@ -130,6 +130,16 @@ describe('upload links the master to the brief', () => {
     expect(briefs.writes.map((w) => w.assetId)).toEqual([link.id, recut.id]);
   });
 
+  it('a brief already on YouTube keeps its master: a re-cut is refused as AlreadyPublished and nothing is written (BE6.4)', async () => {
+    const { a, briefs, videos } = setup();
+    Object.assign(briefs.rows.find((r) => r.id === B_DONE)!, { status: 'published' });
+    const recut = videos.seed({ brand_id: BRAND });
+    const res = await as(PRODUCER, request(a).post(`${BASE}/${B_DONE}/master?brandId=${BRAND}`).send({ asset_id: recut.id }));
+    expect(res.status).toBe(409);
+    expect(res.body.error_class).toBe('AlreadyPublished');
+    expect(briefs.writes).toHaveLength(0);
+  });
+
   it('refuses a file that is not a video, a file of another brand, and a brief that is not released; nothing is written', async () => {
     const { a, briefs, videos } = setup();
     const image = videos.seed({ brand_id: BRAND, mime_type: 'image/png', original_filename: 'thumb.png' });
