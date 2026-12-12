@@ -51,6 +51,8 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     expect(blockingIds('Colaberry Training teaches you to build an AI recruiting workflow.')).toEqual([]);
     expect(blockingIds('In Colaberry Training we built a supply chain agent.')).toEqual([]);
     expect(blockingIds('Colaberry Training staff walked the class through it.')).toEqual([]);
+    expect(blockingIds('Colaberry Training has a new cohort starting in January.')).toEqual([]);
+    expect(blockingIds('Colaberry Training hires mentors who have shipped real systems.')).toEqual([]);
   });
 
   it.each([
@@ -60,6 +62,11 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     ['Candidates from Colaberry Training are ready.', 'bce-training-not-talent'],
     ['Colaberry Training builds your workforce.', 'bce-training-not-talent'],
     ['Staff from Colaberry Training can start Monday.', 'bce-training-not-talent'],
+    // Release 2: the two phrases the Release 1 handoff carried forward.
+    ['Colaberry Training has talent ready.', 'bce-training-not-talent'],
+    ['Colaberry Training has engineers available for your team.', 'bce-training-not-talent'],
+    ['Colaberry Training hires are ready to start.', 'bce-training-not-talent'],
+    ['Colaberry Training talent can start Monday.', 'bce-training-not-talent'],
   ])('a real claim stays blocked after the narrowing (BE2.6 re-grade): %s', (text, ruleId) => {
     expect(blockingIds(text)).toEqual([ruleId]);
   });
