@@ -159,9 +159,12 @@ export const SERVICE_SHAPES: readonly ServiceShape[] = [
       'Designed with your own business experts',
       'A demo pilot before the full build',
       'Built by Colaberry architects, with governance and audit logging',
+      // 2026-12-11 (website #3): say what the monthly fee is for. Source: the pilot
+      // continuation model, "a predictable fee to keep building and running".
+      'The monthly fee keeps your application running and keeps us building on it',
     ],
     ctaLabel: 'Book a demo pilot',
-    ctaRoute: '/contact',
+    ctaRoute: '/demo-pilot',
     icon: 'blocks',
     accent: 'blue',
   },
@@ -181,9 +184,12 @@ export const SERVICE_SHAPES: readonly ServiceShape[] = [
       'Weekly scrum, a project manager and a mentor',
       'Answers where your team already works, in Slack or Teams',
       'Project tracking for every build, confirmed from commits',
+      // 2026-12-11 (website #4): a Guide pilot is a plan for their team, not an app we
+      // build. Source: the Guide intake step, a required 7-minute AI interview (GUIDE_TOPICS).
+      'Starts with a short AI interview that plans your team’s first projects',
     ],
     ctaLabel: 'Book a demo pilot',
-    ctaRoute: '/contact',
+    ctaRoute: '/demo-pilot',
     icon: 'compass',
     accent: 'cherry',
     featured: true,
@@ -246,7 +252,7 @@ export const COMPARE_ROWS: readonly CompareRow[] = [
   {
     label: 'Starts with',
     build: 'A demo pilot',
-    guide: 'A demo pilot',
+    guide: 'A demo pilot: an AI interview that plans your team’s first projects',
     train: 'A free account',
   },
   {
@@ -269,7 +275,7 @@ export const COMPARE_ROWS: readonly CompareRow[] = [
   },
   {
     label: 'Commercial terms',
-    build: 'Down payment, then a monthly fee',
+    build: 'Down payment, then a monthly fee to keep it running and improving',
     guide: 'A 12-month engagement',
     train: 'An assigned FDE',
   },
@@ -293,8 +299,9 @@ export const PRICING_FAQ: readonly PricingFaq[] = [
   {
     q: 'What exactly is a demo pilot?',
     a:
-      'One of your real processes, automated and running, with the ROI case written beside ' +
-      'it. It is how you decide whether to go further, on evidence rather than on a deck.',
+      'For Build, a presentation of how your finished application will look and work, made ' +
+      'from a short AI interview about one of your processes. For Guide, the same interview ' +
+      'plans your team’s first projects. Either way, you see the plan before you commit.',
   },
   {
     q: 'Department by department, or company-wide?',

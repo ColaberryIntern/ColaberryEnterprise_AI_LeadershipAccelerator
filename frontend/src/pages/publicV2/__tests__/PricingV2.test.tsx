@@ -135,4 +135,18 @@ describe('PricingV2 — Build, Guide and Train', () => {
   it('still leads to the demo pilot, which is what every engagement starts with', () => {
     expect(textOf(html())).toMatch(/demo pilot/i);
   });
+
+  // 2026-12-11 (website #3 and #4): a buyer asks what the monthly fee pays for, and a
+  // Guide pilot is a plan for their team, not an app we build or run for them.
+  it('says what the Build monthly fee is for, and what a Guide pilot is', () => {
+    const text = textOf(html());
+    expect(text).toMatch(/monthly fee keeps your application running/i);
+    expect(text).toMatch(/AI interview that plans your team/i);
+  });
+
+  it('books the pilot on the pilot form, and never describes it as already running', () => {
+    const h = html();
+    SERVICE_SHAPES.filter((s) => /demo pilot/i.test(s.ctaLabel)).forEach((s) => expect(s.ctaRoute).toBe('/demo-pilot'));
+    expect(textOf(h)).not.toMatch(/automated and running|automated with Claude Code and running/i);
+  });
 });
