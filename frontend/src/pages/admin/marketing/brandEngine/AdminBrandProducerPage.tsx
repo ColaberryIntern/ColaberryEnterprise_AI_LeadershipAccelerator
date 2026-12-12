@@ -95,7 +95,7 @@ export default function AdminBrandProducerPage() {
 
   useEffect(() => { setLoad('loading'); setData(null); refresh(); }, [refresh]);
 
-  const attach = async (brief: ProducerBrief, run: () => Promise<{ brief: ProducerBrief; already: boolean }>, uploadFailed: string) => {
+  const attach = async (brief: ProducerBrief, run: () => Promise<producer.DeliverResult>, uploadFailed: string) => {
     if (!brandId) return;
     setBusy(brief.id);
     setErrors((e) => ({ ...e, [brief.id]: '' }));
@@ -103,7 +103,9 @@ export default function AdminBrandProducerPage() {
     try {
       const r = await run();
       setData((d) => (d ? { ...d, briefs: d.briefs.map((b) => (b.id === r.brief.id ? r.brief : b)) } : d));
-      setNote(r.already ? 'That master was already attached.' : `Master attached to ${brief.series_name}, ${day(brief.local_date)}.`);
+      const head = r.already ? 'That master was already attached.' : `Master attached to ${brief.series_name}, ${day(brief.local_date)}.`;
+      const cross = producer.crossPostSentence(r.cross_post);
+      setNote(cross ? `${head} ${cross}` : head);
     } catch (err) {
       const text = errorText(err, uploadFailed);
       setErrors((e) => ({ ...e, [brief.id]: text }));

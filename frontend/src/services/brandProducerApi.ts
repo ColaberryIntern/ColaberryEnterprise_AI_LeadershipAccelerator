@@ -15,6 +15,23 @@ export interface ProducerBrief {
   status: 'ready' | 'delivered'; master_asset_id: string | null; delivered_at: string | null;
 }
 
+/** BE6.3: what happened after the master was saved: the YouTube package and the native LinkedIn post. */
+export interface CrossPostResult {
+  linkedin: 'attached' | 'already_attached' | 'no_post' | 'not_editable' | 'link_master' | 'no_master' | 'error';
+  note: string | null; title: string | null; package_ok: boolean; problems: string[];
+}
+export interface DeliverResult { brief: ProducerBrief; already: boolean; cross_post?: CrossPostResult | null }
+
+/** One sentence for the producer about the cross-post, or null when there is nothing to say. */
+export function crossPostSentence(cp: CrossPostResult | null | undefined): string | null {
+  if (!cp) return null;
+  const parts: string[] = [];
+  if (cp.linkedin === 'attached' || cp.linkedin === 'already_attached') parts.push('It is on the LinkedIn post too.');
+  else if (cp.note) parts.push(cp.note);
+  if (cp.linkedin !== 'error') parts.push(cp.package_ok ? 'The YouTube package is ready.' : `The YouTube package needs a fix: ${cp.problems[0] ?? 'check it'}`);
+  return parts.join(' ');
+}
+
 export async function listProducerBrands(): Promise<Array<{ brand_id: string; name: string }>> {
   return (await api.get(`${BASE}/brands`)).data.brands;
 }
@@ -23,12 +40,12 @@ export async function listProducerBriefs(brandId: string, week?: string): Promis
   return (await api.get(BASE, { params: week ? { brandId, week } : { brandId } })).data;
 }
 
-export async function deliverMaster(brandId: string, briefId: string, master: { asset_id: string } | { url: string }): Promise<{ brief: ProducerBrief; already: boolean }> {
+export async function deliverMaster(brandId: string, briefId: string, master: { asset_id: string } | { url: string }): Promise<DeliverResult> {
   return (await api.post(`${BASE}/${briefId}/master`, master, { params: { brandId } })).data;
 }
 
 /** Upload the MP4 through the brand library (dedup by checksum, 200 MB cap), then attach it to the brief. */
-export async function uploadMaster(brandId: string, brief: ProducerBrief, file: File): Promise<{ brief: ProducerBrief; already: boolean }> {
+export async function uploadMaster(brandId: string, brief: ProducerBrief, file: File): Promise<DeliverResult> {
   const { asset } = await uploadLibraryFile({ brandId, file, altText: `Master: ${brief.series_name}, ${brief.local_date}`, tags: ['video'] });
   return deliverMaster(brandId, brief.id, { asset_id: asset.id });
 }

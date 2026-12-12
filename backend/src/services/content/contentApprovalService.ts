@@ -6,6 +6,7 @@ import { WorkflowError, type Actor } from './contentWorkflowService';
 import { reviewedAccountByVariant } from './reviewedAccounts';
 import { assertBrandSlotOpen, assertNotBrandProducer } from './brandSlotGuard';
 import { framingRefusal } from '../brandContent/businessFraming';
+import { crossPostRefusal } from '../brandContent/crossPostRule';
 
 /**
  * contentApprovalService — the reviewer's half of the approval loop.
@@ -68,6 +69,10 @@ export async function decideApproval(
   if (decision === 'approved') {
     const refusal = framingRefusal(item.canonical_body, item.metadata);
     if (refusal) throw new WorkflowError(refusal, 409, 'FramingIncomplete');
+    // BCE-43/44 (BE6.3): an engine draft never links to YouTube, and an avatar video carries its disclosure line.
+    // Leaf import: crossPostRule.ts imports nothing.
+    const crossPost = crossPostRefusal(item.canonical_body, item.metadata);
+    if (crossPost) throw new WorkflowError(crossPost, 409, 'CrossPostRule');
   }
 
   // Approving vouches for the account too. Only approving: a reviewer can always ask for

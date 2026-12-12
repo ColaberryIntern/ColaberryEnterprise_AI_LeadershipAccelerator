@@ -50,7 +50,7 @@ const CLIPS = ['id', 'brand_id', 'source_asset_id', 'start_ms', 'end_ms', 'hook'
   'produce_status', 'produce_error', 'produce_attempts', 'created_at', 'updated_at'];
 const BRIEFS = ['id', 'tenant_id', 'brand_id', 'slot_id', 'local_date', 'slot_key', 'series_key', 'series_name', 'host', 'format', 'script_kind',
   'script', 'script_hash', 'hook', 'on_screen_text', 'length_s_min', 'length_s_max', 'aspect_ratio', 'next_step', 'source_links', 'due_date',
-  'disclosure_line', 'blocked_topics', 'status', 'script_approved_hash', 'script_approved_by', 'script_approved_at', 'master_asset_id', 'delivered_by', 'delivered_at', 'created_at', 'updated_at'];
+  'disclosure_line', 'blocked_topics', 'status', 'script_approved_hash', 'script_approved_by', 'script_approved_at', 'master_asset_id', 'delivered_by', 'delivered_at', 'package', 'created_at', 'updated_at'];
 const PRODUCERS = ['id', 'brand_id', 'admin_id', 'added_by', 'created_at'];
 
 const CASES: Array<[string, string[], { getAttributes(): Record<string, unknown> }]> = [

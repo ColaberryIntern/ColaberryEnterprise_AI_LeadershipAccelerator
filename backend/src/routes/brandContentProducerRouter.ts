@@ -6,6 +6,7 @@ import { deliverMaster, producerBriefs, type ProducerStore } from '../services/b
 import { isProgramProducer } from '../services/brandContent/producerRule';
 import { isProgramApprover, type AdminPayload } from '../services/brandContent/approverRule';
 import type { VideoStore } from '../services/brandContent/videoLibrary';
+import type { CrossPostOutcome } from '../services/brandContent/crossPost';
 import { addDays, isoWeekday } from '../services/brandContent/zonedTime';
 import { centralDateKey } from '../services/centralDate';
 import { logFailure, sendValidated } from './campusRoutes';
@@ -38,7 +39,11 @@ const BriefOut = z.object({
   status: z.enum(['ready', 'delivered']), master_asset_id: z.string().nullable(), delivered_at: z.string().nullable(),
 }).strict();
 const ListOut = z.object({ week_start: z.string(), briefs: z.array(BriefOut) }).strict();
-const DeliverOut = z.object({ brief: BriefOut, already: z.boolean() }).strict();
+const CrossPostOut = z.object({
+  linkedin: z.enum(['attached', 'already_attached', 'no_post', 'not_editable', 'link_master', 'no_master', 'error']),
+  note: z.string().nullable(), title: z.string().nullable(), package_ok: z.boolean(), problems: z.array(z.string()),
+}).strict();
+const DeliverOut = z.object({ brief: BriefOut, already: z.boolean(), cross_post: CrossPostOut.nullable() }).strict();
 const BrandsOut = z.object({ brands: z.array(z.object({ brand_id: z.string(), name: z.string() }).strict()) }).strict();
 
 export type ProducerActor = { adminId: string | null; role: 'producer' | 'approver' };
@@ -59,6 +64,13 @@ export interface ProducerRouterDeps {
   programFor?: (brandId: string) => Promise<ProgramView | null>;
   programs?: ProgramLister;
   now?: () => Date;
+  /** BE6.3: package the delivered master for YouTube and attach it to the slot's LinkedIn post. Unset: skipped. */
+  crossPost?: (brandId: string, briefId: string) => Promise<CrossPostOutcome | null>;
+}
+
+type CrossPostView = z.infer<typeof CrossPostOut>;
+function crossPostView(o: CrossPostOutcome): CrossPostView {
+  return { linkedin: o.linkedin, note: o.note, title: o.package.title, package_ok: o.package_check.ok, problems: o.package_check.problems.map((p) => p.message) };
 }
 
 export function makeProducerRouter(base: string, guard: RequestHandler, deps: ProducerRouterDeps = {}): Router {
@@ -119,7 +131,18 @@ export function makeProducerRouter(base: string, guard: RequestHandler, deps: Pr
         timestamp: new Date().toISOString(), level: 'info', service: 'brand_content', event: event('master_delivered'), outcome: 'success',
         context: { brand_id: ctx.program.brand_id, brief_id: id.data, asset_id: out.brief.master_asset_id, admin_id: ctx.actor.adminId, role: ctx.actor.role, already: out.already },
       }));
-      sendValidated(res, DeliverOut, out, event('deliver'));
+      let crossPost: CrossPostView | null = null;
+      if (deps.crossPost) {
+        try {
+          const o = await deps.crossPost(ctx.program.brand_id, id.data);
+          crossPost = o ? crossPostView(o) : null;
+        } catch (err) {
+          // The delivery is committed; delivering the same master again re-runs this step.
+          logFailure(event('cross_post'), err);
+          crossPost = { linkedin: 'error', note: 'The master is saved, but packaging it or attaching it to the LinkedIn post failed. Deliver the same master again to retry.', title: null, package_ok: false, problems: [] };
+        }
+      }
+      sendValidated(res, DeliverOut, { ...out, cross_post: crossPost }, event('deliver'));
     } catch (err) { refuse(res, err, 'deliver'); }
   });
 

@@ -221,3 +221,40 @@ describe('a brand video draft is approved only with its business framing (BE5.4,
     expect((await load(bad)).status).toBe('changes_requested');
   });
 });
+
+describe('an engine draft follows the cross-post rules (BE6.3, BCE-43 and BCE-44)', () => {
+  async function engineDraft(body: string, draft: Record<string, unknown>): Promise<string> {
+    const brand = await models.Brand.create({ tenant_id: 't-1', slug: 'split-the-work', name: 'Split the Work', status: 'active', timezone: 'America/Chicago' });
+    const item = await models.ContentItem.create({
+      tenant_id: 't-1', brand_id: brand.id, title: 'Video post', canonical_body: body, content_type: 'text', status: 'draft', revision: 1,
+      metadata: { draft },
+    });
+    await generateItemVariants(item.id, ['x'], AUTHOR);
+    await sendForApproval(item.id, AUTHOR);
+    return item.id;
+  }
+
+  it('a LinkedIn body with a youtu.be link is refused with CrossPostRule naming the link', async () => {
+    const id = await engineDraft('Month end close, rebuilt.\nWatch it: https://youtu.be/abc123', { slot_id: 's-1' });
+    await expect(decideApproval(id, 'approved', REVIEWER, null, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'CrossPostRule', message: expect.stringMatching(/youtu\.be\/abc123/) });
+    expect((await load(id)).status).toBe('ready_for_review');
+  });
+
+  it('an avatar video without the disclosure is refused naming it; with it, approved', async () => {
+    const bad = await engineDraft('Month end close, rebuilt.', { slot_id: 's-1', host: 'avatar', disclosure_line: 'Presented by my AI avatar.' });
+    await expect(decideApproval(bad, 'approved', REVIEWER, null, NOW)).rejects.toMatchObject({ errorClass: 'CrossPostRule', message: expect.stringMatching(/Presented by my AI avatar/) });
+    resetAll(models);
+    const ok = await engineDraft('Month end close, rebuilt.\n\nPresented by my AI avatar.', { slot_id: 's-1', host: 'avatar', disclosure_line: 'Presented by my AI avatar.' });
+    await decideApproval(ok, 'approved', REVIEWER, null, NOW);
+    expect((await load(ok)).status).toBe('approved');
+  });
+
+  it('a post outside the engine (no metadata.draft) is not touched by the rule', async () => {
+    const brand = await models.Brand.create({ tenant_id: 't-1', slug: 'colaberry', name: 'Colaberry', status: 'active', timezone: 'America/Chicago' });
+    const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brand.id, title: 'Talk', canonical_body: 'Watch the talk: https://youtube.com/watch?v=1', content_type: 'text', status: 'draft', revision: 1, metadata: {} });
+    await generateItemVariants(item.id, ['x'], AUTHOR);
+    await sendForApproval(item.id, AUTHOR);
+    await decideApproval(item.id, 'approved', REVIEWER, null, NOW);
+    expect((await load(item.id)).status).toBe('approved');
+  });
+});

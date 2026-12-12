@@ -317,6 +317,8 @@ export class VideoBrief extends Model {
   declare master_asset_id: string | null;
   declare delivered_by: string | null;
   declare delivered_at: Date | null;
+  /** BE6.3: the YouTube package built when the master is delivered (youtubePackage.ts). */
+  declare package: Record<string, unknown> | null;
   declare created_at: Date;
   declare updated_at: Date;
 }
@@ -353,6 +355,7 @@ VideoBrief.init(
     master_asset_id: { type: DataTypes.UUID, allowNull: true },
     delivered_by: { type: DataTypes.UUID, allowNull: true },
     delivered_at: { type: DataTypes.DATE, allowNull: true },
+    package: { type: DataTypes.JSONB, allowNull: true },
     created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
     updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },

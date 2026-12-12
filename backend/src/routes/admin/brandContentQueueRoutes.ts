@@ -7,6 +7,7 @@ import { makeTranscriptsRouter } from '../brandContentTranscriptsRouter';
 import { makeClipsRouter } from '../brandContentClipsRouter';
 import { makeBriefsRouter } from '../brandContentBriefsRouter';
 import { makeProducerRouter } from '../brandContentProducerRouter';
+import { crossPostMaster } from '../../services/brandContent/crossPost';
 import { isProgramProducer } from '../../services/brandContent/producerRule';
 import { defaultPermission, type PermissionCheck } from './brandContentProgramRoutes';
 
@@ -45,6 +46,6 @@ export function brandContentQueueRoutes(access: QueueAccess = adminQueueAccess()
   router.use(makeTranscriptsRouter('/api/admin/marketing/brand-content/videos', requireAdmin, access, 'admin')); // BE5.2
   router.use(makeClipsRouter('/api/admin/marketing/brand-content/videos', requireAdmin, access, 'admin')); // BE5.3
   router.use(makeBriefsRouter('/api/admin/marketing/brand-content/briefs', requireAdmin, access, 'admin')); // BE6.1
-  router.use(makeProducerRouter('/api/admin/marketing/brand-content/producer', requireAdmin)); // BE6.2, producers or the approver
+  router.use(makeProducerRouter('/api/admin/marketing/brand-content/producer', requireAdmin, { crossPost: (b, id) => crossPostMaster(b, id) })); // BE6.2, producers or the approver; BE6.3 cross-post
   return router;
 }

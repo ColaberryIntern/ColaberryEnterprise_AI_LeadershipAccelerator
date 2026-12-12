@@ -8,6 +8,7 @@ import * as producerModule from '../../../../../services/brandProducerApi';
 
 jest.mock('../../../../../services/brandProducerApi', () => ({
   listProducerBrands: jest.fn(), listProducerBriefs: jest.fn(), deliverMaster: jest.fn(), uploadMaster: jest.fn(),
+  crossPostSentence: jest.requireActual('../../../../../services/brandProducerApi').crossPostSentence,
 }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -72,6 +73,28 @@ describe('BE6.2 producer page', () => {
     expect(p.deliverMaster).toHaveBeenCalledWith(BRAND, 'a', { url: 'https://example.test/share/master-1' });
     expect($('[data-testid="brief-status"]')?.textContent).toBe('Master delivered');
     expect($('[data-testid="producer-note"]')?.textContent).toContain('Master attached to Build clips');
+  });
+
+  it('the note says what happened on LinkedIn and whether the YouTube package is ready (BE6.3)', async () => {
+    p.listProducerBriefs.mockResolvedValue({ week_start: '2026-12-14', briefs: [B('a')] });
+    p.deliverMaster.mockResolvedValue({
+      brief: B('a', { status: 'delivered', master_asset_id: 'asset-1' }), already: false,
+      cross_post: { linkedin: 'link_master', note: 'A link cannot be posted natively on LinkedIn. Upload the MP4 to post the same video there.', title: 'T', package_ok: true, problems: [] },
+    });
+    await mount();
+    typeInto($('[data-testid="master-url"]') as HTMLInputElement, 'https://example.test/share/master-1');
+    await click($('[data-testid="master-link"]'));
+    const note = $('[data-testid="producer-note"]')?.textContent ?? '';
+    expect(note).toContain('Upload the MP4');
+    expect(note).toContain('The YouTube package is ready.');
+  });
+
+  it('crossPostSentence: attached, a package problem, an error, and nothing', () => {
+    const s = jest.requireActual('../../../../../services/brandProducerApi').crossPostSentence as typeof producerModule.crossPostSentence;
+    expect(s({ linkedin: 'attached', note: null, title: 'T', package_ok: true, problems: [] })).toBe('It is on the LinkedIn post too. The YouTube package is ready.');
+    expect(s({ linkedin: 'no_post', note: 'No post yet.', title: 'T', package_ok: false, problems: ['Title too long.'] })).toBe('No post yet. The YouTube package needs a fix: Title too long.');
+    expect(s({ linkedin: 'error', note: 'Deliver again.', title: null, package_ok: false, problems: [] })).toBe('Deliver again.');
+    expect(s(null)).toBeNull();
   });
 
   it('an upload the account may not make says to paste a link instead; the server sentence wins when there is one', async () => {

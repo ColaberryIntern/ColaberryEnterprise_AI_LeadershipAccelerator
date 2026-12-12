@@ -24,6 +24,8 @@ import type { ProgramView } from '../../services/brandContent/programStore';
 import { BRAND, SHORT_C, clipSource, memoryBriefStore, seedProgram, slotKeyOf } from '../../services/brandContent/__tests__/fixtures/briefFakes';
 import { brief, memoryProducerStore } from '../../services/brandContent/__tests__/fixtures/producerFakes';
 import { memoryVideoStore } from '../../services/brandContent/__tests__/fixtures/videoFakes';
+import type { CrossPostOutcome } from '../../services/brandContent/crossPost';
+import { buildYoutubePackage, validateYoutubePackage } from '../../services/brandContent/youtubePackage';
 
 const OTHER = '44444444-4444-4444-8444-444444444444';
 const PRODUCER = '55555555-5555-4555-8555-555555555555';
@@ -49,7 +51,7 @@ const signIn = (req: Request, _res: Response, next: NextFunction) => {
 };
 const as = (who: string, r: request.Test) => r.set('x-admin', who);
 
-function setup() {
+function setup(crossPost?: (brandId: string, briefId: string) => Promise<CrossPostOutcome | null>) {
   const briefs = memoryProducerStore([
     brief(B_READY, BRAND, 'ready'),
     brief(B_DONE, BRAND, 'delivered', { local_date: '2026-12-16', master_asset_id: null }),
@@ -63,6 +65,7 @@ function setup() {
   a.use(makeProducerRouter(BASE, signIn, {
     store: briefs.store, videos: videos.store, programFor, now: () => FRIDAY,
     programs: async () => [{ program: program(), name: 'Split the Work' }, { program: otherProgram(), name: 'Other brand' }],
+    crossPost,
   }));
   return { a, briefs, videos };
 }
@@ -151,6 +154,40 @@ describe('upload links the master to the brief', () => {
     const res = await as(PRODUCER, request(a).post(`${BASE}/${B_READY}/master?brandId=${BRAND}`).send({ asset_id: file.id }));
     expect([res.status, res.body.error_class]).toEqual([409, 'BriefNotReleased']);
     expect(briefs.rows.find((r) => r.id === B_READY)!.master_asset_id).toBeNull();
+  });
+});
+
+describe('the delivery is cross-posted (BE6.3)', () => {
+  const ctx = { brand_name: 'Split the Work', playlists: ['The Split'], disclosure_line: 'Presented by my AI avatar.' };
+  const b = { series_name: 'The Split', host: 'avatar' as const, format: 'short' as const, hook: 'Invoices get re-keyed', on_screen_text: ['Re-keying'], next_step: 'Join the Monday session.', length_s_min: 30, disclosure_line: null };
+  const pkg = buildYoutubePackage(b, ctx);
+
+  it('answers with the package title and the LinkedIn outcome for this brand and brief', async () => {
+    const calls: string[][] = [];
+    const { a, videos } = setup(async (brandId, briefId) => { calls.push([brandId, briefId]); return { package: pkg, package_check: validateYoutubePackage(pkg, b, ctx), linkedin: 'attached', content_item_id: 'i', note: null }; });
+    const file = videos.seed({ brand_id: BRAND, original_filename: 'master.mp4' });
+    const res = await as(PRODUCER, request(a).post(`${BASE}/${B_READY}/master?brandId=${BRAND}`).send({ asset_id: file.id }));
+    expect(res.status).toBe(200);
+    expect(res.body.cross_post).toEqual({ linkedin: 'attached', note: null, title: 'Invoices get re-keyed', package_ok: true, problems: [] });
+    expect(calls).toEqual([[BRAND, B_READY]]);
+  });
+
+  it('a failing cross-post still answers 200 with the delivery saved and says to deliver again', async () => {
+    const { a, briefs, videos } = setup(async () => { throw Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' }); });
+    const file = videos.seed({ brand_id: BRAND, original_filename: 'master.mp4' });
+    const res = await as(PRODUCER, request(a).post(`${BASE}/${B_READY}/master?brandId=${BRAND}`).send({ asset_id: file.id }));
+    expect(res.status).toBe(200);
+    expect(res.body.brief.status).toBe('delivered');
+    expect(res.body.cross_post).toMatchObject({ linkedin: 'error', note: expect.stringMatching(/Deliver the same master again/) });
+    expect(JSON.stringify(res.body)).not.toMatch(/db down/);
+    expect(briefs.writes).toHaveLength(1);
+  });
+
+  it('without a cross-post step the answer carries cross_post: null', async () => {
+    const { a, videos } = setup();
+    const file = videos.seed({ brand_id: BRAND, original_filename: 'master.mp4' });
+    const res = await as(PRODUCER, request(a).post(`${BASE}/${B_READY}/master?brandId=${BRAND}`).send({ asset_id: file.id }));
+    expect(res.body.cross_post).toBeNull();
   });
 });
 
