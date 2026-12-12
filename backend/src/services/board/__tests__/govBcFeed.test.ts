@@ -103,3 +103,31 @@ describe('govBcFeed', () => {
     expect(r.client.recentComments).toHaveBeenCalledTimes(2);
   });
 });
+
+// CC-20261211-7558: the queue's cards read the newest Basecamp activity from the cache, never waiting on Basecamp.
+describe('govBcFeed.peekActivityAt', () => {
+  it('no copy yet: answers null at once and starts ONE background read; the next peek has the newest activity', async () => {
+    const r = rig();
+    expect(r.feed.peekActivityAt('p1')).toBeNull();
+    expect(r.feed.peekActivityAt('p1')).toBeNull(); // the read already running is shared, not doubled
+    await new Promise((res) => setImmediate(res));
+    expect(r.client.recentComments).toHaveBeenCalledTimes(1);
+    expect(r.feed.peekActivityAt('p1')).toBe('2026-12-08T14:00:00.000Z');
+  });
+  it('a fresh copy makes no Basecamp call; an old one refreshes in the background and still answers from the copy', async () => {
+    const r = rig();
+    await r.feed.feed('p1');
+    expect(r.feed.peekActivityAt('p1')).toBe('2026-12-08T14:00:00.000Z');
+    expect(r.client.recentComments).toHaveBeenCalledTimes(1);
+    r.tick(121_000);
+    expect(r.feed.peekActivityAt('p1')).toBe('2026-12-08T14:00:00.000Z');
+    await new Promise((res) => setImmediate(res));
+    expect(r.client.recentComments).toHaveBeenCalledTimes(2);
+  });
+  it('Basecamp down: the peek never throws and answers null with no copy', async () => {
+    const r = rig({}, { recentComments: jest.fn(async () => { throw new Error('503'); }) });
+    expect(() => r.feed.peekActivityAt('p1')).not.toThrow();
+    await new Promise((res) => setTimeout(res, 10));
+    expect(r.feed.peekActivityAt('p1')).toBeNull();
+  });
+});
