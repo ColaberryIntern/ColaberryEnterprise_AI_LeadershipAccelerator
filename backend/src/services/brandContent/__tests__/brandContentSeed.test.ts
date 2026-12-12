@@ -69,6 +69,16 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     expect(blockingIds('Colaberry Training shows leaders who have people available to your clients how to cut the wait.')).toEqual([]);
     expect(blockingIds('After Colaberry Training you do not have to recruit engineers for your team.')).toEqual([]);
     expect(blockingIds('After Colaberry Training you will not need to have developers ready for every request.')).toEqual([]);
+    // Learner copy the 9f4ae3a12 grade probes found blocked: no business recipient, or a verb, or "your team's".
+    expect(blockingIds('Colaberry Training has trained many engineers for your industry.')).toEqual([]);
+    expect(blockingIds('Colaberry Training has helped analysts ready for a change move into AI.')).toEqual([]);
+    expect(blockingIds('Colaberry Training has helped engineers available for nights and weekends learn agents.')).toEqual([]);
+    expect(blockingIds('Colaberry Training learners have engineers ready for questions at every lab.')).toEqual([]);
+    expect(blockingIds('Colaberry Training has prepared people to work for your company\'s mission.')).toEqual([]);
+    expect(blockingIds('Colaberry Training has coached people to join your team\'s AI effort.')).toEqual([]);
+    expect(blockingIds('Colaberry Training has helped people to work for your business more efficiently.')).toEqual([]);
+    expect(blockingIds('Colaberry Training graduates are ready to interview the agent\'s output with a checklist.')).toEqual([]);
+    expect(blockingIds('Colaberry Training candidates are ready for interviews with their mentors.')).toEqual([]);
   });
 
   it.each([
@@ -98,6 +108,15 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     ['Colaberry Training has staff for your team.', 'bce-training-not-talent'],
     ['Colaberry Training has dozens of trained analysts available for your firm.', 'bce-training-not-talent'],
     ['Colaberry Training has a pool of developers ready for your team.', 'bce-training-not-talent'],
+    // The brand's own voice (9f4ae3a12 grade): has/have after we, you, that, who, they is still a pitch.
+    ['At Colaberry Training we have engineers ready for your team.', 'bce-training-not-talent'],
+    ['At Colaberry Training, we have trained people available for your company.', 'bce-training-not-talent'],
+    ['Colaberry Training is the program that has engineers ready for your team.', 'bce-training-not-talent'],
+    ['Colaberry Training is the partner who has staff ready for your company.', 'bce-training-not-talent'],
+    ['With Colaberry Training you have developers ready to join your team.', 'bce-training-not-talent'],
+    ['Colaberry Training: they have analysts available for your firm.', 'bce-training-not-talent'],
+    ['Colaberry Training has engineers who are ready for your team.', 'bce-training-not-talent'],
+    ['Colaberry Training has people we can place on your team.', 'bce-training-not-talent'],
   ])('a real claim stays blocked after the narrowing (BE2.6 re-grade): %s', (text, ruleId) => {
     expect(blockingIds(text)).toEqual([ruleId]);
   });
