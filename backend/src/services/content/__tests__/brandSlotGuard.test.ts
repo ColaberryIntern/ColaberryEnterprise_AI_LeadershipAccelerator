@@ -38,6 +38,8 @@ describe('assertBrandSlotOpen', () => {
   it('reads scheduled_for given as a string (raw rows)', async () => {
     await expect(assertBrandSlotOpen('i-1', minutesBefore(10), lookup([{ state: 'drafted', scheduled_for: AT.toISOString() }])))
       .rejects.toMatchObject({ errorClass: 'ApprovalCutoff' });
+    await expect(assertBrandSlotOpen('i-1', minutesBefore(31), lookup([{ state: 'drafted', scheduled_for: AT.toISOString() }])))
+      .resolves.toBeUndefined();
   });
 
   it('any one of several slots closing refuses', async () => {
