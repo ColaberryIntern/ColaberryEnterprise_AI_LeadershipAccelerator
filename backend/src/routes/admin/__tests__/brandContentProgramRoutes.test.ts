@@ -186,6 +186,29 @@ describe('BE2.6 audit: who approves is not an ordinary edit', () => {
   });
 });
 
+describe('BE6.2 a producer sees only briefs, never the program', () => {
+  it('a producer who would pass brand.write is 403 on the program GET, PUT, history and LinkedIn status; nothing is written', async () => {
+    const { store, history } = fakeStore();
+    const PRODUCER = '9a8b7c6d-1111-4222-8333-444455556666';
+    const producerProgram: ProgramStore = {
+      ...store,
+      getByBrand: async (b) => { const p = await store.getByBrand(b); return p ? { ...p, fields: { ...p.fields, producer_admin_ids: [PRODUCER] } } : null; },
+    };
+    const app = appWith(producerProgram, async () => true);
+    const auth = `Bearer ${tokenFor(PRODUCER, 'producer@colaberry.com')}`;
+    for (const sub of ['', '/history']) {
+      const r = await request(app).get(`${BASE}${sub}?brandId=${BRAND}`).set('Authorization', auth);
+      expect([r.status, r.body.error_class]).toEqual([403, 'NotForProducers']);
+    }
+    expect((await request(app).get(`/api/admin/marketing/brand-content/linkedin?brandId=${BRAND}`).set('Authorization', auth)).status).toBe(403);
+    const put = await request(app).put(`${BASE}?brandId=${BRAND}`).set('Authorization', auth).send({ autonomy_level: 1 });
+    expect(put.status).toBe(403);
+    expect(history).toHaveLength(0);
+    const editor = await request(app).get(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${other()}`);
+    expect(editor.status).toBe(200); // same permission, not a producer: let in
+  });
+});
+
 describe('BE1.4 default permission (NF-3)', () => {
   const { contextFromAdminRequest } = jest.requireMock('../../../modules/tenancy/adminScopeBridge') as { contextFromAdminRequest: jest.Mock };
   const program = fakeStore().program;

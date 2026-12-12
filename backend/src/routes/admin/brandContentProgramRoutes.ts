@@ -7,7 +7,7 @@ import { ProgramEditSchema } from '../../services/brandContent/programEdit';
 import { sequelizeProgramStore, type ProgramStore, type ProgramView } from '../../services/brandContent/programStore';
 import { pickBrandLinkedInAccount, reconnectVerdict, verdictLine, type AccountFacts } from '../../services/brandContent/linkedInHealth';
 import { listBrandAccounts } from '../../services/brandContent/linkedInHealthJob';
-import { producerIdsOf, roleConflict } from '../../services/brandContent/producerRule';
+import { isProgramProducer, producerIdsOf, roleConflict } from '../../services/brandContent/producerRule';
 
 /**
  * The brand's content program (BE1.4, BCE-02, BCE-23).
@@ -91,6 +91,13 @@ export function brandContentProgramRoutes(
     const program = await store.getByBrand(q.data.brandId);
     if (!program) { res.status(404).json({ error: 'This brand has no content program' }); return null; }
     const admin: AdminPayload = (req as Request & { admin?: AdminPayload }).admin ?? {};
+    // BE6.2 (grade note): a producer sees only briefs. Refused here before brand.write is even asked, so a producer
+    // who is also a brand editor can neither read the program nor change its voice, grid or LinkedIn account.
+    if (isProgramProducer(admin.sub, program)) {
+      log('warn', 'brand_content_program_forbidden', { brand_id: program.brand_id, admin_id: admin.sub ?? null }, 'NotForProducers');
+      res.status(403).json({ error: 'Producers see this brand\'s video briefs only, not its content program', error_class: 'NotForProducers' });
+      return null;
+    }
     if (!(await permitted(admin, program))) {
       log('warn', 'brand_content_program_forbidden', { brand_id: program.brand_id, admin_id: admin.sub ?? null }, 'AuthorizationError');
       res.status(403).json({ error: 'Only Ali or a brand admin of this brand can see or change its content program' });
