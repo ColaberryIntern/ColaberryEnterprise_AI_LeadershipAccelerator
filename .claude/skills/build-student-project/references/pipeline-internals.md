@@ -106,6 +106,7 @@ marked where that matters. Everything in
 | `verification/repoProgressReader.ts` | I/O | The read half: the progress file and the pushed commits, out of GitHub |
 | `verification/verifyDecision.ts` | pure | Per story: verified / submitted / in_progress / not_started, plus why not |
 | `verification/buildVerificationService.ts` | I/O | The loop end to end — writes `verification_json`, calls `markTaskVerifiedComplete`. Called from `POST /api/portal/workspace/repo/sync` |
+| `verification/proposalStorySpecs.ts` | I/O | Gov boards only: the P1-P7 proposal stories the verifier judges, built from the board rows' own criteria. Judged OUTSIDE the pay list, so they complete but award nothing and never move the budget rate. P8 (mark submitted) is Ali's and is never judged from the repo. Before it existed no P story could verify at all, which locked the whole R1 ladder (TxDOT DebtBook, 2026-12-11). Fail-soft: a lookup error judges no P stories and logs `proposal_story_specs_lookup_failed` |
 | `boundedQueue.ts` | I/O | Concurrency ceiling for generation |
 | `workspaceRepo.ts` | I/O | `repoForProject(projectId)` — the single repo lookup shared by the HTTP publish route and auto-publish, extracted in #1462 so the two paths cannot drift. Returns null (never throws) when unprovisioned, which is currently **always** |
 
