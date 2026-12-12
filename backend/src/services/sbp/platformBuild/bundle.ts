@@ -10,12 +10,14 @@ import type { BuildPlan } from '../planContract';
 import { renderProjectDocs } from '../renderProjectDocs';
 import { demoKitFiles } from '../demoKit';
 import { setupStoriesRetiredFor } from '../setupStories';
-import { platformCommandCenterPrompt, platformDemoPrompt, PLATFORM_BUILD_DONE } from './prompts';
+import { env } from '../../../config/env';
+import { platformCommandCenterPrompt, platformDemoPrompt, platformProductDemoPrompt, PLATFORM_BUILD_DONE } from './prompts';
 
 export interface RunnerBundle {
   plan_version: number;
   files: Record<string, string>;
-  prompts: { command_center: string; demo: string };
+  /** `product_demo` is present only when the switch is on; a runner without it simply skips it. */
+  prompts: { command_center: string; demo: string; product_demo?: string };
   done_marker: string;
 }
 
@@ -33,6 +35,7 @@ export async function runnerBundle(projectId: string, correlationId: string | nu
     prompts: {
       command_center: platformCommandCenterPrompt(plan, rendered.schedule, { projectId, setupRetired }),
       demo: platformDemoPrompt(plan, { setupRetired }),
+      ...(env.platformBuildProductDemo ? { product_demo: platformProductDemoPrompt(plan, { setupRetired }) } : {}),
     },
     done_marker: PLATFORM_BUILD_DONE,
   };

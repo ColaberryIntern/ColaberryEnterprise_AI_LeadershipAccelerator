@@ -18,8 +18,11 @@ export interface PlatformBuildView {
   state: 'building' | 'ready' | 'failed';
   command_center_url: string | null;
   demo_url: string | null;
+  /** The product demo (STORY-950), when this build made one. */
+  product_demo_url: string | null;
   command_center_version: number | null;
   demo_version: number | null;
+  product_demo_version: number | null;
   built_at: string | null;
   /** When the links stop working. The portal re-reads well before this. */
   link_expires_at: string | null;
@@ -41,8 +44,10 @@ export async function platformBuildForPortal(projectId: string, opts: { links?: 
       state,
       command_center_url: base,
       demo_url: base && summary.demo ? `${base}demo/` : null,
+      product_demo_url: base && summary.product_demo ? `${base}product-demo/` : null,
       command_center_version: summary.command_center?.version ?? null,
       demo_version: summary.demo?.version ?? null,
+      product_demo_version: summary.product_demo?.version ?? null,
       built_at: summary.command_center ? new Date(summary.command_center.built_at).toISOString() : null,
       link_expires_at: base ? new Date((now + VIEW_TOKEN_TTL_SECONDS) * 1000).toISOString() : null,
     };

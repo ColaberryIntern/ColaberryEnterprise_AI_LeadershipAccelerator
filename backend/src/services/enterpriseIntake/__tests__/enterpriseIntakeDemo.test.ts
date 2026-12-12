@@ -139,6 +139,18 @@ describe('what a person is told', () => {
     expect(await clientDemoView(row(), NOW)).toEqual({
       state: 'ready', message: 'The Command Center and demo are ready to show.', linkExpiresAt: 'T',
       commandCenterUrl: 'https://enterprise.colaberry.ai/api/platform-view/t/', demoUrl: 'https://enterprise.colaberry.ai/api/platform-view/t/demo/',
+      productDemoUrl: null,
+    });
+  });
+
+  it('ready with all three surfaces: the product demo link, and a message naming all three', async () => {
+    S({
+      state: 'ready', command_center_url: '/api/platform-view/t/', demo_url: '/api/platform-view/t/demo/',
+      product_demo_url: '/api/platform-view/t/product-demo/', link_expires_at: 'T',
+    });
+    expect(await clientDemoView(row(), NOW)).toMatchObject({
+      state: 'ready', message: 'The Command Center, demo and product demo are ready to show.',
+      productDemoUrl: 'https://enterprise.colaberry.ai/api/platform-view/t/product-demo/',
     });
   });
 

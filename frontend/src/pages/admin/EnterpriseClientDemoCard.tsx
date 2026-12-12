@@ -14,6 +14,8 @@ export interface ClientDemo {
   message: string;
   commandCenterUrl: string | null;
   demoUrl: string | null;
+  /** The product demo (STORY-950), when the build made one. Optional so older payloads still type. */
+  productDemoUrl?: string | null;
   linkExpiresAt: string | null;
 }
 
@@ -41,13 +43,13 @@ export function EnterpriseClientDemoCard({ demo, businessAccount, clientId }: { 
   if (!demo) return null;
   const badge = BADGE[demo.state] || BADGE.unknown;
   return (
-    <SectionCard title="Command Center, demo and account" icon="window-line">
+    <SectionCard title="Command Center, demos and account" icon="window-line">
       <div data-testid="demo-card" className="small">
         <div className="mb-2">
           <StatusBadge label={badge.label} tone={badge.tone} />
         </div>
         <p className="mb-2">{demo.message}</p>
-        {demo.commandCenterUrl || demo.demoUrl ? (
+        {demo.commandCenterUrl || demo.demoUrl || demo.productDemoUrl ? (
           <>
             <div className="d-flex flex-wrap gap-2 mb-2">
               {demo.commandCenterUrl ? (
@@ -58,6 +60,11 @@ export function EnterpriseClientDemoCard({ demo, businessAccount, clientId }: { 
               {demo.demoUrl ? (
                 <a className="btn btn-outline-primary btn-sm" href={demo.demoUrl} target="_blank" rel="noopener noreferrer">
                   Open demo
+                </a>
+              ) : null}
+              {demo.productDemoUrl ? (
+                <a className="btn btn-outline-primary btn-sm" href={demo.productDemoUrl} target="_blank" rel="noopener noreferrer">
+                  Open product demo
                 </a>
               ) : null}
             </div>

@@ -94,7 +94,7 @@ const PATHS: readonly Path[] = [
 ];
 
 const GROWTH: readonly { n: string; title: string; body: string }[] = [
-  { n: '1', title: 'Demo pilot', body: 'One process, automated and running, with the ROI beside it.' },
+  { n: '1', title: 'Demo pilot', body: 'One process, shown as the finished product, from a short AI interview.' },
   { n: '2', title: 'First department', body: 'The pilot’s leader gets the rest of their shortlist.' },
   { n: '3', title: 'Next leaders', body: 'We work with each leader in turn, or all at once.' },
   { n: '4', title: 'Company-wide', body: 'AI is how the work gets done, and your people can extend it.' },
@@ -104,9 +104,9 @@ const FAQS: readonly { q: string; a: string }[] = [
   {
     q: 'What exactly is a demo pilot?',
     a:
-      'One of your real processes, automated with Claude Code and running, with the ROI ' +
-      'case written beside it. It is how you decide whether to go further, on evidence, not ' +
-      'on a deck.',
+      'A presentation of how your finished application will look and work, made from a ' +
+      'short AI interview about one of your processes. You see it before you commit to ' +
+      'the full build.',
   },
   {
     q: 'Department by department, or company-wide?',

@@ -51,6 +51,16 @@ describe('clientDemoForOrg', () => {
     });
   });
 
+  it('ready with a product demo: "Open my demo" opens the presentation, not the operating demo (2026-12-11)', async () => {
+    mockFindOne.mockResolvedValue({ id: 'i-1' });
+    mockView.mockResolvedValue(view('ready', {
+      commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', productDemoUrl: 'https://x/cc/product-demo/', linkExpiresAt: 'T',
+    }));
+    expect(await clientDemoForOrg('org-A')).toEqual({
+      state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: null, demoUrl: 'https://x/cc/product-demo/', linkExpiresAt: 'T',
+    });
+  });
+
   it('a build with a Command Center but no demo is still "building" to the client, with no links', async () => {
     mockFindOne.mockResolvedValue({ id: 'i-1' });
     mockView.mockResolvedValue(view('ready', { commandCenterUrl: 'https://x/cc/', demoUrl: null, linkExpiresAt: 'T' }));

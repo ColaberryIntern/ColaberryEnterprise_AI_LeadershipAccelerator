@@ -44,6 +44,7 @@ function collectUpload(workspace) {
   add('index.html');
   walk('command-center');
   add('demo/demo-spec.json');
+  add('product-demo/index.html');
   return { files, skipped };
 }
 

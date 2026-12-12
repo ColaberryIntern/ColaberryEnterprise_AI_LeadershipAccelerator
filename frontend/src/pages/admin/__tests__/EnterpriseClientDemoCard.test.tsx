@@ -33,7 +33,20 @@ describe('EnterpriseClientDemoCard', () => {
   });
 
   it('a Command Center without a demo shows one button', () => {
-    expect(html({ state: 'ready', commandCenterUrl: 'https://x.test/cc/' })).not.toContain('Open demo');
+    const h = html({ state: 'ready', commandCenterUrl: 'https://x.test/cc/' });
+    expect(h).not.toContain('Open demo');
+    expect(h).not.toContain('Open product demo');
+  });
+
+  it('2026-12-11: a build that made the product demo shows all three', () => {
+    const h = html({
+      state: 'ready', commandCenterUrl: 'https://x.test/cc/', demoUrl: 'https://x.test/cc/demo/',
+      productDemoUrl: 'https://x.test/cc/product-demo/', linkExpiresAt: '2026-11-26T02:00:00Z',
+    });
+    expect(h).toContain('Open Command Center');
+    expect(h).toContain('href="https://x.test/cc/demo/"');
+    expect(h).toContain('href="https://x.test/cc/product-demo/"');
+    expect(h).toContain('Open product demo');
   });
 
   it('W41: a linked business account shows its link, name, people and status', () => {

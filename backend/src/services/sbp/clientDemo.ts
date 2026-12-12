@@ -35,6 +35,8 @@ export interface ClientDemoStatus {
   /** Relative paths under /api/platform-view/. Signed; mint fresh ones on every read, never store them. */
   command_center_url: string | null;
   demo_url: string | null;
+  /** The product demo (STORY-950), when the build made one. */
+  product_demo_url: string | null;
   link_expires_at: string | null;
 }
 
@@ -77,14 +79,14 @@ async function start(input: { understandingId: string }): Promise<ClientDemoStar
 
 /** For the client's page, the admin client view and the meeting brief. */
 export async function clientDemoStatus(understandingId: string, opts: { links?: boolean } = {}): Promise<ClientDemoStatus> {
-  const none: ClientDemoStatus = { state: 'none', project_id: null, command_center_url: null, demo_url: null, link_expires_at: null };
+  const none: ClientDemoStatus = { state: 'none', project_id: null, command_center_url: null, demo_url: null, product_demo_url: null, link_expires_at: null };
   const projectId = await projectOf(understandingId);
   if (!projectId) return none;
   const view = await platformBuildForPortal(projectId, opts);
   if (view) {
     return {
       state: view.state, project_id: projectId, command_center_url: view.command_center_url,
-      demo_url: view.demo_url, link_expires_at: view.link_expires_at,
+      demo_url: view.demo_url, product_demo_url: view.product_demo_url, link_expires_at: view.link_expires_at,
     };
   }
   // No run yet: the plan is still being written, or it stopped before a run could be queued.

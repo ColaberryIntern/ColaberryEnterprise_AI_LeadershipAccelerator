@@ -18,9 +18,10 @@ import { randomUUID } from 'crypto';
 import { QueryTypes, Transaction } from 'sequelize';
 import { sequelize } from '../../../config/database';
 import { getRun, transitionRun } from './runStore';
-import type { AcceptedUpload } from './uploadContract';
+import { PRODUCT_DEMO_UPLOAD_PATH, type AcceptedUpload } from './uploadContract';
 
-export type ArtifactKind = 'command_center' | 'demo';
+/** `product_demo` (STORY-950, 2026-12-11): the presentation, one self-contained HTML file. */
+export type ArtifactKind = 'command_center' | 'demo' | 'product_demo';
 
 export interface ActiveArtifact {
   version: number;
@@ -71,13 +72,14 @@ export interface SaveResult {
   duplicate: boolean;
   commandCenterVersion: number | null;
   demoVersion: number | null;
+  productDemoVersion: number | null;
 }
 
 export async function saveRunArtifacts(runId: string, upload: AcceptedUpload, costUsd: number | null): Promise<SaveResult> {
   return sequelize.transaction(async (t) => {
     const run = await getRun(runId, t, true);
     if (!run) throw new RunNotAcceptingUpload('run not found');
-    if (run.status === 'uploaded') return { duplicate: true, commandCenterVersion: null, demoVersion: null };
+    if (run.status === 'uploaded') return { duplicate: true, commandCenterVersion: null, demoVersion: null, productDemoVersion: null };
     if (run.status !== 'building' && run.status !== 'dispatched') {
       throw new RunNotAcceptingUpload(`run is ${run.status}, not building`);
     }
@@ -89,6 +91,10 @@ export async function saveRunArtifacts(runId: string, upload: AcceptedUpload, co
       projectId: run.project_id, kind: 'demo', runId, planVersion: run.plan_version,
       files: { 'demo/demo-spec.json': JSON.stringify(upload.demoSpec) }, bytes: upload.demoBytes,
     });
+    const productDemoVersion = upload.productDemo === null ? null : await insertVersion(t, {
+      projectId: run.project_id, kind: 'product_demo', runId, planVersion: run.plan_version,
+      files: { [PRODUCT_DEMO_UPLOAD_PATH]: upload.productDemo }, bytes: upload.productDemoBytes,
+    });
     /*
      * Problems come in two kinds now, and saying which is which is the whole point of this line.
      *
@@ -99,13 +105,18 @@ export async function saveRunArtifacts(runId: string, upload: AcceptedUpload, co
      * build read as a failed one.
      */
     const stored = upload.demoSpec !== null;
-    const detail = upload.demoProblems.length
+    const demoDetail = upload.demoProblems.length
       ? `${stored ? 'demo stored with problems' : 'demo not stored'}: ${upload.demoProblems.map((p) => p.problem).join('; ')}`
       : null;
+    // A refused product demo is reported beside the demo's problems, never as a failed run.
+    const productDetail = upload.productDemoProblems.length
+      ? `product demo not stored: ${upload.productDemoProblems.map((p) => p.problem).join('; ')}`
+      : null;
+    const detail = [demoDetail, productDetail].filter(Boolean).join(' | ') || null;
     await transitionRun(runId, ['building', 'dispatched'], 'uploaded', {
-      costUsd, errorDetail: detail, errorClass: detail && !stored ? 'DemoSpecInvalid' : null,
+      costUsd, errorDetail: detail, errorClass: demoDetail && !stored ? 'DemoSpecInvalid' : null,
     }, t);
-    return { duplicate: false, commandCenterVersion, demoVersion };
+    return { duplicate: false, commandCenterVersion, demoVersion, productDemoVersion };
   });
 }
 
@@ -121,6 +132,7 @@ export async function activeArtifact(projectId: string, kind: ArtifactKind): Pro
 export interface ArtifactSummary {
   command_center: { version: number; built_at: Date } | null;
   demo: { version: number; built_at: Date } | null;
+  product_demo: { version: number; built_at: Date } | null;
 }
 
 /** Versions only, never the files: the portal's project read calls this on every load. */
@@ -134,5 +146,5 @@ export async function activeArtifactSummary(projectId: string): Promise<Artifact
     const r = rows.find((x) => x.kind === k);
     return r ? { version: r.version, built_at: r.created_at } : null;
   };
-  return { command_center: pick('command_center'), demo: pick('demo') };
+  return { command_center: pick('command_center'), demo: pick('demo'), product_demo: pick('product_demo') };
 }

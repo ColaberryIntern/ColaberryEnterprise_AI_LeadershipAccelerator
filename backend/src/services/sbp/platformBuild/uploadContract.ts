@@ -4,7 +4,8 @@
  * The runner is a model with a shell. Whatever it uploads is untrusted until this module says
  * otherwise, and this module is the ONLY place that decides. It answers three questions:
  *
- *   1. Is every path one the platform will serve?   index.html, command-center/**, demo/demo-spec.json
+ *   1. Is every path one the platform will serve?   index.html, command-center/**, demo/demo-spec.json,
+ *                                                    product-demo/index.html
  *   2. Is every file a type nginx will route to us?  .html .css .js .json .md (see prompts.ts)
  *   3. Is it small enough, and is the demo a demo?   size caps, and the demo spec's own contract
  *
@@ -13,6 +14,9 @@
  * The Command Center is REQUIRED (no index.html means nothing to serve). The demo is OPTIONAL:
  * a run that built a good Command Center and a broken demo keeps the Command Center and reports
  * the demo's problems, because throwing away paid-for work to make a point helps nobody.
+ *
+ * The product demo (STORY-950, 2026-12-11) is optional on exactly the same terms: one
+ * self-contained HTML file, judged on its own, never able to sink the Command Center or the demo.
  */
 import { z } from 'zod';
 import { validateDemoSpecShape, visualFieldProblems, operatingModelFindings } from '../demoSpec/contract';
@@ -21,12 +25,18 @@ import { sampleTensionFindings } from '../demoSpec/sampleTension';
 /** Under nginx's 1 MB default body size once JSON-escaped; the runner checks the same number. */
 export const PLATFORM_BUILD_MAX_CC_BYTES = 700_000;
 export const PLATFORM_BUILD_MAX_DEMO_BYTES = 200_000;
+/**
+ * The product demo is one self-contained file. 250 KB keeps the whole upload under the runner's
+ * 900 KB ceiling: the largest Command Center built so far is ~203 KB and the largest demo ~158 KB.
+ */
+export const PLATFORM_BUILD_MAX_PRODUCT_DEMO_BYTES = 250_000;
 export const PLATFORM_BUILD_MAX_FILE_BYTES = 300_000;
 export const PLATFORM_BUILD_MAX_FILES = 80;
 
 export const CC_ENTRY_PATH = 'index.html';
 export const CC_DIR = 'command-center/';
 export const DEMO_SPEC_UPLOAD_PATH = 'demo/demo-spec.json';
+export const PRODUCT_DEMO_UPLOAD_PATH = 'product-demo/index.html';
 
 const ALLOWED_EXTENSIONS = /\.(html|css|js|json|md)$/;
 /** Lowercase letters, digits, dot, dash, underscore and forward slash. Nothing that needs decoding. */
@@ -51,6 +61,10 @@ export interface AcceptedUpload {
   demoBytes: number;
   /** Problems with the optional demo. The Command Center is still accepted. */
   demoProblems: UploadProblem[];
+  /** The optional product demo page, or null when none was uploaded or it was refused. */
+  productDemo: string | null;
+  productDemoBytes: number;
+  productDemoProblems: UploadProblem[];
 }
 
 export type UploadVerdict =
@@ -85,10 +99,11 @@ export function checkUpload(body: unknown): UploadVerdict {
   const commandCenter: Record<string, string> = {};
   let commandCenterBytes = 0;
   let demoRaw: string | null = null;
+  let productDemoRaw: string | null = null;
 
   for (const [path, content] of entries) {
     if (!isServablePath(path)) {
-      problems.push({ path, problem: 'not a path the platform serves (allowed: index.html, command-center/**, demo/demo-spec.json; .html .css .js .json .md)' });
+      problems.push({ path, problem: 'not a path the platform serves (allowed: index.html, command-center/**, demo/demo-spec.json, product-demo/index.html; .html .css .js .json .md)' });
       continue;
     }
     const size = byteLength(content);
@@ -97,8 +112,9 @@ export function checkUpload(body: unknown): UploadVerdict {
       continue;
     }
     if (path === DEMO_SPEC_UPLOAD_PATH) { demoRaw = content; continue; }
+    if (path === PRODUCT_DEMO_UPLOAD_PATH) { productDemoRaw = content; continue; }
     if (!isCommandCenterPath(path)) {
-      problems.push({ path, problem: 'outside index.html, command-center/ and demo/demo-spec.json' });
+      problems.push({ path, problem: 'outside index.html, command-center/, demo/demo-spec.json and product-demo/index.html' });
       continue;
     }
     commandCenter[path] = content;
@@ -161,5 +177,36 @@ export function checkUpload(body: unknown): UploadVerdict {
     }
   }
 
-  return { ok: true, accepted: { commandCenter, commandCenterBytes, demoSpec, demoBytes, demoProblems } };
+  const pd = checkProductDemo(productDemoRaw);
+  return {
+    ok: true,
+    accepted: {
+      commandCenter, commandCenterBytes, demoSpec, demoBytes, demoProblems,
+      productDemo: pd.html, productDemoBytes: pd.bytes, productDemoProblems: pd.problems,
+    },
+  };
+}
+
+/**
+ * The product demo, judged on its own. Absent is not a problem: a build that was not asked for
+ * one (the switch is off) uploads none. Refused, it is simply not stored; nothing else is lost.
+ *
+ * The two content rules are the two STORY-950 criteria a machine can check without a browser:
+ * a real HTML document, and no <img> element anywhere (Ali, 2026-12-10: their colors, never
+ * their logo, never an image, so impersonation is impossible rather than merely avoided).
+ */
+export function checkProductDemo(raw: string | null): { html: string | null; bytes: number; problems: UploadProblem[] } {
+  if (raw === null) return { html: null, bytes: 0, problems: [] };
+  const bytes = byteLength(raw);
+  const problems: UploadProblem[] = [];
+  if (bytes > PLATFORM_BUILD_MAX_PRODUCT_DEMO_BYTES) {
+    problems.push({ path: PRODUCT_DEMO_UPLOAD_PATH, problem: `product demo is ${bytes} bytes; the limit is ${PLATFORM_BUILD_MAX_PRODUCT_DEMO_BYTES}` });
+  }
+  if (!/<html[\s>]/i.test(raw)) {
+    problems.push({ path: PRODUCT_DEMO_UPLOAD_PATH, problem: 'product demo is not an HTML document' });
+  }
+  if (/<img[\s>/]/i.test(raw)) {
+    problems.push({ path: PRODUCT_DEMO_UPLOAD_PATH, problem: 'product demo contains an <img> element; draw everything as inline SVG' });
+  }
+  return problems.length ? { html: null, bytes, problems } : { html: raw, bytes, problems };
 }

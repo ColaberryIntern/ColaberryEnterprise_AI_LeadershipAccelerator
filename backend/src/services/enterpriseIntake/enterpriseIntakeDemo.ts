@@ -171,6 +171,8 @@ export interface ClientDemoView {
   message: string;
   commandCenterUrl: string | null;
   demoUrl: string | null;
+  /** The product demo (STORY-950): the presentation of what the client is getting. 2026-12-11. */
+  productDemoUrl: string | null;
   linkExpiresAt: string | null;
 }
 
@@ -185,11 +187,19 @@ const REASON_WORDS: Record<Refusal, string> = {
   failed: 'The build could not be started.',
 };
 
+/** The admin's one-line summary of which surfaces a finished build produced. */
+export function readyMessage(demo: boolean, productDemo: boolean): string {
+  if (demo && productDemo) return 'The Command Center, demo and product demo are ready to show.';
+  if (demo) return 'The Command Center and demo are ready to show.';
+  if (productDemo) return 'The Command Center and product demo are ready. The demo page did not build.';
+  return 'The Command Center is ready. The demo page did not build.';
+}
+
 /** What to show a person about this client's demo. Reads fresh links every time. Never throws. */
 /** links: false (EI2's GET .../links) answers the state and its message with no signed link minted. */
 export async function clientDemoView(i: EnterpriseIntake, now = new Date(), opts: { links?: boolean } = {}): Promise<ClientDemoView> {
   const view = (state: ClientDemoView['state'], message: string): ClientDemoView =>
-    ({ state, message, commandCenterUrl: null, demoUrl: null, linkExpiresAt: null });
+    ({ state, message, commandCenterUrl: null, demoUrl: null, productDemoUrl: null, linkExpiresAt: null });
   if (!i.understanding_id || !i.interviewed_at) return view('no_interview', 'It starts when the AI interview is finished.');
   try {
     const s = await clientDemoStatus(i.understanding_id, opts);
@@ -199,9 +209,10 @@ export async function clientDemoView(i: EnterpriseIntake, now = new Date(), opts
       case 'failed': return view('failed', 'The build started but did not finish. It is not tried again automatically.');
       case 'ready': return {
         state: 'ready',
-        message: s.demo_url ? 'The Command Center and demo are ready to show.' : 'The Command Center is ready. The demo page did not build.',
+        message: readyMessage(Boolean(s.demo_url), Boolean(s.product_demo_url)),
         commandCenterUrl: s.command_center_url ? `${SITE}${s.command_center_url}` : null,
         demoUrl: s.demo_url ? `${SITE}${s.demo_url}` : null,
+        productDemoUrl: s.product_demo_url ? `${SITE}${s.product_demo_url}` : null,
         linkExpiresAt: s.link_expires_at,
       };
       default:
