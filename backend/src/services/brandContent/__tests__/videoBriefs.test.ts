@@ -261,7 +261,9 @@ describe('script approval (BCE-41)', () => {
 
   it('an approval for a script Ali did not read is refused (StaleScript), and nothing is released', async () => {
     const { store, avatarId } = await written();
+    const write = jest.spyOn(store, 'approve');
     await expect(approveScript(BRAND, avatarId, scriptHash('some other words'), ALI, store)).rejects.toMatchObject({ status: 409, errorClass: 'StaleScript' });
+    expect(write).not.toHaveBeenCalled(); // refused before any write, not only by the store's guard
     expect((await store.get(BRAND, avatarId))!.status).toBe('waiting_on_ali');
   });
 
