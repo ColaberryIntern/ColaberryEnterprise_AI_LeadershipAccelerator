@@ -1,5 +1,5 @@
 /**
- * enterpriseClientPortalDemo - the client's own view of their Command Center and demo (W40).
+ * enterpriseClientPortalDemo - the client's own view of their demo (W40; Command Center admin-only since 2026-12-11).
  *
  * Shown on /portal/company to the signed-in owner or manager of the business account that W38
  * linked to their intake. The org comes from the authenticated session (requireOrgManager), never
@@ -28,11 +28,15 @@ export interface PortalClientDemo {
 const say = (state: PortalClientDemo['state'], message: string): PortalClientDemo =>
   ({ state, message, commandCenterUrl: null, demoUrl: null, linkExpiresAt: null });
 
+// 2026-12-11 (Ali, on the client emails: "No command center talk - just demo"; then "go with your
+// recommendation" for the site): the client sees ONE thing, their demo, a presentation of how the
+// finished product will look and work. The Command Center link stays on the admin page only, so
+// commandCenterUrl is always null here, and "ready" needs a demo, the same rule as the ready email.
 export const PORTAL_WORDS = {
-  waiting: 'Your Command Center and demo are built after your AI interview.',
-  building: 'We are building your Command Center and demo now. This page will show them when they are ready.',
-  ready: 'Your Command Center and demo are ready.',
-  unavailable: 'Your Command Center and demo are being prepared. We will be in touch.',
+  waiting: 'Your demo is built after your AI interview.',
+  building: 'We are building your demo now. This page will show it when it is ready.',
+  ready: 'Your demo is ready: a presentation of how your finished product will look and work.',
+  unavailable: 'Your demo is being prepared. We will be in touch.',
 } as const;
 
 /** One intake's demo, in client words. Throws on a lookup failure; callers decide what to show. */
@@ -40,7 +44,8 @@ export async function portalDemoFor(intake: EnterpriseIntake, now = new Date()):
   const v = await clientDemoView(intake, now);
   switch (v.state) {
     case 'ready':
-      return { state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: v.commandCenterUrl, demoUrl: v.demoUrl, linkExpiresAt: v.linkExpiresAt };
+      if (!v.demoUrl) return say('building', PORTAL_WORDS.building);
+      return { state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: null, demoUrl: v.demoUrl, linkExpiresAt: v.linkExpiresAt };
     case 'no_interview':
       return say('waiting', PORTAL_WORDS.waiting);
     case 'waiting':

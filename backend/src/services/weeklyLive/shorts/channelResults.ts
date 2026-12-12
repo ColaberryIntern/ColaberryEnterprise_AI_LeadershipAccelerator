@@ -172,12 +172,17 @@ export function configuredChannelId(): string | null {
   return isChannelId(v) ? v : null;
 }
 
-export interface ChannelResultsDeps { get?: ApiGet; now?: number }
+export interface ChannelResultsDeps {
+  get?: ApiGet;
+  now?: number;
+  /** How a video id becomes the role it was planned as. Omitted, every Short comes back unrecorded. */
+  roleOf?: RoleLookup;
+}
 export interface ChannelResults extends Breakdown { channelId: string; readAt: string; lines: string[] }
 
 /** The read as a caller wants it: the breakdown, the sentences, and when it was read. */
 export async function runChannelResults(input: { channelId: string } & ReadOptions, deps: ChannelResultsDeps = {}): Promise<ChannelResults> {
-  const { get = youtubeGet, now = Date.now() } = deps;
-  const breakdown = await readChannelResults(input.channelId, get, now, input);
+  const { get = youtubeGet, now = Date.now(), roleOf = NONE } = deps;
+  const breakdown = await readChannelResults(input.channelId, get, now, input, roleOf);
   return { ...breakdown, channelId: input.channelId, readAt: new Date(now).toISOString(), lines: resultLines(breakdown) };
 }

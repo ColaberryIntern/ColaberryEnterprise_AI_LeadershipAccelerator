@@ -24,14 +24,26 @@
  *   2. Structure (timeline/cardCompletenessGate.ts) — is what it produced
  *      actually a whole card? Necessary because a derailed generation sometimes
  *      closes the JSON tidily and still reports `finish_reason: "stop"`.
- * A failure of either gets exactly ONE retry with double the headroom. Bounded on
- * purpose — unbounded retry loops are prohibited (CLAUDE.md, Stall Detection).
- * This path is a nightly cron with nobody waiting on it, which is why it spends a
- * retry where the student-facing card path deliberately does not.
+ * A failure of either gets exactly ONE retry. Bounded on purpose — unbounded retry
+ * loops are prohibited (CLAUDE.md, Stall Detection). This path is a nightly cron with
+ * nobody waiting on it, which is why it spends a retry where the student-facing card
+ * path deliberately does not.
+ *
+ * THE RETRY IS NOT THE SAME REQUEST (RND-28)
+ * It was, and that was a defect. Both gates got the identical prompt with double the
+ * token budget, which is the right remedy for gate 1 and the wrong one for gate 2. Over
+ * 48 hours production logged 7 structure retries and 6 hard failures, all of them
+ * `stop_reason: "stop"` with `missing_marker:confidence`: the model finished cleanly and
+ * just never wrote the footer. More room cannot fix that, and asking the same question
+ * twice mostly gets the same answer. A structure retry now carries a correction note
+ * naming what was missing (timeline/cardCorrectionNotes.ts). It keeps the doubled budget
+ * too, not because headroom was the cause but because a corrected card is strictly longer
+ * than the rejected one. A truncation retry is unchanged: bigger budget, same prompt.
  */
 import { getInstrumentedOpenAI } from '../openaiInstrumented';
 import { stopReasonOf, isRetryableStop, COMPLETE_STOP_REASON } from '../llm/stopReason';
 import { checkCardCompleteness } from '../timeline/cardCompletenessGate';
+import { correctionNoteFor } from '../timeline/cardCorrectionNotes';
 
 /** First attempt's ceiling — the historical value, kept so cost does not move for healthy cards. */
 export const INTEL_CARD_MAX_TOKENS = 1600;
@@ -100,16 +112,36 @@ function logIncomplete(
  */
 export async function generateIntelCardContent(args: IntelCardGenerationArgs): Promise<IntelCardContent | null> {
   const { slug, label, resolvedPrompt, fallbackTitle, workflowId, model } = args;
-  const messages = [
+  const baseMessages = [
     { role: 'system' as const, content: `You render the "${label}" intelligence card into the exact content a reader sees. Return STRICT json.` },
     { role: 'user' as const, content: `${USER_INSTRUCTION}\n\nInstruction:\n${resolvedPrompt}` },
   ];
 
   const budgets = [INTEL_CARD_MAX_TOKENS, INTEL_CARD_MAX_TOKENS_RETRY];
 
+  /**
+   * Set only when gate 2 rejected the previous attempt AND the verdict named something
+   * actionable. Carries the model's own output back to it with the correction, so the
+   * retry is a revision rather than a re-roll. Null means "retry unchanged", which is
+   * what a truncation wants.
+   */
+  let correction: { priorJson: string; note: string } | null = null;
+
   for (let attempt = 0; attempt < budgets.length; attempt += 1) {
+    // The retry keeps the doubled budget even when the cause was structure rather than
+    // truncation. Headroom is not why it failed, but a corrected card is strictly LONGER
+    // than the one that was rejected - it carries everything it sent before plus what it
+    // left out - so handing it the original ceiling would invite a truncation on the way
+    // to fixing a structure failure.
     const max_tokens = budgets[attempt];
     const isLastAttempt = attempt === budgets.length - 1;
+    const messages = correction
+      ? [
+          ...baseMessages,
+          { role: 'assistant' as const, content: correction.priorJson },
+          { role: 'user' as const, content: correction.note },
+        ]
+      : baseMessages;
 
     let res: any; // any: the SDK response envelope; only the fields below are read.
     try {
@@ -163,13 +195,24 @@ export async function generateIntelCardContent(args: IntelCardGenerationArgs): P
       }));
     }
     if (!verdict.ok) {
+      const note = isLastAttempt ? null : correctionNoteFor(verdict.failures, slug);
       logIncomplete(
         isLastAttempt ? 'intel_card_incomplete' : 'intel_card_incomplete_retrying',
         isLastAttempt ? 'error' : 'warn',
         args,
-        { reason: 'structure', stop_reason: stop, max_tokens, failures: verdict.failures },
+        {
+          reason: 'structure', stop_reason: stop, max_tokens, failures: verdict.failures,
+          // Visible in the logs so the next person can tell an INFORMED retry from a
+          // blind one without reading this file.
+          retry_corrected: Boolean(note),
+        },
       );
-      if (!isLastAttempt) continue;
+      if (!isLastAttempt) {
+        correction = note
+          ? { priorJson: res.choices?.[0]?.message?.content || '{}', note }
+          : null;
+        continue;
+      }
       return null;
     }
 

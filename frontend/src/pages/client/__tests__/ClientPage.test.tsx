@@ -88,11 +88,11 @@ describe('ClientPage', () => {
     const text = container.textContent || '';
     expect(text).toContain('Brightline Freight');
     expect(hrefs()).toEqual(expect.arrayContaining([
-      ['Open Command Center', 'https://x/cc/'],
-      ['Open demo', 'https://x/cc/demo/'],
+      ['Open my demo', 'https://x/cc/demo/'],
       ['Join link', 'https://meet.example/abc'],
       ['Open the training', '/portal/today'],
     ]));
+    expect(hrefs().map((h) => h[0])).not.toContain('Open Command Center');
     expect(text).toContain('Wed, Dec 2, 10:00 AM CT');
     expect(text).toContain('1,040');
     expect(text).toContain('Dispatchers re-key orders.');
