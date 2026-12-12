@@ -8,6 +8,9 @@
  * class is the one on that room whose run overlaps the class window most.
  */
 
+/** Every Weekly Live class runs on Ali's one personal room; also used by brand transcripts (BE5.2). */
+export const weeklyLiveRoomId = (): string => process.env.WEEKLY_LIVE_ZOOM_ROOM_ID || '8563379136';
+
 export const MAX_ATTEMPTS = 3;
 /** Zoom finishes the MP4 first and the transcript later. Wait this long for it, then post the video alone. */
 export const TRANSCRIPT_WAIT_MS = 6 * 60 * 60 * 1000;

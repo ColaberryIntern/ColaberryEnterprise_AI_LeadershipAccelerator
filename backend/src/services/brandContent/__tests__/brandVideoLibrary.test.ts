@@ -203,8 +203,11 @@ describe('videoRowOf (the real model shape)', () => {
     expect(row).toMatchObject({ kind: 'link', source_url: 'https://youtu.be/x', tags: ['video'], duration_ms: null });
   });
 
-  it('a row with no readable timestamp gives an empty string, never a thrown RangeError', () => {
+  it('a row with no readable timestamp gives an empty string, never a thrown RangeError, and logs ContractViolation', () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(videoRowOf({ get: () => ({ id: 'x', kind: 'file', mime_type: 'video/mp4', tags: [], metadata: {}, createdAt: 'not a date' }) }).created_at).toBe('');
+    expect(JSON.parse(spy.mock.calls[0][0])).toMatchObject({ event: 'brand_video_created_at_unreadable', error_class: 'ContractViolation', context: { video_id: 'x' } });
+    spy.mockRestore();
   });
 });
 

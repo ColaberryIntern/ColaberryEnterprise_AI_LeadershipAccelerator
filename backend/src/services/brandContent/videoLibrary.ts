@@ -254,12 +254,17 @@ export async function linkSessionRecordings(
 const ROW_ATTRS = ['id', 'kind', 'source_url', 'original_filename', 'mime_type', 'duration_ms', 'tags', 'alt_text', 'metadata', 'createdAt'];
 export function videoRowOf(a: { get(o: { plain: true }): unknown }): VideoRow {
   const p = a.get({ plain: true }) as Record<string, unknown>;
+  const created = createdAtIso(p);
+  if (created === null) {
+    // The list still answers; the gap is logged with a class instead of passing silently (BE5.1 grade, C5).
+    console.error(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'brand_content', event: 'brand_video_created_at_unreadable', outcome: 'partial', error_class: 'ContractViolation', context: { video_id: String(p.id) } }));
+  }
   return {
     id: String(p.id), kind: p.kind as 'file' | 'link', source_url: (p.source_url as string) ?? null,
     original_filename: (p.original_filename as string) ?? null, mime_type: String(p.mime_type),
     duration_ms: p.duration_ms == null ? null : Number(p.duration_ms), tags: (p.tags as string[]) ?? [],
     alt_text: (p.alt_text as string) ?? null, metadata: (p.metadata as Record<string, unknown>) ?? {},
-    created_at: createdAtIso(p) ?? '',
+    created_at: created ?? '',
   };
 }
 

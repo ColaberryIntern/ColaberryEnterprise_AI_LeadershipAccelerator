@@ -100,6 +100,7 @@ export const sequelizeSeedRepo: SeedRepo = {
       await del('brand_content_programs', 'DELETE FROM brand_content_programs WHERE brand_id = :brandId');
       await del('brand_ai_usage', 'DELETE FROM brand_ai_usage WHERE brand_id = :brandId');
       await del('content_approval_digests', 'DELETE FROM content_approval_digests WHERE brand_id = :brandId'); // BE4.2; action tokens go with their slots (ON DELETE CASCADE)
+      await del('media_transcripts', 'DELETE FROM media_transcripts WHERE brand_id = :brandId'); // BE5.2
       await del('brand_governance_rules', 'DELETE FROM brand_governance_rules WHERE brand_id = :brandId');
       await del('brands', 'DELETE FROM brands WHERE id = :brandId');
       return removed;

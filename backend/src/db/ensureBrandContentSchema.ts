@@ -10,6 +10,7 @@ import { sequelize } from '../config/database';
  * - content_plan_slots: one row per planned slot. UNIQUE (brand_id, local_date, slot_key) is the
  *   idempotency key that lets the planner run twice and produce the same plan (NF-1).
  * - brand_ai_usage: drafting and transcription spend per brand per day, for the daily cap (NF-6).
+ * - media_transcripts (BE5.2): one transcript per media asset with timed segments, provider and status.
  *
  * Why not weekly_live_content_pieces: that table is in use for the four weekly Shorts and is keyed
  * (session_id, piece_key), which cannot hold a per-brand, per-day plan (REPO_FACTS.md).
@@ -119,6 +120,25 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_content_approval_digests_brand_date ON content_approval_digests (brand_id, digest_date)`,
+  // BE5.2 (BCE-11): one transcript per media asset, reused by clips and drafts. Zoom VTT for Monday sessions, whisper-1 for
+  // uploads (M0 Q5). queued and running rows are worked by the BrandTranscripts cron; failed rows are retried by hand.
+  `CREATE TABLE IF NOT EXISTS media_transcripts (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     brand_id UUID NOT NULL REFERENCES brands(id),
+     media_asset_id UUID NOT NULL REFERENCES media_assets(id),
+     provider VARCHAR(16) NOT NULL CHECK (provider IN ('zoom_vtt', 'whisper', 'none')),
+     status VARCHAR(16) NOT NULL CHECK (status IN ('queued', 'running', 'done', 'failed', 'needs_setup', 'unavailable', 'paused_cap')),
+     segments JSONB NOT NULL DEFAULT '[]'::jsonb,
+     text TEXT NOT NULL DEFAULT '',
+     duration_s NUMERIC(10,2),
+     error_class VARCHAR(64),
+     attempts SMALLINT NOT NULL DEFAULT 0,
+     started_at TIMESTAMPTZ,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_media_transcripts_asset ON media_transcripts (media_asset_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_media_transcripts_status ON media_transcripts (status, updated_at)`,
 ];
 
 const REQUIRED_COLUMNS: Record<string, string[]> = {
@@ -128,6 +148,7 @@ const REQUIRED_COLUMNS: Record<string, string[]> = {
   brand_ai_usage: ['id', 'brand_id', 'usage_date', 'kind', 'cost_usd'],
   brand_content_action_tokens: ['id', 'slot_id', 'revision', 'action', 'token_hash', 'expires_at', 'used_at'],
   content_approval_digests: ['id', 'brand_id', 'digest_date', 'sent_at', 'item_ids'],
+  media_transcripts: ['id', 'brand_id', 'media_asset_id', 'provider', 'status', 'segments', 'attempts'],
 };
 
 export const REQUIRED_INDEXES = [
@@ -136,6 +157,7 @@ export const REQUIRED_INDEXES = [
   'uq_brand_ai_usage_brand_date_kind',
   'uq_brand_content_action_tokens_hash',
   'uq_content_approval_digests_brand_date',
+  'uq_media_transcripts_asset',
 ];
 
 export interface BrandContentSchemaResult {

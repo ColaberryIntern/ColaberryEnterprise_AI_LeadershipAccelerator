@@ -20,6 +20,10 @@ jest.mock('../../brandContent/missedSlot', () => ({
   runMissedSlots: jest.fn().mockResolvedValue([]),
   defaultMissedDeps: jest.fn(() => ({ marker: 'missed' })),
 }));
+jest.mock('../../brandContent/mediaTranscripts', () => ({
+  runTranscripts: jest.fn().mockResolvedValue({}),
+  defaultTranscriptDeps: jest.fn(() => ({ marker: 'transcripts' })),
+}));
 jest.mock('../../brandContent/drafter', () => ({
   runBrandDrafter: jest.fn().mockResolvedValue({}),
   defaultDrafterDeps: jest.fn(() => ({ marker: 'drafter' })),
@@ -36,11 +40,13 @@ import { runBrandPlanner } from '../../brandContent/plannerJob';
 import { runBrandDrafter } from '../../brandContent/drafter';
 import { runApprovalDigest } from '../../brandContent/approvalDigest';
 import { runMissedSlots } from '../../brandContent/missedSlot';
+import { runTranscripts } from '../../brandContent/mediaTranscripts';
 import {
   registerBrandContentCrons, BRAND_LINKEDIN_HEALTH_AGENT, BRAND_LINKEDIN_HEALTH_SCHEDULE,
   BRAND_IDEA_SOURCES_AGENT, BRAND_IDEA_SOURCES_SCHEDULE,
   BRAND_PLANNER_WEEKLY_AGENT, BRAND_PLANNER_WEEKLY_SCHEDULE, BRAND_PLANNER_DAILY_AGENT, BRAND_PLANNER_DAILY_SCHEDULE,
   BRAND_APPROVAL_DIGEST_AGENT, BRAND_APPROVAL_DIGEST_SCHEDULE, BRAND_MISSED_SLOT_AGENT, BRAND_MISSED_SLOT_SCHEDULE,
+  BRAND_TRANSCRIPTS_AGENT, BRAND_TRANSCRIPTS_SCHEDULE,
 } from '../brandContentCrons';
 
 /** BE1.5: the LinkedIn health cron exists only while the engine's flag is on, fires 8:05 AM Central, and is pausable. */
@@ -56,6 +62,7 @@ beforeEach(() => {
   (runBrandDrafter as jest.Mock).mockClear();
   (runApprovalDigest as jest.Mock).mockClear();
   (runMissedSlots as jest.Mock).mockClear();
+  (runTranscripts as jest.Mock).mockClear();
   (instrumentCronJob as jest.Mock).mockClear();
 });
 
@@ -71,7 +78,7 @@ it('flag off: nothing is scheduled and one disabled line (surface crons) is logg
 
 it('flag on: daily 8:05 AM Central, and a tick runs the health job under its registry name', async () => {
   expect(registerBrandContentCrons(ON)).toBe(true);
-  expect(cron.schedule).toHaveBeenCalledTimes(6); // BE4.2 approval digest, BE4.3 missed slot
+  expect(cron.schedule).toHaveBeenCalledTimes(7); // BE4.2 approval digest, BE4.3 missed slot, BE5.2 transcripts
   const [expr, fn, opts] = (cron.schedule as jest.Mock).mock.calls[0];
   expect(expr).toBe('5 8 * * *');
   expect(expr).toBe(BRAND_LINKEDIN_HEALTH_SCHEDULE);
@@ -143,13 +150,14 @@ it.each([
 });
 
 it('the registry rows name the same agents and the byte-identical schedules', () => {
-  expect(BRAND_CONTENT_ENTRIES).toHaveLength(6);
+  expect(BRAND_CONTENT_ENTRIES).toHaveLength(7);
   expect(BRAND_CONTENT_ENTRIES[0]).toMatchObject({ agent_name: BRAND_LINKEDIN_HEALTH_AGENT, trigger_type: 'cron', schedule: BRAND_LINKEDIN_HEALTH_SCHEDULE });
   expect(BRAND_CONTENT_ENTRIES[1]).toMatchObject({ agent_name: BRAND_IDEA_SOURCES_AGENT, trigger_type: 'cron', schedule: BRAND_IDEA_SOURCES_SCHEDULE });
   expect(BRAND_CONTENT_ENTRIES[2]).toMatchObject({ agent_name: BRAND_PLANNER_WEEKLY_AGENT, trigger_type: 'cron', schedule: BRAND_PLANNER_WEEKLY_SCHEDULE });
   expect(BRAND_CONTENT_ENTRIES[3]).toMatchObject({ agent_name: BRAND_PLANNER_DAILY_AGENT, trigger_type: 'cron', schedule: BRAND_PLANNER_DAILY_SCHEDULE });
   expect(BRAND_CONTENT_ENTRIES[4]).toMatchObject({ agent_name: BRAND_APPROVAL_DIGEST_AGENT, trigger_type: 'cron', schedule: BRAND_APPROVAL_DIGEST_SCHEDULE });
   expect(BRAND_CONTENT_ENTRIES[5]).toMatchObject({ agent_name: BRAND_MISSED_SLOT_AGENT, trigger_type: 'cron', schedule: BRAND_MISSED_SLOT_SCHEDULE });
+  expect(BRAND_CONTENT_ENTRIES[6]).toMatchObject({ agent_name: BRAND_TRANSCRIPTS_AGENT, trigger_type: 'cron', schedule: BRAND_TRANSCRIPTS_SCHEDULE });
 });
 
 it('BE4.3 missed-slot cron: every 5 minutes Central, the tick runs the job under its registry name, a failure is logged', async () => {
@@ -174,7 +182,7 @@ it('BE4.3 missed-slot cron: every 5 minutes Central, the tick runs the job under
 
 it('BE4.2 digest cron: every 15 minutes Central, the tick runs the digest under its registry name, a failure is logged', async () => {
   registerBrandContentCrons(ON);
-  expect(cron.schedule).toHaveBeenCalledTimes(6);
+  expect(cron.schedule).toHaveBeenCalledTimes(7);
   const [expr, fn, opts] = (cron.schedule as jest.Mock).mock.calls[4];
   expect(expr).toBe('*/15 * * * *');
   expect(expr).toBe(BRAND_APPROVAL_DIGEST_SCHEDULE);
@@ -200,4 +208,24 @@ it('the scheduler registers it with one void import as the LAST line of start, a
     + "  void import('./scheduling/brandContentCrons').then((m) => m.registerBrandContentCrons()); // BE1.5: Brand Content Engine (only while its flag is on)\n}",
   );
   expect(src('agentRegistrySeed.ts')).toContain('...BRAND_CONTENT_ENTRIES,');
+});
+
+it('BE5.2 transcripts cron: every 10 minutes Central, the tick runs the transcript job under its registry name, a failure is logged', async () => {
+  registerBrandContentCrons(ON);
+  const [expr, fn, opts] = (cron.schedule as jest.Mock).mock.calls[6];
+  expect(expr).toBe('*/10 * * * *');
+  expect(expr).toBe(BRAND_TRANSCRIPTS_SCHEDULE);
+  expect(opts).toEqual({ timezone: 'America/Chicago' });
+  fn();
+  await settle();
+  expect(instrumentCronJob).toHaveBeenCalledWith(BRAND_TRANSCRIPTS_AGENT, expect.any(Function));
+  expect(runTranscripts).toHaveBeenCalledWith({ marker: 'transcripts' });
+  expect(runMissedSlots).not.toHaveBeenCalled();
+
+  (instrumentCronJob as jest.Mock).mockImplementationOnce(() => Promise.reject(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' })));
+  const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  expect(() => fn()).not.toThrow();
+  await settle();
+  expect(JSON.parse(spy.mock.calls[0][0])).toMatchObject({ event: 'brand_transcripts_cron_failed', outcome: 'failure', error_class: 'SequelizeConnectionError' });
+  spy.mockRestore();
 });

@@ -3,6 +3,7 @@ import { requireAdmin } from '../../middlewares/authMiddleware';
 import { makeQueueRouter, type QueueAccess } from '../brandContentQueueRouter';
 import { makeIdeasRouter } from '../brandContentIdeasRouter';
 import { makeVideosRouter } from '../brandContentVideosRouter';
+import { makeTranscriptsRouter } from '../brandContentTranscriptsRouter';
 import { defaultPermission, type PermissionCheck } from './brandContentProgramRoutes';
 
 /**
@@ -35,5 +36,6 @@ export function brandContentQueueRoutes(access: QueueAccess = adminQueueAccess()
   const router = makeQueueRouter('/api/admin/marketing/brand-content/queue', requireAdmin, access, 'admin');
   router.use(makeIdeasRouter('/api/admin/marketing/brand-content/ideas', requireAdmin, access, 'admin')); // BE3.1, same approver rule
   router.use(makeVideosRouter('/api/admin/marketing/brand-content/videos', requireAdmin, access, 'admin')); // BE5.1, same approver rule
+  router.use(makeTranscriptsRouter('/api/admin/marketing/brand-content/videos', requireAdmin, access, 'admin')); // BE5.2
   return router;
 }

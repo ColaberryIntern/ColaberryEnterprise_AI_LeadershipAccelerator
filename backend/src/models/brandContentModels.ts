@@ -204,3 +204,39 @@ BrandContentApprovalDigest.init(
   },
   { sequelize, tableName: 'content_approval_digests', timestamps: true, createdAt: 'created_at', updatedAt: false },
 );
+
+/** One transcript per media asset (BE5.2). Unique media_asset_id; segments are [{ start_s, end_s, speaker, text }]. */
+export class MediaTranscript extends Model {
+  declare id: string;
+  declare brand_id: string;
+  declare media_asset_id: string;
+  declare provider: 'zoom_vtt' | 'whisper' | 'none';
+  declare status: 'queued' | 'running' | 'done' | 'failed' | 'needs_setup' | 'unavailable' | 'paused_cap';
+  declare segments: Array<{ start_s: number; end_s: number; speaker: string | null; text: string }>;
+  declare text: string;
+  declare duration_s: string | null;
+  declare error_class: string | null;
+  declare attempts: number;
+  declare started_at: Date | null;
+  declare created_at: Date;
+  declare updated_at: Date;
+}
+
+MediaTranscript.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    brand_id: { type: DataTypes.UUID, allowNull: false },
+    media_asset_id: { type: DataTypes.UUID, allowNull: false },
+    provider: { type: DataTypes.STRING(16), allowNull: false },
+    status: { type: DataTypes.STRING(16), allowNull: false },
+    segments: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    text: { type: DataTypes.TEXT, allowNull: false, defaultValue: '' },
+    duration_s: { type: DataTypes.DECIMAL(10, 2), allowNull: true },
+    error_class: { type: DataTypes.STRING(64), allowNull: true },
+    attempts: { type: DataTypes.SMALLINT, allowNull: false, defaultValue: 0 },
+    started_at: { type: DataTypes.DATE, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, tableName: 'media_transcripts', timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at' },
+);
