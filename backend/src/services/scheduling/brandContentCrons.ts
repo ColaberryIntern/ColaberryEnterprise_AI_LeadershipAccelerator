@@ -18,7 +18,8 @@ import { whenBrandContentEnabled } from '../brandContent/flag';
  * BrandPlannerWeekly, Friday 3:00 PM Central, and BrandPlannerDaily, 5:30 AM Central (BE3.3): plan next
  * week's 14 slots, then fill newly opened ones (services/brandContent/plannerJob.ts). Idempotent: every
  * slot and idea write is guarded. Each run then drafts the planned slots (BE3.4, services/brandContent/drafter.ts),
- * stopping at the brand's daily AI cap.
+ * stopping at the brand's daily AI cap. The daily run also does the backlog pass (BE5.4, backlogPass.ts) between
+ * planning and drafting, and plans once more when it queued evergreen clips.
  *
  * BrandApprovalDigest, every 15 minutes (BE4.2): sends each enabled brand's evening email with tomorrow's posts on
  * the first tick at or after its digest_time_local (default 6:00 PM Central). Idempotent: one row per brand per
@@ -80,6 +81,8 @@ export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env):
       instrumentCronJob('BrandPlannerDaily', async () => {
         const { runBrandPlanner, defaultPlannerDeps } = await import('../brandContent/plannerJob');
         await runBrandPlanner('daily', defaultPlannerDeps());
+        const { runBacklogPass } = await import('../brandContent/backlogPass');
+        if ((await runBacklogPass()).queued > 0) await runBrandPlanner('daily', defaultPlannerDeps()); // BE5.4: place them
         const { runBrandDrafter, defaultDrafterDeps } = await import('../brandContent/drafter');
         await runBrandDrafter(defaultDrafterDeps()); // BE3.4: draft what was just planned
       }).catch((err) => {

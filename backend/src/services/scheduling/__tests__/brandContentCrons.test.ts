@@ -28,6 +28,9 @@ jest.mock('../../brandContent/clipProduce', () => ({
   runClipCuts: jest.fn().mockResolvedValue({}),
   defaultProduceDeps: jest.fn(() => ({ marker: 'cuts' })),
 }));
+jest.mock('../../brandContent/backlogPass', () => ({
+  runBacklogPass: jest.fn().mockResolvedValue({ queued: 0 }),
+}));
 jest.mock('../../brandContent/drafter', () => ({
   runBrandDrafter: jest.fn().mockResolvedValue({}),
   defaultDrafterDeps: jest.fn(() => ({ marker: 'drafter' })),
@@ -42,6 +45,7 @@ import { BRAND_CONTENT_ENTRIES } from '../../agentRegistry/brandContentAgents';
 import { runBrandIdeaSources } from '../../brandContent/ideaSourcesJob';
 import { runBrandPlanner } from '../../brandContent/plannerJob';
 import { runBrandDrafter } from '../../brandContent/drafter';
+import { runBacklogPass } from '../../brandContent/backlogPass';
 import { runApprovalDigest } from '../../brandContent/approvalDigest';
 import { runMissedSlots } from '../../brandContent/missedSlot';
 import { runTranscripts } from '../../brandContent/mediaTranscripts';
@@ -145,6 +149,8 @@ it.each([
   expect(runBrandDrafter).toHaveBeenCalledWith({ marker: 'drafter' }); // BE3.4: drafts follow the plan in the same run
   expect((runBrandPlanner as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan((runBrandDrafter as jest.Mock).mock.invocationCallOrder[0]);
   expect(runBrandIdeaSources).not.toHaveBeenCalled();
+  expect(runBacklogPass).toHaveBeenCalledTimes(mode === 'daily' ? 1 : 0); // BE5.4: the backlog pass is the daily run's
+  (runBacklogPass as jest.Mock).mockClear();
 
   (instrumentCronJob as jest.Mock).mockImplementationOnce(() => Promise.reject(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' })));
   const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -237,3 +243,22 @@ it('BE5.2 transcripts cron: every 10 minutes Central, the tick runs the transcri
   expect(JSON.parse(spy.mock.calls[0][0])).toMatchObject({ event: 'brand_transcripts_cron_failed', outcome: 'failure', error_class: 'SequelizeConnectionError' });
   spy.mockRestore();
 });
+
+it('BE5.4: the daily tick plans, runs the backlog pass, plans again only when it queued clips, then drafts', async () => {
+  registerBrandContentCrons(ON);
+  const [, fn] = (cron.schedule as jest.Mock).mock.calls[3];
+  (runBrandPlanner as jest.Mock).mockClear();
+  (runBacklogPass as jest.Mock).mockClear().mockResolvedValueOnce({ queued: 2 });
+  fn();
+  await settle();
+  expect(runBrandPlanner).toHaveBeenCalledTimes(2);
+  const order = (m: unknown) => (m as jest.Mock).mock.invocationCallOrder;
+  expect(order(runBrandPlanner)[0]).toBeLessThan(order(runBacklogPass)[0]);
+  expect(order(runBacklogPass)[0]).toBeLessThan(order(runBrandPlanner)[1]);
+  expect(order(runBrandPlanner)[1]).toBeLessThan(order(runBrandDrafter)[order(runBrandDrafter).length - 1]);
+  (runBrandPlanner as jest.Mock).mockClear();
+  fn();
+  await settle();
+  expect(runBrandPlanner).toHaveBeenCalledTimes(1); // nothing queued: one plan
+});
+

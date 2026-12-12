@@ -10,6 +10,15 @@ import { z } from 'zod';
  */
 
 export const DRAFT_PROMPT_VERSION = 'brand-draft-v1';
+/** Video slots (BE5.4, BCE-14): the same contract plus the four framing parts. */
+export const VIDEO_DRAFT_PROMPT_VERSION = 'brand-video-draft-v1';
+
+export const framingOutSchema = z.object({
+  business_problem: z.string().trim().min(8).max(300),
+  who_has_it: z.string().trim().min(4).max(200),
+  agent_does: z.string().trim().min(4).max(300),
+  person_keeps: z.string().trim().min(4).max(300),
+}).strict();
 
 export const draftOutSchema = z.object({
   title: z.string().trim().min(1).max(120),
@@ -17,6 +26,7 @@ export const draftOutSchema = z.object({
   hashtags: z.array(z.string().trim().regex(/^#?[A-Za-z][\w-]{1,40}$/)).max(3),
   sources: z.array(z.object({ sentence: z.string().trim().min(1), source_line: z.string().trim() })).max(40),
   media_plan: z.string().trim().max(500).optional().default(''),
+  framing: framingOutSchema.optional(),
 }).strict();
 
 export type DraftOut = z.infer<typeof draftOutSchema>;
@@ -31,6 +41,8 @@ export interface DraftInput {
   needsMedia: boolean;
   ideaTitle: string;
   ideaText: string;
+  /** A video slot (BE5.4): the post must carry the four framing parts. */
+  video?: boolean;
 }
 
 const list = (v: unknown): string => (Array.isArray(v) ? v.map((x) => `- ${String(x)}`).join('\n') : '');
@@ -71,16 +83,29 @@ FORMAT: ${FORMAT_GUIDE[input.format] ?? FORMAT_GUIDE.text}${input.needsMedia ? '
 IDEA: ${input.ideaTitle}
 SOURCE (one line per row):
 ${input.ideaText.split(/\n+/).map((l) => l.trim()).filter(Boolean).join('\n')}`;
-  return [{ role: 'system', content: system }, { role: 'user', content: user }];
+  return [{ role: 'system', content: input.video ? system + VIDEO_RULES : system }, { role: 'user', content: user }];
 }
+
+const VIDEO_RULES = `
+
+VIDEO POST (this slot is a video). The body MUST follow this template, one part per line:
+[The business problem, one line, in the words a manager would use]
+[Who has it: a role or a kind of team, and why it costs them]
+In Monday's build we [what was built].
+The agent does: [the tasks the agent does]
+A person keeps: [the decisions a person keeps]
+Do not add a next step or a call to action: the system adds exactly one.
+Never name a client, show a client's data, or describe a client's screens.
+Also return "framing": {"business_problem": the problem line, "who_has_it": the who line, "agent_does": ..., "person_keeps": ...}, each copied from the body.`;
 
 export type ParseResult = { ok: true; draft: DraftOut } | { ok: false; problems: string[] };
 
 /** Parses the model's reply against the contract. Never throws: a bad reply is a named failure. */
-export function parseDraft(raw: string): ParseResult {
+export function parseDraft(raw: string, opts: { video?: boolean } = {}): ParseResult {
   let json: unknown;
   try { json = JSON.parse(raw); } catch { return { ok: false, problems: ['The reply was not valid JSON.'] }; }
   const r = draftOutSchema.safeParse(json);
+  if (r.success && opts.video && !r.data.framing) return { ok: false, problems: ['framing: required for a video post (business_problem, who_has_it, agent_does, person_keeps)'] };
   if (r.success) return { ok: true, draft: r.data };
   return { ok: false, problems: r.error.issues.slice(0, 8).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`) };
 }

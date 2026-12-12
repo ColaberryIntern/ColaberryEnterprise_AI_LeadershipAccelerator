@@ -1,6 +1,6 @@
 import type { GridSlot } from './slotGrid';
 import { mixGuard, type MixReport, type PillarCap, type PlannedPost } from './mixGuard';
-import type { IdeaSource } from './ideaStore';
+import type { IdeaSource, SixRole } from './ideaStore';
 
 /**
  * The planner's pure core (BE3.3, BCE-15, BCE-18): one week of slots in, one decision per slot out.
@@ -15,6 +15,9 @@ import type { IdeaSource } from './ideaStore';
  *      A video slot gets its fallback format and state "needs_media": no idea carries ready media
  *      until the clip cutter ships, so the slot is never silently empty and never a missing video.
  *   4. No idea fits: the slot stays "open" with a reason Ali can read. Nothing is generated to fill it.
+ * Monday-session six-pack (BE5.4): an idea tagged with a six_role fits ONLY the slot whose source is that role
+ * (exact); untagged session ideas keep the BE3.3 rule as a loose fit. Backlog clips (BE5.4) loosely fit any video
+ * slot except the promo, recap and teaser, so a session's own ideas and Ali's captures always win.
  * The mixGuard report covers every slot that holds or will hold a post, and is attached to the week.
  */
 
@@ -24,6 +27,7 @@ export interface PlanIdea {
   source_ref: string | null;
   pillar: string | null;
   created_at: Date;
+  six_role?: SixRole | null;
 }
 
 export interface ExistingSlot { id: string; local_date: string; slot_key: string; state: string; idea_item_id: string | null }
@@ -49,16 +53,21 @@ export const slotKey = (localDate: string, slotKeyName: string): string => `${lo
 const kindOf = (ref: string | null): string => (ref ? ref.slice(ref.indexOf(':') + 1) : '');
 const isCapture = (i: PlanIdea): boolean => i.source === 'typed' || i.source === 'voice';
 
-/** Which ideas may fill a slot, given the slot's declared source (weekly_slots.json) and pillar. */
-export function fits(source: string | null, pillar: string, idea: PlanIdea): 'exact' | 'loose' | false {
-  if (source === 'monday_session.recap') {
+/** Slots a backlog clip never takes: they need this week's session. */
+const SESSION_ONLY = new Set(['monday_session.promo', 'monday_session.recap', 'monday_session.teaser']);
+
+/** Which ideas may fill a slot, given the slot's declared source (weekly_slots.json), pillar and grid format. */
+export function fits(source: string | null, pillar: string, idea: PlanIdea, format: string | null = null): 'exact' | 'loose' | false {
+  if (idea.source === 'backlog') return format === 'video' && !SESSION_ONLY.has(source ?? '') ? 'loose' : false;
+  if (source?.startsWith('monday_session.')) {
+    if (idea.source !== 'monday_session') return false;
+    const role = source.slice('monday_session.'.length);
+    if (idea.six_role) return idea.six_role === role ? 'exact' : false;
     const k = kindOf(idea.source_ref);
-    return idea.source === 'monday_session' && (k.startsWith('recap:') || k === 'quote' || k === 'topic') ? 'exact' : false;
+    if (role === 'recap') return k.startsWith('recap:') || k === 'quote' || k === 'topic' ? 'loose' : false;
+    if (role.startsWith('clip_')) return k.startsWith('moment:') ? 'loose' : false;
+    return false; // promo and teaser come only from the six-pack
   }
-  if (source?.startsWith('monday_session.clip_')) {
-    return idea.source === 'monday_session' && kindOf(idea.source_ref).startsWith('moment:') ? 'exact' : false;
-  }
-  if (source?.startsWith('monday_session.')) return false; // promo and teaser: see openReason
   if (source === 'shipped_work') return idea.source === 'shipped_work' ? 'exact' : false;
   // Every other slot takes Ali's own captures: same pillar first, then an idea he gave no pillar.
   if (!isCapture(idea)) return false;
@@ -67,10 +76,10 @@ export function fits(source: string | null, pillar: string, idea: PlanIdea): 'ex
 }
 
 export function openReason(source: string | null, pillarLabel: string): string {
-  if (source === 'monday_session.promo') return "No source yet: tonight's promo comes from the session plan, which arrives with the session video six-pack.";
-  if (source === 'monday_session.teaser') return "No source yet: the teaser comes from next session's topic, which arrives with the session video six-pack.";
+  if (source === 'monday_session.promo') return "No promo idea yet: the six-pack makes it from the class's plan once the class has one.";
+  if (source === 'monday_session.teaser') return 'No teaser idea yet: the six-pack makes it on the Tuesday after the class.';
   if (source === 'monday_session.recap') return 'No recap idea from a Monday session is waiting.';
-  if (source?.startsWith('monday_session.clip_')) return 'No marked moment from a Monday session is waiting.';
+  if (source?.startsWith('monday_session.clip_')) return 'No clip from a Monday session or the backlog is waiting.';
   if (source === 'shipped_work') return 'No shipped work has been marked shareable.';
   return `No new idea for ${pillarLabel}. Capture one, or leave the slot empty.`;
 }
@@ -116,7 +125,7 @@ export function planWeek(input: PlanWeekInput): WeekPlan {
       continue;
     }
     const free = pool.filter((i) => !used.has(i.id));
-    const pick = free.find((i) => fits(source, g.pillar, i) === 'exact') ?? free.find((i) => fits(source, g.pillar, i) === 'loose');
+    const pick = free.find((i) => fits(source, g.pillar, i, g.format) === 'exact') ?? free.find((i) => fits(source, g.pillar, i, g.format) === 'loose');
     if (!pick) {
       decisions.push({ ...base, action: 'open', idea_id: null, state: 'open', reason: openReason(source, label(g.pillar)) });
       continue;

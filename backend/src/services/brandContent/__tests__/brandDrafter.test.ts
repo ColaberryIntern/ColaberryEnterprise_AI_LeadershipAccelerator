@@ -122,13 +122,16 @@ describe('drafting a planned slot', () => {
     expect(review('The review now takes 2 days.').ok).toBe(true);
   });
 
-  it('a video slot posting without its clip is drafted as a standalone post in its fallback format', async () => {
-    const w = world([slot('s1', { format: 'image', state: 'needs_media', cta_audience: 'none' })], [good()]);
+  it('a video slot posting without its clip is drafted as a standalone post in its fallback format, with business framing and one next step (BE5.4)', async () => {
+    const body = 'Our team re-keys every intake form by hand.\nOperations leads at 20 to 200 person companies lose days to it.\nIn Monday\'s build we rebuilt the intake review.\nThe agent does: reads the form and drafts the review.\nA person keeps: the approval.';
+    const reply = JSON.stringify({ ...JSON.parse(good(body)), framing: { business_problem: 'Our team re-keys every intake form by hand.', who_has_it: 'Operations leads at 20 to 200 person companies', agent_does: 'reads the form and drafts the review', person_keeps: 'the approval' } });
+    const w = world([slot('s1', { format: 'image', fallback_format: 'image', state: 'needs_media', cta_audience: 'none' })], [reply]);
     await runBrandDrafter(w.deps());
-    expect(w.saved[0]).toMatchObject({ content_type: 'image', destination_url: null });
-    expect(w.saved[0].body.endsWith('#AIagents #Operations')).toBe(true);
+    expect(w.saved[0]).toMatchObject({ content_type: 'image', destination_url: 'https://example.com/monday' });
+    expect(w.saved[0].body.endsWith('Join the Monday build session.')).toBe(true); // cta none on a build video slot: the learner step
+    expect(w.calls[0][0].content).toMatch(/VIDEO POST/);
     expect(w.calls[0][1].content).toMatch(/The video is not ready yet/);
-    expect(w.saved[0].metadata.draft).toMatchObject({ needs_media: true });
+    expect(w.saved[0].metadata.draft).toMatchObject({ needs_media: true, video: true, prompt_version: 'brand-video-draft-v1', cta_key: 'learner', framing: { check: { ok: true, missing: [], next_steps: 1 } } });
   });
 });
 

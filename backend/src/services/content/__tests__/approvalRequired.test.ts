@@ -188,3 +188,36 @@ describe('the composer cannot approve a brand slot\'s post back after its cutoff
     expect(await jobsFor(id)).toHaveLength(0);
   });
 });
+
+describe('a brand video draft is approved only with its business framing (BE5.4, BCE-14)', () => {
+  const FIELDS = { business_problem: 'Our team re-keys every intake form by hand.', who_has_it: 'Operations leads at small companies', agent_does: 'reads the form', person_keeps: 'the approval' };
+  const FULL = 'Our team re-keys every intake form by hand.\nOperations leads at small companies lose days to it.\nThe agent does: reads the form.\nA person keeps: the approval.\nJoin us Thursday.';
+  async function videoDraft(body: string): Promise<string> {
+    const brand = await models.Brand.create({ tenant_id: 't-1', slug: 'colaberry', name: 'Colaberry', status: 'active', timezone: 'America/Chicago' });
+    const item = await models.ContentItem.create({
+      tenant_id: 't-1', brand_id: brand.id, title: 'Video post', canonical_body: body, content_type: 'text', status: 'draft', revision: 1,
+      metadata: { draft: { video: true, framing: { fields: FIELDS, cta_texts: [] } } },
+    });
+    await generateItemVariants(item.id, ['x'], AUTHOR);
+    await sendForApproval(item.id, AUTHOR);
+    return item.id;
+  }
+
+  it('a body that lost the split is refused with FramingIncomplete naming it; the request stays open', async () => {
+    const id = await videoDraft(FULL.replace('The agent does: reads the form.\n', ''));
+    await expect(decideApproval(id, 'approved', REVIEWER, null, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'FramingIncomplete', message: expect.stringMatching(/missing the split/) });
+    expect((await load(id)).status).toBe('ready_for_review');
+    expect((await models.ContentApprovalRequest.findOne({ where: { content_item_id: id } }))!.status).toBe('pending');
+  });
+
+  it('the complete body is approved; asking for changes on an incomplete one is never refused', async () => {
+    const ok = await videoDraft(FULL);
+    await decideApproval(ok, 'approved', REVIEWER, null, NOW);
+    expect((await load(ok)).status).toBe('approved');
+    resetAll(models);
+    const bad = await videoDraft(FULL.replace('Join us Thursday.', 'Join us Thursday. Book a call today.'));
+    await expect(decideApproval(bad, 'approved', REVIEWER, null, NOW)).rejects.toMatchObject({ errorClass: 'FramingIncomplete' });
+    await decideApproval(bad, 'changes_requested', REVIEWER, 'Keep one next step', NOW);
+    expect((await load(bad)).status).toBe('changes_requested');
+  });
+});

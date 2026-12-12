@@ -5,6 +5,7 @@ import { transition } from './contentWorkflow';
 import { WorkflowError, type Actor } from './contentWorkflowService';
 import { reviewedAccountByVariant } from './reviewedAccounts';
 import { assertBrandSlotOpen } from './brandSlotGuard';
+import { framingRefusal } from '../brandContent/businessFraming';
 
 /**
  * contentApprovalService — the reviewer's half of the approval loop.
@@ -59,6 +60,13 @@ export async function decideApproval(
   // BCE-22: approving a brand slot's post is refused once the slot is missed or inside its 30-minute cutoff.
   // Asking for changes or rejecting stays open.
   if (decision === 'approved') await assertBrandSlotOpen(itemId, now);
+
+  // BCE-14 (BE5.4): a brand video draft is approved only while its CURRENT body still carries the business problem,
+  // who has it, the split and exactly one next step. Leaf import: businessFraming.ts imports nothing.
+  if (decision === 'approved') {
+    const refusal = framingRefusal(item.canonical_body, item.metadata);
+    if (refusal) throw new WorkflowError(refusal, 409, 'FramingIncomplete');
+  }
 
   // Approving vouches for the account too. Only approving: a reviewer can always ask for
   // changes or reject.

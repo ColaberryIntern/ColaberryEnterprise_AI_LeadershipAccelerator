@@ -15,7 +15,7 @@
 import { randomUUID } from 'crypto';
 import { centralDateKey } from '../centralDate';
 import { listPrograms, type ProgramView } from './programStore';
-import { suggestableIdeas } from './ideasInbox';
+import { suggestableIdeaRows } from './ideasInbox';
 import { slotGrid, type SlotGridProgram } from './slotGrid';
 import { addDays, isoWeekday } from './zonedTime';
 import type { PillarCap } from './mixGuard';
@@ -32,8 +32,8 @@ export interface PlannerDeps {
   correlationId?: () => string;
 }
 
-const loadIdeas = async (brandId: string): Promise<PlanIdea[]> => (await suggestableIdeas(brandId)).map((i) => ({
-  id: i.id, source: i.source as IdeaSource, source_ref: i.source_ref, pillar: i.pillar, created_at: new Date(i.created_at),
+const loadIdeas = async (brandId: string): Promise<PlanIdea[]> => (await suggestableIdeaRows(brandId)).map((i) => ({
+  id: i.id, source: i.meta.source as IdeaSource, source_ref: i.meta.source_ref, pillar: i.meta.pillar, created_at: i.created_at, six_role: i.meta.six_role ?? null,
 }));
 
 export const defaultPlannerDeps = (): PlannerDeps => ({ programs: listPrograms, ideas: loadIdeas, store: sequelizePlanStore, now: () => new Date() });
