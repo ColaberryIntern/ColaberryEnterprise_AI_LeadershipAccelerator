@@ -85,14 +85,15 @@ const SIGNALS_SQL = `
                         BOOL_OR(finished_at IS NOT NULL) AS finished FROM campus_tour_progress GROUP BY 1),
        community AS (SELECT enrollment_id, MAX(last_active_at) AS last FROM community_members GROUP BY 1),
        -- A HUMAN contacted them, per portal records (the Growth Journey rule, conversationOwnershipService): a staff-authored call,
-       -- meeting or note, or Ali's personal outreach. explorer_journey_profiles.last_contacted_at has no writer; GHL's own call /
-       -- text / email history needs the GHL v2 Conversations API, which this integration does not have yet (see the PR).
+       -- meeting or note, or Ali's personal outreach. From GHL: p.last_human_reached_at, the newest call Kes pushes back that a
+       -- person answered and Rose or Taiwo placed (explorerHumanContactRule). NOT p.last_contacted_at, which also moves on Cora's
+       -- calls, no-answers and voicemails; Kes's rule (2026-11-29) is that those never pause our outreach.
        human AS (SELECT lead_id, MAX(created_at) AS last FROM activities
                   WHERE admin_user_id IS NOT NULL AND type IN ('call', 'meeting', 'note') GROUP BY 1),
        personal AS (SELECT lead_id, MAX(created_at) AS last FROM communication_logs
                      WHERE direction = 'outbound' AND metadata->>'trigger' = 'ali_personal_outreach' GROUP BY 1)
   SELECT p.enrollment_id, p.email_normalized AS email, e.full_name AS name, p.primary_state, p.overlays,
-         p.e_score, p.i_score, GREATEST(p.last_contacted_at, h.last, o.last) AS last_contacted_at,
+         p.e_score, p.i_score, GREATEST(p.last_human_reached_at, h.last, o.last) AS last_contacted_at,
          COALESCE(r.n, 0) AS rsvps, COALESCE(c.n, 0) AS cards, COALESCE(k.n, 0) AS calls, k.next_call,
          t.furthest AS tour_furthest, t.total AS tour_total, COALESCE(t.finished, false) AS tour_finished,
          GREATEST(cp.updated_at, cm.last, c.last, r.last) AS last_seen

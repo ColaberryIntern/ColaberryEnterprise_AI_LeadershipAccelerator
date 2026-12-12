@@ -49,6 +49,7 @@ export async function ensureExplorerGrowthSchema(): Promise<void> {
        last_call_reached BOOLEAN,
        last_call_outcome VARCHAR(32),
        last_call_caller VARCHAR(16),
+       last_human_reached_at TIMESTAMPTZ,
        scores_computed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -216,6 +217,13 @@ export async function ensureExplorerGrowthSchema(): Promise<void> {
     `ALTER TABLE explorer_journey_profiles ADD COLUMN IF NOT EXISTS last_call_reached BOOLEAN`,
     `ALTER TABLE explorer_journey_profiles ADD COLUMN IF NOT EXISTS last_call_outcome VARCHAR(32)`,
     `ALTER TABLE explorer_journey_profiles ADD COLUMN IF NOT EXISTS last_call_caller VARCHAR(16)`,
+    // --- The pause rule (Kes, 2026-11-29): only a REACHED call by Rose or Taiwo pauses our
+    // outreach for seven days. Its own column because the call fields above are latest-value
+    // only, so a later Cora call would otherwise erase an earlier human one. Nullable, no
+    // default: NULL means no human has reached them, which is exactly what the pause reads.
+    // Filled from the stored calls by `backfillLastHumanReached`, which boot runs right after
+    // this function. Kept out of this list because this list is DDL only.
+    `ALTER TABLE explorer_journey_profiles ADD COLUMN IF NOT EXISTS last_human_reached_at TIMESTAMPTZ`,
     `CREATE INDEX IF NOT EXISTS idx_explorer_assets_type_active ON explorer_content_assets (asset_type, active)`,
     // Partial: the overwhelming majority of rows are unscoped Explorer-era ones,
     // and those are found by the IS NULL branch of the predicate rather than here.
