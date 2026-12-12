@@ -17,7 +17,6 @@ afterEach(() => jest.restoreAllMocks());
 const SESSION: SessionRef = { id: 's-1214', title: 'Agents for operations', session_date: '2026-12-14' };
 const NEXT: SessionRef = { id: 's-1221', title: 'The approval step', session_date: '2026-12-21' };
 const TUE_5AM = new Date('2026-12-15T11:00:00Z'); // Tuesday 15 Dec, 5:00 AM Central
-const TUE_6AM = new Date('2026-12-15T12:00:00Z');
 
 const FULL: SessionInputs = {
   topic: { title: 'The step nobody drew', spin: null },
@@ -93,10 +92,9 @@ describe('a full session', () => {
       'recap:placed', 'clip_hook:placed', 'clip_control:placed', 'clip_result:placed', 'teaser:placed', 'promo:waiting',
     ]);
     expect(six!.note).toBe(false);
-    // each slot holds exactly its role's idea, and it was placed before 6:00 AM
+    // each slot holds exactly its role's idea, placed by the 5:00 AM run (BRAND_IDEA_SOURCES_SCHEDULE '0 5 * * 2', pinned in brandContentCrons.test.ts)
     expect(w.at('2026-12-16', 'pm')?.idea_item_id).toBe(report.six!.ideas.clip_control);
     expect(w.at('2026-12-18', 'pm')?.idea_item_id).toBe(report.six!.ideas.clip_result);
-    expect(TUE_5AM.getTime()).toBeLessThan(TUE_6AM.getTime());
     expect(w.h.ideas.rows.some((r) => r.meta.note)).toBe(false);
   });
 

@@ -57,7 +57,8 @@ describe('checkFraming', () => {
   });
 
   it('the split lines are never counted as a next step, even with a CTA word in them', () => {
-    expect(countNextSteps(body({ agent: 'The agent does: registers the form and clicks submit.' }), CTAS)).toBe(1);
+    expect(countNextSteps(body({ person: 'A person keeps: decides who to reach out to.' }), CTAS)).toBe(1); // 'reach out' is a CTA phrase
+    expect(countNextSteps('A person keeps: decides who to reach out to.', [])).toBe(0);
   });
 
   it('a label with nothing after it is not a split line', () => {

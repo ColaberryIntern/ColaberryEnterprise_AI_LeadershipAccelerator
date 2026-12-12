@@ -122,6 +122,8 @@ describe('queueing for gaps', () => {
     expect(fits('series.the_split|series.still_by_hand', 'teardown', backlog, 'video')).toBe('loose');
     expect(fits('monday_session.clip_result', 'proof_offer', backlog, 'video')).toBe('loose');
     expect(fits('monday_session.promo', 'build', backlog, 'video')).toBe(false);
+    expect(fits('monday_session.recap', 'build', backlog, 'video')).toBe(false); // even if a program made them video slots
+    expect(fits('monday_session.teaser', 'build', backlog, 'video')).toBe(false);
     expect(fits(null, 'pov', backlog, 'text')).toBe(false);
   });
 });
