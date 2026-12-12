@@ -171,7 +171,10 @@ const resolveIsStaff = isStaffOrMgmt;
 // most members, then name — so the busiest classes lead.
 async function buildClasses(onlineByCohort: Map<string, number>): Promise<PanelClass[]> {
   const [cohorts, memberCountRows] = await Promise.all([
-    Cohort.findAll({ attributes: ['id', 'name'], order: [['created_at', 'DESC']], limit: CLASSES_CAP }),
+    // `created_at` is selected for the same reason as the sponsor query below (RND-27).
+    // This one is safe TODAY only because it has no `include` to force a subquery; adding
+    // one would have reintroduced the identical failure, so the column is selected now.
+    Cohort.findAll({ attributes: ['id', 'name', 'created_at'], order: [['created_at', 'DESC']], limit: CLASSES_CAP }),
     Enrollment.findAll({
       where: { status: 'active' },
       attributes: ['cohort_id', [fn('COUNT', col('id')), 'n']],
@@ -201,7 +204,12 @@ async function buildClasses(onlineByCohort: Map<string, number>): Promise<PanelC
 async function buildBusinesses(onlineEnrollmentIds: Set<string>): Promise<PanelBusiness[]> {
   try {
     const sponsors = await Sponsor.findAll({
-      attributes: ['id', 'company_name'],
+      // RND-27: `created_at` has to be SELECTED, not merely ordered by. `limit` next to a
+      // hasMany `include` makes Sequelize wrap the parent in a subquery, and that subquery's
+      // select list is exactly `attributes`. Order by a column it omits and Postgres rejects
+      // the whole statement with `column Sponsor.created_at does not exist`, so the guard
+      // below swallowed it and the panel silently dropped every business.
+      attributes: ['id', 'company_name', 'created_at'],
       order: [['created_at', 'DESC']],
       limit: SPONSORS_CAP,
       include: [{ model: SponsorSeat, as: 'seats', attributes: ['assigned_enrollment_id', 'status'], required: false }],

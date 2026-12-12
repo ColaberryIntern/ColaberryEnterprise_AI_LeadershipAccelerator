@@ -784,9 +784,19 @@ export async function publishBuild(
    * building even if the flag has since been narrowed. See connectedDemoFlag.ts.
    */
   const setupMode = await setupModeFor(projectId);
-  const { connectedDemo, setupRetired } = await setupForPublish(projectId, opts.enrollmentId, {
-    platformBuild: setupMode === 'platform' && platformBuildOn(), connectedDemo: env.sbpConnectedDemo,
-  });
+  const { connectedDemo, productDemo, threeSurfaces, setupRetired } = await setupForPublish(
+    projectId,
+    opts.enrollmentId,
+    {
+      platformBuild: setupMode === 'platform' && platformBuildOn(),
+      connectedDemo: env.sbpConnectedDemo,
+      // RND-34: these two were never asked. The flags, the resolvers and every
+      // consumer existed; the publish path simply never read them, so setting
+      // SBP_PRODUCT_DEMO or SBP_THREE_SURFACES changed nothing for a new build.
+      productDemo: env.sbpProductDemo,
+      threeSurfaces: env.sbpThreeSurfaces,
+    },
+  );
 
   // Second and last chance to name the project. Five of the twenty live builds
   // reached publish with no intake name — the wizard's name field is optional —
@@ -807,7 +817,8 @@ export async function publishBuild(
       opts.enrollmentId, published.plan as BuildPlan, correlationId, windowOrigin,
     );
     const m = await materializePlanAsTasks(
-      projectId, opts.enrollmentId, published.plan as BuildPlan, { schedule, connectedDemo, setupRetired },
+      projectId, opts.enrollmentId, published.plan as BuildPlan,
+      { schedule, connectedDemo, productDemo, threeSurfaces, setupRetired },
     );
     if (setupMode !== 'platform') await makeActiveProject(opts.enrollmentId, projectId, correlationId);
     // Hold it for review, IF the gate is on for this enrollment (no-op otherwise).
@@ -869,6 +880,8 @@ export async function publishBuild(
     baselineByStory: snapshot.baselineByStory,
     repoWriteAccess,
     connectedDemo,
+    productDemo,
+    threeSurfaces,
     setupRetired,
   });
 
@@ -899,6 +912,8 @@ export async function publishBuild(
     manifestPaths: files.map((f) => f.path),
     schedule,
     connectedDemo,
+    productDemo,
+    threeSurfaces,
     setupRetired,
   });
   if (setupMode !== 'platform') await makeActiveProject(opts.enrollmentId, projectId, correlationId);

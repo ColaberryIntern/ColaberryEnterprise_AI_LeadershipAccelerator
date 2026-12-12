@@ -151,17 +151,20 @@ describe('no READ path consults the env flag', () => {
    * The WRITE paths, and only the write paths. Every file here answers "should this build BE
    * written in the new shape?"; nothing here answers "what does this build's row SAY?".
    *
-   * It is a SHORT list, and the shortness is itself a finding this change recorded rather than
-   * smoothed over: the backfill is the only thing that reads the setting, so `sbpOrchestrator`
-   * never passes `threeSurfaces` and a PUBLISH still writes the old shape. The feature is
-   * reachable only by running the backfill. Filed separately; this suite pins the fact so the
-   * list changing is a deliberate act rather than a surprise.
+   * RND-34 added the second entry, and adding it was the point of the ticket. Until then the
+   * backfill was the ONLY thing that read the setting, so a PUBLISH always wrote the old shape
+   * and the feature was reachable only by running the backfill by hand. This suite pinned that
+   * fact rather than smoothing it over, which is why fixing it had to come through here: the
+   * list changing is a deliberate act, never a surprise.
    */
   const ALLOWED = [
     // `config/env.ts` is deliberately NOT here: it reads `process.env.SBP_THREE_SURFACES` to
     // DEFINE the setting and never dereferences `env.sbpThreeSurfaces`, so it is not a consumer
-    // and listing it would have made the vacuity check below fail — which it did.
+    // and listing it would have made the vacuity check below fail - which it did.
     'scripts/backfillStory000Prompt.ts',
+    // RND-34: the publish path now ASKS. This is the only place a new build can be written in
+    // the new shape, and the orchestrator resolves it ONCE above both of its return paths.
+    'services/sbp/sbpOrchestrator.ts',
   ];
 
   it('is referenced in the write paths and nowhere else', () => {
