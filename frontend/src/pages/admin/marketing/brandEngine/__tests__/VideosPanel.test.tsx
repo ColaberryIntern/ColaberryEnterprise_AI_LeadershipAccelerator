@@ -7,7 +7,8 @@ import * as videosModule from '../../../../../services/brandVideosApi';
 
 jest.mock('../../../../../services/brandVideosApi', () => {
   const actual = jest.requireActual('../../../../../services/brandVideosApi');
-  return { ...actual, listVideos: jest.fn(), addLinks: jest.fn(), linkRecordings: jest.fn(), uploadVideo: jest.fn() };
+  return { ...actual, listVideos: jest.fn(), addLinks: jest.fn(), linkRecordings: jest.fn(), uploadVideo: jest.fn(),
+    listTranscripts: jest.fn(), requestTranscript: jest.fn(), retryTranscript: jest.fn() };
 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -44,6 +45,7 @@ function sizedFile(name: string, type: string, size: number): File {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  api.listTranscripts.mockResolvedValue([]);
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -131,5 +133,60 @@ describe('brandVideosApi helpers', () => {
     expect(videosModule.facetTagList({ problem: ' Close ', audience: '' })).toEqual(['problem:close']);
     expect(videosModule.fileProblem({ size: 0, type: 'video/mp4' })).toBe('The file is empty.');
     expect(videosModule.fileProblem({ size: videosModule.MAX_VIDEO_BYTES, type: 'video/mp4' })).toBeNull();
+  });
+
+  it('BE5.2: each card shows its transcript state and the one button it needs', async () => {
+    api.listVideos.mockResolvedValue([
+      video('up', { kind: 'file', source: 'upload', url: null }),
+      video('yt'),
+      video('done', { kind: 'file', source: 'upload', url: null }),
+      video('bad', { kind: 'file', source: 'upload', url: null }),
+    ]);
+    api.listTranscripts.mockResolvedValue([
+      { video_id: 'done', provider: 'whisper', status: 'done', error_class: null, attempts: 1, can_retry: false, duration_s: 94 },
+      { video_id: 'bad', provider: 'whisper', status: 'failed', error_class: 'RateLimitError', attempts: 1, can_retry: true, duration_s: null },
+    ]);
+    await mount();
+    const lines = all('[data-testid="transcript-line"]').map((l) => l.textContent);
+    expect(lines).toEqual([
+      'No transcript yet.Transcribe',
+      'Links cannot be transcribed here.',
+      'Transcript ready (1:34).',
+      'Transcript failed: the transcription service was busy.Retry transcript',
+    ]);
+  });
+
+  it('BE5.2: Transcribe queues it, Retry re-queues it, and the page says so', async () => {
+    api.listVideos.mockResolvedValue([video('up', { kind: 'file', source: 'upload', url: null, title: 'Close in 3 days' })]);
+    api.requestTranscript.mockResolvedValue({ video_id: 'up', provider: 'whisper', status: 'queued', error_class: null, attempts: 0, can_retry: false, duration_s: null });
+    await mount();
+    await click(button('Transcribe'));
+    expect(api.requestTranscript).toHaveBeenCalledWith(BRAND, 'up');
+    expect(host.querySelector('[data-testid="videos-notice"]')?.textContent).toBe('Transcript queued for "Close in 3 days". It runs within 10 minutes.');
+  });
+
+  it('BE5.2: Retry re-queues a failed transcript; after the last attempt there is no button and the page says why', async () => {
+    api.listVideos.mockResolvedValue([video('up', { kind: 'file', source: 'upload', url: null, title: 'Close in 3 days' })]);
+    api.listTranscripts.mockResolvedValue([{ video_id: 'up', provider: 'whisper', status: 'failed', error_class: 'UpstreamUnavailable', attempts: 1, can_retry: true, duration_s: null }]);
+    api.retryTranscript.mockResolvedValue({ video_id: 'up', provider: 'whisper', status: 'queued', error_class: null, attempts: 1, can_retry: false, duration_s: null });
+    await mount();
+    await click(button('Retry transcript'));
+    expect(api.retryTranscript).toHaveBeenCalledWith(BRAND, 'up');
+    expect(api.requestTranscript).not.toHaveBeenCalled();
+
+    api.listTranscripts.mockResolvedValue([{ video_id: 'up', provider: 'whisper', status: 'failed', error_class: 'TooLong', attempts: 3, can_retry: false, duration_s: null }]);
+    act(() => root.unmount());
+    root = createRoot(host);
+    await mount();
+    expect(button('Retry transcript')).toBeUndefined();
+    expect(all('[data-testid="transcript-line"]')[0].textContent).toBe('Transcript failed: the video is over about 69 minutes. It will not be retried.');
+  });
+
+  it('BE5.2: transcript states failing to load never hides the videos', async () => {
+    api.listVideos.mockResolvedValue([video('a')]);
+    api.listTranscripts.mockRejectedValue(new Error('500'));
+    await mount();
+    expect(all('[data-testid="video-card"]')).toHaveLength(1);
+    expect(host.textContent).not.toContain('Could not load your videos.');
   });
 });

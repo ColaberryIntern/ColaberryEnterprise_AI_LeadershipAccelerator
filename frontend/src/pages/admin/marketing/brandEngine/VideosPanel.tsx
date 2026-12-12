@@ -1,16 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as videosApi from '../../../../services/brandVideosApi';
-import type { Facets, Video } from '../../../../services/brandVideosApi';
+import type { Facets, TranscriptState, Video } from '../../../../services/brandVideosApi';
 import { errorText } from './queueView';
 
 /**
  * Videos (BE5.1, BCE-10): the brand's video library on the phone. Paste one or many links, upload an MP4,
  * pull in Monday recordings, and tag by business problem, audience and session. Adding a link that is
  * already here changes nothing but its tags; the same paste twice adds nothing the second time.
+ *
+ * Transcripts (BE5.2): each card says where its transcript stands and offers the one button it needs. Asking only
+ * queues it; the BrandTranscripts job does the work, so Refresh shows the result.
  */
 
 export default function VideosPanel({ brandId }: { brandId: string }) {
   const [videos, setVideos] = useState<Video[] | null>(null);
+  const [transcripts, setTranscripts] = useState<Record<string, TranscriptState>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const [links, setLinks] = useState('');
   const [facets, setFacets] = useState<Facets>({});
@@ -20,8 +24,13 @@ export default function VideosPanel({ brandId }: { brandId: string }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
-    try { setVideos(await videosApi.listVideos(brandId)); setLoadError(null); }
-    catch (err) { setLoadError(errorText(err, 'Could not load your videos.')); }
+    try {
+      // Transcript states are a second, optional read: if they fail the videos still show.
+      const [list, states] = await Promise.all([videosApi.listVideos(brandId), videosApi.listTranscripts(brandId).catch(() => null)]);
+      setVideos(list);
+      if (states) setTranscripts(Object.fromEntries(states.map((t) => [t.video_id, t])));
+      setLoadError(null);
+    } catch (err) { setLoadError(errorText(err, 'Could not load your videos.')); }
   }, [brandId]);
   useEffect(() => { setVideos(null); refresh(); }, [refresh]);
 
@@ -57,6 +66,12 @@ export default function VideosPanel({ brandId }: { brandId: string }) {
   const recordings = () => run('recordings', async () => {
     const r = await videosApi.linkRecordings(brandId);
     return r.created + r.already === 0 ? 'No Monday recordings with a link in the last 12 weeks.' : `Monday recordings: added ${r.created}, already here ${r.already}.`;
+  });
+
+  const transcribe = (v: Video, action: 'transcribe' | 'retry') => run(`t:${v.id}`, async () => {
+    if (action === 'retry') await videosApi.retryTranscript(brandId, v.id);
+    else await videosApi.requestTranscript(brandId, v.id);
+    return `Transcript queued for "${v.title}". It runs within 10 minutes.`;
   });
 
   const facet = (k: keyof Facets, label: string, hint: string) => (
@@ -120,6 +135,21 @@ export default function VideosPanel({ brandId }: { brandId: string }) {
                 {v.session.map((t) => <span key={`s${t}`} className="badge text-bg-light border">Session: {t}</span>)}
               </div>
             )}
+            {(() => {
+              const line = videosApi.transcriptLine(transcripts[v.id], v);
+              const tone = { ok: 'text-success', wait: 'text-secondary', bad: 'text-danger', muted: 'text-secondary' }[line.tone];
+              return (
+                <div className="d-flex align-items-center gap-2 mt-2 small" data-testid="transcript-line">
+                  <span className={tone}>{line.text}</span>
+                  {line.action && (
+                    <button type="button" className="btn btn-sm btn-outline-primary be-tap ms-auto" disabled={busy !== null}
+                      onClick={() => transcribe(v, line.action as 'transcribe' | 'retry')}>
+                      {busy === `t:${v.id}` ? 'Queuing…' : line.action === 'retry' ? 'Retry transcript' : 'Transcribe'}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </article>
         ))}
       </div>
