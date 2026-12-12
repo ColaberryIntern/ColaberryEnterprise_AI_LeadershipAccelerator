@@ -7,7 +7,7 @@ import type { CommercialOffer, CommercialOfferInput, CommercialOfferKind, Servic
  * on by the tests.
  *
  * Every number is held as TEXT, and '' means "not entered". That distinction is the whole reason this form
- * cannot just bind numbers: `0` is a price (free) and `''` is the absence of one, and a form that collapses
+ * cannot just bind numbers: `0` is a price (zero, chosen) and `''` is the absence of one, and a form that collapses
  * them would publish a zero the moment someone tabbed through a field.
  */
 export interface OfferFormState {
@@ -147,7 +147,7 @@ export default function OfferFormModal({ initial, title, onCancel, onSave, savin
                 </div>
 
                 <div className="col-12">
-                  <h6 className="mb-0 mt-1">Price <span className="text-secondary small fw-normal">(leave a field blank if it does not apply. Blank means not priced yet, not free.)</span></h6>
+                  <h6 className="mb-0 mt-1">Price <span className="text-secondary small fw-normal">(leave a field blank if it does not apply. Blank means not priced yet; 0 is a price.)</span></h6>
                 </div>
                 <div className="col-6 col-md-3">
                   <label className="form-label" htmlFor="offer-price-monthly">Recurring price (USD)</label>

@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import AdminLayout from '../../components/Layout/AdminLayout';
 import OfferCatalogTable from '../../components/admin/offerCatalog/OfferCatalogTable';
 import OfferFormModal, { emptyOfferForm, offerFormFrom, offerInputFrom, type OfferFormState } from '../../components/admin/offerCatalog/OfferFormModal';
 import OfferCapabilityModal from '../../components/admin/offerCatalog/OfferCapabilityModal';
@@ -82,8 +81,11 @@ export default function AdminOfferCatalogPage(): React.ReactElement {
     || o.priceOnce !== null && o.priceOnce !== undefined).length;
   const published = offers.filter((o) => o.status === 'active').length;
 
+  // NO <AdminLayout> WRAPPER HERE. AdminLayout takes no props and renders an <Outlet/>; adminRoutes.tsx
+  // nests every /admin route under a single `<Route element={<AdminLayout />}>`, so a page that wrapped
+  // itself would draw the whole admin shell twice. tsc catches it (TS2559), which is how this was found.
   return (
-    <AdminLayout>
+    <div>
       <div className="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
         <div>
           <h1 className="h4 mb-1">Offer catalog</h1>
@@ -177,6 +179,6 @@ export default function AdminOfferCatalogPage(): React.ReactElement {
           onSave={(ids) => void run(null, () => setOfferCapabilities(capsFor.id, ids))}
         />
       )}
-    </AdminLayout>
+    </div>
   );
 }
