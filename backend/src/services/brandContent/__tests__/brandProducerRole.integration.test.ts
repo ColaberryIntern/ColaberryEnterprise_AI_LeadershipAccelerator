@@ -145,7 +145,7 @@ describeIfDb('Producer desk (requires DATABASE_URL)', () => {
     const [count] = await sequelize.query(`SELECT COUNT(*)::int AS c FROM brand_content_producers WHERE brand_id = :brandId`, { replacements: { brandId } });
     expect((count as Array<{ c: number }>)[0].c).toBe(2);
     await expect(sequelize.query(`INSERT INTO brand_content_producers (brand_id, admin_id) VALUES (:brandId, :p)`, { replacements: { brandId, p: P1 } }))
-      .rejects.toThrow(/uq_brand_content_producers_brand_admin|duplicate key/);
+      .rejects.toMatchObject({ name: 'SequelizeUniqueConstraintError', parent: { constraint: 'uq_brand_content_producers_brand_admin' } });
     const [history] = await sequelize.query(`SELECT COUNT(*)::int AS c FROM brand_content_program_edits WHERE program_id = :id`, { replacements: { id: program.id } });
     expect((history as Array<{ c: number }>)[0].c).toBe(1);
   });
