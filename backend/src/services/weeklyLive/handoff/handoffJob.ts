@@ -5,7 +5,7 @@ import { downloadTranscriptBody, listHostRecordings, parseVtt, pickTranscriptFil
 import * as bc from './handoffBasecamp';
 import { contentDescription, contentDueOn, contentTodoTitle } from './contentTodo';
 import {
-  chooseRecording, chooseVideo, commentHtml, dueOn, errorLine, timing, todoTitle, waitForTranscript,
+  chooseRecording, chooseVideo, commentHtml, dueOn, errorLine, timing, todoTitle, waitForTranscript, weeklyLiveRoomId,
   type RecordingFile, type RoomRecording,
 } from './handoffRules';
 import * as store from './handoffStore';
@@ -27,7 +27,6 @@ import * as store from './handoffStore';
  * Not handled: a recording made from another host's room (not in this host's listing) stays "no recording".
  */
 export const enabled = () => process.env.WEEKLY_LIVE_HANDOFF_ENABLED === 'true';
-const ROOM = () => process.env.WEEKLY_LIVE_ZOOM_ROOM_ID || '8563379136';
 
 export interface HandoffDeps {
   now: Date;
@@ -100,7 +99,7 @@ export async function runHandoff(opts: RunOptions = {}, partial: Partial<Handoff
 
     let meetings = byDate.get(s.session_date);
     if (!meetings) { meetings = await d.listRecordings(addDays(s.session_date, -1), addDays(s.session_date, 1)); byDate.set(s.session_date, meetings); }
-    const rec = chooseRecording(meetings, ROOM(), windowStart, windowEnd);
+    const rec = chooseRecording(meetings, weeklyLiveRoomId(), windowStart, windowEnd);
     if (!rec) {
       if (when === 'give_up') {
         if (writes) await d.store.markFailed(s.id, 'No Zoom recording of this class was found within 48 hours.');

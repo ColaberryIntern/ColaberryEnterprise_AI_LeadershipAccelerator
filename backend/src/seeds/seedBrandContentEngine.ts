@@ -95,11 +95,15 @@ export const sequelizeSeedRepo: SeedRepo = {
         const [, meta] = await sequelize.query(sql, { replacements: { brandId }, transaction });
         removed[key] = (meta as { rowCount?: number })?.rowCount ?? 0;
       };
+      await del('video_briefs', 'DELETE FROM video_briefs WHERE brand_id = :brandId'); // BE6.1, before the slots it points at
       await del('content_plan_slots', 'DELETE FROM content_plan_slots WHERE brand_id = :brandId');
       await del('brand_content_program_edits', 'DELETE FROM brand_content_program_edits WHERE program_id IN (SELECT id FROM brand_content_programs WHERE brand_id = :brandId)');
+      await del('brand_content_producers', 'DELETE FROM brand_content_producers WHERE brand_id = :brandId'); // BE6.2
       await del('brand_content_programs', 'DELETE FROM brand_content_programs WHERE brand_id = :brandId');
       await del('brand_ai_usage', 'DELETE FROM brand_ai_usage WHERE brand_id = :brandId');
       await del('content_approval_digests', 'DELETE FROM content_approval_digests WHERE brand_id = :brandId'); // BE4.2; action tokens go with their slots (ON DELETE CASCADE)
+      await del('clip_suggestions', 'DELETE FROM clip_suggestions WHERE brand_id = :brandId'); // BE5.3
+      await del('media_transcripts', 'DELETE FROM media_transcripts WHERE brand_id = :brandId'); // BE5.2
       await del('brand_governance_rules', 'DELETE FROM brand_governance_rules WHERE brand_id = :brandId');
       await del('brands', 'DELETE FROM brands WHERE id = :brandId');
       return removed;

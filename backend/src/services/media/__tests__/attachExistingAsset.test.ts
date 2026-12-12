@@ -127,6 +127,15 @@ describe('what it refuses', () => {
     expect(joinCount()).toBe(0);
   });
 
+  it('REFUSES an accepted clip that has not been cut (BE5.3): it would publish the whole source video', async () => {
+    const mediaAssetId = await makeAsset({ storage_key: 'media/b/full.mp4', mime_type: 'video/mp4', metadata: { clip: { spec_only: true, start_ms: 0, end_ms: 45000 } } });
+    await expect(attachExistingAsset({ contentItemId: itemId, mediaAssetId }))
+      .rejects.toMatchObject({ status: 422, errorClass: 'ClipNeedsMedia' });
+    expect(joinCount()).toBe(0);
+    const cut = await makeAsset({ storage_key: 'media/b/cut.mp4', mime_type: 'video/mp4', metadata: { clip: { spec_only: false } } });
+    await expect(attachExistingAsset({ contentItemId: itemId, mediaAssetId: cut })).resolves.toMatchObject({ alreadyAttached: false });
+  });
+
   it('REFUSES an asset from another brand, and says only that it was not found', async () => {
     // An asset id is guessable. Without this, an operator on brand A could attach brand B's
     // asset by pasting an id - and a distinct error would confirm the id exists.

@@ -204,3 +204,180 @@ BrandContentApprovalDigest.init(
   },
   { sequelize, tableName: 'content_approval_digests', timestamps: true, createdAt: 'created_at', updatedAt: false },
 );
+
+/** One transcript per media asset (BE5.2). Unique media_asset_id; segments are [{ start_s, end_s, speaker, text }]. */
+export class MediaTranscript extends Model {
+  declare id: string;
+  declare brand_id: string;
+  declare media_asset_id: string;
+  declare provider: 'zoom_vtt' | 'whisper' | 'none';
+  declare status: 'queued' | 'running' | 'done' | 'failed' | 'needs_setup' | 'unavailable' | 'paused_cap';
+  declare segments: Array<{ start_s: number; end_s: number; speaker: string | null; text: string }>;
+  declare text: string;
+  declare duration_s: string | null;
+  declare error_class: string | null;
+  declare attempts: number;
+  declare started_at: Date | null;
+  declare recording_started_at: Date | null;
+  declare created_at: Date;
+  declare updated_at: Date;
+}
+
+MediaTranscript.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    brand_id: { type: DataTypes.UUID, allowNull: false },
+    media_asset_id: { type: DataTypes.UUID, allowNull: false },
+    provider: { type: DataTypes.STRING(16), allowNull: false },
+    status: { type: DataTypes.STRING(16), allowNull: false },
+    segments: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    text: { type: DataTypes.TEXT, allowNull: false, defaultValue: '' },
+    duration_s: { type: DataTypes.DECIMAL(10, 2), allowNull: true },
+    error_class: { type: DataTypes.STRING(64), allowNull: true },
+    attempts: { type: DataTypes.SMALLINT, allowNull: false, defaultValue: 0 },
+    started_at: { type: DataTypes.DATE, allowNull: true },
+    recording_started_at: { type: DataTypes.DATE, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, tableName: 'media_transcripts', timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at' },
+);
+
+/** BE5.3: a 30 to 90 second window of a source video; see ensureBrandContentSchema.ts (clip_suggestions). */
+export class ClipSuggestion extends Model {
+  declare id: string;
+  declare brand_id: string;
+  declare source_asset_id: string;
+  declare start_ms: number;
+  declare end_ms: number;
+  declare hook: string;
+  declare problem: string;
+  declare confidence: 'normal' | 'lower';
+  declare status: 'suggested' | 'accepted' | 'dismissed';
+  declare derived_asset_id: string | null;
+  declare spec: Record<string, unknown> | null;
+  declare produce_status: 'spec_only' | 'queued' | 'cutting' | 'cut' | 'failed' | null;
+  declare produce_error: string | null;
+  declare produce_attempts: number;
+  declare created_at: Date;
+  declare updated_at: Date;
+}
+
+ClipSuggestion.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    brand_id: { type: DataTypes.UUID, allowNull: false },
+    source_asset_id: { type: DataTypes.UUID, allowNull: false },
+    start_ms: { type: DataTypes.INTEGER, allowNull: false },
+    end_ms: { type: DataTypes.INTEGER, allowNull: false },
+    hook: { type: DataTypes.TEXT, allowNull: false },
+    problem: { type: DataTypes.TEXT, allowNull: false },
+    confidence: { type: DataTypes.STRING(8), allowNull: false },
+    status: { type: DataTypes.STRING(12), allowNull: false, defaultValue: 'suggested' },
+    derived_asset_id: { type: DataTypes.UUID, allowNull: true },
+    spec: { type: DataTypes.JSONB, allowNull: true },
+    produce_status: { type: DataTypes.STRING(12), allowNull: true },
+    produce_error: { type: DataTypes.STRING(64), allowNull: true },
+    produce_attempts: { type: DataTypes.SMALLINT, allowNull: false, defaultValue: 0 },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, tableName: 'clip_suggestions', timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at' },
+);
+
+/** BE6.1: one producer brief per planned video slot; see ensureBrandContentSchema.ts (video_briefs). */
+export class VideoBrief extends Model {
+  declare id: string;
+  declare tenant_id: string;
+  declare brand_id: string;
+  declare slot_id: string | null;
+  declare local_date: string;
+  declare slot_key: string;
+  declare series_key: string;
+  declare series_name: string;
+  declare host: 'real' | 'avatar';
+  declare format: 'short' | 'long_form';
+  declare script_kind: 'script' | 'outline';
+  declare script: string;
+  declare script_hash: string;
+  declare hook: string;
+  declare on_screen_text: string[];
+  declare length_s_min: number;
+  declare length_s_max: number;
+  declare aspect_ratio: string;
+  declare next_step: string;
+  declare source_links: string[];
+  declare due_date: string;
+  declare disclosure_line: string | null;
+  declare blocked_topics: string[];
+  declare status: 'waiting_on_ali' | 'ready' | 'delivered' | 'cancelled';
+  declare script_approved_hash: string | null;
+  declare script_approved_by: string | null;
+  declare script_approved_at: Date | null;
+  declare master_asset_id: string | null;
+  declare delivered_by: string | null;
+  declare delivered_at: Date | null;
+  declare created_at: Date;
+  declare updated_at: Date;
+}
+
+VideoBrief.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    tenant_id: { type: DataTypes.UUID, allowNull: false },
+    brand_id: { type: DataTypes.UUID, allowNull: false },
+    slot_id: { type: DataTypes.UUID, allowNull: true },
+    local_date: { type: DataTypes.DATEONLY, allowNull: false },
+    slot_key: { type: DataTypes.STRING(8), allowNull: false },
+    series_key: { type: DataTypes.STRING(48), allowNull: false },
+    series_name: { type: DataTypes.STRING(120), allowNull: false },
+    host: { type: DataTypes.STRING(8), allowNull: false },
+    format: { type: DataTypes.STRING(12), allowNull: false },
+    script_kind: { type: DataTypes.STRING(8), allowNull: false },
+    script: { type: DataTypes.TEXT, allowNull: false },
+    script_hash: { type: DataTypes.CHAR(64), allowNull: false },
+    hook: { type: DataTypes.TEXT, allowNull: false },
+    on_screen_text: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    length_s_min: { type: DataTypes.INTEGER, allowNull: false },
+    length_s_max: { type: DataTypes.INTEGER, allowNull: false },
+    aspect_ratio: { type: DataTypes.STRING(8), allowNull: false },
+    next_step: { type: DataTypes.TEXT, allowNull: false },
+    source_links: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    due_date: { type: DataTypes.DATEONLY, allowNull: false },
+    disclosure_line: { type: DataTypes.TEXT, allowNull: true },
+    blocked_topics: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    status: { type: DataTypes.STRING(16), allowNull: false },
+    script_approved_hash: { type: DataTypes.CHAR(64), allowNull: true },
+    script_approved_by: { type: DataTypes.UUID, allowNull: true },
+    script_approved_at: { type: DataTypes.DATE, allowNull: true },
+    master_asset_id: { type: DataTypes.UUID, allowNull: true },
+    delivered_by: { type: DataTypes.UUID, allowNull: true },
+    delivered_at: { type: DataTypes.DATE, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, tableName: 'video_briefs', timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at' },
+);
+
+/** Who produces a brand's videos (BE6.2). One row per (brand, admin); producers see briefs and never approve. */
+export class BrandContentProducer extends Model {
+  declare id: string;
+  declare brand_id: string;
+  declare admin_id: string;
+  declare added_by: string | null;
+  declare created_at: Date;
+}
+
+BrandContentProducer.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    brand_id: { type: DataTypes.UUID, allowNull: false },
+    admin_id: { type: DataTypes.UUID, allowNull: false },
+    added_by: { type: DataTypes.UUID, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  {
+    sequelize, tableName: 'brand_content_producers', timestamps: true, createdAt: 'created_at', updatedAt: false,
+    indexes: [{ unique: true, fields: ['brand_id', 'admin_id'] }],
+  },
+);

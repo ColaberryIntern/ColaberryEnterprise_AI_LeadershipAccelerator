@@ -8,11 +8,15 @@ import {
 } from '../ensureBrandContentSchema';
 import {
   BrandAiUsage,
+  BrandContentProducer,
   BrandContentActionToken,
   BrandContentApprovalDigest,
   BrandContentProgram,
   BrandContentProgramEdit,
   ContentPlanSlot,
+  ClipSuggestion,
+  MediaTranscript,
+  VideoBrief,
 } from '../../models/brandContentModels';
 
 /**
@@ -40,6 +44,14 @@ const USAGE = ['id', 'brand_id', 'usage_date', 'kind', 'cost_usd', 'calls', 'upd
 const TOKENS = ['id', 'brand_id', 'slot_id', 'content_item_id', 'revision', 'action', 'token_hash', 'actor_admin_id', 'actor_email',
   'expires_at', 'used_at', 'outcome', 'created_at'];
 const DIGESTS = ['id', 'brand_id', 'digest_date', 'sent_at', 'message_ref', 'item_ids', 'created_at'];
+const TRANSCRIPTS = ['id', 'brand_id', 'media_asset_id', 'provider', 'status', 'segments', 'text', 'duration_s', 'error_class', 'attempts',
+  'started_at', 'recording_started_at', 'created_at', 'updated_at'];
+const CLIPS = ['id', 'brand_id', 'source_asset_id', 'start_ms', 'end_ms', 'hook', 'problem', 'confidence', 'status', 'derived_asset_id', 'spec',
+  'produce_status', 'produce_error', 'produce_attempts', 'created_at', 'updated_at'];
+const BRIEFS = ['id', 'tenant_id', 'brand_id', 'slot_id', 'local_date', 'slot_key', 'series_key', 'series_name', 'host', 'format', 'script_kind',
+  'script', 'script_hash', 'hook', 'on_screen_text', 'length_s_min', 'length_s_max', 'aspect_ratio', 'next_step', 'source_links', 'due_date',
+  'disclosure_line', 'blocked_topics', 'status', 'script_approved_hash', 'script_approved_by', 'script_approved_at', 'master_asset_id', 'delivered_by', 'delivered_at', 'created_at', 'updated_at'];
+const PRODUCERS = ['id', 'brand_id', 'admin_id', 'added_by', 'created_at'];
 
 const CASES: Array<[string, string[], { getAttributes(): Record<string, unknown> }]> = [
   ['brand_content_programs', PROGRAMS, BrandContentProgram],
@@ -48,6 +60,10 @@ const CASES: Array<[string, string[], { getAttributes(): Record<string, unknown>
   ['brand_ai_usage', USAGE, BrandAiUsage],
   ['brand_content_action_tokens', TOKENS, BrandContentActionToken],
   ['content_approval_digests', DIGESTS, BrandContentApprovalDigest],
+  ['media_transcripts', TRANSCRIPTS, MediaTranscript],
+  ['clip_suggestions', CLIPS, ClipSuggestion],
+  ['video_briefs', BRIEFS, VideoBrief],
+  ['brand_content_producers', PRODUCERS, BrandContentProducer],
 ];
 
 /** A tiny in-memory stand-in for Postgres: CREATE ... IF NOT EXISTS is a no-op the second time. */
@@ -89,9 +105,9 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(Object.keys(model.getAttributes()).sort()).toEqual([...literal].sort());
   });
 
-  it('is additive: six CREATE TABLE IF NOT EXISTS (action tokens BE4.1, approval digests BE4.2), every index IF NOT EXISTS, no ALTER or DROP', () => {
+  it('is additive: ten CREATE TABLE IF NOT EXISTS (action tokens BE4.1, approval digests BE4.2, transcripts BE5.2, clips BE5.3, briefs BE6.1, producers BE6.2), every index IF NOT EXISTS, no ALTER or DROP', () => {
     expect(SRC).not.toMatch(/ALTER TABLE|DROP TABLE|DROP INDEX/);
-    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(6);
+    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(10);
     for (const sql of BRAND_CONTENT_SCHEMA_STATEMENTS) expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
   });
 
@@ -104,7 +120,20 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(DDL).toContain("CHECK (action IN ('approve', 'skip', 'edit'))");
     // BE4.2: one evening email per brand per day.
     expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_content_approval_digests_brand_date ON content_approval_digests (brand_id, digest_date)');
-    expect(REQUIRED_INDEXES).toHaveLength(5);
+    // BE5.2: one transcript per media asset, so a re-queue or a race never makes a second.
+    expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_media_transcripts_asset ON media_transcripts (media_asset_id)');
+    // BE5.3: a second suggest run over the same windows inserts nothing.
+    expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_clip_suggestions_source_range ON clip_suggestions (source_asset_id, start_ms, end_ms)');
+    expect(DDL).toContain('CHECK (end_ms - start_ms BETWEEN 30000 AND 90000)');
+    // BE6.1: one brief per brand, date and slot, so the brief job can run twice; and no released avatar brief
+    // whose approved script is not the one it holds.
+    expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_video_briefs_brand_date_slot ON video_briefs (brand_id, local_date, slot_key)');
+    expect(DDL).toContain("CHECK (host <> 'avatar' OR status IN ('waiting_on_ali', 'cancelled') OR (script_approved_hash IS NOT NULL AND script_approved_hash = script_hash))");
+    // BE6.2: one row per brand and producer, so saving the same list twice never duplicates a producer; and a deleted
+    // library file unlinks from its brief instead of blocking the delete.
+    expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_content_producers_brand_admin ON brand_content_producers (brand_id, admin_id)');
+    expect(DDL).toContain('master_asset_id UUID REFERENCES media_assets(id) ON DELETE SET NULL');
+    expect(REQUIRED_INDEXES).toHaveLength(9);
   });
 
   it('limits slot states and autonomy levels in the database', () => {
@@ -121,7 +150,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(first).toEqual({ ok: true, missing: [], missingIndexes: [] });
     expect(second).toEqual(first);
     expect(JSON.stringify([...db.tables.entries()]) + [...db.indexes].sort().join(',')).toBe(snapshot);
-    expect(db.tables.size).toBe(6);
+    expect(db.tables.size).toBe(10);
   });
 
   it('failure path: a failed statement is skipped and the postcondition reports what is missing', async () => {
@@ -149,7 +178,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
       .map((sql) => /^CREATE UNIQUE INDEX IF NOT EXISTS (\w+) ON (\w+)/.exec(sql))
       .filter((m): m is RegExpExecArray => !!m && REQUIRED_INDEXES.includes(m[1]))
       .map((m) => m[2]));
-    expect([...owners].sort()).toEqual(['brand_ai_usage', 'brand_content_action_tokens', 'brand_content_programs', 'content_approval_digests', 'content_plan_slots']);
+    expect([...owners].sort()).toEqual(['brand_ai_usage', 'brand_content_action_tokens', 'brand_content_programs', 'clip_suggestions', 'content_approval_digests', 'content_plan_slots', 'media_transcripts', 'video_briefs', 'brand_content_producers'].sort());
     expect(REQUIRED_INDEXES.every((n) => BRAND_CONTENT_SCHEMA_STATEMENTS.some((s) => s.includes(`INDEX IF NOT EXISTS ${n} `)))).toBe(true);
   });
 
@@ -167,7 +196,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     const referencing = BRAND_CONTENT_SCHEMA_STATEMENTS
       .filter((sql) => /REFERENCES brands\(id\)/.test(sql))
       .map((sql) => ({ table: (/CREATE TABLE IF NOT EXISTS (\w+)/.exec(sql) as RegExpExecArray)[1], viaSlot: /REFERENCES content_plan_slots\(id\) ON DELETE CASCADE/.test(sql) }));
-    expect(referencing.map((r) => r.table)).toEqual(expect.arrayContaining(['content_plan_slots', 'brand_content_action_tokens', 'content_approval_digests']));
+    expect(referencing.map((r) => r.table)).toEqual(expect.arrayContaining(['content_plan_slots', 'brand_content_action_tokens', 'content_approval_digests', 'media_transcripts', 'clip_suggestions']));
     for (const { table, viaSlot } of referencing) {
       const at = seed.indexOf(`DELETE FROM ${viaSlot ? 'content_plan_slots' : table} WHERE`);
       expect({ table, cleared: at > 0 && at < brandsAt }).toEqual({ table, cleared: true });

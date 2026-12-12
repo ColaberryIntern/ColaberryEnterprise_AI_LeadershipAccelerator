@@ -144,3 +144,20 @@ export async function loadPlan(sessionId: string): Promise<StoredPiece[]> {
   );
   return rows.map(toPiece);
 }
+
+/**
+ * The newest still-live piece for one slot from a class held between two dates (inclusive), with its class. Read by the
+ * Brand Content Engine's video briefs (BE6.1): This Week in AI is Short C of this plan, so the brief reads it here
+ * rather than planning it a second time. Rejected pieces are left out. Null when no class in the window has the piece.
+ */
+export async function pieceInWindow(pieceKey: Slot, from: string, to: string): Promise<(StoredPiece & { sessionId: string; sessionDate: string }) | null> {
+  const rows = await sequelize.query<Row & { session_id: string; session_date: Date | string }>(
+    `SELECT p.piece_key, p.kind, p.status, p.plan, p.basecamp_todo_id, p.updated_at, p.session_id, s.session_date
+       FROM weekly_live_content_pieces p JOIN live_sessions s ON s.id = p.session_id
+      WHERE p.piece_key = :pieceKey AND p.status <> 'rejected' AND s.session_date BETWEEN :from AND :to
+      ORDER BY s.session_date DESC LIMIT 1`,
+    { replacements: { pieceKey, from, to }, type: QueryTypes.SELECT },
+  );
+  const r = rows[0];
+  return r ? { ...toPiece(r), sessionId: r.session_id, sessionDate: new Date(r.session_date).toISOString().slice(0, 10) } : null;
+}

@@ -1,7 +1,7 @@
 import { ExternalPublication, PlatformDeliveryEvent, PublishingJob } from '../../models';
 import type { Actor } from '../content/contentWorkflowService';
 import { WorkflowError } from '../content/contentWorkflowService';
-import { assertBrandSlotOpen } from '../content/brandSlotGuard';
+import { assertBrandSlotOpen, assertNotBrandProducer } from '../content/brandSlotGuard';
 import type { PublishingJobState } from './publishingQueueQuery';
 import { reconcileItemStatus } from './publishingWorker';
 
@@ -80,6 +80,7 @@ export async function retryJob(jobId: string, actor: Actor, now: Date = new Date
   }
   // BCE-22 (BE4.5): a brand slot's post cannot be put back in the queue once its slot is missed or inside its cutoff.
   await assertBrandSlotOpen(job.content_item_id, now);
+  await assertNotBrandProducer(job.content_item_id, actor.adminId); // BE6.2: a retry re-publishes
   await job.update({
     state: 'pending' as PublishingJobState,
     next_retry_at: null,

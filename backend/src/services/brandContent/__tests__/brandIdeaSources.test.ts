@@ -7,6 +7,9 @@ import { markShipped, normalizeRef } from '../ideaSources/shippedWork';
 import { runBrandIdeaSources } from '../ideaSourcesJob';
 import { dismissIdea, listIdeas, suggestableIdeas } from '../ideasInbox';
 import { BRAND, harness, program } from './fixtures/ideaFakes';
+import { memoryPlan } from './fixtures/planFakes';
+import profile from '../seedData/brand_profile.json';
+import weeklySlots from '../seedData/weekly_slots.json';
 
 const SESSION: SessionRef = { id: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', title: 'Agents for operations', session_date: '2026-12-14' };
 const FULL: SessionInputs = {
@@ -19,7 +22,8 @@ const FULL: SessionInputs = {
 };
 const src = (session: SessionRef | null, inputs: SessionInputs): SessionSource & { asked: string[] } => {
   const asked: string[] = [];
-  return { asked, sessionOn: async (m) => { asked.push(m); return session; }, inputs: async () => inputs };
+  // A class exists only on its own Monday, so next Monday has none (no promo: BE5.4 six-pack).
+  return { asked, sessionOn: async (m) => { asked.push(m); return session && m === session.session_date ? session : null; }, inputs: async () => inputs };
 };
 const ALI = { adminId: 'a1', email: 'ali@example.test' };
 const TUESDAY = '2026-12-15';
@@ -40,9 +44,9 @@ describe('a full session', () => {
   it('makes one idea per input, keyed on the session and kind, and no note', async () => {
     const h = harness();
     const report = await runMondaySession(program(), TUESDAY, src(SESSION, FULL), h.deps);
-    expect(report).toMatchObject({ monday: '2026-12-14', session_id: SESSION.id, created: 6, existing: 0, missing: [] });
+    expect(report).toMatchObject({ monday: '2026-12-14', session_id: SESSION.id, created: 7, existing: 0, missing: [] });
     const refs = h.ideas.rows.map((r) => r.meta.source_ref).sort();
-    expect(refs).toEqual([`${SESSION.id}:moment:m1`, `${SESSION.id}:moment:m2`, `${SESSION.id}:quote`, `${SESSION.id}:recap:0`, `${SESSION.id}:recap:1`, `${SESSION.id}:topic`]);
+    expect(refs).toEqual([`${SESSION.id}:moment:m1`, `${SESSION.id}:moment:m2`, `${SESSION.id}:quote`, `${SESSION.id}:recap:0`, `${SESSION.id}:recap:1`, `${SESSION.id}:six:teaser`, `${SESSION.id}:topic`]);
     expect(h.ideas.rows.every((r) => r.meta.source === 'monday_session' && !r.meta.note && r.meta.state === 'new')).toBe(true);
     expect(h.ideas.rows.find((r) => r.meta.source_ref?.endsWith(':moment:m2'))?.title).toBe('Demo at slide 4');
   });
@@ -51,8 +55,8 @@ describe('a full session', () => {
     const h = harness();
     await runMondaySession(program(), TUESDAY, src(SESSION, FULL), h.deps);
     const second = await runMondaySession(program(), TUESDAY, src(SESSION, FULL), h.deps);
-    expect(second).toMatchObject({ created: 0, existing: 6 });
-    expect(h.ideas.rows).toHaveLength(6);
+    expect(second).toMatchObject({ created: 0, existing: 7 });
+    expect(h.ideas.rows).toHaveLength(7);
   });
 
   it('a dismissed session idea is not made again on a re-run', async () => {
@@ -77,13 +81,13 @@ describe('missing inputs are named, never guessed', () => {
     expect(h.ideas.rows.some((r) => r.meta.source_ref?.includes(':recap:'))).toBe(false);
   });
 
-  it('nothing at all: one note naming all three, and nothing for the planner', async () => {
+  it('nothing at all: one note naming all three; the planner gets only the teaser question (BE5.4)', async () => {
     const h = harness();
     const report = await runMondaySession(program(), TUESDAY, src(SESSION, { topic: null, recap: null, moments: [] }), h.deps);
     expect(report.missing).toEqual(['topic missing', 'recap missing', 'no marked moments']);
-    expect(h.ideas.rows).toHaveLength(1);
-    expect(await suggestableIdeas(BRAND, h.deps)).toEqual([]);
-    expect((await listIdeas(BRAND, h.deps))[0]).toMatchObject({ note: true });
+    expect(h.ideas.rows).toHaveLength(2);
+    expect((await suggestableIdeas(BRAND, h.deps)).map((i) => i.source_ref)).toEqual([`${SESSION.id}:six:teaser`]);
+    expect((await listIdeas(BRAND, h.deps)).filter((i) => i.note)).toHaveLength(1);
   });
 
   it('no class that Monday: one note keyed on the date, no ideas; twice is still one note', async () => {
@@ -104,15 +108,17 @@ describe('missing inputs are named, never guessed', () => {
 describe('the job', () => {
   it('runs only for enabled programs, and one brand failing does not stop the next', async () => {
     const h = harness();
-    const enabled = { ...program(), fields: { ...program().fields, enabled: true } };
+    const grid = { pillars: profile.pillars, slot_grid: { slot_times_local: weeklySlots.slot_times_local, slots: weeklySlots.slots } };
+    const enabled = { ...program(), fields: { ...program().fields, ...grid, enabled: true } };
     const off = { ...program(), brand_id: 'off-brand', fields: { ...program().fields, enabled: false } };
     const broken = { ...program(), brand_id: 'broken-brand', fields: { ...program().fields, enabled: true } };
     const source: SessionSource = { sessionOn: async () => SESSION, inputs: async () => FULL };
     const failing = { ...h.deps, ideas: { ...h.deps.ideas, findBySourceRef: async (b: string, r: string) => { if (b === 'broken-brand') throw Object.assign(new Error('db'), { name: 'SequelizeConnectionError' }); return h.deps.ideas.findBySourceRef(b, r); } } };
-    const out = await runBrandIdeaSources({ programs: async () => [broken, off, enabled], now: () => new Date('2026-12-15T11:00:00.000Z'), source, inbox: failing });
+    const out = await runBrandIdeaSources({ programs: async () => [broken, off, enabled], now: () => new Date('2026-12-15T11:00:00.000Z'), source, inbox: failing, planner: memoryPlan(async () => [], () => new Date('2026-12-15T11:00:00.000Z')).deps() });
     expect(out.today).toBe(TUESDAY);
     expect(out.failed).toEqual([{ brand_id: 'broken-brand', error_class: 'SequelizeConnectionError' }]);
     expect(out.reports.map((r) => r.brand_id)).toEqual([BRAND]);
+    expect(out.six.map((r) => r.brand_id)).toEqual([BRAND]);
     expect(h.ideas.rows.every((r) => r.brand_id === BRAND)).toBe(true);
   });
 });

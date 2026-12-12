@@ -5,8 +5,13 @@ import { sequelize } from '../../config/database';
 import { isCoryAuthorizedIdentity } from '../../middlewares/authMiddleware';
 import { makeQueueRouter, type QueueAccess } from '../brandContentQueueRouter';
 import { makeIdeasRouter } from '../brandContentIdeasRouter';
+import { makeVideosRouter } from '../brandContentVideosRouter';
+import { makeTranscriptsRouter } from '../brandContentTranscriptsRouter';
+import { makeClipsRouter } from '../brandContentClipsRouter';
+import { makeBriefsRouter } from '../brandContentBriefsRouter';
 import { logFailure, sendValidated } from '../campusRoutes';
 import { listPrograms, type ProgramView } from '../../services/brandContent/programStore';
+import { isProgramProducer } from '../../services/brandContent/producerRule';
 
 /**
  * The approval queue for SYNAPSE (BE2.1): /api/board/brand-engine/queue, behind the board's own
@@ -46,7 +51,9 @@ export function boardQueueAccess(admins: AdminLookup = sqlAdminLookup): QueueAcc
       const approverEmail = approverId ? await admins.emailOf(approverId) : null;
       const allowed = approverEmail ? approverEmail.toLowerCase() === email.toLowerCase() : isCoryAuthorizedIdentity({ email: email.toLowerCase() }); // email case never decides access (the helper compares exactly)
       if (!allowed) return null;
-      return { adminId: (await admins.idOf(email)) ?? null, email };
+      const adminId = (await admins.idOf(email)) ?? null;
+      if (isProgramProducer(adminId, program)) return null; // BE6.2: producers never approve or publish
+      return { adminId, email };
     },
   };
 }
@@ -73,6 +80,10 @@ const BrandsOut = z.object({ brands: z.array(z.object({ brand_id: z.string(), na
 export function boardBrandEngineRoutes(access: QueueAccess = boardQueueAccess(), list: BrandProgramLister = sqlBrandProgramLister) {
   const router = makeQueueRouter('/api/board/brand-engine/queue', signedIn, access, 'board');
   router.use(makeIdeasRouter('/api/board/brand-engine/ideas', signedIn, access, 'board')); // BE3.1, same approver rule
+  router.use(makeVideosRouter('/api/board/brand-engine/videos', signedIn, access, 'board')); // BE5.1, same approver rule
+  router.use(makeTranscriptsRouter('/api/board/brand-engine/videos', signedIn, access, 'board')); // BE5.2
+  router.use(makeClipsRouter('/api/board/brand-engine/videos', signedIn, access, 'board')); // BE5.3
+  router.use(makeBriefsRouter('/api/board/brand-engine/briefs', signedIn, access, 'board')); // BE6.1
   /**
    * GET /api/board/brand-engine/brands -> { brands: [{ brand_id, name }] }: only the brands whose queue
    * this person may act on (the same rule as the queue itself). SYNAPSE shows its Brand engine tab only

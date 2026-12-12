@@ -24,7 +24,7 @@ import type { ProgramView } from './programStore';
 import type { Actor } from '../content/contentWorkflowService';
 import { capStatus, recordUsage, sequelizeUsageStore, transcribeCostUsd, type UsageStore } from './aiUsage';
 import {
-  diskAudioStore, sequelizeIdeaStore, type AudioStore, type IdeaMeta, type IdeaRow, type IdeaState, type IdeaStore, type Transcription,
+  diskAudioStore, sequelizeIdeaStore, type AudioStore, type IdeaMeta, type IdeaRow, type IdeaState, type IdeaStore, type SixRole, type Transcription,
 } from './ideaStore';
 
 export const DUPLICATE_WINDOW_MS = 10_000;
@@ -154,10 +154,15 @@ export async function listIdeas(brandId: string, d: InboxDeps = defaultInboxDeps
 
 /** What the planner (BE3.3) may use: only 'new' ideas with text, never a note. A dismissed idea is never here. */
 export async function suggestableIdeas(brandId: string, d: InboxDeps = defaultInboxDeps()): Promise<IdeaView[]> {
-  return (await d.ideas.list(brandId, ['new'], LIST_LIMIT)).filter((r) => !r.meta.note && r.body.trim().length > 0).map(view);
+  return (await suggestableIdeaRows(brandId, d)).map(view);
 }
 
-export interface SourcedIdea { source: 'monday_session' | 'shipped_work'; source_ref: string; title: string; body: string; pillar?: string | null; note?: boolean }
+/** The same ideas as suggestableIdeas, with their stored meta (the planner reads six_role; the API view does not carry it). */
+export async function suggestableIdeaRows(brandId: string, d: InboxDeps = defaultInboxDeps()): Promise<IdeaRow[]> {
+  return (await d.ideas.list(brandId, ['new'], LIST_LIMIT)).filter((r) => !r.meta.note && r.body.trim().length > 0);
+}
+
+export interface SourcedIdea { source: 'monday_session' | 'shipped_work' | 'backlog'; source_ref: string; title: string; body: string; pillar?: string | null; note?: boolean; six_role?: SixRole | null }
 
 /**
  * An idea made from a source (BE3.2), keyed on (brand, source_ref). Idempotent in every state: if the key
@@ -170,7 +175,7 @@ export function createSourcedIdea(program: ProgramView, actor: Actor, input: Sou
     if (hit) return { idea: view(hit), already: true };
     const row = await d.ideas.create({
       tenant_id: program.tenant_id, brand_id: program.brand_id, title: titleOf(input.title) || 'Idea', body: input.body.trim(), actor_admin_id: actor.adminId ?? null,
-      meta: { ...baseMeta(input.source, input.pillar ?? null, null), source_ref: input.source_ref, note: input.note === true },
+      meta: { ...baseMeta(input.source, input.pillar ?? null, null), source_ref: input.source_ref, note: input.note === true, six_role: input.six_role ?? null },
     });
     log('info', 'brand_idea_sourced', { brand_id: program.brand_id, idea_id: row.id, source: input.source, source_ref: input.source_ref, note: input.note === true });
     return { idea: view(row), already: false };
