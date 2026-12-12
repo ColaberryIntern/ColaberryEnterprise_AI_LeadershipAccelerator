@@ -57,6 +57,16 @@ describe('BE5.3 normalizeClips: bounds', () => {
     }
   });
 
+  it('isValidWindow, the final filter, refuses every invariant breach on its own', () => {
+    expect(isValidWindow({ start_ms: 0, end_ms: 30_000 }, TEN_MIN)).toBe(true);
+    expect(isValidWindow({ start_ms: 0, end_ms: 90_000 }, TEN_MIN)).toBe(true);
+    expect(isValidWindow({ start_ms: 0, end_ms: 90_001 }, TEN_MIN)).toBe(false);
+    expect(isValidWindow({ start_ms: 0, end_ms: 29_999 }, TEN_MIN)).toBe(false);
+    expect(isValidWindow({ start_ms: -1, end_ms: 40_000 }, TEN_MIN)).toBe(false);
+    expect(isValidWindow({ start_ms: 580_000, end_ms: 600_001 }, TEN_MIN)).toBe(false);
+    expect(isValidWindow({ start_ms: 0.5, end_ms: 40_000 }, TEN_MIN)).toBe(false);
+  });
+
   it('hook and problem are single-spaced and capped', () => {
     const [w] = normalizeClips([ask(0, 40, ` A  ${'h'.repeat(300)}`, 'p\n\nq')], SEGMENTS, TEN_MIN);
     expect(w.hook.length).toBe(200);
