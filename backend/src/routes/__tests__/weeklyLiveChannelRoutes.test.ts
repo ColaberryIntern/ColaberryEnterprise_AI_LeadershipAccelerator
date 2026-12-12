@@ -2,12 +2,18 @@ jest.mock('../../services/weeklyLive/shorts/channelResults', () => ({
   ...jest.requireActual('../../services/weeklyLive/shorts/channelResults'),
   runChannelResults: jest.fn(),
 }));
+// The roles come from what was recorded, so the route reads the database before it reads YouTube.
+jest.mock('../../services/weeklyLive/content/piecePosting', () => ({
+  ...jest.requireActual('../../services/weeklyLive/content/piecePosting'),
+  storedRoleLookup: jest.fn(),
+}));
 
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { env } from '../../config/env';
 import { MGMT_ROLES } from '../../services/access/mgmtRoles';
+import { storedRoleLookup } from '../../services/weeklyLive/content/piecePosting';
 import { runChannelResults } from '../../services/weeklyLive/shorts/channelResults';
 import router from '../weeklyLivePlanRoutes';
 
@@ -25,6 +31,8 @@ const RESULTS = {
   lines: ['Channel median across 1 Shorts: 49 views.'],
 };
 
+const ROLE_OF = () => null;
+
 const KEEP = process.env.WEEKLY_LIVE_CHANNEL_ID;
 beforeEach(() => {
   jest.clearAllMocks();
@@ -32,6 +40,7 @@ beforeEach(() => {
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   delete process.env.WEEKLY_LIVE_CHANNEL_ID;
   (runChannelResults as jest.Mock).mockResolvedValue(RESULTS);
+  (storedRoleLookup as jest.Mock).mockResolvedValue(ROLE_OF);
 });
 afterAll(() => { if (KEEP === undefined) delete process.env.WEEKLY_LIVE_CHANNEL_ID; else process.env.WEEKLY_LIVE_CHANNEL_ID = KEEP; });
 
@@ -49,13 +58,13 @@ it('an admin reads the channel and gets the rows and the sentences', async () =>
   expect(r.status).toBe(200);
   expect(r.body.channelMedian).toBe(49);
   expect(r.body.lines[0]).toContain('Channel median');
-  expect(runChannelResults).toHaveBeenCalledWith({ channelId: CHANNEL, withinDays: undefined, maxPages: undefined });
+  expect(runChannelResults).toHaveBeenCalledWith({ channelId: CHANNEL, withinDays: undefined, maxPages: undefined }, { roleOf: ROLE_OF });
 });
 
 it('falls back to the configured channel when none is passed', async () => {
   process.env.WEEKLY_LIVE_CHANNEL_ID = CHANNEL;
   expect((await get()).status).toBe(200);
-  expect(runChannelResults).toHaveBeenCalledWith({ channelId: CHANNEL, withinDays: undefined, maxPages: undefined });
+  expect(runChannelResults).toHaveBeenCalledWith({ channelId: CHANNEL, withinDays: undefined, maxPages: undefined }, { roleOf: ROLE_OF });
 });
 
 it('says plainly that there is no channel to read rather than guessing one', async () => {
@@ -85,7 +94,7 @@ it.each([
 
 it('passes a window and a page budget through when they are given', async () => {
   await get(`?channelId=${CHANNEL}&withinDays=30&maxPages=2`);
-  expect(runChannelResults).toHaveBeenCalledWith({ channelId: CHANNEL, withinDays: 30, maxPages: 2 });
+  expect(runChannelResults).toHaveBeenCalledWith({ channelId: CHANNEL, withinDays: 30, maxPages: 2 }, { roleOf: ROLE_OF });
 });
 
 it('YouTube down or over quota: 502 with a plain message, no internals', async () => {
@@ -120,4 +129,19 @@ it('a contract breach is never reported as a YouTube problem', async () => {
   const r = await get(`?channelId=${CHANNEL}`);
   expect(r.status).not.toBe(502);
   expect(JSON.stringify(r.body)).not.toContain('YouTube');
+});
+
+it('a database failure is not reported as a YouTube problem, and the read is not attempted', async () => {
+  // Falling back to "no roles known" would answer 200 with every Short unrecorded: the same number a
+  // genuinely empty table gives, and the opposite meaning.
+  (storedRoleLookup as jest.Mock).mockRejectedValue(Object.assign(new Error('connection terminated'), { name: 'SequelizeConnectionError' }));
+  const r = await get(`?channelId=${CHANNEL}`);
+  expect(r.status).toBe(500);
+  expect(JSON.stringify(r.body)).not.toContain('YouTube');
+  expect(runChannelResults).not.toHaveBeenCalled();
+});
+
+it('passes the stored lookup through, so a role never comes from a title', async () => {
+  await get(`?channelId=${CHANNEL}`);
+  expect((runChannelResults as jest.Mock).mock.calls[0][1].roleOf).toBe(ROLE_OF);
 });

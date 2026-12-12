@@ -1,4 +1,4 @@
-import { readChannelResults, readOurShorts, resultLines, roleBreakdown, UNRECORDED, type Role, type ShortResult } from '../channelResults';
+import { readChannelResults, readOurShorts, resultLines, roleBreakdown, runChannelResults, UNRECORDED, type Role, type ShortResult } from '../channelResults';
 import { CAPTURED_SHORTS, CHANNEL_ID, READ_AT } from './fixtures/capturedChannel';
 
 const short = (over: Partial<ShortResult> = {}): ShortResult => ({
@@ -239,5 +239,40 @@ describe('readOurShorts', () => {
     const b = await readChannelResults(CHANNEL_ID, get, now);
     expect(b.channelMedian).toBe(20);
     expect(b.shorts.map((s) => s.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('runChannelResults', () => {
+  const NOW = Date.parse('2026-12-11T15:00:00.000Z');
+  const iso = (daysAgo: number) => new Date(NOW - daysAgo * 86_400_000).toISOString();
+
+  /** The same fake Data API the reader tests use: one page of uploads, then details for those ids. */
+  const api = (videos: { id: string; seconds: number; ageDays: number; views: string }[]) => ({
+    get: async (path: string, params: Record<string, string>): Promise<unknown> => {
+      if (path === 'playlistItems') return { items: videos.map((v) => ({ contentDetails: { videoId: v.id } })) };
+      const ids = new Set(params.id.split(','));
+      return {
+        items: videos.filter((v) => ids.has(v.id)).map((v) => ({
+          id: v.id,
+          snippet: { title: `Short ${v.id}`, channelTitle: 'Colaberry', channelId: CHANNEL_ID, publishedAt: iso(v.ageDays) },
+          statistics: { viewCount: v.views },
+          contentDetails: { duration: `PT${v.seconds}S` },
+        })),
+      };
+    },
+  });
+
+  it('hands the caller\'s lookup to the read, so a recorded Short keeps its planned role', async () => {
+    const { get } = api([{ id: 'a', seconds: 30, ageDays: 1, views: '5' }]);
+    const out = await runChannelResults({ channelId: CHANNEL_ID }, { get, now: NOW, roleOf: (id) => (id === 'a' ? 'ai_news' : null) });
+    expect(out.shorts[0].role).toBe('ai_news');
+    expect(out.rows.map((r) => r.role)).toEqual(['ai_news']);
+  });
+
+  it('without a lookup every Short comes back unrecorded, never guessed from its title', async () => {
+    const { get } = api([{ id: 'a', seconds: 30, ageDays: 1, views: '5' }]);
+    const out = await runChannelResults({ channelId: CHANNEL_ID }, { get, now: NOW });
+    expect(out.shorts[0].role).toBe(UNRECORDED);
+    expect(out.unrecorded).toBe(1);
   });
 });

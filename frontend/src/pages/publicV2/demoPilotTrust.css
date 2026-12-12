@@ -22,18 +22,7 @@
 .cbv2-shell .cbv2-dpx-sample figure { margin: 0; }
 .cbv2-shell .cbv2-dpx-sample figcaption { margin-top: 10px; font-size: 14.5px; color: var(--v5-body); line-height: 1.55; }
 .cbv2-shell .cbv2-dpx-sample figcaption strong { color: var(--v5-ink); }
-/* The Command Center leads, full width; the demo follows, smaller, beside its caption. */
-.cbv2-shell .cbv2-dpx-sample__demo {
-  margin-top: 18px !important;
-  display: grid;
-  grid-template-columns: 42% minmax(0, 1fr);
-  gap: 16px;
-  align-items: center;
-}
-.cbv2-shell .cbv2-dpx-sample__demo figcaption { margin-top: 0; }
-@media (max-width: 640px) {
-  .cbv2-shell .cbv2-dpx-sample__demo { grid-template-columns: minmax(0, 1fr); }
-}
+/* 2026-12-11: one sample, the demo, full width with its caption below (no Command Center on this page). */
 
 .cbv2-shell .cbv2-dpx-privacy {
   margin: 4px 0 18px;

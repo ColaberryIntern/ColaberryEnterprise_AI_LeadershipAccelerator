@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { configuredChannelId, isChannelId, runChannelResults, type ChannelResults } from '../services/weeklyLive/shorts/channelResults';
+import { configuredChannelId, isChannelId, runChannelResults, type ChannelResults, type RoleLookup } from '../services/weeklyLive/shorts/channelResults';
+import { storedRoleLookup } from '../services/weeklyLive/content/piecePosting';
 
 /**
  * What our own Shorts did, read from the channel (services/weeklyLive/shorts/channelResults.ts). Full
@@ -57,11 +58,26 @@ export async function handleChannelResults(req: Request, res: Response) {
   }
 
   const started = Date.now();
+
+  // The roles come from what was recorded, never from the titles. If this read fails we stop: falling
+  // back to "no roles known" would return every Short as unrecorded, which reads as "nothing has been
+  // recorded yet" rather than "we could not check" - the same number, the opposite meaning.
+  let roleOf: RoleLookup;
+  try {
+    roleOf = await storedRoleLookup();
+  } catch (e) {
+    console.error(JSON.stringify({
+      level: 'error', service: 'backend', event: 'weekly_live.channel_results', outcome: 'failure', duration_ms: Date.now() - started,
+      error_class: e instanceof Error ? e.name : 'Unknown', context: { channelId, stage: 'role_lookup' },
+    }));
+    return res.status(500).json({ error: 'The posted Shorts could not be read, so the results cannot be grouped by role. Try again.' });
+  }
+
   let out: ChannelResults;
   // Only the read is guarded. A contract violation is our own bug and must not be reported as
   // "YouTube is over its limit", which would send a reader to the wrong place entirely.
   try {
-    out = await runChannelResults({ channelId, withinDays: q.data.withinDays, maxPages: q.data.maxPages });
+    out = await runChannelResults({ channelId, withinDays: q.data.withinDays, maxPages: q.data.maxPages }, { roleOf });
   } catch (e) {
     console.error(JSON.stringify({
       level: 'error', service: 'backend', event: 'weekly_live.channel_results', outcome: 'failure', duration_ms: Date.now() - started,

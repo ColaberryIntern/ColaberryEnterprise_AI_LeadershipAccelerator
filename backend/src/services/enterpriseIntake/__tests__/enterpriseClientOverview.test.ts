@@ -61,12 +61,12 @@ describe('clientOverviewForOrg', () => {
     expect(mockFindOne).toHaveBeenCalledWith({ where: { org_id: 'org-A' }, order: [['created_at', 'DESC']] });
   });
 
-  it('their details, the yearly hours, and the demo links when ready', async () => {
+  it('their details, the yearly hours, and the demo link when ready (never the Command Center)', async () => {
     mockFindOne.mockResolvedValue(intake({ interviewed_at: NOW }));
     mockView.mockResolvedValue(view('ready', { commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/' }));
     const o = (await clientOverviewForOrg('org-A', NOW))!;
     expect(o.client).toEqual({ company: 'Brightline Freight', name: 'Dana Reyes', role: 'COO', process: 'Dispatchers re-key orders.', people: 4, hoursPerWeek: 20, hoursPerYear: 1040, startTiming: 'This quarter' });
-    expect(o.demo).toMatchObject({ state: 'ready', commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/' });
+    expect(o.demo).toMatchObject({ state: 'ready', commandCenterUrl: null, demoUrl: 'https://x/cc/demo/' });
     expect(o.meeting).toBeNull();
   });
 

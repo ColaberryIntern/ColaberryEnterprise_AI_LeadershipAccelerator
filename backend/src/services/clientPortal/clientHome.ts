@@ -67,7 +67,7 @@ export async function demoCard(orgId: string, now: Date): Promise<PortalClientDe
     return await clientDemoForOrg(orgId, now);
   } catch (err) {
     logPortalFailure('client_portal_home_demo_failed', orgId, err);
-    return { state: 'unavailable', message: 'Your Command Center is not available right now. Please try again shortly.', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null };
+    return { state: 'unavailable', message: 'Your demo is not available right now. Please try again shortly.', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null };
   }
 }
 
