@@ -94,6 +94,9 @@ describe('recordYoutubeUrl (BE6.4, BCE-45)', () => {
     expect(await setYoutubeChannel('brand-1', 'https://www.youtube.com/@SplitTheWork', 'ali', { set })).toEqual(CHANNEL);
     expect(set).toHaveBeenCalledWith('brand-1', '@splitthework', 'https://www.youtube.com/@splitthework', 'ali');
     await expect(setYoutubeChannel('brand-1', 'Split the Work', 'ali', { set })).rejects.toMatchObject({ status: 400, errorClass: 'InvalidChannelUrl' });
+    // oEmbed gives the owner as an @handle URL, so a UC-id channel could never match a video: refused up front.
+    await expect(setYoutubeChannel('brand-1', 'https://www.youtube.com/channel/UC1234567890123456789012', 'ali', { set }))
+      .rejects.toMatchObject({ status: 400, errorClass: 'InvalidChannelUrl', message: expect.stringContaining('@handle') });
   });
 });
 

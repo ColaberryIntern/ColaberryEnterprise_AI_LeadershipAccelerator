@@ -134,7 +134,9 @@ export async function recordYoutubeUrl(
 export async function setYoutubeChannel(brandId: string, url: string, by: string | null, store: Pick<ChannelWriter, 'set'> = sqlChannelWriter): Promise<{ handle: string; channel_url: string }> {
   const handle = channelIdentity(url);
   if (!handle) throw new WorkflowError('Paste the channel address, like https://www.youtube.com/@YourChannel.', 400, 'InvalidChannelUrl');
-  const channel_url = handle.startsWith('@') ? `https://www.youtube.com/${handle}` : `https://www.youtube.com/channel/${handle}`;
+  // YouTube's oEmbed names a video's channel by its @handle, never its UC id, so a UC address could never match a video.
+  if (!handle.startsWith('@')) throw new WorkflowError('Use the channel\'s @handle address (https://www.youtube.com/@YourChannel), not the /channel/UC... address.', 400, 'InvalidChannelUrl');
+  const channel_url = `https://www.youtube.com/${handle}`;
   await store.set(brandId, handle, channel_url, by);
   return { handle, channel_url };
 }
