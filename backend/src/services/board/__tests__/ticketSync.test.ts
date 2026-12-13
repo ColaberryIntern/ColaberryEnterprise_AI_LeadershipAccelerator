@@ -66,7 +66,7 @@ describe('requestEvents', () => {
   it('an approved tool carries its scaffold once, whatever screen approved it; an approved change says so', () => {
     expect(requestEvents({ ...REQ, status: 'approved', scaffoldHtml: '<pre>files</pre>' }, CREATED, names).map((e) => e.key)).toContain('scaffold');
     expect(requestEvents({ ...REQ, kind: 'change', status: 'approved', decisions: [], messages: [], decidedBy: 'ali@colaberry.com', decidedAt: '2026-12-02T13:00:00Z' }, CREATED, names))
-      .toEqual([expect.objectContaining({ key: 'approved', html: expect.stringContaining('Approved</strong> by Ali') })]);
+      .toEqual([expect.objectContaining({ key: 'approved', html: expect.stringContaining('Approved</strong> by Ali') }), expect.objectContaining({ key: 'owner' })]);
   });
 });
 
@@ -175,5 +175,78 @@ describe('runTicketSyncWith', () => {
     const busy = world([ticket()], { requestSnapshot: async () => many });
     expect((await runTicketSyncWith(busy.deps)).posted).toBe(MAX_POSTS_PER_TICKET);
     expect((await runTicketSyncWith(busy.deps)).posted).toBe(15 - MAX_POSTS_PER_TICKET);
+  });
+});
+
+describe('owner: an approved change request names ONE owner with a due date (CC-20261212-knae)', () => {
+  // Friday 11 Dec 2026, 18:00 Central: three working days later is Wednesday 16 Dec.
+  const NOW = new Date('2026-12-12T00:00:00Z');
+  const CHANGE: RequestSnapshot = { ...REQ, kind: 'change', status: 'approved', decisions: [], messages: [], decidedBy: 'ali@colaberry.com',
+    decidedAt: '2026-12-01T12:00:00Z', requestedBy: 'om-v' }; // before the ticket opened: only `owner` fires
+
+  it('approved change -> owner event: the approver, due 3 working days out (Central), requester following, names escaped', () => {
+    const owner = requestEvents(CHANGE, CREATED, names, NOW).find((e) => e.key === 'owner')!;
+    expect(owner.assign).toMatchObject({ email: 'ali@colaberry.com', dueOn: '2026-12-16', followerEmail: 'om-v' });
+    expect(owner.html).toContain('Owner: Ali</strong>, due Wed 16 Dec');
+    expect(owner.html).toContain('Vee Intern follows this ticket');
+    const evil = requestEvents(CHANGE, CREATED, () => '<b>x</b>', NOW).find((e) => e.key === 'owner')!;
+    expect(evil.html).not.toContain('<b>x</b>');
+  });
+  it('backfill: approved BEFORE the ticket opened still gets an owner, dated from now, not from the old approval', () => {
+    const ev = requestEvents({ ...CHANGE, decidedAt: '2026-11-01T00:00:00Z' }, CREATED, names, NOW);
+    expect(ev.map((e) => e.key)).toEqual(['owner']);
+    expect(ev[0].assign!.dueOn).toBe('2026-12-16');
+  });
+  it('no owner for a tool, a submitted, a declined request, or one with no recorded approver', () => {
+    for (const s of [{ ...CHANGE, kind: 'tool' as const }, { ...CHANGE, status: 'submitted' }, { ...CHANGE, status: 'declined' }, { ...CHANGE, decidedBy: null }]) {
+      expect(requestEvents(s, CREATED, names, NOW).some((e) => e.key === 'owner')).toBe(false);
+    }
+  });
+
+  const run = (assign: SyncDeps['assign']) => {
+    const calls: string[] = [];
+    const w = world([ticket({ kind: 'change' })], { requestSnapshot: async () => CHANGE,
+      assign: assign && (async (...a) => { calls.push('assign'); return assign(...a); }) });
+    const post = w.deps.post;
+    w.deps.post = async (id, html) => { calls.push('post'); return post(id, html); };
+    return { w, calls };
+  };
+
+  it('assigns BEFORE it posts the owner comment, once: a rerun assigns and posts nothing', async () => {
+    const assign = jest.fn(async () => 'assigned' as const);
+    const { w, calls } = run(assign);
+    await runTicketSyncWith(w.deps);
+    expect(calls).toEqual(['assign', 'post']);
+    expect(assign).toHaveBeenCalledWith('900', 'ali@colaberry.com', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 'om-v');
+    await runTicketSyncWith(w.deps);
+    expect(calls).toEqual(['assign', 'post']);
+  });
+  it('a completed to-do: the key is kept and nothing is posted', async () => {
+    const { w, calls } = run(async () => 'completed');
+    await runTicketSyncWith(w.deps);
+    expect(calls).toEqual(['assign']);
+    expect(w.events.get('t1')!.has('owner')).toBe(true);
+    expect(w.posts).toEqual([]);
+  });
+  it('a transient Basecamp failure releases the key (next run retries) and posts nothing', async () => {
+    const { w } = run(async () => { throw new Error('429'); });
+    expect((await runTicketSyncWith(w.deps)).failed).toBe(1);
+    expect(w.events.get('t1')!.has('owner')).toBe(false);
+    expect(w.posts).toEqual([]);
+  });
+  it('an owner outside the project: ONE note, key kept, never retried (bounded)', async () => {
+    const err = Object.assign(new Error('not in project'), { name: 'OwnerNotInProjectError' });
+    const assign = jest.fn(async () => { throw err; });
+    const { w } = run(assign);
+    await runTicketSyncWith(w.deps);
+    await runTicketSyncWith(w.deps);
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(w.posts).toHaveLength(1);
+    expect(w.posts[0][1]).toContain('No owner assigned');
+  });
+  it('no assigner wired: the ticket fails (logged) rather than announcing an owner it does not have', async () => {
+    const { w } = run(undefined);
+    expect((await runTicketSyncWith(w.deps)).failed).toBe(1);
+    expect(w.posts).toEqual([]);
   });
 });

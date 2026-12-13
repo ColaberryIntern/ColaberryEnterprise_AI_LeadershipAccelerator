@@ -45,21 +45,9 @@ export function listName(o: Pick<Opportunity, 'source' | 'sourceJobId' | 'score'
   return `${platformName(o.source)} · job ${o.sourceJobId.slice(0, 80)} · ${o.score ?? 'unscored'}`.slice(0, 120);
 }
 
-/** YYYY-MM-DD in Central time. */
-export function centralDay(d: Date): string {
-  return d.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
-}
-
-const atNoon = (day: string) => new Date(`${day}T12:00:00Z`);
-const isWeekend = (d: Date) => d.getUTCDay() === 0 || d.getUTCDay() === 6;
-
-/** `n` working days after `day` (Mon-Fri); n = 0 gives `day` itself, moved forward off a weekend. */
-export function addWorkdays(day: string, n: number): string {
-  const d = atNoon(day);
-  while (isWeekend(d)) d.setUTCDate(d.getUTCDate() + 1);
-  for (let left = n; left > 0;) { d.setUTCDate(d.getUTCDate() + 1); if (!isWeekend(d)) left -= 1; }
-  return d.toISOString().slice(0, 10);
-}
+// One shared copy (utils/workdays.ts), re-exported so every existing caller and test is unchanged.
+export { centralDay, addWorkdays } from '../../utils/workdays';
+import { addWorkdays, atNoon, centralDay, isWeekend } from '../../utils/workdays';
 
 /** `n` calendar days after `day`, moved forward off a weekend. */
 export function addDaysToWeekday(day: string, n: number): string {

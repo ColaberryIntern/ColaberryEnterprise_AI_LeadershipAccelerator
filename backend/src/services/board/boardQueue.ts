@@ -4,6 +4,7 @@ import type { AllRequest } from './boardAllRequests';
 // A static import ON PURPOSE: agentChangeRequestNoTrigger.test.ts scans static imports of the service, and this file is
 // on its allowlist as a LISTING caller. A dynamic import would hide from that pin.
 import { listAllChangeRequests } from '../agentDomain/agentChangeRequestService';
+import { ownerContext } from './requestOwner';
 
 /**
  * The approver's queue on the Tab Board (TB1.4, CC-20261130-u0st): one list, oldest first, across the EXISTING queues.
@@ -126,7 +127,8 @@ export async function loadQueue(who: BoardIdentity, now = Date.now(), library?: 
     ...rows.map((r): [string, string] => [String(r.id), r.requested_by_identity])]);
   const { replies: waiting, last } = await loadReplySignals(requesterOf);
   const { requesterNames } = await import('./boardPeople');
-  const nameOf = await requesterNames([...rows.map((r) => r.requested_by_identity), ...waiting.map((w) => w.from), ...everyRequest.map((r) => r.from)]);
+  const nameOf = await requesterNames([...rows.map((r) => r.requested_by_identity), ...waiting.map((w) => w.from), ...everyRequest.map((r) => r.from),
+    ...everyRequest.map((r) => r.owner ?? '').filter(Boolean)]);
   // AB4.1 (1.71.0): a tool request filed against a capability waits for its manager ("Do I need this tool?") before it is here.
   const { held, links, word } = await managerHolds(rows);
   const items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>> = rows.filter((r) => !held.has(String(r.id))).map((r) => ({
@@ -156,7 +158,10 @@ export async function loadQueue(who: BoardIdentity, now = Date.now(), library?: 
   }
   if (library) items.push(...await libraryOrNone(library, who));
   const replies: QueueReply[] = waiting.map((w) => ({ ...w, fromName: nameOf(w.from) }));
-  const all: QueueAllItem[] = everyRequest.map((r) => ({ ...r, fromName: nameOf(r.from), lastMessage: last.get(r.id) ?? null, ticketUrl: tickets.get(r.id) ?? null }));
+  // CC-20261212-knae: an approved change still being built says who owns it and when it is due, in the line the board
+  // already renders, so the Tab Board shows it with no extension release.
+  const all: QueueAllItem[] = everyRequest.map((r) => ({ ...r, fromName: nameOf(r.from), lastMessage: last.get(r.id) ?? null, ticketUrl: tickets.get(r.id) ?? null,
+    ...(r.owner ? { context: `${r.context} · ${ownerContext(nameOf(r.owner) || r.owner, r.ownerDueOn ?? null)}` } : {}) }));
   const { vettedBids } = await import('./boardVettedBids');
   return buildQueue(items, now, replies, all, await govCards(lines), await vettedBids(now));
 }

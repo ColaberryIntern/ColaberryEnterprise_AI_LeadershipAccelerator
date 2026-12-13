@@ -230,5 +230,50 @@ export async function completeTodo(todoId: string): Promise<void> {
   await bcPost<null>(`/buckets/${BUCKET()}/todos/${todoId}/completion.json`, {});
 }
 
+/** The owner of an approved request is not a person in the internship project, so the to-do cannot be theirs. */
+export class OwnerNotInProjectError extends Error {
+  constructor(email: string) {
+    super(`${email} is not a person in the internship Basecamp project, so the ticket cannot be assigned to them.`);
+    this.name = 'OwnerNotInProjectError';
+  }
+}
+
+interface FullTodo {
+  completed?: boolean; content?: string; description?: string; starts_on?: string | null;
+  completion_subscribers?: Array<{ id: number }>;
+}
+
+/**
+ * Makes ONE person the owner of a ticket: the only assignee, with a due date, and the requester kept as a follower
+ * (CC-20261212-knae; Ali, 2026-12-12: the approver owns an approved change request).
+ *
+ * Basecamp's to-do PUT clears any field it is not sent, so the content, description, start date and completion
+ * subscribers are read first and sent back unchanged. A completed to-do is left alone ('completed', no write): the work
+ * is done and a new owner would only notify people about nothing. Same input, same end state, so a retry is safe.
+ *
+ * Failure: an owner who is not in the project throws OwnerNotInProjectError (never silently someone else's ticket);
+ * Basecamp errors propagate. Re-following the requester is best effort (logged), as when the ticket opened.
+ */
+export async function assignTodo(todoId: string, ownerEmail: string, dueOn: string, followerEmail?: string): Promise<'assigned' | 'completed'> {
+  const path = `/buckets/${BUCKET()}/todos/${todoId}.json`;
+  const todo = await bcGet<FullTodo>(path);
+  if (todo.completed) return 'completed';
+  const people = await projectPeople();
+  const ownerId = idIn(people, ownerEmail);
+  if (ownerId === null) throw new OwnerNotInProjectError(ownerEmail);
+  await bcPut(path, {
+    content: todo.content ?? '', description: todo.description ?? '', starts_on: todo.starts_on ?? null,
+    completion_subscriber_ids: (todo.completion_subscribers ?? []).map((p) => p.id),
+    assignee_ids: [ownerId], due_on: dueOn, notify: true,
+  });
+  const followerId = idIn(people, followerEmail ?? '');
+  if (followerId !== null) {
+    try {
+      await bcPut(`/buckets/${BUCKET()}/recordings/${todoId}/subscription.json`, { subscriptions: [followerId] });
+    } catch (err) { warn('intern_ticket_follower_failed', err, { todoId }); }
+  }
+  return 'assigned';
+}
+
 /** Test seam: forget the memoized list setup. */
 export function resetForTests(): void { setup = null; }
