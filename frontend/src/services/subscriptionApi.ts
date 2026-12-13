@@ -44,6 +44,11 @@ export interface SubscriptionView {
   /** True when the annual credit is the 2026 alumni discount (50% off the
    *  annual plan through Dec 31). Older servers omit it. */
   has_alumni_credit?: boolean;
+  /** Dec 2026 transition offer ($105 contract release + $894 year = $999) is open to
+   *  this member. Older servers omit it. */
+  transition_offer_eligible?: boolean;
+  /** One-time cents a plain annual checkout adds (the $105 release), when it applies. */
+  annual_surcharge_cents?: number;
   subscription: SubscriptionState | null;
 }
 
@@ -52,8 +57,11 @@ export async function fetchSubscription(): Promise<SubscriptionView> {
   return data;
 }
 
-export async function startSubscriptionCheckout(plan: PlanId): Promise<{ payment_link: string; plan: PlanId; amount: number; full_amount?: number; applied_credit?: number }> {
-  const { data } = await portalApi.post('/api/portal/subscription/checkout', { plan });
+/** The only offer code the server knows: the Dec 2026 platform transition offer. */
+export type CheckoutOffer = 'transition';
+
+export async function startSubscriptionCheckout(plan: PlanId, offer?: CheckoutOffer): Promise<{ payment_link: string; plan: PlanId; amount: number; full_amount?: number; applied_credit?: number; surcharge?: number }> {
+  const { data } = await portalApi.post('/api/portal/subscription/checkout', offer ? { plan, offer } : { plan });
   return data;
 }
 

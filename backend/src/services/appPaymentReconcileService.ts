@@ -108,7 +108,8 @@ export interface PendingCheckout {
   startedMs: number;
   /** Full plan price on the pending row (subscriptions.amount_cents). */
   amountCents: number;
-  /** What PaySimple was actually asked to charge = amount_cents − applied_credit_cents.
+  /** What PaySimple was actually asked to charge = amount_cents − applied_credit_cents
+   *  + surcharge_cents (the one-time Dec 2026 transition contract release).
    *  A student with the $50 Open House credit is charged $149 against a $199 pending
    *  row, so matching on amountCents ALONE rejects every credit-discounted payment.
    *  Optional: absent (older rows, callers that never applied a credit) means it equals
@@ -231,7 +232,7 @@ async function loadCandidates(): Promise<Candidate[]> {
                 JSONB_BUILD_OBJECT(
                   'startedMs', (EXTRACT(EPOCH FROM s.created_at) * 1000)::bigint,
                   'amountCents', s.amount_cents,
-                  'chargeCents', s.amount_cents - COALESCE(s.applied_credit_cents, 0)
+                  'chargeCents', s.amount_cents - COALESCE(s.applied_credit_cents, 0) + COALESCE(s.surcharge_cents, 0)
                 )
               ) FILTER (WHERE s.status = 'pending'),
               '[]'::jsonb

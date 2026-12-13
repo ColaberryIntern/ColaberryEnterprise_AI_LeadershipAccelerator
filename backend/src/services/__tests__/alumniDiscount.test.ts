@@ -87,6 +87,23 @@ describe('ensureAlumniCredit', () => {
     expect(d.grant).toHaveBeenCalledTimes(1);
   });
 
+  it('transition checkout: grants on the passed evidence without any alumni lookup, noted as the transition offer', async () => {
+    const d = deps({ findLeadSignals: jest.fn(async () => []) });
+    const r = await ensureAlumniCredit('e-1', NOV_20, d, { evidence: 'transition_list' });
+    expect(r).toEqual({ granted: true, reason: 'granted', evidence: 'transition_list' });
+    expect(d.findLeadSignals).not.toHaveBeenCalled();
+    expect(d.grant).toHaveBeenCalledWith(expect.objectContaining({
+      amountCents: 89400, reason: ALUMNI_REASON, sourceEventId: 'ALUMNI2026-e-1',
+      note: expect.stringContaining('Transition offer'),
+    }));
+  });
+
+  it('transition evidence still respects the one-discount blocker', async () => {
+    const d = deps({ countBlockers: jest.fn(async () => 1) });
+    expect(await ensureAlumniCredit('e-1', NOV_20, d, { evidence: 'transition_list' })).toEqual({ granted: false, reason: 'blocked' });
+    expect(d.grant).not.toHaveBeenCalled();
+  });
+
   it('does not grant to a non-alum', async () => {
     const d = deps({ findLeadSignals: jest.fn(async () => [{ lead_source_type: 'organic', source: 'website' }]) });
     expect(await ensureAlumniCredit('e-1', NOV_20, d)).toEqual({ granted: false, reason: 'not_alumni' });
