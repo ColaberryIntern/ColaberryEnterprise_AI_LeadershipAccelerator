@@ -281,7 +281,7 @@ const AGENT_REGISTRY: AgentSeedEntry[] = [
     schedule: '*/15 * * * *',
     category: 'governance_ops',
     description:
-      'Real-enforcement scoping, Phase 1 (2026-09-20). Auto-approves any ApprovalRequest still pending past its real review window, so a held agent action is never stuck indefinitely with nobody reviewing it. Calls the same approveApprovalRequest() the admin UI uses, inheriting its replay + idempotency guard.',
+      'Decides ApprovalRequest rows still pending past their review window. Outbound contact (outreach, welcomes, follow-ups, DM replies) is REJECTED as expired_not_reviewed and never sent (board request 970c63e6, 2026-12-13); a timeout never counts as a yes. Other types (internal escalations, ticket dispatch) are still approved through approveApprovalRequest().',
   },
   {
     agent_name: 'NoShowDetector',
