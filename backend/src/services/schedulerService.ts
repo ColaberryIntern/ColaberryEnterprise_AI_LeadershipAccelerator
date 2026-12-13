@@ -2133,11 +2133,10 @@ export function startScheduler(): void {
     });
   });
 
-  // Real-enforcement scoping, Phase 1 (2026-09-20) — releases a held
-  // ApprovalRequest that nobody reviewed within its real review window
-  // (default), so the queue never holds an action indefinitely. Calls the
-  // SAME approveApprovalRequest() the admin UI's Approve button calls — one
-  // real code path, inherits the replay + idempotency guard for free.
+  // Expiry sweep for ApprovalRequest rows nobody reviewed within their window.
+  // Since 2026-12-13 (board request 970c63e6) an expired OUTBOUND request is
+  // REJECTED as expired_not_reviewed and nothing is sent; other types are still
+  // approved through approveApprovalRequest(). See approvalRequestTimeoutJob.ts.
   cron.schedule('*/15 * * * *', () => {
     instrumentCronJob('ApprovalRequestTimeoutSweep', async () => {
       const { sweepExpiredApprovalRequests } = await import('./workLedger/approvalRequestTimeoutJob');
