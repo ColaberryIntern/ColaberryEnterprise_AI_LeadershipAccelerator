@@ -40,7 +40,7 @@ describe('numbers must be grounded', () => {
     expect(draft.citations).toEqual([]);
   });
   it('numbers from the job text, the catalog and verified citations are grounded; 1-10 counts are exempt', () => {
-    const r = raw({ coverLetter: 'Your 300 policy files need 3 things. Typical delivery is 6 weeks at $12,000; review time fell 62%.' });
+    const r = raw({ coverLetter: 'Your 300 policy files need 3 things. Typical delivery is 6 weeks at $9,999; review time fell 62%.' });
     expect(check(r).checks.inventedNumbers).toEqual([]);
     expect(numbersIn('$5k and 40% and 3x')).toEqual([
       { raw: '$5k', value: 5000, money: true, exempt: false }, { raw: '40%', value: 40, money: false, exempt: false }, { raw: '3x', value: 3, money: false, exempt: false },
@@ -82,8 +82,8 @@ describe('prices only from the catalog', () => {
   it('a deposit on one offer does not make an unrelated amount quotable', () => {
     const g = grounding();
     g.offers[0].deposit = 7777;
-    const { checks } = check(raw({ milestones: [], coverLetter: 'A $9,999 deposit gets us started.' }), g);
-    expect(checks.priceViolations).toEqual(['$9,999']);
+    const { checks } = check(raw({ milestones: [], coverLetter: 'A $4,321 deposit gets us started.' }), g);
+    expect(checks.priceViolations).toEqual(['$4,321']);
   });
 
   /**
@@ -107,9 +107,12 @@ describe('prices only from the catalog', () => {
     const g = grounding({ offers: [] });
     const user = draftPrompt(g).user;
     expect(user).toContain(`no published offer matches this work: every milestone price is ${PRICE_PLACEHOLDER}`);
-    // The services block must not smuggle the capability row's price back into the prompt. Asserting on the
-    // dollar sign rather than a figure catches any price, including one added to the fixture later.
-    expect(user.split('OFFERS')[0]).not.toContain('$');
+    // The SERVICES section must not smuggle the capability row's price back into the prompt. Asserting on the
+    // dollar sign rather than a figure catches any price, including one added to the fixture later. Scoped to
+    // the section, because everything before it includes the client's own post, which quotes their budget.
+    const servicesSection = user.split('SERVICES\n')[1].split('\n\n')[0];
+    expect(servicesSection).toContain('Document Q&A Assistant');
+    expect(servicesSection).not.toContain('$');
   });
 
   it('both offers price the brief: the allow-set is flat across them', () => {

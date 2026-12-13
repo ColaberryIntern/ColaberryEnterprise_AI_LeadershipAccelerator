@@ -33,7 +33,7 @@ export interface GroundedOffer {
   id: string;
   slug: string;
   name: string;
-  /** 'plan' | 'add_on' | 'build' | … — free text in the schema, so it is carried, not interpreted, here. */
+  /** 'plan' | 'add_on' | 'build' and so on: unconstrained in the schema, so it is carried, not interpreted. */
   kind: string;
   /** The recurring charge, per `priceUnit`. */
   priceMonthly: number | null;
