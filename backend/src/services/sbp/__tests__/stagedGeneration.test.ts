@@ -287,7 +287,12 @@ describe('form_factor reaches the plan, or is absent out loud', () => {
     const brief = productDemoPrompt(out.plan);
     // The old behavior was this line and nothing else, which is why the deck said nothing.
     expect(brief).toContain('**What this product is:** Not established.');
-    expect(brief).toContain('has not been settled yet');
+    // UPDATED 2026-12-13, same intent: "says so instead of going quiet". It now says TWO things
+    // where it used to say one - what the plan describes, and that the kind was never recorded.
+    // See planSurfaces.ts; the words changed because saying only "unsettled" told a client
+    // nothing, which was Ali's next complaint about the same account.
+    expect(brief).toContain('never formally recorded');
+    expect(brief).toContain('read from the plan rather than agreed');
   });
 
   it('tells the model what the field is for, in the user message as well as the schema', () => {

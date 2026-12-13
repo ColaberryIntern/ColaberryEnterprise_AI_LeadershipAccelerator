@@ -38,6 +38,7 @@
  */
 import type { BuildPlan, PlanRequirement, PlanStory, PlanAgent } from './planContract';
 import { formFactorLabel, isFormFactorDecided } from './planFormFactor';
+import { describeSurfaces, headlessStories, workspaceStories } from './planSurfaces';
 import {
   ENTERPRISE_ACCENT, ENTERPRISE_ACCENT_DARK, ENTERPRISE_LOCKUP_CSS, ENTERPRISE_LOCKUP_HTML,
 } from './colaberryMark';
@@ -67,14 +68,14 @@ const PLAN_FILE_PATH = '.colaberry/plan.json';
  * `criterionPaths` can check it — the house pattern the other two acceptance sets follow.
  */
 export const PRODUCT_DEMO_ACCEPTANCE: readonly string[] = [
-  `Given the product demo, when ${PRODUCT_DEMO_ENTRY_PATH} is opened, then its first screen names the KIND of digital asset being built in the plan's own words, says who it is for, states plainly that the kind is unsettled when the plan does not record one, and shows the build schedule nowhere before it.`,
+  `Given the product demo, when ${PRODUCT_DEMO_ENTRY_PATH} is opened, then its first screen names what is being built — the recorded kind of digital asset when the plan has one, otherwise the surfaces the plan itself describes, marked as read from the plan rather than agreed — says who it is for, and shows the build schedule nowhere before it.`,
   `Given the places a person works, when ${PRODUCT_DEMO_ENTRY_PATH} is open, then every workspace in the plan is drawn as a screen, each is reachable in one click from any other through named navigation of its own, and stepping through slides is not the only way to reach one.`,
   `Given ${PRODUCT_DEMO_ENTRY_PATH}, when it is saved anywhere, then it is one self-contained file that opens with no server, no build step and no network, and contains no <img> element.`,
   `Given ${PLAN_FILE_PATH}, when any claim is made in the presentation, then it names the requirement, story, agent or guardrail id it comes from, and a number nothing has measured is shown as not measured rather than as zero.`,
   'Given the client\'s brand, when their colors are used, then they appear only inside the product being shown, the surrounding page carries Colaberry chrome, and the client\'s logo appears nowhere.',
   'Given the Colaberry mark, when the page shows one, then it is the lockup geometry the brief supplies, unaltered, and no other mark stands beside the Colaberry name.',
   `Given the presentation, when it is printed or saved as PDF, then every slide prints to exactly one page in landscape with nothing cut off, and the layout matches the screen rather than collapsing to one column.`,
-  `Given the other two surfaces, when the presentation refers to them, then it links to ${COMMAND_CENTER_ENTRY_PATH} and ${CONNECTED_DEMO_ENTRY_PATH} in a new tab and reproduces neither.`,
+  `Given the other two surfaces, when the presentation is read, then it carries one screen for the Command Center and one for the operating demo, each saying in client terms what that surface is and why they would open it, each linking ${COMMAND_CENTER_ENTRY_PATH} or ${CONNECTED_DEMO_ENTRY_PATH} in a new tab, and reproducing neither.`,
   'Given the last screen, when it is reached, then it names one next step the reader can take, and offers no action that has no working destination.',
   'Trust — nothing in the presentation is presented as built, measured or agreed unless the plan says it is.',
 ] as const;
@@ -85,11 +86,9 @@ export function productDemoStorySeed(): { id: string; release: null; acceptance:
 
 const bullet = (s: string): string => `- ${s}`;
 
-const workspaceStories = (plan: BuildPlan): PlanStory[] =>
-  (plan.stories ?? []).filter((s) => s.workspace?.kind === 'workspace');
-
-const headlessStories = (plan: BuildPlan): PlanStory[] =>
-  (plan.stories ?? []).filter((s) => s.workspace?.kind !== 'workspace');
+/* `workspaceStories` and `headlessStories` moved to `planSurfaces.ts` (2026-12-13), beside the
+ * derivation that depends on them. They are imported above, not redefined: two copies of the
+ * headless rule would be free to drift, and that rule is the easy one to get wrong. */
 
 /**
  * The DISTINCT PLACES a person works, with the stories that happen in each.
@@ -176,6 +175,7 @@ export function productDemoPrompt(plan: BuildPlan): string {
    */
   const assetLabel = formFactorLabel(plan.form_factor);
   const assetDecided = isFormFactorDecided(plan.form_factor);
+  const described = describeSurfaces(plan);
   lines.push(`**What this product is:** ${assetLabel}.`);
   lines.push('');
   if (assetDecided) {
@@ -185,6 +185,42 @@ export function productDemoPrompt(plan: BuildPlan): string {
       + 'they will open and on what, in a sentence a person could repeat to a colleague.',
     );
     if (plan.form_factor?.note) lines.push(`The plan adds: ${plan.form_factor.note}`);
+  } else if (described) {
+    /*
+     * The plan did not record a kind, but it DESCRIBES one. Saying only "not established" was
+     * technically honest and practically useless: Kahn Mechanical's plan names seven dashboards
+     * and one headless job, and the deck built from it still told the client nothing about what
+     * they were getting. Ali: "This doesn't show what we are building for them."
+     *
+     * So name what the plan describes, and label it as read from the plan rather than decided.
+     * Those are different claims and the deck must not merge them.
+     */
+    lines.push(
+      `**Read from the plan itself: ${described}.** Put that on the first screen, in a sentence a `
+      + 'person could repeat to a colleague. Say what they open and where the no-screen work '
+      + 'happens, so a reader who stops after one screen still knows what they are buying.',
+    );
+    lines.push('');
+    /*
+     * WHY THE NEXT LINE HAS TWO FORMS. An ABSENT `form_factor` and an explicit `undecided` are
+     * different facts and must not be told to a client as one. Absent means nobody was ever
+     * asked - true of all 167 plans published before the field existed. `undecided` means someone
+     * looked and deliberately left it open, which is a real answer the vocabulary provides on
+     * purpose. Saying "never recorded" about a deliberate decision would misreport our own work.
+     */
+    lines.push(
+      plan.form_factor
+        ? '**And say, in one short line, that the kind of asset was looked at and deliberately '
+          + 'left open, so this is read from the plan rather than agreed.**'
+        : '**And say, in one short line, that the kind of asset was never formally recorded, so '
+          + 'this is read from the plan rather than agreed.**',
+    );
+    lines.push('');
+    lines.push(
+      'Either way: do NOT present it as settled, and do NOT upgrade it to a device or a platform '
+      + 'the plan never named - no phones, no app stores, no browser extensions unless the plan '
+      + 'says so. Read, then say what you read.',
+    );
   } else {
     lines.push(
       '**Say that plainly on the first screen: the kind of asset has not been settled yet.** Do '
@@ -362,13 +398,46 @@ export function productDemoPrompt(plan: BuildPlan): string {
   );
   lines.push('');
 
-  lines.push('### The other two surfaces');
+  /*
+   * ONE SCREEN EACH, not one line each.
+   *
+   * This section used to say "say in one line what is inside each", and a line is what the runner
+   * gave: Kahn Mechanical's deck carried a single `../demo/` href and the words "Command Center"
+   * zero times. Ali, on reading it: "Doesn't have a slide for command center etc..."
+   *
+   * A link is navigation. A screen is an explanation, and these two surfaces need explaining,
+   * because a client has no idea what either is. Written for THEM, not for us: the Command Center
+   * is how they watch it being built, the operating demo is what it looks like running. Neither
+   * screen reproduces the surface it describes - a reader who can get the same thing from two
+   * screens makes one of them pointless.
+   */
+  lines.push('### The other two surfaces: one screen each');
   lines.push('');
   lines.push(
-    `Link to \`${COMMAND_CENTER_ENTRY_PATH}\` and \`${CONNECTED_DEMO_ENTRY_PATH}\`, each opening in a `
-    + 'new tab, and say in one line what is inside each. Do not copy their content in. Three surfaces, '
-    + 'one build, no duplication: if a reader can get the same thing from two of them, one of them is '
-    + 'wrong.',
+    '**Two screens, one for each, placed after the product and before the close.** Not a line, not '
+    + 'a footnote, not a link on its own: a reader who has never seen either has to finish each '
+    + 'screen knowing what it is and why they would open it.',
+  );
+  lines.push('');
+  lines.push(
+    `**Screen: the Command Center.** Link \`${COMMAND_CENTER_ENTRY_PATH}\`, opening in a new tab. `
+    + 'Say what it is in their words, not ours: the place they watch this being built - what is '
+    + 'done, what is in progress, who is doing it, and when each release lands. Name two or three '
+    + 'things they can actually look up in it. The point for a client is that nothing about the '
+    + 'build is hidden from them, so say that rather than listing our process.',
+  );
+  lines.push('');
+  lines.push(
+    `**Screen: the operating demo.** Link \`${CONNECTED_DEMO_ENTRY_PATH}\`, opening in a new tab. `
+    + 'Say what it is: the same product running on recorded data, so they can watch a real morning '
+    + 'go through it - work arriving, the agents handling what they are allowed to handle, and the '
+    + 'moments a person is asked to decide. The point for a client is that they can satisfy '
+    + 'themselves the automation behaves before it touches a live customer.',
+  );
+  lines.push('');
+  lines.push(
+    'Do not copy either surface\'s content into this one. Three surfaces, one build, no '
+    + 'duplication: if a reader can get the same thing from two of them, one of them is wrong.',
   );
   lines.push('');
 
