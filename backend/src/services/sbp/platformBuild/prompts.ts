@@ -202,8 +202,12 @@ export function platformProductDemoPrompt(plan: BuildPlan, opts: { setupRetired?
     '- Links: this page is served at `product-demo/`, beside the demo and below the Command Center. '
       + 'Link to BOTH, each in a new tab: the demo as `../demo/`, and the Command Center as `../`. '
       + 'Those are the paths that work here; the brief below names repository paths '
-      + '(`command-center/index.html`, `demo/index.html`) which would 404 on this surface. Say in '
-      + 'one line what is inside each, and reproduce neither.',
+      + '(`command-center/index.html`, `demo/index.html`) which would 404 on this surface. Use '
+      + 'these paths on the TWO SCREENS the brief requires for them, and reproduce neither surface.',
+    '- The two screens for the other surfaces are REQUIRED, not optional. The brief below says what '
+      + 'each must tell a client. A deck that links them without explaining them is the defect this '
+      + 'rule exists to stop: on 2026-12-12 a client-facing deck carried one `../demo/` href and the '
+      + 'words "Command Center" zero times.',
     '- Colors: the plan names no brand colors for this client, so do not guess theirs. Inside the product '
       + 'screens use one calm, professional palette of your own. The presentation around them is Colaberry '
       + 'Enterprise: accent `#2E6A86`, never the training red. Name the client in plain text only.',

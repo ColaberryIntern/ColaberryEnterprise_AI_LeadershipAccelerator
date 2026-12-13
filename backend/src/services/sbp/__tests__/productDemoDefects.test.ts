@@ -87,26 +87,36 @@ describe('"It never specified exactly what it was building for me"', () => {
     expect(p).toContain('capture happens on the phone');
   });
 
+  /*
+   * UPDATED 2026-12-13, intent kept, wording changed. These three pinned the behaviour of a brief
+   * that could only say "Not established", and the whole of Ali's next complaint was that saying
+   * only that tells a client nothing. The brief now DERIVES the surfaces from the plan in that
+   * case (see planSurfaces.ts). What must not change is the thing these tests were really for:
+   * an unanswered question is never presented as an answered one, and is never guessed.
+   */
   it('REFUSES to be silent when the plan records nothing: the page must say so', () => {
-    // This is the case that actually shipped - form_factor absent across all 167 stored plans.
-    // The old brief said "Not established" to the runner and asked for nothing, so the deck said
-    // nothing, and a reader could not tell an open question from an answered one.
     const p = productDemoPrompt(planWith({ formFactor: null }));
     expect(p).toContain('**What this product is:** Not established.');
-    expect(p).toContain('the kind of asset has not been settled yet');
-    expect(p).toContain('do NOT decide it yourself to fill the gap');
+    // Silent is the one thing it may not be. It now says what the plan describes AND that the
+    // kind itself was never recorded, which is two statements where there used to be none.
+    expect(p).toContain('never formally recorded');
+    expect(p).toContain('read from the plan rather than agreed');
+    expect(p).toContain('do NOT present it as settled');
   });
 
   it('treats undecided as a stated answer, not as a licence to guess', () => {
     const p = productDemoPrompt(planWith({ formFactor: { kind: 'undecided', also: [], note: null } }));
-    expect(p).toContain('has not been settled yet');
-    expect(p).not.toContain('Put that on the first screen');
+    // An explicit `undecided` is somebody's decision to leave it open, NOT an empty field, and
+    // the brief must not report it as "never recorded" - that would misdescribe our own work.
+    expect(p).toContain('looked at and deliberately left open');
+    expect(p).not.toContain('never formally recorded');
+    expect(p).not.toContain('Put that on the first screen, in those words.');
   });
 
   it('is graded on it: a criterion demands the asset kind on the first screen', () => {
     const first = PRODUCT_DEMO_ACCEPTANCE[0];
-    expect(first).toContain('KIND of digital asset');
-    expect(first).toContain('unsettled');
+    expect(first).toContain('kind of digital asset');
+    expect(first).toContain('names what is being built');
   });
 });
 
@@ -222,7 +232,11 @@ describe('"wasn\'t connected to the Command Center instead it was connected to t
 
   it('the graded criterion requiring both links is now satisfiable', () => {
     const joined = PRODUCT_DEMO_ACCEPTANCE.join('\n');
-    expect(joined).toContain('links to command-center/index.html and demo/index.html');
+    // Reworded 2026-12-13 when the criterion grew from "links both" to "a screen for each".
+    // The link requirement is still in it; it is no longer the whole of it.
+    expect(joined).toContain('command-center/index.html');
+    expect(joined).toContain('demo/index.html');
+    expect(joined).toContain('in a new tab');
     // Before the reversal this criterion graded the platform page on a link the platform brief
     // forbade, so no platform product demo could ever pass it.
     const p = platformProductDemoPrompt(planWith({ formFactor: WEB_APP }), {});
@@ -262,5 +276,104 @@ describe('the upload contract, which is what makes the brief more than advice', 
   it('names the remedy in the refusal, so a runner can act on it', () => {
     const r = checkProductDemo(page('<span>Colaberry Enterprise</span>'));
     expect(r.problems[0].problem).toContain('paste the SVG the brief supplies');
+  });
+});
+
+/*
+ * ── The SAME account, read again on 2026-12-13 ──────────────────────────────────────────────
+ *
+ * Kahn Mechanical Contractors (intake f691b79b, project a7df001e) is the engagement that found
+ * the four defects above. Its deck was generated at 13:50 on 2026-12-12 and the fix for those
+ * four deployed at 19:14, so what Ali read was the OLD brief's output. Two complaints survived
+ * that explanation, and neither was fixed by the deploy:
+ *
+ *   "This doesn't show what we are building for them."
+ *   "Doesn't have a slide for command center etc..."
+ *
+ * The first is not the same as "It never specified exactly what it was building for me". That one
+ * was the brief never printing the field. This one is the field being EMPTY - 167 plans carry no
+ * `form_factor`, Kahn's among them - so printing it faithfully still says nothing. The second is
+ * the difference between a link and an explanation.
+ */
+describe('"This doesn\'t show what we are building for them"', () => {
+  it('names the surfaces the plan describes when no form_factor was ever recorded', () => {
+    const p = productDemoPrompt(planWith());
+    expect(p).toContain('Read from the plan itself:');
+    expect(p).toContain('screens your team opens in a browser');
+    expect(p).toContain('runs with no screen at all');
+  });
+
+  it('counts SCREENS, not stories, in what it tells the client', () => {
+    // The fixture is 7 workspace stories across 5 places plus 1 headless story.
+    const p = productDemoPrompt(planWith());
+    expect(p).toContain('5 screens your team opens in a browser');
+    expect(p).not.toContain('7 screens your team opens in a browser');
+  });
+
+  it('marks a derived answer as read from the plan, never as agreed', () => {
+    const p = productDemoPrompt(planWith());
+    expect(p).toMatch(/never formally recorded/);
+    expect(p).toMatch(/read from the plan rather than agreed/);
+  });
+
+  it('forbids upgrading a derived answer to a device the plan never named', () => {
+    const p = productDemoPrompt(planWith());
+    expect(p).toMatch(/no phones, no app stores, no browser extensions unless the plan says so/);
+  });
+
+  it('a DECIDED form_factor still states the decision, not the derivation', () => {
+    const p = productDemoPrompt(planWith({ formFactor: { kind: 'web_app', also: [], note: null } }));
+    expect(p).toContain('**What this product is:** Web application.');
+    expect(p).toContain('Put that on the first screen, in those words.');
+    expect(p).not.toContain('Read from the plan itself:');
+  });
+
+  it('a plan describing nothing says so, and derives nothing', () => {
+    const p = productDemoPrompt({ ...planWith(), stories: [] });
+    expect(p).toContain('the kind of asset has not been settled yet');
+    expect(p).not.toContain('Read from the plan itself:');
+  });
+
+  it('the graded criterion asks for what is being built, both ways', () => {
+    const first = PRODUCT_DEMO_ACCEPTANCE[0];
+    expect(first).toContain('the surfaces the plan itself describes');
+    expect(first).toContain('read from the plan rather than agreed');
+  });
+});
+
+describe('"Doesn\'t have a slide for command center etc..."', () => {
+  it('requires a screen for each of the other two surfaces, not a line', () => {
+    const p = productDemoPrompt(planWith());
+    expect(p).toContain('### The other two surfaces: one screen each');
+    expect(p).toContain('**Screen: the Command Center.**');
+    expect(p).toContain('**Screen: the operating demo.**');
+  });
+
+  it('says those screens are placed after the product and before the close', () => {
+    expect(productDemoPrompt(planWith())).toMatch(/after the product and before the close/);
+  });
+
+  it('tells each screen what a CLIENT needs from it, not what we need', () => {
+    const p = productDemoPrompt(planWith());
+    expect(p).toMatch(/nothing about the build is hidden from them/);
+    expect(p).toMatch(/satisfy themselves the automation behaves before it touches a live customer/);
+  });
+
+  it('still forbids reproducing either surface inside this one', () => {
+    expect(productDemoPrompt(planWith())).toMatch(/Three surfaces, one build, no \s*duplication/);
+  });
+
+  it('the platform brief calls the two screens REQUIRED, with the paths that resolve there', () => {
+    const p = platformProductDemoPrompt(planWith());
+    expect(p).toContain('TWO SCREENS the brief requires');
+    expect(p).toContain('REQUIRED, not optional');
+    expect(p).toContain('../demo/');
+    expect(p).toContain('the Command Center as `../`');
+  });
+
+  it('the graded criterion asks for both screens and both links', () => {
+    const c = PRODUCT_DEMO_ACCEPTANCE.find((x) => x.includes('the other two surfaces')) ?? '';
+    expect(c).toContain('one screen for the Command Center and one for the operating demo');
+    expect(c).toContain('in client terms');
   });
 });
