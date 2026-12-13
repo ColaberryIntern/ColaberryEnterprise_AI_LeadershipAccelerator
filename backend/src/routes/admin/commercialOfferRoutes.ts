@@ -91,6 +91,7 @@ router.post('/api/admin/factory/offers', requireSection('program'), async (req: 
       priceMonthly: b.data.priceMonthly, priceOnce: b.data.priceOnce, deposit: b.data.deposit,
       priceUnit: b.data.priceUnit, termMonths: b.data.termMonths,
       deliveryHoursMonthly: b.data.deliveryHoursMonthly, ladderRank: b.data.ladderRank,
+      claimKey: b.data.claimKey ?? null,
     });
     res.status(201).json({ offer });
   } catch (err: any) {
@@ -120,6 +121,7 @@ router.patch('/api/admin/factory/offers/:id', requireSection('program'), async (
         priceMonthly: b.data.priceMonthly, priceOnce: b.data.priceOnce, deposit: b.data.deposit,
         priceUnit: b.data.priceUnit, termMonths: b.data.termMonths,
         deliveryHoursMonthly: b.data.deliveryHoursMonthly, ladderRank: b.data.ladderRank,
+        claimKey: b.data.claimKey,
       },
     });
     res.json({ offer });

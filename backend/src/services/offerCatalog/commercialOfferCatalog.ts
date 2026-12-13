@@ -22,6 +22,7 @@ import {
   mergeOfferPricing, offerPricingFromRow, touchesOfferPricing, type OfferPricing,
 } from './commercialOfferPricing';
 import { groundedOfferFromRow, type GroundedOffer } from './offerPriceGrounding';
+import { validateOfferClaimKey } from './offerClaimKeys';
 
 export { ServicePricingError } from './commercialOfferPricing';
 
@@ -83,6 +84,12 @@ export interface CreateOfferInput extends OfferPricing {
   summary?: string | null;
   kind?: 'plan' | 'add_on';
   notes?: string | null;
+  /**
+   * Which published claim this offer's price is (C0.7 phase 4). Null means "not published yet", which is the
+   * honest state for every offer until a figure goes on the site. Validated against the claims registry, so a
+   * withdrawn or non-existent claim is refused rather than stored.
+   */
+  claimKey?: string | null;
   createdBy: string;
 }
 
@@ -109,7 +116,8 @@ export async function createOffer(input: CreateOfferInput): Promise<any> {
       notes: toStr(input.notes),
       status: 'draft',
       created_by: input.createdBy,
-      // Throws ServicePricingError (-> 400) before anything is written.
+      // Both throw ServicePricingError (-> 400) before anything is written.
+      claim_key: validateOfferClaimKey(input.claimKey),
       ...mergeOfferPricing({}, input),
     });
     return toOfferDto(row);
@@ -134,6 +142,8 @@ export async function updateOffer(input: UpdateOfferInput): Promise<any> {
   const p = input.patch;
   // Validate on the MERGED values and BEFORE assigning any field, so a rejected patch leaves the row as it was.
   const pricing = touchesOfferPricing(p) ? mergeOfferPricing(row, p) : null;
+  // Resolved up front with the pricing, for the same reason: a refusal must happen before any assignment.
+  const claimKey = p.claimKey !== undefined ? validateOfferClaimKey(p.claimKey) : undefined;
   if (p.slug !== undefined) {
     const slug = toSlug(p.slug);
     if (slug && slug !== row.slug) {
@@ -146,6 +156,7 @@ export async function updateOffer(input: UpdateOfferInput): Promise<any> {
   if (p.summary !== undefined) row.summary = toStr(p.summary);
   if (p.kind !== undefined) row.kind = p.kind === 'add_on' ? 'add_on' : 'plan';
   if (p.notes !== undefined) row.notes = toStr(p.notes);
+  if (claimKey !== undefined) row.claim_key = claimKey;
   if (pricing) Object.assign(row, pricing);
   await row.save();
   return toOfferDto(row);

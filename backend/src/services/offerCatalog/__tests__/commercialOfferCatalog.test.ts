@@ -360,3 +360,80 @@ describe('offersForServices', () => {
     expect(out[0].name).toBe('Fake Audit');
   });
 });
+
+/**
+ * claim_key, C0.7 phase 4. The column existed from phase one and was not writable, so it was null forever.
+ * Making it writable is only safe if it is a REFERENCE: an offer naming a claim that does not exist resolves to
+ * nothing the moment a read path is added, and an offer naming a withdrawn price points at a figure the
+ * registry says may never be published again.
+ */
+describe('claim_key is a validated reference, not free text', () => {
+  it('stores a publishable pricing claim on create', async () => {
+    offerModel.findOne.mockResolvedValue(null);
+    offerModel.create.mockImplementation(async (v: any) => row(v));
+    await createOffer({ tenantId: TENANT, name: 'Fake Plan', claimKey: 'pricing.aiPilot', createdBy: 'ali@colaberry.com' });
+    expect(offerModel.create.mock.calls[0][0].claim_key).toBe('pricing.aiPilot');
+  });
+
+  it('stores null when no claim is named, rather than an empty string', async () => {
+    offerModel.findOne.mockResolvedValue(null);
+    offerModel.create.mockImplementation(async (v: any) => row(v));
+    await createOffer({ tenantId: TENANT, name: 'Fake Plan', claimKey: '  ', createdBy: 'ali@colaberry.com' });
+    expect(offerModel.create.mock.calls[0][0].claim_key).toBeNull();
+  });
+
+  it('refuses a withdrawn claim on create, and writes nothing', async () => {
+    offerModel.findOne.mockResolvedValue(null);
+    await expect(createOffer({
+      tenantId: TENANT, name: 'Fake Plan', claimKey: 'pricing.retired.4500', createdBy: 'ali@colaberry.com',
+    })).rejects.toThrow(ServicePricingError);
+    expect(offerModel.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a claim that is not in the registry on create', async () => {
+    offerModel.findOne.mockResolvedValue(null);
+    await expect(createOffer({
+      tenantId: TENANT, name: 'Fake Plan', claimKey: 'pricing.pilot', createdBy: 'ali@colaberry.com',
+    })).rejects.toThrow(/not a publishable pricing claim/i);
+    expect(offerModel.create).not.toHaveBeenCalled();
+  });
+
+  it('updates the claim on patch', async () => {
+    const existing = row({ id: OFFER_ID, tenant_id: TENANT, slug: 'fake-plan', name: 'Fake Plan', claim_key: null });
+    offerModel.findOne.mockResolvedValue(existing);
+    await updateOffer({ tenantId: TENANT, id: OFFER_ID, patch: { claimKey: 'pricing.team' } });
+    expect(existing.claim_key).toBe('pricing.team');
+    expect(existing.save).toHaveBeenCalled();
+  });
+
+  it('clears the claim when the patch sends null', async () => {
+    const existing = row({ id: OFFER_ID, tenant_id: TENANT, slug: 'fake-plan', name: 'Fake Plan', claim_key: 'pricing.team' });
+    offerModel.findOne.mockResolvedValue(existing);
+    await updateOffer({ tenantId: TENANT, id: OFFER_ID, patch: { claimKey: null } });
+    expect(existing.claim_key).toBeNull();
+  });
+
+  it('leaves the claim alone when the patch omits it', async () => {
+    const existing = row({ id: OFFER_ID, tenant_id: TENANT, slug: 'fake-plan', name: 'Fake Plan', claim_key: 'pricing.team' });
+    offerModel.findOne.mockResolvedValue(existing);
+    await updateOffer({ tenantId: TENANT, id: OFFER_ID, patch: { summary: 'edited' } });
+    expect(existing.claim_key).toBe('pricing.team');
+  });
+
+  /** The phase-two invariant, extended: a refused claim key must not leave an earlier field assigned. */
+  it('a patch refused for its claim key writes nothing and changes no other field', async () => {
+    const existing = row({ id: OFFER_ID, tenant_id: TENANT, slug: 'fake-plan', name: 'Fake Plan', summary: 'before', claim_key: null });
+    offerModel.findOne.mockResolvedValue(existing);
+    await expect(updateOffer({
+      tenantId: TENANT, id: OFFER_ID, patch: { summary: 'after', claimKey: 'pricing.repo.1788' },
+    })).rejects.toThrow(ServicePricingError);
+    expect(existing.summary).toBe('before');
+    expect(existing.claim_key).toBeNull();
+    expect(existing.save).not.toHaveBeenCalled();
+  });
+
+  it('exposes the stored claim to the browser as claimKey', () => {
+    expect(toOfferDto({ id: OFFER_ID, claim_key: 'pricing.aiPilot' }).claimKey).toBe('pricing.aiPilot');
+    expect(toOfferDto({ id: OFFER_ID, claim_key: null }).claimKey).toBeNull();
+  });
+});
