@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
-import OfferFormModal, { emptyOfferForm, offerError, offerFormFrom, offerInputFrom } from '../OfferFormModal';
+import OfferFormModal, { emptyOfferForm, offerError, offerFormFrom, offerInputFrom, PUBLISHED_CLAIMS } from '../OfferFormModal';
 import type { CommercialOffer } from '../../../../services/commercialOfferApi';
 
 /**
@@ -168,5 +168,42 @@ describe('OfferFormModal', () => {
     });
     const save = Array.from(container.querySelectorAll('button')).find((b) => /save offer/i.test(b.textContent ?? '')) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
+  });
+});
+
+/**
+ * "Published as", C0.7 phase 4. The options are DERIVED from the claims registry, which is the point: a
+ * withdrawn price cannot be offered here at all, and retiring a claim removes the option without anybody
+ * editing this component.
+ */
+describe('the published-claim options come from the registry', () => {
+  it('offers only pricing claims, and never a withdrawn one', () => {
+    expect(PUBLISHED_CLAIMS.length).toBeGreaterThan(3);
+    for (const c of PUBLISHED_CLAIMS) expect(c.key.startsWith('pricing.')).toBe(true);
+    const keys = PUBLISHED_CLAIMS.map((c) => c.key);
+    expect(keys).not.toContain('pricing.retired.4500');
+    expect(keys).not.toContain('pricing.repo.1788');
+    expect(keys).toContain('pricing.aiPilot');
+  });
+
+  it('carries the public wording beside the key, so the person picks by the figure they will see', () => {
+    const pilot = PUBLISHED_CLAIMS.find((c) => c.key === 'pricing.aiPilot');
+    expect(pilot?.wording).toMatch(/\$/);
+  });
+
+  it('round-trips the claim and defaults to not published', () => {
+    expect(emptyOfferForm.claimKey).toBe('');
+    expect(offerInputFrom({ ...emptyOfferForm, name: 'X' }).claimKey).toBeNull();
+    const f = offerFormFrom({ ...priced, claimKey: 'pricing.team' });
+    expect(f.claimKey).toBe('pricing.team');
+    expect(offerInputFrom(f).claimKey).toBe('pricing.team');
+  });
+
+  /** The same omit-on-unchanged rule as the prices: an edit must not clear a claim never shown on screen. */
+  it('an edit omits the claim when it was not touched, and sends it when it was', () => {
+    const initial = offerFormFrom({ ...priced, claimKey: 'pricing.team' });
+    expect(offerInputFrom(initial, initial)).not.toHaveProperty('claimKey');
+    expect(offerInputFrom({ ...initial, claimKey: '' }, initial).claimKey).toBeNull();
+    expect(offerInputFrom({ ...initial, claimKey: 'pricing.aiPilot' }, initial).claimKey).toBe('pricing.aiPilot');
   });
 });

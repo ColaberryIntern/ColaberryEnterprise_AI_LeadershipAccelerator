@@ -79,6 +79,8 @@ export interface CommercialOfferInput {
   termMonths?: number | null;
   deliveryHoursMonthly?: number | null;
   ladderRank?: number | null;
+  /** Which published claim this price is. The server refuses a key that is unknown or withdrawn. */
+  claimKey?: string | null;
 }
 
 /** Every offer plus every link, in one request, so the screen can draw the whole mapping without N+1 calls. */
