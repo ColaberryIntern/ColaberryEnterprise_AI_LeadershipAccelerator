@@ -9,6 +9,7 @@ import ClosingCtaV5 from '../../components/publicV2/ClosingCtaV5';
 import { JOURNEY } from '../../config/v2Journey';
 import { trackEvent } from '../../utils/tracker';
 import { DemoPilotSection } from './homeV2Sections';
+import { FundItself, ValueKinds } from './GrowthSections';
 import './journeyV2.css';
 import './howItWorksV2.css';
 
@@ -65,7 +66,7 @@ const PATHS: readonly Path[] = [
     title: 'Department by department',
     body:
       'Start where the ROI is clearest. Prove it, then take the result to the next leader. ' +
-      'Each win funds the case for the next.',
+      'Each win funds the case for the next 🌱, and if you choose, part of its value too.',
     lanes: [
       { name: 'Finance', bars: [[0, 34, true]] },
       { name: 'Operations', bars: [[22, 34, true]] },
@@ -81,7 +82,7 @@ const PATHS: readonly Path[] = [
     title: 'Company-wide',
     body:
       'One demo pilot to prove the approach, then every leader starts together, each with ' +
-      'their own shortlist and their own processes.',
+      'their own shortlist and their own processes 🚀. Usually funded from a budget.',
     lanes: [
       { name: 'Finance', bars: [[0, 24, true], [26, 74, false]] },
       { name: 'Operations', bars: [[26, 74, false]] },
@@ -113,6 +114,18 @@ const FAQS: readonly { q: string; a: string }[] = [
     a:
       'Either. You can start with the department where the ROI is clearest. If leadership ' +
       'is aligned, every leader can start after the pilot. The method is the same.',
+  },
+  {
+    q: 'Do we have to wait for ROI before going bigger?',
+    a:
+      'No. If you like how we work after the Pilot, you can start a larger partnership right ' +
+      'away. Proving ROI first is an option, not a requirement.',
+  },
+  {
+    q: 'Can the savings pay for the next build?',
+    a:
+      'They can, if you want them to. We measure what each workflow returns, and you decide ' +
+      'how much of it, if any, goes toward the next one.',
   },
   {
     q: 'Who owns the data?',
@@ -149,7 +162,8 @@ export default function HowItWorksV2(): React.ReactElement {
           </h1>
           <p className="cbv2-lede">
             The same three steps whether you choose Build, Guide or Train, and whether you go
-            department by department or company-wide.
+            department by department or company-wide. Fund the next step from your budget,
+            from the value the last one returned, or both.
           </p>
           <div className="cbv2-btns5">
             <Link
@@ -237,6 +251,8 @@ export default function HowItWorksV2(): React.ReactElement {
         </div>
       </section>
 
+      <FundItself />
+
       <section className="cbv2-section" aria-labelledby="cbv2-growth-title">
         <div className="cbv2-wrap">
           <div className="cbv2-section__head">
@@ -289,7 +305,9 @@ export default function HowItWorksV2(): React.ReactElement {
         </div>
       </section>
 
-      <section className="cbv2-section cbv2-section--soft" aria-labelledby="cbv2-hiw-faq">
+      <ValueKinds />
+
+      <section className="cbv2-section" aria-labelledby="cbv2-hiw-faq">
         <div className="cbv2-wrap">
           <div className="cbv2-section__head">
             <p className="cbv2-eyebrow">Questions</p>

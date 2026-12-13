@@ -314,7 +314,7 @@ export const SERVICE_PAGES: readonly ServicePage[] = [
     stepsEyebrow: 'What it actually looks like',
     stepsHeading: 'A week inside a Guide cohort.',
     stepsLede:
-      'Deliberately unglamorous. The value is in the rhythm holding for twelve months, not in ' +
+      'Deliberately unglamorous. The value is in the rhythm holding for six months, not in ' +
       'any single session.',
     steps: [
       {

@@ -166,7 +166,7 @@ describe('HeroV8', () => {
 
   it('says what is actually sold, and never promises a result', () => {
     const t = textOf(html());
-    expect(t).toContain('prove it with a demo pilot');
+    expect(t).toContain('prove it with a pilot');
     expect(t).toContain('department by department');
     // No figure, and no duration: the hero sells a method, not an outcome.
     expect(t).not.toMatch(/\$\s?[\d,]/);
@@ -194,9 +194,10 @@ describe('HeroV8', () => {
    */
   it('reads the animation out in words', () => {
     const t = textOf(html());
-    expect(t).toContain('We build it');
-    expect(t).toContain('We guide you');
-    expect(t).toContain('We train you');
+    // 2026-12-13 (Ali approved): Prove, Measure, Grow replaced Build, Guide, Train here.
+    expect(t).toContain('We prove it');
+    expect(t).toContain('We measure it');
+    expect(t).toContain('We grow it');
   });
 
   /**
@@ -236,15 +237,15 @@ describe('HeroV8', () => {
     expect(t).toContain('We build, guide and train your company into AI.');
 
     // 2. the lede and both buttons
-    expect(t).toContain('prove it with a demo pilot');
+    expect(t).toContain('prove it with a pilot');
     expect(t).toContain('Start with a demo pilot');
     expect(t).toContain('Build, guide or train?');
 
     // 3. three cards, each with the sentence the old chips did not have
     [
-      ['We build it.', 'designed with your business experts'],
-      ['We guide you.', 'in your own environment and current systems'],
-      ['We train you.', 'becomes Forward Deployed Engineers'],
+      ['We prove it.', 'a value estimate you agree to before we start'],
+      ['We measure it.', 'we compare what it returns with what we estimated'],
+      ['We grow it.', 'let the value it proves fund the next workflow'],
     ].forEach(([title, line]) => {
       expect(t).toContain(title);
       expect(t).toContain(line);

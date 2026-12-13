@@ -15,6 +15,7 @@ import {
   PilotForm,
   SERVICE_CHOICES,
   START_TIMINGS,
+  GROWTH_CHOICES,
   WHAT_HAPPENS,
   toIntakeBody,
   validate,
@@ -254,6 +255,20 @@ export function DemoPilotV2(): React.ReactElement {
                     ))}
                   </select>
                 </div>
+              </div>
+
+              <div className="cbv2-field5">
+                <label htmlFor="dp-growth">
+                  How would you like to grow after the pilot? <small>optional</small>
+                </label>
+                <select id="dp-growth" name="growthPreference" value={form.growthPreference} onChange={change}>
+                  <option value="">Choose one</option>
+                  {GROWTH_CHOICES.map((g) => (
+                    <option key={g.value} value={g.value}>
+                      {g.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="cbv2-field5">

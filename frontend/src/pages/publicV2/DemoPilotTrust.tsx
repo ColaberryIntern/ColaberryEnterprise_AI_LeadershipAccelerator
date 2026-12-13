@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import './demoPilotTrust.css';
 
 /**
@@ -21,7 +21,24 @@ import './demoPilotTrust.css';
  *    No claim about model training or certification; those would need the Claim Registry.
  */
 
-export const SAMPLE_DEMO_SRC = '/images/demo-pilot/sample-demo-shift-coverage.png';
+/**
+ * 2026-12-13 (Ali: "show the Customer Demo instead of the Mgmt Demo... the page that shows
+ * what we are building for them"): four slides of a real product demo, the presentation a
+ * client opens in their account. From a real build for a commercial HVAC contractor; the
+ * slides carry no client name and only sample data, and the caption says so.
+ */
+export const SAMPLE_SLIDES: readonly { src: string; alt: string }[] = [
+  {
+    src: '/images/demo-pilot/sample-product-demo-1.png',
+    alt: 'Product demo slide 1: the title slide of a planned maintenance agreement system, with a sample dispatch board showing a response window approaching. Sample data.',
+  },
+  { src: '/images/demo-pilot/sample-product-demo-2.png', alt: 'Product demo slide 2 of the same walkthrough. Sample data.' },
+  { src: '/images/demo-pilot/sample-product-demo-3.png', alt: 'Product demo slide 3 of the same walkthrough. Sample data.' },
+  { src: '/images/demo-pilot/sample-product-demo-4.png', alt: 'Product demo slide 4 of the same walkthrough. Sample data.' },
+];
+
+/** The first slide, kept as the page's lead image (tests assert it renders before the form). */
+export const SAMPLE_DEMO_SRC = SAMPLE_SLIDES[0].src;
 
 export const PRIVACY_POINTS: readonly string[] = [
   'No data, logins or system access needed. You describe the process in plain words.',
@@ -30,23 +47,47 @@ export const PRIVACY_POINTS: readonly string[] = [
 ];
 
 export function SampleBuild({ onOpen }: { onOpen?: (which: 'demo') => void }): React.ReactElement {
+  const [i, setI] = useState(0);
+  const go = (n: number): void => {
+    setI((n + SAMPLE_SLIDES.length) % SAMPLE_SLIDES.length);
+    onOpen?.('demo');
+  };
+  const slide = SAMPLE_SLIDES[i];
   return (
     <div className="cbv2-dpx-sample" aria-labelledby="cbv2-dpx-sample-k">
       <p className="cbv2-dpx-sample__k" id="cbv2-dpx-sample-k">What you get back</p>
       <figure>
-        <a href={SAMPLE_DEMO_SRC} target="_blank" rel="noopener noreferrer" onClick={() => onOpen?.('demo')} className="cbv2-dpx-sample__img">
-          <img
-            src={SAMPLE_DEMO_SRC}
-            width={1280}
-            height={860}
-            loading="lazy"
-            alt="Sample demo screen: a Coverage console showing open and filled shift gaps and cover requests waiting for approval. Banner reads Simulated, not live, sample data only."
-          />
-        </a>
+        <div className="cbv2-dpx-viewer">
+          <p className="cbv2-dpx-viewer__bar">
+            <span>Presentation view</span>
+            <span aria-live="polite">{`Slide ${i + 1} of ${SAMPLE_SLIDES.length}`}</span>
+          </p>
+          <div className="cbv2-dpx-sample__img">
+            <img src={slide.src} width={1440} height={900} loading="lazy" alt={slide.alt} />
+          </div>
+          <div className="cbv2-dpx-viewer__ctl">
+            <button type="button" onClick={() => go(i - 1)} aria-label="Previous slide">‹ Back</button>
+            <div className="cbv2-dpx-viewer__thumbs">
+              {SAMPLE_SLIDES.map((s, k) => (
+                <button
+                  type="button"
+                  key={s.src}
+                  onClick={() => go(k)}
+                  aria-label={`Show slide ${k + 1}`}
+                  aria-current={k === i ? 'true' : undefined}
+                >
+                  <img src={s.src} width={96} height={60} loading="lazy" alt="" />
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => go(i + 1)} aria-label="Next slide">Next ›</button>
+          </div>
+        </div>
         <figcaption>
-          <strong>Your demo: how your finished product will look and work.</strong> We build it from your AI
-          interview, around the process you describe. You see it by signing in to your AI project page, and it
-          opens in presentation view. This sample screen is for a fictional company. Sample data, not a client&apos;s.
+          <strong>Your demo: the product we&apos;d build for you.</strong> A walkthrough of your finished
+          application, slide by slide, built from your AI interview around the process you describe. You see it
+          by signing in to your AI project page, and it opens in presentation view. Sample from a real build for a
+          commercial HVAC contractor, made from public information. Sample data, not a client&apos;s.
         </figcaption>
       </figure>
     </div>

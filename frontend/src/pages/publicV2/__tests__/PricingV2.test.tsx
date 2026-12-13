@@ -9,7 +9,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import PricingV2 from '../PricingV2';
-import { PRICING_TIERS, SERVICE_SHAPES, COMPARE_ROWS } from '../../../config/v2Pricing';
+import { PRICING_TIERS, SERVICE_SHAPES, COMPARE_ROWS, BUILD_LADDER } from '../../../config/v2Pricing';
 import { publicClaim } from '../../../config/claimsRegistry';
 
 const html = (): string =>
@@ -104,11 +104,35 @@ describe('PricingV2 — Build, Guide and Train', () => {
     });
   });
 
+  // 2026-12-13 (Ali: "Pilot price only"): the one figure on a card is Build's Pilot, and it
+  // comes from the claims registry, never typed into the card.
+  it('shows only the Pilot price, read from the registry, and nothing for the other steps', () => {
+    const withPrice = SERVICE_SHAPES.filter((s) => s.pilotPrice);
+    expect(withPrice.map((s) => s.key)).toEqual(['build']);
+    expect(withPrice[0].pilotPrice).toBe(publicClaim('pricing.enterprisePilot', '/pricing'));
+    expect(BUILD_LADDER[0].price).toBe('From $499/mo');
+    BUILD_LADDER.slice(1).forEach((s) => {
+      expect(s.price).toBe('Priced from your business case');
+      expect(s.price).not.toMatch(/\$/);
+    });
+    // The ladder section shows one figure, $499, and nothing else.
+    const ladder = textOf(html().split('id="cbv2-ladder-title"')[1]?.split('aria-labelledby="cbv2-compare-title"')[0] || '');
+    expect(ladder).toContain('Priced from your business case');
+    expect(ladder.match(/\$[\d,]+/g)).toEqual(['$499']);
+  });
+
+  it('says Guide is a 6-month cohort, never a 12-month engagement', () => {
+    const text = textOf(html());
+    expect(text).toContain('A 6-month cohort');
+    expect(text).not.toMatch(/12-month/);
+  });
+
   it('keeps the comparison table in step with the cards', () => {
     // A row that forgets a column, or a fourth service added without a column,
     // is the failure this guards. The table is authored by hand beside the
     // cards, so nothing but a test keeps the two from drifting.
-    expect(COMPARE_ROWS).toHaveLength(8);
+    // 10 since 2026-12-13: value measured, and whether value can fund the next step.
+    expect(COMPARE_ROWS).toHaveLength(10);
     COMPARE_ROWS.forEach((row) => {
       expect(row.label.length).toBeGreaterThan(0);
       [row.build, row.guide, row.train].forEach((cell) => {
@@ -121,7 +145,8 @@ describe('PricingV2 — Build, Guide and Train', () => {
   it('renders every comparison row and one column header per service', () => {
     const text = textOf(html());
     COMPARE_ROWS.forEach((row) => expect(text).toContain(row.label));
-    const h = html();
+    // The comparison table only: the funding picture carries its own screen-reader table.
+    const h = html().split('id="cbv2-compare-title"')[1]?.split('aria-labelledby="cbv2-fund-title"')[0] || '';
     // scope="col" headers: the leading "Compare" cell plus one per service.
     expect((h.match(/scope="col"/g) || []).length).toBe(SERVICE_SHAPES.length + 1);
     expect((h.match(/scope="row"/g) || []).length).toBe(COMPARE_ROWS.length);

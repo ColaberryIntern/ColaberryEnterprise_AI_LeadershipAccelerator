@@ -238,8 +238,9 @@ describe('the content the pages depend on is complete', () => {
  * count is not a reason to retire one.
  */
 describe('/how-it-works renders the model’s six bands, and keeps the disclosure', () => {
-  it('renders exactly six bands', () => {
-    expect((how.match(/<section/g) || []).length).toBe(6);
+  // Eight since 2026-12-13 (Ali approved): "Optional: let it fund itself" and "How we count value".
+  it('renders exactly eight bands', () => {
+    expect((how.match(/<section/g) || []).length).toBe(8);
   });
 
   /*

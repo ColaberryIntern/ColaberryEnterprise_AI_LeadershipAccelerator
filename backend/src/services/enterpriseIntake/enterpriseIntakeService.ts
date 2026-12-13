@@ -76,6 +76,12 @@ export const intakeFormSchema = z.object({
   requiredReturn: text(500),
   startTiming: text(50),
   otherDeciders: text(500),
+  /**
+   * 2026-12-13 (Ali): optional "How would you like to grow after the pilot?" on /demo-pilot.
+   * One of step_by_step / budget / not_sure, or blank. Not a column: it rides in the lead's
+   * written brief so sales knows which conversation to have, with no schema change.
+   */
+  growthPreference: text(50),
   consentContact: z.literal(true, { message: 'Consent is required' }),
   utmSource: text(255),
   utmMedium: text(255),
@@ -113,11 +119,21 @@ const num = (v: unknown): number | null => (v === null || v === undefined || v =
  * (so the existing pipeline sees every answer), the first turn of the typed interview, and
  * the brief the call opens from.
  */
+/** The words for the optional growth answer, or null when blank or unknown. */
+export function growthLabel(v: string | undefined): string | null {
+  switch ((v || '').trim()) {
+    case 'step_by_step': return 'Step by step, letting the value help fund each next build';
+    case 'budget': return 'Has a budget for a bigger project';
+    case 'not_sure': return 'Not sure yet';
+    default: return null;
+  }
+}
+
 export function writtenBrief(i: {
   company: string; role: string; website: string; service: string; department: string;
   process: string; people_count: number | null; hours_per_week: number | null;
   required_return: string; start_timing: string; other_deciders: string;
-  engagement_override?: string | null; train_answers?: unknown;
+  engagement_override?: string | null; train_answers?: unknown; growth_preference?: string;
 }): string {
   // 2026-12-05: a Guide interview covers the team plan; a Train client's questionnaire answers ride along.
   const engagement = engagementFrom(i.engagement_override, i.service);
@@ -145,6 +161,7 @@ export function writtenBrief(i: {
     `What AI needs to return: ${or(i.required_return)}`,
     `When we want to start: ${or(i.start_timing)}`,
     `Who else decides: ${or(i.other_deciders)}`,
+    ...(growthLabel(i.growth_preference) ? [`After the pilot: ${growthLabel(i.growth_preference)}`] : []),
     ...(extra.length ? ['', ...extra] : []),
   ].join('\n');
 }
@@ -186,7 +203,7 @@ export async function createEnterpriseIntake(
     company: form.company,
     title: form.role,
     phone: form.phone,
-    message: writtenBrief(row),
+    message: writtenBrief({ ...row, growth_preference: form.growthPreference }),
     form_type: FORM_TYPE,
     consent_contact: true,
     phone_consent: row.call_consent,

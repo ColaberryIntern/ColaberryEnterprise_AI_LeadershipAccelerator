@@ -49,3 +49,40 @@
 }
 .cbv2-shell .cbv2-dpx-part + * { margin-top: 0; }
 .cbv2-shell .cbv2-dpx-part--two { margin-top: 26px; }
+
+/* 2026-12-13: the customer product demo, as a small presentation viewer (Back / Next / thumbnails). */
+.cbv2-shell .cbv2-dpx-viewer__bar {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--v5-body);
+}
+.cbv2-shell .cbv2-dpx-viewer__ctl { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.cbv2-shell .cbv2-dpx-viewer__ctl > button {
+  border: 1px solid var(--v5-line);
+  background: #fff;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--v5-ink);
+}
+.cbv2-shell .cbv2-dpx-viewer__thumbs { flex: 1; display: flex; gap: 8px; justify-content: center; }
+.cbv2-shell .cbv2-dpx-viewer__thumbs button {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  overflow: hidden;
+  background: none;
+  cursor: pointer;
+  opacity: 0.65;
+}
+.cbv2-shell .cbv2-dpx-viewer__thumbs button[aria-current='true'] { border-color: var(--v5-ink); opacity: 1; }
+.cbv2-shell .cbv2-dpx-viewer__thumbs img { display: block; width: 72px; height: auto; }
+.cbv2-shell .cbv2-dpx-viewer button:focus-visible { outline: 3px solid var(--v5-ink); outline-offset: 2px; }

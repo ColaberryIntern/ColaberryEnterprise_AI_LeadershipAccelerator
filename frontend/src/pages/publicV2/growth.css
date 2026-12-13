@@ -1,0 +1,195 @@
+/* growth.css: the self-funding growth sections (Ali, 2026-12-13): BuildLadder,
+   FundingPicture, FundItself and ValueKinds. Scoped under .cbv2-shell like the rest
+   of the public site. */
+
+/* ---------- BuildLadder ---------- */
+.cbv2-shell .cbv2-ladder {
+  list-style: none;
+  padding: 0;
+  margin: 40px 0 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+  align-items: end;
+}
+.cbv2-shell .cbv2-rung {
+  border: 1px solid #E5E7EB;
+  border-radius: 14px;
+  padding: 20px 16px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+.cbv2-shell .cbv2-rung--1 { border: 2px solid #2E6A86; min-height: 260px; }
+.cbv2-shell .cbv2-rung--2 { min-height: 285px; }
+.cbv2-shell .cbv2-rung--3 { min-height: 310px; }
+.cbv2-shell .cbv2-rung--4 { min-height: 335px; }
+.cbv2-shell .cbv2-rung--5 { min-height: 360px; }
+.cbv2-shell .cbv2-rung__em { font-size: 30px; line-height: 1; }
+.cbv2-shell .cbv2-rung__n {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #6B7280;
+  margin-top: 8px;
+}
+.cbv2-shell .cbv2-rung__h { margin: 6px 0; font-size: 22px; }
+.cbv2-shell .cbv2-rung__pr { margin: 0; font-weight: 700; font-size: 19px; color: #2E6A86; }
+.cbv2-shell .cbv2-rung__pr--soft { font-weight: 500; font-size: 14px; color: #6B7280; }
+.cbv2-shell .cbv2-rung__when {
+  margin: auto 0 0;
+  padding-top: 12px;
+  border-top: 1px solid #E5E7EB;
+  font-size: 14px;
+}
+.cbv2-shell .cbv2-rung__when b {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 500;
+  color: #3E7F26;
+  margin-bottom: 3px;
+}
+.cbv2-shell .cbv2-climb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #6B7280;
+}
+.cbv2-shell .cbv2-climb__ln { flex: 1; height: 2px; background: linear-gradient(90deg, #2E6A86, #4B9B2F); }
+.cbv2-shell .cbv2-pace2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 26px; }
+.cbv2-shell .cbv2-pace2 p { margin: 0; border-radius: 12px; padding: 16px 20px; font-size: 15px; }
+.cbv2-shell .cbv2-pace2__a { background: #EEF7EA; border: 1px solid #CFE6C3; }
+.cbv2-shell .cbv2-pace2__b { background: #EAF2F6; border: 1px solid #C9DCE6; }
+
+/* ---------- FundingPicture ---------- */
+.cbv2-shell .cbv2-snow {
+  border: 1px solid #E5E7EB;
+  border-radius: 18px;
+  padding: 26px;
+  background: #fff;
+}
+.cbv2-shell .cbv2-snow__ctl {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cbv2-shell .cbv2-seg2 {
+  display: inline-flex;
+  border: 1px solid #E5E7EB;
+  border-radius: 999px;
+  padding: 4px;
+  background: #fff;
+}
+.cbv2-shell .cbv2-seg2 button {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  color: inherit;
+}
+.cbv2-shell .cbv2-seg2 button[aria-pressed='true'] { background: #0F1B2D; color: #fff; }
+.cbv2-shell .cbv2-snow__grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 26px; margin-top: 20px; }
+.cbv2-shell .cbv2-snow__leg { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; margin: 0 0 6px; }
+.cbv2-shell .cbv2-snow__leg i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+}
+.cbv2-shell .cbv2-snow__svg { width: 100%; height: auto; }
+.cbv2-shell .cbv2-snow__bar { transition: opacity 0.3s; }
+.cbv2-shell .cbv2-snow__fine { font-size: 13px; color: #6B7280; margin: 6px 0 0; }
+.cbv2-shell .cbv2-jar { border: 1px solid #E5E7EB; border-radius: 14px; padding: 14px 16px; background: #fff; }
+.cbv2-shell .cbv2-jar__lbl { margin: 0; font-weight: 600; }
+.cbv2-shell .cbv2-jar__body {
+  height: 22px;
+  border-radius: 999px;
+  background: #EEF1F3;
+  border: 1px solid #DDE3E7;
+  margin: 10px 0 6px;
+  overflow: hidden;
+}
+.cbv2-shell .cbv2-jar__fill { height: 100%; background: linear-gradient(90deg, #86C06A, #4B9B2F); transition: width 0.35s; }
+.cbv2-shell .cbv2-story { list-style: none; padding: 0; margin: 14px 0 0; max-height: 250px; overflow: auto; }
+.cbv2-shell .cbv2-story li {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid #E5E7EB;
+  font-size: 14px;
+}
+.cbv2-shell .cbv2-story li b { font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: #6B7280; padding-top: 2px; }
+.cbv2-shell .cbv2-story li.cbv2-story__big { background: #EEF7EA; border-radius: 8px; padding: 8px; border-top: 0; margin-top: 4px; }
+
+/* ---------- FundItself (How it works, dark band) ---------- */
+.cbv2-shell .cbv2-fund4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 32px; }
+.cbv2-shell .cbv2-fund4__c {
+  border-radius: 14px;
+  padding: 22px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.cbv2-shell .cbv2-fund4__c--green { border-color: #86C06A; }
+.cbv2-shell .cbv2-fund4__em { font-size: 30px; line-height: 1; display: block; }
+.cbv2-shell .cbv2-fund4__c h3 { margin: 10px 0 6px; font-size: 20px; color: #fff; }
+.cbv2-shell .cbv2-fund4__c p { margin: 0; font-size: 15px; color: rgba(255, 255, 255, 0.82); }
+.cbv2-shell .cbv2-fund4__pill {
+  display: inline-block;
+  margin-top: 24px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 15px;
+}
+
+/* ---------- ValueKinds (How it works) ---------- */
+.cbv2-shell .cbv2-vk { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 32px; }
+.cbv2-shell .cbv2-vk__c { border: 1px solid #E5E7EB; border-radius: 14px; padding: 22px; background: #fff; }
+.cbv2-shell .cbv2-vk__em { font-size: 30px; line-height: 1; display: block; }
+.cbv2-shell .cbv2-vk__c h3 { margin: 10px 0 6px; font-size: 20px; }
+.cbv2-shell .cbv2-vk__c p { margin: 0 0 8px; font-size: 15px; }
+.cbv2-shell .cbv2-vk__ex { color: #6B7280; }
+.cbv2-shell .cbv2-vk__verdict { font-weight: 600; color: #3E7F26; }
+.cbv2-shell .cbv2-vk__verdict--amber { color: #8A5A00; }
+
+@media (max-width: 1050px) {
+  .cbv2-shell .cbv2-ladder { grid-template-columns: 1fr 1fr; }
+  .cbv2-shell .cbv2-rung { min-height: 0 !important; }
+  .cbv2-shell .cbv2-snow__grid,
+  .cbv2-shell .cbv2-pace2,
+  .cbv2-shell .cbv2-vk { grid-template-columns: 1fr; }
+  .cbv2-shell .cbv2-fund4 { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 600px) {
+  .cbv2-shell .cbv2-ladder,
+  .cbv2-shell .cbv2-fund4 { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cbv2-shell .cbv2-snow__bar,
+  .cbv2-shell .cbv2-jar__fill { transition: none; }
+}
+
+/* The Pilot price on the Build card (Home and /pricing only). */
+.cbv2-shell .cbv2-svc5__price,
+.cbv2-shell .cbv2-pr5__price {
+  display: block;
+  margin-top: 6px;
+  font-weight: 700;
+  color: #4B9B2F;
+}
