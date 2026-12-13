@@ -9,6 +9,14 @@ export const grounding = (over: Partial<DraftGrounding> = {}): DraftGrounding =>
   job: { platform: 'Upwork', title: 'Policy chatbot', description: JOB },
   services: [{ id: 's1', name: 'Document Q&A Assistant', description: 'Answers questions from your own files, with sources shown.',
     priceMin: 6000, priceMax: 12000, priceUnit: 'project', typicalWeeks: 6, demoUrl: 'https://demo.example.com/qa' }],
+  // C0.7 phase 3: prices come from offers, not from the service row above (whose price columns the drafter no
+  // longer reads). The figures are fake, as everything in this file is: the repo is public.
+  offers: [
+    { id: 'o1', slug: 'fake-pilot', name: 'Fake Pilot', kind: 'plan',
+      priceMonthly: 6000, priceOnce: null, deposit: null, priceUnit: 'project', termMonths: null },
+    { id: 'o2', slug: 'fake-audit', name: 'Fake Audit', kind: 'add_on',
+      priceMonthly: null, priceOnce: 9999, deposit: null, priceUnit: null, termMonths: null },
+  ],
   caseStudies: [{ title: 'Claims Document Assistant', industry: 'Insurance', year: 2025, capability: 'Retrieval assistant',
     metricLabel: 'Average claim review time reduced', metricValue: '62%', metricVerified: true }],
   facts: ['Delivery model: every build is led by a named Colaberry engineer and reviewed weekly with the client'],

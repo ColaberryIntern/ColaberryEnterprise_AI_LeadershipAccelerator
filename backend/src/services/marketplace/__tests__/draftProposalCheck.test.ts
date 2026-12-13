@@ -40,7 +40,7 @@ describe('numbers must be grounded', () => {
     expect(draft.citations).toEqual([]);
   });
   it('numbers from the job text, the catalog and verified citations are grounded; 1-10 counts are exempt', () => {
-    const r = raw({ coverLetter: 'Your 300 policy files need 3 things. Typical delivery is 6 weeks at $12,000; review time fell 62%.' });
+    const r = raw({ coverLetter: 'Your 300 policy files need 3 things. Typical delivery is 6 weeks at $9,999; review time fell 62%.' });
     expect(check(r).checks.inventedNumbers).toEqual([]);
     expect(numbersIn('$5k and 40% and 3x')).toEqual([
       { raw: '$5k', value: 5000, money: true, exempt: false }, { raw: '40%', value: 40, money: false, exempt: false }, { raw: '3x', value: 3, money: false, exempt: false },
@@ -63,7 +63,7 @@ describe('prices only from the catalog', () => {
    */
   it('a deposit is a catalog price: it survives in a milestone and in the letter', () => {
     const g = grounding();
-    g.services[0].deposit = 7777;
+    g.offers[0].deposit = 7777;
     const { draft, checks, needsRegen } = check(
       raw({ milestones: [{ name: 'Start', weeks: 1, price: 7777 }], coverLetter: 'We start on a $7,777 deposit.' }), g,
     );
@@ -75,22 +75,54 @@ describe('prices only from the catalog', () => {
 
   it('the prompt tells the model the deposit is on top of the price, not a discount on it', () => {
     const g = grounding();
-    g.services[0].deposit = 7777;
+    g.offers[0].deposit = 7777;
     expect(draftPrompt(g).user).toContain('deposit $7,777 taken once, on top of the recurring price');
   });
 
-  it('a deposit on one service does not make an unrelated amount quotable', () => {
+  it('a deposit on one offer does not make an unrelated amount quotable', () => {
     const g = grounding();
-    g.services[0].deposit = 7777;
-    const { checks } = check(raw({ milestones: [], coverLetter: 'A $9,999 deposit gets us started.' }), g);
-    expect(checks.priceViolations).toEqual(['$9,999']);
+    g.offers[0].deposit = 7777;
+    const { checks } = check(raw({ milestones: [], coverLetter: 'A $4,321 deposit gets us started.' }), g);
+    expect(checks.priceViolations).toEqual(['$4,321']);
   });
 
-  it('an unpriced service yields [PRICE: Ali to set] and the prompt says so', () => {
-    const g = grounding({ services: [{ ...grounding().services[0], priceMin: null, priceMax: null }] });
-    const { draft } = check(raw({ milestones: [{ name: 'Build', weeks: 6, price: 6000 }], coverLetter: 'We would build it in 6 weeks.' }), g);
+  /**
+   * C0.7 phase 3, and the whole point of it. A capability row's own price columns are no longer a source of
+   * truth. This fixture's SERVICE row still carries its own price columns - exactly as a real row could,
+   * since those columns still exist - and with no published offer that figure must NOT be quotable. Before
+   * phase 3 this draft passed and quoted it.
+   */
+  it('a price on the capability row is not quotable: only a published offer is', () => {
+    const g = grounding({ offers: [] });
+    expect(g.services[0].priceMin).toBe(6000);
+    const { draft, checks, needsRegen } = check(
+      raw({ milestones: [{ name: 'Build', weeks: 6, price: 6000 }], coverLetter: 'The plan is 6 weeks at $6,000.' }), g,
+    );
     expect(draft.milestones[0].price).toBe(PRICE_PLACEHOLDER);
-    expect(draftPrompt(g).user).toContain(`not priced: write ${PRICE_PLACEHOLDER}`);
+    expect(checks.priceViolations).toEqual(['$6,000']);
+    expect(needsRegen).toBe(true);
+  });
+
+  it('with no published offer the prompt says so, and SERVICES states no price at all', () => {
+    const g = grounding({ offers: [] });
+    const user = draftPrompt(g).user;
+    expect(user).toContain(`no published offer matches this work: every milestone price is ${PRICE_PLACEHOLDER}`);
+    // The SERVICES section must not smuggle the capability row's price back into the prompt. Asserting on the
+    // dollar sign rather than a figure catches any price, including one added to the fixture later. Scoped to
+    // the section, because everything before it includes the client's own post, which quotes their budget.
+    const servicesSection = user.split('SERVICES\n')[1].split('\n\n')[0];
+    expect(servicesSection).toContain('Document Q&A Assistant');
+    expect(servicesSection).not.toContain('$');
+  });
+
+  it('both offers price the brief: the allow-set is flat across them', () => {
+    const { draft, checks } = check(raw({
+      milestones: [{ name: 'Pilot', weeks: 4, price: 6000 }, { name: 'Audit', weeks: 1, price: 9999 }],
+      coverLetter: 'We would start with a pilot and add an audit.',
+    }));
+    expect(draft.milestones.map((m) => m.price)).toEqual(['$6,000', '$9,999']);
+    expect(checks.priceViolations).toEqual([]);
+    expect(checks.milestonePricesReset).toBe(0);
   });
 });
 

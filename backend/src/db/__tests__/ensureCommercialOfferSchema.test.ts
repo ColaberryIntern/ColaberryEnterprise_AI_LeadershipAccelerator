@@ -191,6 +191,16 @@ const ALLOWED_TO_REFERENCE = [
   'frontend/src/components/admin/offerCatalog/OfferCatalogTable.tsx',
   'frontend/src/components/admin/offerCatalog/OfferCapabilityModal.tsx',
   'frontend/src/components/admin/offerCatalog/__tests__/OfferFormModal.test.tsx',
+  // Phase three: the price of record moved here. The proposal drafter now grounds every amount it may state in
+  // the offer catalog instead of the capability rows. These five are the whole of that reach.
+  'backend/src/services/offerCatalog/offerPriceGrounding.ts',
+  'backend/src/services/offerCatalog/__tests__/offerPriceGrounding.test.ts',
+  'backend/src/services/marketplace/draftProposalCheck.ts',
+  'backend/src/services/marketplace/draftProposalRender.ts',
+  'backend/src/services/marketplace/draftProposalIo.ts',
+  // The drafter's own tests are NOT here on purpose. They exercise the new grounding through the typed
+  // DraftGrounding fixture and never name an offer module, so listing them would be an entry the sweep could
+  // not justify - and an allowlist with an unjustified entry is the hole this test exists to close.
 ];
 
 /**
@@ -200,18 +210,25 @@ const ALLOWED_TO_REFERENCE = [
  * added to the permitted set by hand.
  */
 const MUST_NOT_REFERENCE = [
-  // The proposal drafter's allowed-price set: the one place a figure becomes a client-facing number.
-  'backend/src/services/marketplace/draftProposalCheck.ts',
+  // The brief page still shows the CAPABILITY price range. Moving that to offers as well is a separate
+  // decision, so it stays forbidden here rather than being quietly swept along with phase three.
   'backend/src/services/marketplace/marketplaceBriefData.ts',
-  'backend/src/services/marketplace/draftProposalRender.ts',
-  // The gov-bid capability fit prompt and the public services page.
+  // The gov-bid capability fit prompt and the public services page. These are the reason the split exists: a
+  // term, a deposit-on-top or an hour budget must never reach a gov prompt or a public page, both of which
+  // read whole capability rows.
   'backend/src/services/factory/govCapabilityFit.ts',
   'backend/src/services/factory/govCapabilityFitWithProof.ts',
   'backend/src/services/factory/publicGovServices.ts',
   // The capability catalog's own write path, which must stay the capability catalog's.
   'backend/src/services/factory/serviceCatalog.ts',
 ];
-const NEEDLE = /commercial_offers|commercial_offer_service_links|CommercialOffer/;
+/**
+ * What counts as "knows about offers". Phase three widened this, and had to: the drafter reaches the offer
+ * catalog through `offerPriceGrounding` and `offersForServices`, neither of which contains a table name or a
+ * model name. Left as it was, this guard would have reported the drafter clean on the very commit that pointed
+ * it at offers - a guard that passes while the thing it guards against happens is worse than no guard.
+ */
+const NEEDLE = /commercial_offers|commercial_offer_service_links|CommercialOffer|offerPriceGrounding|GroundedOffer|offersForServices/;
 
 function walkSources(dir: string, out: string[]): string[] {
   let entries: fs.Dirent[];
