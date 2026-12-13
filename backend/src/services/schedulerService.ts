@@ -2136,7 +2136,8 @@ export function startScheduler(): void {
   // Expiry sweep for ApprovalRequest rows nobody reviewed within their window.
   // Since 2026-12-13 (board request 970c63e6) an expired OUTBOUND request is
   // REJECTED as expired_not_reviewed and nothing is sent; other types are still
-  // approved through approveApprovalRequest(). See approvalRequestTimeoutJob.ts.
+  // approved through approveApprovalRequest(), with its replay + idempotency
+  // guard. A timeout never counts as a yes for outbound. See approvalRequestTimeoutJob.ts.
   cron.schedule('*/15 * * * *', () => {
     instrumentCronJob('ApprovalRequestTimeoutSweep', async () => {
       const { sweepExpiredApprovalRequests } = await import('./workLedger/approvalRequestTimeoutJob');
