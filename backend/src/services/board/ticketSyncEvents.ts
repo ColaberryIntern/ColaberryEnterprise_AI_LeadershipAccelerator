@@ -19,6 +19,8 @@ export interface SyncEvent {
   key: string;
   /** Null: record the key without posting (a baseline). */
   html: string | null;
+  /** Record this key (with no post) only once the ticket's to-do is completed; until then it is checked every run. */
+  whenCompleted?: boolean;
   /** Complete the ticket's to-do after the post (a declined request). */
   complete?: boolean;
   /**
@@ -104,6 +106,8 @@ export function requestEvents(s: RequestSnapshot, ticketCreatedAt: string, nameO
     out.push({ key: 'owner', html: ownerHtml(nameOf(s.decidedBy ?? ''), dueOn, requester),
       assign: { email: s.decidedBy ?? '', dueOn, followerEmail: s.requestedBy ?? null,
         unassignableHtml: `<p><strong>No owner assigned:</strong> ${esc(nameOf(s.decidedBy ?? ''))} approved this but is not a person in this Basecamp project, so the ticket could not be assigned to them. Assign it by hand.</p>` }, at: s.decidedAt ?? '9999-01-01T00:00:00Z' });
+    // Recorded silently once the to-do is finished, so the board stops showing an owner and a due date for done work.
+    out.push({ key: 'owner:closed', html: null, whenCompleted: true, at: s.decidedAt ?? '9999-01-01T00:00:00Z' });
   }
   out.sort((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key));
   if (s.status === 'declined') {

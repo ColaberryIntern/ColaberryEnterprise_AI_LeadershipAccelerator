@@ -73,3 +73,20 @@ describe('owner on an approved change request (CC-20261212-knae)', () => {
     }
   });
 });
+
+describe('a finished owned request (CC-20261212-knae follow-up)', () => {
+  const base = { id: 'c9', kind: 'change', title: 'x', domain_key: 'platform', status: 'approved', requested_by_identity: 'q@x.com',
+    requested_at: '2026-11-30T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', last_verb: null, approved_by_identity: 'kes@colaberry.com',
+    owner_assigned_at: '2026-12-13T22:37:00Z' };
+  it('once the to-do is finished: no owner, no due date, ticketDone', () => {
+    const out = toAllRequest({ ...base, owner_closed: true });
+    expect(out.ticketDone).toBe(true);
+    expect(out.owner).toBeUndefined();
+    expect(out.ownerDueOn).toBeUndefined();
+  });
+  it('still open: owner and due date as before, no ticketDone', () => {
+    const out = toAllRequest({ ...base, owner_closed: false });
+    expect(out).toMatchObject({ owner: 'kes@colaberry.com', ownerDueOn: '2026-12-17' }); // Sunday assignment -> Thu
+    expect(out.ticketDone).toBeUndefined();
+  });
+});

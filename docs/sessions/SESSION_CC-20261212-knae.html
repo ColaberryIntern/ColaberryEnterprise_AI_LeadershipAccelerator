@@ -56,8 +56,8 @@
   <header>
     <div class="eyebrow">Colaberry Accelerator · Session Change Report</div>
     <h1>What changed this session</h1>
-    <div class="meta">Generated Saturday, December 12, 2026 at 1:28 PM</div>
-    <div><span class="sid">CC-20261212-knae</span><span class="count">2 changes</span></div>
+    <div class="meta">Generated Sunday, December 13, 2026 at 6:01 PM</div>
+    <div><span class="sid">CC-20261212-knae</span><span class="count">3 changes</span></div>
   </header>
   <main>
     
@@ -87,6 +87,21 @@
           <div class="row"><span class="k">Verification</span><span class="v ver">jest marketplace + board + ops, 98 suites passed / 5 skipped, 1585 tests; tsc src: no errors outside the 9 environmental ones. Independent task verifier: T1 11/12, T2 12/12, T3 11/12, T4 11/12, all PASS.</span></div>
           
         <div class="row"><span class="k">Notes</span><span class="v">On deploy, 6 open tickets are re-assigned to Ali with new due dates. The other 4 are completed and skipped. Their prior assignees and due dates are snapshotted in the run folder (rollback-snapshot.json). Known limit: a sync run that straddles Central midnight can put the board&#39;s due day one day off the ticket&#39;s.</span></div>
+          
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="num">03</span>
+          <h2>Follow-up (Ali, 2026-12-13): finished requests stop showing an owner and a due date on the Tab Board</h2>
+          <span class="badge">2026-12-13</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><span class="k">What changed</span><span class="v">After #4894 the board showed &quot;owner · due Thu 17 Dec&quot; on the 4 approved requests whose Basecamp to-do was already completed. One of them named Kes while Basecamp names Ali. The sync kept the `owner` key when it skipped a completed to-do, and the board could not tell skipped from applied. Now the ticket sync emits a silent `owner:closed` event for every approved change request. It is recorded (no post) only once the to-do reads completed, whether at assignment or on any later run. An open to-do leaves no key and is checked again next run, at one Basecamp GET per open owned ticket per 15 minutes. The board row then reads &quot;... · ticket done&quot; with no owner or due date (`ticketDone` on the row, added to the strict AllItem schema). The 4 finished tickets are picked up on the first sync after deploy, with no backfill script.</span></div>
+          <div class="row"><span class="k">Verification</span><span class="v ver">jest board + ops 79 suites passed / 4 skipped, 1072 tests. Wider sweep (routes, marketplace, scheduling, change-request): 474 suites passed. The 2 failing suites (voiceStudioEvidenceRoutes, mountLearnerPortalRoutes) fail identically without this change (missing @anthropic-ai/sdk in the local install). tsc src + test configs: no errors in touched files.</span></div>
+          
+        <div class="row"><span class="k">Notes</span><span class="v">#4894 itself verified live 2026-12-13 23:38Z by the independent production verifier (PASS). 6 open tickets assigned to the approver, due Thu 17 Dec; 4 completed untouched.</span></div>
           
         </div>
       </article>

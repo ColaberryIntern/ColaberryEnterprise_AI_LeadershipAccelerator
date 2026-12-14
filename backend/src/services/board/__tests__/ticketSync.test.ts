@@ -66,7 +66,8 @@ describe('requestEvents', () => {
   it('an approved tool carries its scaffold once, whatever screen approved it; an approved change says so', () => {
     expect(requestEvents({ ...REQ, status: 'approved', scaffoldHtml: '<pre>files</pre>' }, CREATED, names).map((e) => e.key)).toContain('scaffold');
     expect(requestEvents({ ...REQ, kind: 'change', status: 'approved', decisions: [], messages: [], decidedBy: 'ali@colaberry.com', decidedAt: '2026-12-02T13:00:00Z' }, CREATED, names))
-      .toEqual([expect.objectContaining({ key: 'approved', html: expect.stringContaining('Approved</strong> by Ali') }), expect.objectContaining({ key: 'owner' })]);
+      .toEqual([expect.objectContaining({ key: 'approved', html: expect.stringContaining('Approved</strong> by Ali') }), expect.objectContaining({ key: 'owner' }),
+        expect.objectContaining({ key: 'owner:closed', html: null, whenCompleted: true })]);
   });
 });
 
@@ -194,7 +195,7 @@ describe('owner: an approved change request names ONE owner with a due date (CC-
   });
   it('backfill: approved BEFORE the ticket opened still gets an owner, dated from now, not from the old approval', () => {
     const ev = requestEvents({ ...CHANGE, decidedAt: '2026-11-01T00:00:00Z' }, CREATED, names, NOW);
-    expect(ev.map((e) => e.key)).toEqual(['owner']);
+    expect(ev.map((e) => e.key)).toEqual(['owner', 'owner:closed']);
     expect(ev[0].assign!.dueOn).toBe('2026-12-16');
   });
   it('no owner for a tool, a submitted, a declined request, or one with no recorded approver', () => {
@@ -248,5 +249,56 @@ describe('owner: an approved change request names ONE owner with a due date (CC-
     const { w } = run(undefined);
     expect((await runTicketSyncWith(w.deps)).failed).toBe(1);
     expect(w.posts).toEqual([]);
+  });
+});
+
+describe('owner:closed: finished work stops showing an owner and a due date (CC-20261212-knae follow-up)', () => {
+  const CHANGE: RequestSnapshot = { ...REQ, kind: 'change', status: 'approved', decisions: [], messages: [], decidedBy: 'ali@colaberry.com',
+    decidedAt: '2026-12-01T12:00:00Z', requestedBy: 'om-v' };
+  const setup = (completed: () => Promise<boolean>, preDone: string[] = []) => {
+    const w = world([ticket({ kind: 'change' })], { requestSnapshot: async () => CHANGE, assign: async () => 'assigned', isCompleted: jest.fn(completed) });
+    for (const k of preDone) void w.deps.claim('t1', k);
+    return w;
+  };
+
+  it('an open to-do: no key is recorded, so the next run checks again; nothing is posted for it', async () => {
+    const w = setup(async () => false);
+    await runTicketSyncWith(w.deps);
+    expect(w.events.get('t1')!.has('owner:closed')).toBe(false);
+    expect(w.posts).toHaveLength(1); // the owner comment only
+  });
+  it('a to-do finished later: recorded once, silently, and never read again', async () => {
+    let finished = false;
+    const w = setup(async () => finished, ['owner']);
+    await runTicketSyncWith(w.deps);
+    expect(w.events.get('t1')!.has('owner:closed')).toBe(false);
+    finished = true;
+    await runTicketSyncWith(w.deps);
+    expect(w.events.get('t1')!.has('owner:closed')).toBe(true);
+    const reads = (w.deps.isCompleted as jest.Mock).mock.calls.length;
+    await runTicketSyncWith(w.deps);
+    expect((w.deps.isCompleted as jest.Mock).mock.calls.length).toBe(reads);
+    expect(w.posts).toEqual([]);
+  });
+  it('the backlog case: owner already recorded on a finished to-do -> owner:closed on the first run, no comment', async () => {
+    const w = setup(async () => true, ['owner']);
+    await runTicketSyncWith(w.deps);
+    expect(w.events.get('t1')!.has('owner:closed')).toBe(true);
+    expect(w.posts).toEqual([]);
+  });
+  it('a failed read fails the ticket (logged) and leaves no key behind', async () => {
+    const w = setup(async () => { throw new Error('502'); }, ['owner']);
+    expect((await runTicketSyncWith(w.deps)).failed).toBe(1);
+    expect(w.events.get('t1')!.has('owner:closed')).toBe(false);
+  });
+  it('no reader wired: never recorded, never an error', async () => {
+    const w = world([ticket({ kind: 'change' })], { requestSnapshot: async () => CHANGE, assign: async () => 'assigned' });
+    expect((await runTicketSyncWith(w.deps)).failed).toBe(0);
+    expect(w.events.get('t1')!.has('owner:closed')).toBe(false);
+  });
+  it('a tool or an unapproved request never gets the marker', () => {
+    for (const s of [{ ...CHANGE, kind: 'tool' as const }, { ...CHANGE, status: 'submitted' }]) {
+      expect(requestEvents(s, CREATED, names).some((e) => e.key === 'owner:closed')).toBe(false);
+    }
   });
 });

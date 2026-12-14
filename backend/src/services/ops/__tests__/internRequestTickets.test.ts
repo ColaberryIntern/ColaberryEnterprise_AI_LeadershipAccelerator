@@ -220,3 +220,15 @@ describe('assignTodo: one owner, a due date, the requester still following (CC-2
     await expect(tickets.assignTodo('900', 'ali@colaberry.com', '2026-12-16')).rejects.toThrow('429');
   });
 });
+
+describe('isTodoCompleted (CC-20261212-knae follow-up)', () => {
+  it('reads the to-do and answers only true for completed; an error propagates', async () => {
+    mockGet.mockResolvedValueOnce({ completed: true }).mockResolvedValueOnce({ completed: false }).mockResolvedValueOnce({});
+    expect(await tickets.isTodoCompleted('900')).toBe(true);
+    expect(mockGet).toHaveBeenCalledWith('/buckets/24865175/todos/900.json');
+    expect(await tickets.isTodoCompleted('900')).toBe(false);
+    expect(await tickets.isTodoCompleted('900')).toBe(false);
+    mockGet.mockRejectedValueOnce(new Error('502'));
+    await expect(tickets.isTodoCompleted('900')).rejects.toThrow('502');
+  });
+});
