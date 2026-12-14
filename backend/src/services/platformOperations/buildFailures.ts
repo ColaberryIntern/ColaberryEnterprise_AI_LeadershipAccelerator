@@ -64,14 +64,38 @@ function stringField(obj: Record<string, unknown>, key: string): string | null {
 }
 
 /**
+ * `details.errors`, the list the orchestrator writes for an agent that RETURNS its errors
+ * (aiOrchestrator.ts, `details: { errors: result.errors }`). Entries are strings or objects
+ * with a `message`/`error`; each becomes one line. Most failed runs carry their cause only
+ * here, so missing it left the bulk of the list reading "no error text" in production.
+ */
+export function errorsListText(details: Record<string, unknown>): string | null {
+  const list = details.errors;
+  if (!Array.isArray(list)) return null;
+  const lines = list
+    .map((e) => {
+      if (typeof e === 'string') return e.trim();
+      if (e && typeof e === 'object') {
+        const o = e as Record<string, unknown>;
+        return stringField(o, 'message') ?? stringField(o, 'error') ?? JSON.stringify(o);
+      }
+      return e === null || e === undefined ? '' : String(e);
+    })
+    .filter(Boolean);
+  return lines.length ? lines.join('\n') : null;
+}
+
+/**
  * The error text of a failed agent run.
  *
- * Agents record the failure in different places: some in `reason`, most in `details.error`
- * or `details.message`, a few only in the stack. The first non-empty one wins, and a run
- * that recorded none says so in words rather than rendering a blank cell, because a blank
- * reads as "no error" to someone labelling causes.
+ * Agents record the failure in different places: some in `reason`, many in `details.error`
+ * or `details.message`, orchestrated agents in the `details.errors` list, a few only in the
+ * stack. The first non-empty one wins. A run that recorded none falls back to its action
+ * name (the orchestrator writes `scan_failed_with_errors: N error(s)` there), and only then
+ * says in words that it recorded nothing, because a blank reads as "no error" to someone
+ * labelling causes.
  */
-export function agentRunErrorText(row: Pick<AgentRunRow, 'reason' | 'details' | 'stack_trace'>): string {
+export function agentRunErrorText(row: Pick<AgentRunRow, 'reason' | 'details' | 'stack_trace'> & { action?: string | null }): string {
   const details = row.details && typeof row.details === 'object' && !Array.isArray(row.details)
     ? row.details as Record<string, unknown>
     : {};
@@ -84,9 +108,15 @@ export function agentRunErrorText(row: Pick<AgentRunRow, 'reason' | 'details' | 
     stringField(nested, 'message'),
     stringField(details, 'error_message'),
     stringField(details, 'message'),
+    errorsListText(details),
     row.stack_trace?.split('\n')[0]?.trim() || null,
   ];
-  return candidates.find((c): c is string => Boolean(c)) ?? '(the run recorded no error text)';
+  const found = candidates.find((c): c is string => Boolean(c));
+  if (found) return found;
+  const action = row.action?.trim();
+  return action
+    ? `(no error text recorded; the run logged its action as "${action}")`
+    : '(the run recorded no error text)';
 }
 
 /** `error_class` for an agent run, when the details carry one. */

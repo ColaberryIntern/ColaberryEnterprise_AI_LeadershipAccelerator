@@ -56,8 +56,8 @@
   <header>
     <div class="eyebrow">Colaberry Accelerator · Session Change Report</div>
     <h1>What changed this session</h1>
-    <div class="meta">Generated Sunday, December 13, 2026 at 7:43 PM</div>
-    <div><span class="sid">CC-20261213-zvom</span><span class="count">2 changes</span></div>
+    <div class="meta">Generated Sunday, December 13, 2026 at 8:46 PM</div>
+    <div><span class="sid">CC-20261213-zvom</span><span class="count">3 changes</span></div>
   </header>
   <main>
     
@@ -85,6 +85,20 @@
         <div class="card-body">
           <div class="row"><span class="k">What changed</span><span class="v">The Platform Operations route comment is one line shorter, offsetting one of the two lines the Failures route added. CI&#39;s `admissionsOpsRoutes.test.tsx` failed because the file reached 501 lines.</span></div>
           <div class="row"><span class="k">Verification</span><span class="v ver">file is 500 lines; `admissionsOpsRoutes.test.tsx` 27/27 pass locally.</span></div>
+          
+          
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="num">03</span>
+          <h2>Failures tab reads the orchestrator&#39;s `details.errors` list, so failed runs show their cause</h2>
+          <span class="badge">2026-12-13</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><span class="k">What changed</span><span class="v">`agentRunErrorText` now reads `details.errors` (strings or `{message|error}` objects, one per line), which is where `aiOrchestrator.ts` records errors for agents that return them, and falls back to the run&#39;s action name before saying nothing was recorded.</span></div>
+          <div class="row"><span class="k">Verification</span><span class="v ver">found in production after deploying PR 4906: verified as Quincy&#39;s platform role, GET /failures 200 with 941 failed agent runs in 30 days, but the newest OpenclawContentResponseAgent rows read &quot;(the run recorded no error text)&quot;. jest `buildFailures.test.ts` + `platformOperationsFailuresRoutes.test.ts` 28/28 pass (2 new cases); backend tsc clean on touched files with a control error caught.</span></div>
           
           
         </div>

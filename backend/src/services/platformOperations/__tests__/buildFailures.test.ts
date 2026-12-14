@@ -56,6 +56,18 @@ describe('agentRunErrorText', () => {
       .toBe('TypeError: x is undefined');
   });
 
+  it('reads the orchestrator errors list, strings and objects, one per line', () => {
+    expect(agentRunErrorText({ reason: null, details: { actions_taken: 0, errors: ['Reddit 429', '  ', 'timeout'] }, stack_trace: null }))
+      .toBe('Reddit 429\ntimeout');
+    expect(agentRunErrorText({ reason: null, details: { errors: [{ message: 'bad shape' }, { error: 'quota' }, { code: 7 }] }, stack_trace: null }))
+      .toBe('bad shape\nquota\n{"code":7}');
+  });
+
+  it('falls back to the action name before saying nothing was recorded', () => {
+    expect(agentRunErrorText({ reason: null, details: { errors: [] }, stack_trace: null, action: 'scan_failed_with_errors: 2 error(s)' }))
+      .toBe('(no error text recorded; the run logged its action as "scan_failed_with_errors: 2 error(s)")');
+  });
+
   it('says in words that no error was recorded rather than going blank', () => {
     expect(agentRunErrorText({ reason: null, details: [], stack_trace: null })).toBe('(the run recorded no error text)');
     expect(agentRunErrorText({ reason: null, details: 'not an object', stack_trace: '' })).toBe('(the run recorded no error text)');
