@@ -98,3 +98,38 @@ export async function getFleetPanels(params: { windowHours?: number } = {}): Pro
   });
   return res.data;
 }
+
+// --- Failures tab (twin of backend/src/services/platformOperations/failuresTypes.ts) ---
+
+export type FailureSource = 'agent_run' | 'dead_letter' | 'campaign_error';
+
+export interface FailureItem {
+  source: FailureSource;
+  id: string;
+  job: string;
+  at: string;
+  error_text: string;
+  error_text_truncated: boolean;
+  error_class: string | null;
+  run_ref: string | null;
+  detail: string | null;
+  stack_trace: string | null;
+  resolved: boolean | null;
+}
+
+export interface FailuresPage {
+  generated_at: string;
+  days: number;
+  source: FailureSource | 'all';
+  limit: number;
+  counts: Record<FailureSource, number>;
+  items: FailureItem[];
+}
+
+/** Not caught here, for the reason given on getFleetPanels: an empty list reads as "nothing broke". */
+export async function getFailures(
+  params: { days?: number; source?: FailureSource | 'all'; limit?: number } = {},
+): Promise<FailuresPage> {
+  const res = await api.get<FailuresPage>('/api/admin/system/operations/failures', { params });
+  return res.data;
+}
