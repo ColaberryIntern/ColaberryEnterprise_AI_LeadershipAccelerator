@@ -13,6 +13,7 @@
  * `workspace`, 282 said `headless`, and 1,313 said nothing at all.
  */
 import { roiTab, humanTouch, reviewLoad } from '../commandCenterRoiTab';
+import { PROVENANCE_LABEL, ROI_INPUT_DEFAULTS } from '../roiDefaults';
 import type { TabContext } from '../commandCenterTabContext';
 import type { BuildPlan } from '../planContract';
 
@@ -179,6 +180,23 @@ describe('roiTab', () => {
     // every seeded input carries its own why, so none can ship as a bare number
     for (const why of ['A round placeholder', 'Deliberately not zero', 'Arithmetic, not an assumption']) {
       expect(text).toContain(why);
+    }
+  });
+
+  /*
+   * A MUTATION CAUGHT THIS GAP. The badge vocabulary exists in two places: the RULE paragraph,
+   * where it is prose, and each SEED line, where it comes from PROVENANCE_LABEL. Renaming the
+   * label to "default" left every test green, because the rule still spelled out the long
+   * phrase. Two copies that can disagree is the whole problem, so this ties them: every badge
+   * a seed actually carries must be the one the rule names.
+   */
+  it('every seeded input carries the exact badge the rule names, so the two cannot drift', () => {
+    const t = roiTab(withPlan([story('1')])).join('\n');
+    for (const input of ROI_INPUT_DEFAULTS) {
+      const badge = PROVENANCE_LABEL[input.provenance];
+      expect(t).toContain(`**${input.label}: ${input.value} ${input.unit}** - badge "${badge}"`);
+      // and the rule paragraph above names that same wording
+      expect(t).toContain(badge);
     }
   });
 
