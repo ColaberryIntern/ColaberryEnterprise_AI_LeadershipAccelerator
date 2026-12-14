@@ -34,6 +34,12 @@ const UNITS: Array<{ v: CostPerson['unit']; label: string }> = [
   { v: 'yr', label: '/yr' }, { v: 'mo', label: '/mo' }, { v: 'hr', label: '/hr' },
 ];
 const REGIONS: Array<CostPerson['region']> = ['US', 'India', 'Other'];
+/**
+ * Settable only on a figure this panel already holds, which the server enforces. Offering it
+ * here is what makes a corrected salary stop reading as a guess: five real India salaries were
+ * entered on 7 December and every one of them still displayed as an estimate.
+ */
+const CONFIDENCE: Array<CostPerson['confidence']> = ['measured', 'estimate', 'unknown'];
 
 /** One editable row. Separated so the roster stays readable at a glance. */
 function PersonRow({ p, onPatch, busy }: {
@@ -45,6 +51,24 @@ function PersonRow({ p, onPatch, busy }: {
     <tr style={{ opacity: p.active ? 1 : 0.4 }} data-testid={`cost-person-${p.id}`}>
       <td>
         {p.name} <ConfidenceTag value={p.confidence} />
+        {/*
+          The TAG stays, and the control sits under it. Replacing the tag with the dropdown was
+          the obvious build and the wrong one: a word inside a form control does not read at a
+          glance, and telling a measured figure from a guess at a glance is the entire reason
+          this column exists. The tag is the signal; the select is only how you change it.
+        */}
+        <div className="mt-1">
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 112, fontSize: '0.75rem' }}
+            value={p.confidence}
+            disabled={busy}
+            aria-label={`Confidence for ${p.name}`}
+            onChange={(e) => onPatch(p.id, { confidence: e.target.value })}
+          >
+            {CONFIDENCE.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
         {p.note && <div className="small" style={{ color: 'var(--text-muted)' }}>{p.note}</div>}
       </td>
       <td style={{ color: 'var(--text-muted)' }}>{p.role}</td>
@@ -196,6 +220,8 @@ export default function CostPanel() {
   const [data, setData] = useState<CostPanelData | null>(null);
   const [forbidden, setForbidden] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** A rejected edit, shown beside the panel rather than instead of it. */
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -216,9 +242,18 @@ export default function CostPanel() {
 
   const patchPerson = useCallback((id: string, patch: Record<string, unknown>) => {
     setBusy(true);
+    setNotice(null);
     api.put('/api/admin/commercialization/cost-panel/person', { personId: id, ...patch })
-      .then((r) => setData(r.data?.data ?? null))
-      .catch((e) => setError(e?.response?.data?.error || 'That change did not save.'))
+      .then((r) => { setData(r.data?.data ?? null); setNotice(null); })
+      // A REFUSED EDIT IS NOT A BROKEN PANEL. Routing this to `setError` replaced the whole
+      // card with one line, so a rejected relabel looked like an outage and took the numbers
+      // off the screen with it. Prefer the server's sentence (`detail`) over its error code,
+      // and leave the panel standing.
+      .catch((e) => setNotice(
+        e?.response?.data?.detail
+        || e?.response?.data?.message
+        || 'That change did not save.',
+      ))
       .finally(() => setBusy(false));
   }, []);
 
@@ -230,5 +265,24 @@ export default function CostPanel() {
   }
   if (!data) return <p className="small" style={{ color: 'var(--text-muted)' }}>Loading costs...</p>;
 
-  return <CostPanelBody data={data} busy={busy} onPatchPerson={data.canEdit ? patchPerson : undefined} />;
+  return (
+    <>
+      {notice && (
+        <div
+          className="alert alert-warning d-flex align-items-start gap-2 mb-3"
+          role="alert"
+          data-testid="cost-panel-notice"
+        >
+          <span className="flex-grow-1">{notice}</span>
+          <button
+            type="button"
+            className="btn-close"
+            aria-label="Dismiss"
+            onClick={() => setNotice(null)}
+          />
+        </div>
+      )}
+      <CostPanelBody data={data} busy={busy} onPatchPerson={data.canEdit ? patchPerson : undefined} />
+    </>
+  );
 }

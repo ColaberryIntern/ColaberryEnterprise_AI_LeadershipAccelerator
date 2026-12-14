@@ -162,3 +162,42 @@ describe('a refused viewer is told why', () => {
     expect(renderToStaticMarkup(<CostPanelRefused reason={odd} />)).toContain(odd);
   });
 });
+
+/**
+ * The confidence control, added 2026-12-07 so a corrected salary can stop reading as a guess.
+ *
+ * WHY THE TAG IS ASSERTED BESIDE THE CONTROL. The first version of this change REPLACED the
+ * colored tag with the dropdown. Everything still typechecked and the feature worked, but a
+ * word sitting inside a form control does not read at a glance, and telling a measured figure
+ * from a guess at a glance is the entire reason the column exists. CI caught it on the
+ * `cost-conf-*` test ids above. These tests exist so that regression cannot come back quietly:
+ * the tag is the signal, the select is only how you change it, and both must be present.
+ */
+describe('confidence is both shown and settable', () => {
+  it('still draws the colored tag, which is what makes it readable at a glance', () => {
+    const html = render(full());
+    expect(html).toContain('data-testid="cost-conf-measured"');
+    expect(html).toContain('data-testid="cost-conf-estimate"');
+  });
+
+  it('offers a confidence control for each person, labelled by name', () => {
+    const html = render(full());
+    expect(html).toContain('aria-label="Confidence for Kes Delele"');
+    expect(html).toContain('aria-label="Confidence for Ali Muwwakkil"');
+  });
+
+  it('offers exactly the three labels the model defines, and no fourth', () => {
+    const html = render(full());
+    for (const c of ['measured', 'estimate', 'unknown']) {
+      expect(html).toContain(`value="${c}"`);
+    }
+    expect(html).not.toContain('value="solid"');
+  });
+
+  it('preselects what the person currently carries, so the control is not a blank slate', () => {
+    const html = render(full());
+    const row = html.slice(html.indexOf('cost-person-kes'), html.indexOf('cost-person-ali'));
+    expect(row).toContain('<option value="estimate" selected="">');
+    expect(row).toContain('<option value="measured">'); // i.e. not selected
+  });
+});

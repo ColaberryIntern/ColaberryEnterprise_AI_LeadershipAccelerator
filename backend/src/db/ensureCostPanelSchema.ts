@@ -20,6 +20,18 @@ import { sequelize } from '../config/database';
  *
  * NUMERIC rather than a money integer: these are rates and percentages as often as dollars,
  * and 22.5% does not survive being stored in cents.
+ *
+ * -- WHY AN OVERRIDE CARRIES ITS OWN CONFIDENCE -------------------------------------------
+ *
+ * The panel labels every figure measured, estimate or unknown, because most of this cost base
+ * is a guess and a panel that drew all three alike would be read as far more solid than it is.
+ * Until 2026-12-07 this table could not carry a confidence, so correcting a salary to the real
+ * payroll number still displayed it as an estimate: the seed's label survived the correction
+ * that disproved it. On 7 December five real India salaries were entered and every one of them
+ * read as a guess, which understates the panel in the one direction nobody checks for.
+ *
+ * A confidence therefore belongs to the override, not only to the seed. Promoting one is an
+ * attributable act: `updated_by` and `updated_at` are written on the same row.
  */
 export const COST_PANEL_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS cost_panel_assumptions (
@@ -37,9 +49,14 @@ export const COST_PANEL_STATEMENTS: string[] = [
      region      TEXT,
      full_time   BOOLEAN,
      active      BOOLEAN,
+     confidence  TEXT,
      updated_by  TEXT,
      updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
    )`,
+  // Added 2026-12-07. CREATE TABLE IF NOT EXISTS above is a no-op on a database that already
+  // has the table, so the column has to be added separately or every deployment that predates
+  // today keeps displaying a measured salary as a guess. See the header note.
+  `ALTER TABLE cost_panel_people ADD COLUMN IF NOT EXISTS confidence TEXT`,
   `CREATE INDEX IF NOT EXISTS idx_cost_panel_people_updated_at
      ON cost_panel_people (updated_at DESC)`,
 ];
