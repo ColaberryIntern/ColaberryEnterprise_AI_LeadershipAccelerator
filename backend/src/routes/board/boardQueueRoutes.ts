@@ -45,7 +45,9 @@ const AllItem = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), tit
   context: z.string(), status: z.string(), stage: z.enum(['you', 'intern', 'build', 'closed']), requestedAt: z.string().nullable(),
   changedAt: z.string().nullable(), lastMessage: LastMessageOut.nullable(), ticketUrl: z.string().nullable().optional(),
   // CC-20261212-knae: an approved change request's one owner (the approver) and due day; null due until the sync assigns.
-  owner: z.string().optional(), ownerDueOn: z.string().nullable().optional() }).strict();
+  owner: z.string().optional(), ownerDueOn: z.string().nullable().optional(),
+  // Its Basecamp to-do is finished, so no owner or due date is shown.
+  ticketDone: z.literal(true).optional() }).strict();
 // 2026-12-02: one card per live gov contract (Needs you; priority at 5 days or fewer).
 const GovCard = z.object({ projectId: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), closeDate: z.string().nullable(),
   daysLeft: z.number().nullable(), priority: z.boolean(), interns: z.array(z.string()), ticketUrl: z.string().nullable(),

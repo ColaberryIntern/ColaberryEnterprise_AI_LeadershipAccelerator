@@ -275,5 +275,11 @@ export async function assignTodo(todoId: string, ownerEmail: string, dueOn: stri
   return 'assigned';
 }
 
+/** Whether a ticket's to-do is completed. Basecamp errors propagate (the sync logs them and checks again next run). */
+export async function isTodoCompleted(todoId: string): Promise<boolean> {
+  const todo = await bcGet<{ completed?: boolean }>(`/buckets/${BUCKET()}/todos/${todoId}.json`);
+  return todo?.completed === true;
+}
+
 /** Test seam: forget the memoized list setup. */
 export function resetForTests(): void { setup = null; }

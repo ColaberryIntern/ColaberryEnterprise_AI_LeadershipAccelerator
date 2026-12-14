@@ -86,5 +86,6 @@ export async function syncDeps(): Promise<SyncDeps> {
     post: async (todoId, html) => { await ops.postComment(todoId, html); },
     complete: (todoId) => ops.completeTodo(todoId),
     assign: (todoId, ownerEmail, dueOn, followerEmail) => ops.assignTodo(todoId, ownerEmail, dueOn, followerEmail ?? undefined),
+    isCompleted: (todoId) => ops.isTodoCompleted(todoId),
   };
 }

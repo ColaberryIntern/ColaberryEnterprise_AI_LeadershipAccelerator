@@ -41,6 +41,8 @@ export interface AllRequestRow {
   /** CC-20261212-knae: who decided it (the owner of an approved change) and when the sync assigned them. */
   approved_by_identity?: string | null;
   owner_assigned_at?: Date | string | null;
+  /** True once the sync recorded the owned to-do as completed (`owner:closed`). */
+  owner_closed?: boolean | null;
 }
 
 export interface AllRequest {
@@ -59,6 +61,8 @@ export interface AllRequest {
    */
   owner?: string;
   ownerDueOn?: string | null;
+  /** The approved change's Basecamp to-do is finished: no owner or due date is shown, the work is done. */
+  ticketDone?: true;
 }
 
 /** How far back a closed or decided request is still shown. Anything still waiting on someone is shown whatever its age. */
@@ -93,9 +97,10 @@ export function toAllRequest(r: AllRequestRow): AllRequest {
 }
 
 /** Pure: the owner fields for a request still in `build`, by the one rule in requestOwner.ts. */
-function ownerOf(r: AllRequestRow): Pick<AllRequest, 'owner' | 'ownerDueOn'> {
+function ownerOf(r: AllRequestRow): Pick<AllRequest, 'owner' | 'ownerDueOn' | 'ticketDone'> {
   const stage = stageOf(r.status, r.last_verb, !!r.team_wrote_last, !!r.requester_after_decision);
   if (stage !== 'build' || !needsOwner(r.kind, r.status, r.approved_by_identity)) return {};
+  if (r.owner_closed) return { ticketDone: true };
   return { owner: String(r.approved_by_identity), ownerDueOn: r.owner_assigned_at ? ownerDueOn(new Date(r.owner_assigned_at)) : null };
 }
 
@@ -120,6 +125,8 @@ export async function loadAllRequests(): Promise<AllRequest[]> {
             r.approved_by_identity,
             (SELECT e.posted_at FROM board_tickets t JOIN board_ticket_events e ON e.ticket_id = t.id
               WHERE t.subject_type = 'request' AND t.subject_id = r.id::text AND e.event_key = 'owner') AS owner_assigned_at,
+            EXISTS (SELECT 1 FROM board_tickets t JOIN board_ticket_events e ON e.ticket_id = t.id
+              WHERE t.subject_type = 'request' AND t.subject_id = r.id::text AND e.event_key = 'owner:closed') AS owner_closed,
             ${STAGE_COLUMNS}
        FROM agent_domain_change_requests r
       WHERE r.status = 'submitted'

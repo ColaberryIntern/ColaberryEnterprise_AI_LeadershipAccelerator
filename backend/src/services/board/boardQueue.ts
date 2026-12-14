@@ -161,7 +161,8 @@ export async function loadQueue(who: BoardIdentity, now = Date.now(), library?: 
   // CC-20261212-knae: an approved change still being built says who owns it and when it is due, in the line the board
   // already renders, so the Tab Board shows it with no extension release.
   const all: QueueAllItem[] = everyRequest.map((r) => ({ ...r, fromName: nameOf(r.from), lastMessage: last.get(r.id) ?? null, ticketUrl: tickets.get(r.id) ?? null,
-    ...(r.owner ? { context: `${r.context} · ${ownerContext(nameOf(r.owner) || r.owner, r.ownerDueOn ?? null)}` } : {}) }));
+    ...(r.owner ? { context: `${r.context} · ${ownerContext(nameOf(r.owner) || r.owner, r.ownerDueOn ?? null)}` } : {}),
+    ...(r.ticketDone ? { context: `${r.context} · ticket done` } : {}) }));
   const { vettedBids } = await import('./boardVettedBids');
   return buildQueue(items, now, replies, all, await govCards(lines), await vettedBids(now));
 }
