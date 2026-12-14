@@ -279,6 +279,14 @@ describe('HomeV2 — every figure is labelled', () => {
   it('marks the hero readiness panel as sample data', () => {
     expect(textOf(html())).toContain('Sample data');
   });
+
+  // 2026-12-13 (Ali): the platform section shows the client AI project page, sample data.
+  it('shows the client AI project page in the platform section, labeled as sample', () => {
+    const h = html();
+    expect(h).toContain('/site-v2/shot-client-project.png');
+    expect(h).not.toContain('/site-v2/shot-hero-dashboard.png');
+    expect(textOf(h)).toContain('Your AI project page: your demo, your meeting, and where it stands.');
+  });
 });
 
 /**
