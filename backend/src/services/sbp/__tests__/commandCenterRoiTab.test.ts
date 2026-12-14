@@ -195,9 +195,25 @@ describe('roiTab', () => {
     for (const input of ROI_INPUT_DEFAULTS) {
       const badge = PROVENANCE_LABEL[input.provenance];
       expect(t).toContain(`**${input.label}: ${input.value} ${input.unit}** - badge "${badge}"`);
-      // and the rule paragraph above names that same wording
       expect(t).toContain(badge);
     }
+  });
+
+  /*
+   * THE PARITY TEST ABOVE IS NOT ENOUGH ON ITS OWN, and a second mutation proved it.
+   * Renaming PROVENANCE_LABEL.our_starting_point to "default" left it green, because it
+   * derives its expectation from the very constant under test - both sides move together
+   * and the comparison is a tautology. The wording itself is the honesty mechanism here,
+   * so it is pinned LITERALLY. "our starting point, not your number" tells a client this
+   * number is ours; "default" tells them nothing and reads as a setting.
+   */
+  it('the badge wording itself is pinned, not just its agreement with itself', () => {
+    expect(PROVENANCE_LABEL.our_starting_point).toBe('our starting point, not your number');
+    expect(PROVENANCE_LABEL.from_your_plan).toBe('from your plan');
+    expect(PROVENANCE_LABEL.yours).toBe('your assumption');
+    expect(PROVENANCE_LABEL.fixed).toBe('fixed');
+    const t = roiTab(withPlan([story('1')])).join('\n');
+    expect(t).toContain('badge "our starting point, not your number"');
   });
 
   it('states how many inputs are ours as a COUNT, because a percent is banned here', () => {
