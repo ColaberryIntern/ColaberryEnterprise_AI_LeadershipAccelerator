@@ -54,6 +54,8 @@ export const OFFER_CLAIM_KEYS = [
   'pricing.department',
   'pricing.services',
   'pricing.aiPilot',
+  // 2026-12-13 (Ali): the Build Pilot, "From $499/mo", the one price on the public site.
+  'pricing.enterprisePilot',
 ] as const;
 
 export type OfferClaimKey = (typeof OFFER_CLAIM_KEYS)[number];

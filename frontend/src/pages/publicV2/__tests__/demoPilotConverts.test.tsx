@@ -38,22 +38,35 @@ describe('W50: the sample demo comes before any ask (demo only since 2026-12-11)
 
   it('says what the demo is, the way the client emails do, and never mentions a Command Center', () => {
     const t = textOf(html().split('What you get back')[1]?.split('<form')[0] || '');
-    expect(t).toContain('how your finished product will look and work');
+    // 2026-12-13: the customer product demo, slide by slide (Ali: "show the Customer Demo").
+    expect(t).toContain('the product we');
+    expect(t).toContain('walkthrough of your finished application');
     expect(t).toContain('opens in presentation view');
     expect(t).toContain('signing in');
     expect(t).not.toMatch(/command center|working demo|watch it run/i);
     expect(html()).not.toContain('sample-command-center');
   });
 
-  it('labels it as sample work for a fictional company', () => {
+  it('labels it as sample work made from public information, never as a client', () => {
     const t = textOf(html());
-    expect(t).toContain('This sample screen is for a fictional company');
+    expect(t).toContain('made from public information');
     expect(t).toContain('Sample data, not a client');
-    expect(html()).toMatch(/alt="Sample demo screen:[^"]*Simulated, not live/);
+    expect(html()).toMatch(/alt="Product demo slide 1:[^"]*Sample data\./);
+  });
+
+  it('lets the visitor page through the slides', () => {
+    const h = html();
+    expect(h).toContain('Presentation view');
+    expect(h).toContain('aria-label="Next slide"');
+    expect(h).toContain('aria-label="Previous slide"');
+    expect((h.match(/aria-label="Show slide \d"/g) || []).length).toBe(4);
   });
 
   it('states no figure in the sample captions', () => {
-    const block = textOf(html().split('What you get back')[1]?.split('<form')[0] || '');
+    const block = textOf(
+      html().split('What you get back')[1]?.split('What happens after you send this')[0] || '',
+    );
+    expect(block.length).toBeGreaterThan(50);
     expect(block).not.toMatch(/\$\s?\d|\d+%/);
   });
 });

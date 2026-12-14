@@ -16,6 +16,7 @@
  */
 
 import type { IconName } from '../components/publicV2/Icon';
+import { ENTERPRISE_PILOT_PRICE, LADDER_UNPRICED } from './claimsRegistry';
 
 export interface PricingTier {
   readonly key: string;
@@ -135,6 +136,11 @@ export interface ServiceShape {
   /** The commercial shape. A shape, never a figure. */
   readonly termsLabel: string;
   readonly terms: string;
+  /**
+   * The one public figure, Build only (Ali, 2026-12-13: "Pilot price only"). Rendered on
+   * Home and /pricing; the Services pages leave it out, since they were to stay as they are.
+   */
+  readonly pilotPrice?: string;
   readonly includes: readonly string[];
   readonly ctaLabel: string;
   readonly ctaRoute: string;
@@ -152,12 +158,15 @@ export const SERVICE_SHAPES: readonly ServiceShape[] = [
     blurb:
       'We work with your business experts, the people who know how your industry actually ' +
       'runs, to design and build an application around the way you work.',
-    termsLabel: 'Engagement',
-    terms: 'Down payment, then a monthly fee',
+    // 2026-12-13 (Ali: "Pilot price only"): Build starts with the paid Pilot, the one
+    // price on the site, read through the claims registry so it can never drift.
+    termsLabel: 'Starts with a Pilot',
+    terms: 'A Pilot first, then a monthly plan that grows with you',
+    pilotPrice: ENTERPRISE_PILOT_PRICE,
     includes: [
       'Custom made and custom designed, not a template',
       'Designed with your own business experts',
-      'A demo pilot before the full build',
+      'A demo pilot before you commit, then a Pilot that builds it for real',
       'Built by Colaberry architects, with governance and audit logging',
       // 2026-12-11 (website #3): say what the monthly fee is for. Source: the pilot
       // continuation model, "a predictable fee to keep building and running".
@@ -177,7 +186,7 @@ export const SERVICE_SHAPES: readonly ServiceShape[] = [
       'No new tool to log into. Your people build workflows that run locally, in your own ' +
       'environment, against the systems you already have.',
     termsLabel: 'Cohort',
-    terms: 'A 12-month engagement, training and guided building together',
+    terms: 'A 6-month cohort, training and guided building together',
     includes: [
       'Built locally, in your environment and current systems',
       'Claude Code training for your builders',
@@ -274,9 +283,21 @@ export const COMPARE_ROWS: readonly CompareRow[] = [
     train: 'Your assigned FDE',
   },
   {
+    label: 'Value measured',
+    build: '💰 Every workflow we build',
+    guide: '💰 Every workflow your team builds',
+    train: '🎓 Skills and projects',
+  },
+  {
+    label: 'Can value fund the next step?',
+    build: '🌱 Yes, if you choose',
+    guide: '🌱 Yes, if you choose',
+    train: 'Not applicable',
+  },
+  {
     label: 'Commercial terms',
-    build: 'Down payment, then a monthly fee to keep it running and improving',
-    guide: 'A 12-month engagement',
+    build: 'A Pilot first, then a monthly plan that grows with you',
+    guide: 'A 6-month cohort',
     train: 'An assigned FDE',
   },
 ];
@@ -290,12 +311,56 @@ export const SERVICES_PRICING_NOTE =
   'Consulting engagements are scoped with a person who can qualify the work, rather than ' +
   'anchored on a number before anyone has seen your systems.';
 
+/**
+ * Inside Build: the steps after the Pilot (Ali, 2026-12-13). Only the Pilot carries a
+ * public price; every other step reads LADDER_UNPRICED. Nobody has to climb in order:
+ * a buyer with a budget can skip ahead after the Pilot.
+ */
+export interface LadderStep {
+  readonly key: string;
+  readonly emoji: string;
+  readonly name: string;
+  readonly price: string;
+  readonly rightWhen: string;
+}
+
+export const BUILD_LADDER: readonly LadderStep[] = [
+  { key: 'pilot', emoji: '🧪', name: 'Pilot', price: ENTERPRISE_PILOT_PRICE,
+    rightWhen: 'you want to see how we work, on one real workflow.' },
+  { key: 'deploy', emoji: '⚙️', name: 'Deploy', price: LADDER_UNPRICED,
+    rightWhen: 'the Pilot showed it is worth running for real.' },
+  { key: 'system', emoji: '🔗', name: 'System Build', price: LADDER_UNPRICED,
+    rightWhen: 'several workflows depend on each other.' },
+  { key: 'application', emoji: '🏗️', name: 'Application Build', price: LADDER_UNPRICED,
+    rightWhen: 'a business function needs its own software.' },
+  { key: 'department', emoji: '🏢', name: 'Department', price: LADDER_UNPRICED,
+    rightWhen: 'you want a whole department moved to AI.' },
+];
+
 export interface PricingFaq {
   readonly q: string;
   readonly a: string;
 }
 
 export const PRICING_FAQ: readonly PricingFaq[] = [
+  {
+    q: 'What does the Pilot cost?',
+    a:
+      `The Pilot is ${ENTERPRISE_PILOT_PRICE.replace(/^From/, 'from')}. It builds one workflow ` +
+      'so we can both see how we work together.',
+  },
+  {
+    q: 'Do we have to wait for ROI before going bigger?',
+    a:
+      'No. If you like how we work after the Pilot, you can start a larger partnership right ' +
+      'away: a full system, an application, or a whole department.',
+  },
+  {
+    q: 'Do you take a share of the savings?',
+    a:
+      'No. You pay the plan. Any value you set aside for the next build is your budget, not a ' +
+      'fee to us.',
+  },
   {
     q: 'What exactly is a demo pilot?',
     a:

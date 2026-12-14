@@ -39,30 +39,43 @@ import Icon from './Icon';
  * band further down the page, which is where the model puts them.
  */
 
-/** The three services, as the model's hero states them. */
+/**
+ * The three steps under the headline: Prove, Measure, Expand.
+ *
+ * 2026-12-13 (Ali approved prototype v3): these replaced the We build it / We guide
+ * you / We train you cards. Build, Guide and Train are still named in the h1 and get
+ * their own band ("Build. Guide. Train.") further down the page. This strip says how
+ * an engagement grows, including the OPTION of funding the next step from the value
+ * the last one returned. Optional by design: a buyer with a budget can go bigger at
+ * any time, so the copy never makes self-funding the only route.
+ */
 const VERBS: readonly { n: string; verb: string; title: string; body: string; to: string }[] = [
   {
     n: '01',
-    verb: 'Build',
-    title: 'We build it.',
-    body: 'A custom application, designed with your business experts for how your industry works.',
-    to: '/services/build',
+    verb: 'Prove',
+    title: 'We prove it.',
+    body:
+      'One of your workflows, built with Claude Code, with a value estimate you agree to ' +
+      'before we start.',
+    to: '/demo-pilot',
   },
   {
     n: '02',
-    verb: 'Guide',
-    title: 'We guide you.',
+    verb: 'Measure',
+    title: 'We measure it.',
     body:
-      'Your people automate your processes as workflows in your own environment and current ' +
-      'systems.',
-    to: '/services/guide',
+      'Once it’s running, we compare what it returns with what we estimated: savings, added ' +
+      'profit, and time that turned into money.',
+    to: '/how-it-works',
   },
   {
     n: '03',
-    verb: 'Train',
-    title: 'We train you.',
-    body: 'Your team learns Claude Code and becomes Forward Deployed Engineers.',
-    to: '/services/train',
+    verb: 'Expand',
+    title: 'We grow it.',
+    body:
+      'Go bigger whenever you’re ready. If you’d rather, let the value it proves fund the ' +
+      'next workflow.',
+    to: '/pricing',
   },
 ];
 
@@ -88,9 +101,12 @@ export default function HeroV8(): React.ReactElement {
 
         <div className="cbv2-h8__side">
           <p className="cbv2-h8__body">
-            A custom application designed around your business, or workflows that automate your
-            processes inside the systems you already run. We find where the ROI is, <b>prove it
-            with a demo pilot</b>, then keep going, department by department, or company-wide.
+            {/* "inside the systems you already run" came out on 2026-12-13: the Pilot runs on
+                our hosting, so the sentence was not true of the entry offer. */}
+            A custom application designed around your business, or workflows that automate the
+            way your teams work. We find where the ROI is, <b>prove it with a pilot</b>, then keep
+            going, department by department, or company-wide. <b>The value each win returns can
+            help pay for the next one.</b>
           </p>
 
           <div className="cbv2-h8__cta">

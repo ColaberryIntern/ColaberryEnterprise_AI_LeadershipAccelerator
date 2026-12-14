@@ -9,6 +9,7 @@ import ClosingCtaV5 from '../../components/publicV2/ClosingCtaV5';
 // carried across, since a dead import is one more thing a reader has to rule out.
 import { DemoPilotSection } from './homeV2Sections';
 import { ThreeServicesSection } from './homeV2Bands';
+import TwoWaysToGrow from './TwoWaysToGrow';
 import './homeV2.css';
 import '../../components/publicV2/heroV8.css';
 import '../../components/publicV2/engineModel.css';
@@ -38,13 +39,17 @@ function HomeV2(): React.ReactElement {
         title="We build, guide and train your company into AI."
         description={
           'A custom application designed around your business, or workflows that automate ' +
-          'your processes inside the systems you already run. We find where the ROI is, ' +
-          'prove it with a demo pilot, then keep going department by department.'
+          'the way your teams work. We find where the ROI is, prove it with a pilot, then keep ' +
+          'going department by department. The value each win returns can help pay for the next.'
         }
       />
 
       {/* 1 ─────────────────────────────────────────────────────────── hero ── */}
       <HeroV8 />
+
+      {/* 1b ── two ways to grow (2026-12-13): fund the next step from value, or from a
+          budget. Optional by design; see TwoWaysToGrow.tsx. */}
+      <TwoWaysToGrow />
 
       {/*
         THE OPERATING MODEL, MOVED UP. It used to sit below the goal chooser,

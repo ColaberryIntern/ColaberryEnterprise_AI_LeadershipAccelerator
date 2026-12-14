@@ -147,9 +147,10 @@ describe('HomeV2 — structure', () => {
    * band dropped both turn it red, and either is a decision worth making on
    * purpose rather than noticing in a screenshot three weeks later.
    */
-  it('renders exactly the model’s seven bands', () => {
+  // Eight since 2026-12-13 (Ali approved): "Two ways to grow" after the hero.
+  it('renders exactly the model’s seven bands, plus Two ways to grow', () => {
     const count = (html().match(/<section/g) || []).length;
-    expect(count).toBe(7);
+    expect(count).toBe(8);
   });
 
   it('carries each of the seven, in the model’s order', () => {

@@ -81,7 +81,7 @@ export function ThreeServicesSection(): React.ReactElement {
           </p>
         </div>
 
-        <ServiceCardsV5 />
+        <ServiceCardsV5 showPrice />
 
         <p className="cbv2-center-link">
           <Link className="cbv2-lnk" to="/services">

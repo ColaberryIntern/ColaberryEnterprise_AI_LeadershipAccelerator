@@ -170,7 +170,13 @@ export const FRONTEND_TYPOGRAPHY_BASELINE_TOTALS: Readonly<Record<string, number
   //
   // 2026-11-19: 657 -> 646. Same move as the dash note above: the check-in live view's eleven
   // emoji labels became plain words in CheckinLiveController. ClassCheckinPage's entry DELETED.
-  [EMOJI_RULE.id]: 646,
+  //
+  // 2026-12-13: 646 -> 737, an ADDITION, on purpose. Ali asked for emoji on the public site's
+  // growth sections ("Need more pictures and emoji's here") and approved the prototype that
+  // carries them (CC-20261125-k4vd, PR #4900). Nine files, 91 emoji, all in the Home, How it
+  // works, Pricing and Book a demo pilot changes. The rule is unchanged everywhere else; the
+  // ratchet resumes shrinking from this number.
+  [EMOJI_RULE.id]: 737,
 };
 
 /**

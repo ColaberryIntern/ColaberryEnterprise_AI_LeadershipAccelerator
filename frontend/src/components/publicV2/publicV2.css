@@ -599,3 +599,13 @@
  */
 .cbv2-brand img,
 .cbv2-footer__brand img { background: transparent; }
+
+/* 2026-12-13 (Ali): the header spans the full width so "Book a demo pilot" sits at the far
+   top right of every page, with the links centered between the logo and the button. */
+@media (min-width: 1100px) {
+  .cbv2-nav.cbv2-nav--full,
+  .cbv2-shell .cbv2-wrap.cbv2-nav--full {
+    max-width: none;
+    padding-inline: clamp(20px, 2.5vw, 40px);
+  }
+}

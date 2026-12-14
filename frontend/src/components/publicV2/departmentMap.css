@@ -1,0 +1,89 @@
+/*
+ * departmentMap.css: the emoji, progress bar and funding line on the rollout board
+ * (Ali, 2026-12-13: "Need more pictures and emoji's here").
+ *
+ * Every emoji is decorative and aria-hidden. The words beside them (department name,
+ * process name, status label) still carry the meaning, so nothing reads by picture alone.
+ * Selectors start with `.cbv2-shell .cbv2-deptmap--em` to outrank fidelityV5.css.
+ */
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept { position: relative; }
+
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept__icon {
+  display: block;
+  font-size: 30px;
+  line-height: 1;
+  margin-bottom: 10px;
+}
+
+/* The process dot is replaced by the process emoji. */
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept__procs li::before { display: none; }
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept__pem { flex: none; width: 18px; text-align: center; }
+
+/* Status: an emoji in place of the dot. The label text is unchanged. */
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept .cbv2-dept__status::before {
+  content: '⏳';
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+}
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept--automating .cbv2-dept__status::before { content: '✅'; background: none; }
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept--pilot .cbv2-dept__status::before { content: '🧪'; background: none; }
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept--next .cbv2-dept__status::before { content: '🎯'; background: none; }
+
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept__bar {
+  height: 6px;
+  border-radius: 3px;
+  background: #2C2C2C;
+  margin-top: 12px;
+  overflow: hidden;
+}
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept__bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: #555;
+}
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept--automating .cbv2-dept__bar span { background: var(--v5-leaf, #77BB4A); }
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept--pilot .cbv2-dept__bar span { background: var(--v5-accent, #2E6A86); }
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept--next .cbv2-dept__bar span { background: #E9B858; }
+
+/* The "funds the next one" badge, on the right edge between two cards. */
+.cbv2-shell .cbv2-deptmap--em .cbv2-dept__fund {
+  position: absolute;
+  right: -15px;
+  top: 40%;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--v5-leaf, #4B9B2F);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  box-shadow: 0 0 0 4px #111;
+}
+
+.cbv2-shell .cbv2-dept__legem { margin-right: 4px; }
+
+.cbv2-shell .cbv2-fundline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 18px 0 0;
+  padding: 14px 18px;
+  border: 1px solid rgba(119, 187, 74, 0.45);
+  border-radius: 12px;
+  background: rgba(119, 187, 74, 0.08);
+  color: #D9EAD0;
+  font-size: 15px;
+}
+.cbv2-shell .cbv2-fundline b { color: #fff; }
+.cbv2-shell .cbv2-fundline__opt { margin-left: auto; font-size: 13px; color: #9FC48C; }
+
+@media (max-width: 1100px) {
+  .cbv2-shell .cbv2-deptmap--em .cbv2-dept__fund { display: none; }
+}

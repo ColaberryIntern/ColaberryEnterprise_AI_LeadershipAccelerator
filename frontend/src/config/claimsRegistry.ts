@@ -537,6 +537,20 @@ export const CLAIMS: readonly Claim[] = [
       'figure: the SEO descriptions are plain strings and cannot render a <Claim>.',
   },
   {
+    key: 'pricing.enterprisePilot',
+    publicWording: 'From $499/mo',
+    verification: 'VERIFIED',
+    capability: 'live',
+    evidenceSource:
+      'Ali approved 2026-12-13: the website shows the Pilot price only. Every other step ' +
+      'of the Build ladder reads "Priced from your business case".',
+    owner: 'Ali',
+    lastVerifiedAt: '2026-12-13',
+    approvedRoutes: ['/', '/pricing', '/demo-pilot', '/how-it-works'],
+    requiresSampleLabel: false,
+    note: 'Read it through ENTERPRISE_PILOT_PRICE below rather than retyping the figure.',
+  },
+  {
     key: 'pricing.retired.4500',
     publicWording: '$4,500',
     verification: 'DO_NOT_PUBLISH',
@@ -847,3 +861,14 @@ export function requiresSampleLabel(key: string): boolean {
  */
 export const AI_PILOT_PRICE: string =
   publicClaim('pricing.aiPilot', '/ai-pilot') ?? 'priced on a call';
+
+/**
+ * The Build Pilot's public price (Ali, 2026-12-13: "Pilot price only"). Same degrade rule
+ * as AI_PILOT_PRICE: if the claim is retired, every surface falls back to the unpriced
+ * wording instead of a stale figure.
+ */
+export const ENTERPRISE_PILOT_PRICE: string =
+  publicClaim('pricing.enterprisePilot', '/pricing') ?? 'Priced from your business case';
+
+/** What every ladder step above the Pilot says in place of a price. */
+export const LADDER_UNPRICED = 'Priced from your business case';

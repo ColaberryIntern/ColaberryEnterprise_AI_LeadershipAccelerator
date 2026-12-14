@@ -30,7 +30,7 @@ export function RingTick(): React.ReactElement {
   );
 }
 
-export default function ServiceCardsV5(): React.ReactElement {
+export default function ServiceCardsV5({ showPrice = false }: { showPrice?: boolean } = {}): React.ReactElement {
   return (
     <div className="cbv2-svcs5">
       {SERVICE_SHAPES.map((s, i) => (
@@ -48,6 +48,7 @@ export default function ServiceCardsV5(): React.ReactElement {
           <div className="cbv2-svc5__terms">
             <span className="cbv2-svc5__k">{s.termsLabel}</span>
             <strong>{s.terms}</strong>
+            {showPrice && s.pilotPrice && <span className="cbv2-svc5__price">Pilot: {s.pilotPrice}</span>}
           </div>
           <ul className="cbv2-svc5__list">
             {s.includes.map((inc) => (
