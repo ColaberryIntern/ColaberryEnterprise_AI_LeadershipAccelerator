@@ -139,8 +139,20 @@ describe('what a person is told', () => {
     expect(await clientDemoView(row(), NOW)).toEqual({
       state: 'ready', message: 'The Command Center and demo are ready to show.', linkExpiresAt: 'T',
       commandCenterUrl: 'https://enterprise.colaberry.ai/api/platform-view/t/', demoUrl: 'https://enterprise.colaberry.ai/api/platform-view/t/demo/',
-      productDemoUrl: null,
+      productDemoUrl: null, walkthroughVideoUrl: null,
     });
+  });
+
+  it('ready with a walkthrough: an absolute link to the player, like the other three (2026-12-14)', async () => {
+    S({
+      state: 'ready',
+      command_center_url: '/api/platform-view/t/',
+      demo_url: '/api/platform-view/t/demo/',
+      walkthrough_video_url: '/api/platform-view/t/walkthrough/',
+      link_expires_at: 'T',
+    });
+    const v = await clientDemoView(row(), NOW);
+    expect(v.walkthroughVideoUrl).toBe('https://enterprise.colaberry.ai/api/platform-view/t/walkthrough/');
   });
 
   it('ready with all three surfaces: the product demo link, and a message naming all three', async () => {

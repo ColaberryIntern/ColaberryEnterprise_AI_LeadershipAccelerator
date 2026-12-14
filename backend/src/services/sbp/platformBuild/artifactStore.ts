@@ -21,7 +21,7 @@ import { getRun, transitionRun } from './runStore';
 import { PRODUCT_DEMO_UPLOAD_PATH, type AcceptedUpload } from './uploadContract';
 
 /** `product_demo` (STORY-950, 2026-12-11): the presentation, one self-contained HTML file. */
-export type ArtifactKind = 'command_center' | 'demo' | 'product_demo';
+export type ArtifactKind = 'command_center' | 'demo' | 'product_demo' | 'walkthrough_video';
 
 export interface ActiveArtifact {
   version: number;
@@ -35,9 +35,29 @@ export class RunNotAcceptingUpload extends Error {
   readonly error_class = 'ContractViolation';
 }
 
-async function insertVersion(
+/**
+ * Supersede the active version and insert the next one, inside a transaction.
+ *
+ * Exported because a build run is no longer the only thing that produces an artifact: a
+ * walkthrough video is attached out of band (see attachWalkthroughVideo). Both callers go
+ * through here rather than writing their own pair of statements, so the guarantee that matters,
+ * exactly one active row per (project, kind), lives in one place and is enforced by the partial
+ * unique index rather than by whoever wrote the second caller.
+ *
+ * `runId` and `planVersion` are nullable because an attached artifact belongs to no run, and
+ * `createdBy` records which of the two made it.
+ */
+export async function insertVersion(
   t: Transaction,
-  args: { projectId: string; kind: ArtifactKind; runId: string; planVersion: number; files: Record<string, string>; bytes: number },
+  args: {
+    projectId: string;
+    kind: ArtifactKind;
+    runId: string | null;
+    planVersion: number | null;
+    files: Record<string, string>;
+    bytes: number;
+    createdBy?: string;
+  },
 ): Promise<number> {
   await sequelize.query(
     `UPDATE platform_build_artifacts SET status = 'superseded'
@@ -48,7 +68,7 @@ async function insertVersion(
     `INSERT INTO platform_build_artifacts
        (id, project_id, kind, version, run_id, plan_version, files, bytes, status, created_by)
      SELECT :id, :projectId, :kind, COALESCE(MAX(version), 0) + 1, :runId, :planVersion,
-            CAST(:files AS JSONB), :bytes, 'active', 'platform_build'
+            CAST(:files AS JSONB), :bytes, 'active', :createdBy
        FROM platform_build_artifacts WHERE project_id = :projectId AND kind = :kind
      RETURNING version`,
     {
@@ -60,6 +80,7 @@ async function insertVersion(
         planVersion: args.planVersion,
         files: JSON.stringify(args.files),
         bytes: args.bytes,
+        createdBy: args.createdBy ?? 'platform_build',
       },
       type: QueryTypes.SELECT,
       transaction: t,
@@ -133,6 +154,8 @@ export interface ArtifactSummary {
   command_center: { version: number; built_at: Date } | null;
   demo: { version: number; built_at: Date } | null;
   product_demo: { version: number; built_at: Date } | null;
+  /** The narrated walkthrough (2026-12-14). Present only when a build or an attach made one. */
+  walkthrough_video: { version: number; built_at: Date } | null;
 }
 
 /** Versions only, never the files: the portal's project read calls this on every load. */
@@ -146,5 +169,10 @@ export async function activeArtifactSummary(projectId: string): Promise<Artifact
     const r = rows.find((x) => x.kind === k);
     return r ? { version: r.version, built_at: r.created_at } : null;
   };
-  return { command_center: pick('command_center'), demo: pick('demo'), product_demo: pick('product_demo') };
+  return {
+    command_center: pick('command_center'),
+    demo: pick('demo'),
+    product_demo: pick('product_demo'),
+    walkthrough_video: pick('walkthrough_video'),
+  };
 }

@@ -37,3 +37,39 @@ describe('platformBuildForPortal links option', () => {
     expect(await platformBuildForPortal('p-1', { links: false })).toMatchObject({ state: 'building', command_center_url: null });
   });
 });
+
+/**
+ * The walkthrough link (2026-12-14). A Watch button is drawn from this field alone, so the two
+ * cases that matter are: there is one and it points at the player, or there is none and the
+ * field is null rather than a link to a page that would 404.
+ */
+describe('platformBuildForPortal: the walkthrough', () => {
+  it('points at the player when the project has a walkthrough, and reports its version', async () => {
+    mockSummary.mockResolvedValue({ ...READY, walkthrough_video: { version: 3, built_at: '2026-12-14T03:00:00Z' } });
+    const v = await platformBuildForPortal('p-1');
+    expect(v?.walkthrough_video_url).toBe('/api/platform-view/TOKEN/walkthrough/');
+    expect(v?.walkthrough_video_version).toBe(3);
+  });
+
+  it('answers null when there is no walkthrough, so no Watch button is drawn', async () => {
+    mockSummary.mockResolvedValue(READY);
+    const v = await platformBuildForPortal('p-1');
+    expect(v?.walkthrough_video_url).toBeNull();
+    expect(v?.walkthrough_video_version).toBeNull();
+  });
+
+  it('mints no walkthrough link when links are off, the same as the other three surfaces', async () => {
+    mockSummary.mockResolvedValue({ ...READY, walkthrough_video: { version: 1, built_at: '2026-12-14T03:00:00Z' } });
+    const v = await platformBuildForPortal('p-1', { links: false });
+    expect(v?.walkthrough_video_url).toBeNull();
+    expect(v?.walkthrough_video_version).toBe(1);
+  });
+
+  it('withholds the walkthrough link while the Command Center is still building', async () => {
+    mockSummary.mockResolvedValue({ command_center: null, demo: null, walkthrough_video: { version: 1, built_at: 'x' } });
+    mockRun.mockResolvedValue({ status: 'building' });
+    const v = await platformBuildForPortal('p-1');
+    expect(v?.state).toBe('building');
+    expect(v?.walkthrough_video_url).toBeNull();
+  });
+});
