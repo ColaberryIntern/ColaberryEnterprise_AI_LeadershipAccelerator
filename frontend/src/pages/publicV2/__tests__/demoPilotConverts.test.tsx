@@ -16,7 +16,7 @@ jest.mock('react-router-dom', () => {
   };
 });
 import { DemoPilotV2 } from '../DemoPilotV2';
-import { PRIVACY_POINTS, SAMPLE_DEMO_SRC } from '../DemoPilotTrust';
+import { PRIVACY_POINTS, SAMPLE_DEMO_SRC, SAMPLE_SLIDES } from '../DemoPilotTrust';
 import { DEMO_PILOT_EVENTS, funnelProps } from '../demoPilotFunnel';
 import RedirectKeepingQuery from '../../../components/publicV2/RedirectKeepingQuery';
 
@@ -52,6 +52,34 @@ describe('W50: the sample demo comes before any ask (demo only since 2026-12-11)
     expect(t).toContain('made from public information');
     expect(t).toContain('Sample data, not a client');
     expect(html()).toMatch(/alt="Product demo slide 1:[^"]*Sample data\./);
+  });
+
+  // 2026-12-14: the slides on this page were a deck we no longer ship. The product demo
+  // now names the asset, says who opens which workspace, and names the work that has no
+  // screen - so the caption says that too, and the slides were recaptured to match.
+  it('says what the product is, who opens it, and what runs with no screen', () => {
+    const t = textOf(html().split('What you get back')[1]?.split('<form')[0] || '');
+    expect(t).toContain('names what the product is');
+    expect(t).toContain('who on your team opens each workspace');
+    expect(t).toContain('which jobs run with no screen at all');
+  });
+
+  // Only the slide on screen carries an alt; the thumbnails are decorative (alt=""), so the
+  // other three are read off the exported list rather than the render.
+  it('walks the four slides in that order: what it is, who opens it, a screen, the work with no screen', () => {
+    expect(SAMPLE_SLIDES).toHaveLength(4);
+    expect(SAMPLE_SLIDES[0].alt).toMatch(/^Product demo slide 1: the title slide naming/);
+    expect(SAMPLE_SLIDES[1].alt).toMatch(/^Product demo slide 2: who uses it\./);
+    expect(SAMPLE_SLIDES[2].alt).toMatch(/^Product demo slide 3: a dispatcher workspace/);
+    expect(SAMPLE_SLIDES[3].alt).toMatch(/^Product demo slide 4: the two jobs that run with no screen/);
+    SAMPLE_SLIDES.forEach((s, i) => {
+      expect(s.src).toBe(`/images/demo-pilot/sample-product-demo-${i + 1}.png`);
+      expect(s.alt).toMatch(/Sample data\.$/);
+    });
+  });
+
+  it('states no figure in the alt text either, where the caption rule would not reach', () => {
+    for (const s of SAMPLE_SLIDES) expect(s.alt).not.toMatch(/\$\s?\d|\d+\s?%/);
   });
 
   it('lets the visitor page through the slides', () => {
