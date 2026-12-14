@@ -27,7 +27,7 @@ export const AM_CSS = `
 .am-commit{margin:12px 0;font-size:14px;font-style:italic;color:var(--am-body);border-left:3px solid var(--am-leaf);padding-left:11px}.am-commit span{display:block;font-style:normal;color:var(--am-muted);font-size:11.5px;margin-top:3px}
 /* WORKSPACE */
 .am-ws{display:flex;flex-direction:column;min-height:100%}
-.am-nav{display:flex;gap:6px;overflow-x:auto;padding:10px 6px;flex-wrap:wrap}
+.am-nav{display:flex;gap:6px;overflow-x:auto;padding:10px 6px;flex-wrap:wrap;flex-shrink:0}
 .am-step{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--am-line);background:var(--am-page);color:var(--am-body);border-radius:999px;padding:6px 11px;font:600 12px var(--am-sans);cursor:pointer;white-space:nowrap}
 .am-step:disabled{opacity:.5;cursor:not-allowed}.am-step.on{background:var(--am-sunken);border-color:var(--am-berry);color:var(--am-strong)}
 .am-step:focus-visible{outline:3px solid var(--am-berry);outline-offset:1px}
