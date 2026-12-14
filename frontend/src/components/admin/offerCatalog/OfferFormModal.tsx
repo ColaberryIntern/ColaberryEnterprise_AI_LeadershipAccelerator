@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { CLAIMS } from '../../../config/claimsRegistry';
 import type { CommercialOffer, CommercialOfferInput, CommercialOfferKind, ServicePriceUnit } from '../../../services/commercialOfferApi';
 
 /**
@@ -23,7 +24,19 @@ export interface OfferFormState {
   termMonths: string;
   deliveryHoursMonthly: string;
   ladderRank: string;
+  /** The published claim this price is, or '' for not published. See PUBLISHED_CLAIMS below. */
+  claimKey: string;
 }
+
+/**
+ * The claims an offer may be tied to, DERIVED from the registry rather than listed here (C0.7 phase 4). Two
+ * consequences worth stating: a withdrawn price cannot appear in the dropdown at all, because DO_NOT_PUBLISH is
+ * filtered out; and retiring a claim removes the option without anybody editing this file. The backend keeps a
+ * mirrored list it cannot import, and a test holds the two equal.
+ */
+export const PUBLISHED_CLAIMS = CLAIMS
+  .filter((c) => c.key.startsWith('pricing.') && c.verification !== 'DO_NOT_PUBLISH')
+  .map((c) => ({ key: c.key, wording: c.publicWording }));
 
 const numText = (n: number | null | undefined): string => (typeof n === 'number' && Number.isFinite(n) ? String(n) : '');
 /** '' -> null (clears the field); anything else -> a number (NaN is caught by offerError before saving). */
@@ -51,7 +64,7 @@ export function offerError(f: OfferFormState): string | null {
 
 export const emptyOfferForm: OfferFormState = {
   name: '', slug: '', summary: '', kind: 'plan', notes: '',
-  priceMonthly: '', priceUnit: '', priceOnce: '', deposit: '', termMonths: '', deliveryHoursMonthly: '', ladderRank: '',
+  priceMonthly: '', priceUnit: '', priceOnce: '', deposit: '', termMonths: '', deliveryHoursMonthly: '', ladderRank: '', claimKey: '',
 };
 
 export const offerFormFrom = (o: CommercialOffer): OfferFormState => ({
@@ -59,12 +72,14 @@ export const offerFormFrom = (o: CommercialOffer): OfferFormState => ({
   priceMonthly: numText(o.priceMonthly), priceUnit: o.priceUnit ?? '', priceOnce: numText(o.priceOnce),
   deposit: numText(o.deposit), termMonths: numText(o.termMonths),
   deliveryHoursMonthly: numText(o.deliveryHoursMonthly), ladderRank: numText(o.ladderRank),
+  claimKey: o.claimKey ?? '',
 });
 
-const NUMERIC_KEYS = ['priceMonthly', 'priceUnit', 'priceOnce', 'deposit', 'termMonths', 'deliveryHoursMonthly', 'ladderRank'] as const;
+/** Fields omitted from an EDIT when untouched. Not all numeric - `priceUnit` and `claimKey` are here too. */
+const OMIT_IF_UNCHANGED = ['priceMonthly', 'priceUnit', 'priceOnce', 'deposit', 'termMonths', 'deliveryHoursMonthly', 'ladderRank', 'claimKey'] as const;
 
 /**
- * The form -> API body. On an EDIT, a numeric field the person did not change is OMITTED rather than sent.
+ * The form -> API body. On an EDIT, an optional field the person did not change is OMITTED rather than sent.
  *
  * This is not a micro-optimization. ServiceFormModal records the reason: an edit opened from incomplete data
  * would otherwise send `null` for every blank field and wipe a stored price that was never on screen.
@@ -83,8 +98,9 @@ export const offerInputFrom = (f: OfferFormState, initial?: OfferFormState): Com
     termMonths: toNum(f.termMonths),
     deliveryHoursMonthly: toNum(f.deliveryHoursMonthly),
     ladderRank: toNum(f.ladderRank),
+    claimKey: f.claimKey.trim() || null,
   };
-  if (initial) for (const k of NUMERIC_KEYS) if (f[k].trim() === initial[k].trim()) delete out[k];
+  if (initial) for (const k of OMIT_IF_UNCHANGED) if (f[k].trim() === initial[k].trim()) delete out[k];
   return out;
 };
 
@@ -163,6 +179,20 @@ export default function OfferFormModal({ initial, title, onCancel, onSave, savin
                     <option value="project">Project</option>
                     <option value="hour">Hour</option>
                   </select>
+                </div>
+                <div className="col-12 col-md-6">
+                  <label className="form-label" htmlFor="offer-claim-key">Published as</label>
+                  <select id="offer-claim-key" className="form-select" value={f.claimKey} onChange={set('claimKey')}
+                    aria-describedby="offer-claim-help">
+                    <option value="">Not published</option>
+                    {PUBLISHED_CLAIMS.map((c) => (
+                      <option key={c.key} value={c.key}>{c.key} ({c.wording})</option>
+                    ))}
+                  </select>
+                  <div id="offer-claim-help" className="form-text">
+                    The approved claim this price is shown as publicly. Leave it on Not published until a figure
+                    is actually on the site. Withdrawn claims are not offered here.
+                  </div>
                 </div>
                 <div className="col-6 col-md-3">
                   <label className="form-label" htmlFor="offer-deposit">Deposit, once</label>

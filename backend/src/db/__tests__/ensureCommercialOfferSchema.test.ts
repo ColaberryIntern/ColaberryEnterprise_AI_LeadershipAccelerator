@@ -198,6 +198,9 @@ const ALLOWED_TO_REFERENCE = [
   'backend/src/services/marketplace/draftProposalCheck.ts',
   'backend/src/services/marketplace/draftProposalRender.ts',
   'backend/src/services/marketplace/draftProposalIo.ts',
+  // Phase four: `claim_key` becomes a validated reference into the claims registry. This file names the column
+  // in its own documentation; it reads no offer row, which is why nothing else moved for it.
+  'backend/src/services/offerCatalog/offerClaimKeys.ts',
   // The drafter's own tests are NOT here on purpose. They exercise the new grounding through the typed
   // DraftGrounding fixture and never name an offer module, so listing them would be an entry the sweep could
   // not justify - and an allowlist with an unjustified entry is the hole this test exists to close.

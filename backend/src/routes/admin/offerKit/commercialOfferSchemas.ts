@@ -38,6 +38,12 @@ const offerBase = z.object({
   /** Internal hour budget. Never published; the margin is computed from it. */
   deliveryHoursMonthly: z.number().finite().min(0).max(MAX_HOURS_MONTHLY).nullable().optional(),
   ladderRank: z.number().int().min(1).max(MAX_LADDER_RANK).nullable().optional(),
+  /**
+   * Which published claim this offer's price is (C0.7 phase 4). Shape only here; whether the key exists,
+   * is a pricing claim, and is not withdrawn is decided in the service against the claims registry, which
+   * is the one place that knows.
+   */
+  claimKey: z.string().max(120).nullable().optional(),
 });
 
 /**
