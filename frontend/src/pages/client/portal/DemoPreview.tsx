@@ -6,12 +6,26 @@ import React from 'react';
  *
  * The miniature is the demo itself in an iframe, scaled down. It is decoration, so it is
  * hidden from assistive technology, takes no pointer events and runs in a sandbox with
- * scripts only: the whole card is one ordinary link that opens the demo in a new tab, which
- * is what a keyboard or screen reader user gets too. The demo is served from our own origin
- * with `frame-ancestors 'self'`, so this embed is allowed and nothing else can frame it.
+ * scripts only. The demo is served from our own origin with `frame-ancestors 'self'`, so this
+ * embed is allowed and nothing else can frame it.
  *
  * If the link has expired or the frame cannot load, the card still reads and still links:
  * the miniature is a bonus, never the only way in.
+ *
+ * ## Two doors, 2026-12-14
+ *
+ * Ali: "we want them to have an open button and a movie icon watch button". A client with ten
+ * minutes clicks through the presentation; a client with ninety seconds watches it. The two
+ * want different things from the same build, so they get two buttons.
+ *
+ * This is why the card is no longer one big `<a>`. An anchor inside an anchor is not valid
+ * HTML and browsers silently unnest it, which would have left the Watch button outside the
+ * card it belongs to. So the picture is one link, the footer holds the two named links, and
+ * the picture's link is marked `aria-hidden` with `tabIndex={-1}`: a keyboard or screen reader
+ * user reaches "Open my demo" once, by name, instead of hearing the same destination twice.
+ *
+ * Watch is only drawn when there IS a walkthrough. A button that opens nothing is worse than
+ * a button that is not there, which is the same rule the Command Center link follows.
  */
 const FRAME_W = 1440;
 const FRAME_H = 900;
@@ -19,14 +33,14 @@ const SCALE = 0.32;
 
 const wrap: React.CSSProperties = {
   display: 'block',
-  textDecoration: 'none',
-  color: 'inherit',
   border: '1px solid var(--border-subtle, #E5E7EB)',
   borderRadius: 14,
   overflow: 'hidden',
   background: '#fff',
   boxShadow: '0 6px 20px rgba(15, 27, 45, 0.08)',
 };
+
+const shotLink: React.CSSProperties = { display: 'block', textDecoration: 'none', color: 'inherit' };
 
 const shot: React.CSSProperties = {
   position: 'relative',
@@ -52,12 +66,60 @@ const foot: React.CSSProperties = {
   justifyContent: 'space-between',
   alignItems: 'center',
   gap: 12,
+  flexWrap: 'wrap',
   padding: '12px 16px',
   borderTop: '1px solid var(--border-subtle, #E5E7EB)',
   fontWeight: 700,
 };
 
-export default function DemoPreview({ url }: { url: string }): React.ReactElement {
+const actions: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' };
+
+const openBtn: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  minHeight: 44,
+  padding: '0 4px',
+  color: 'var(--brand-accent, #2E6A86)',
+  textDecoration: 'none',
+  fontWeight: 700,
+};
+
+const watchBtn: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 8,
+  minHeight: 44,
+  padding: '0 16px',
+  borderRadius: 22,
+  background: 'var(--brand-accent, #2E6A86)',
+  color: '#fff',
+  textDecoration: 'none',
+  fontWeight: 700,
+};
+
+/**
+ * The movie mark: a play triangle inside a rounded frame. Inline SVG rather than an image, so it
+ * inherits the button's color and needs no network. Hidden from assistive technology because
+ * the button says "Watch the walkthrough" in words right beside it.
+ */
+function MovieIcon(): React.ReactElement {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+      data-testid="movie-icon"
+    >
+      <rect x="2.5" y="4.5" width="19" height="15" rx="3" stroke="currentColor" strokeWidth="2" />
+      <path d="M10 9.2v5.6l4.8-2.8L10 9.2Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export default function DemoPreview({ url, videoUrl = null }: { url: string; videoUrl?: string | null }): React.ReactElement {
   const box = React.useRef<HTMLDivElement>(null);
   const [scale, setScale] = React.useState(SCALE);
 
@@ -71,29 +133,42 @@ export default function DemoPreview({ url }: { url: string }): React.ReactElemen
   }, []);
 
   return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      style={wrap}
-      data-testid="demo-preview"
-      aria-label="Open my demo (opens in a new tab)"
-    >
-      <div ref={box} style={shot}>
-        <iframe
-          src={url}
-          title="Preview of your demo"
-          aria-hidden="true"
-          tabIndex={-1}
-          loading="lazy"
-          sandbox="allow-scripts"
-          style={{ ...frame, transform: `scale(${scale})` }}
-        />
-      </div>
+    <div style={wrap} data-testid="demo-preview">
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        style={shotLink}
+        aria-hidden="true"
+        tabIndex={-1}
+        data-testid="demo-preview-picture"
+      >
+        <div ref={box} style={shot}>
+          <iframe
+            src={url}
+            title="Preview of your demo"
+            aria-hidden="true"
+            tabIndex={-1}
+            loading="lazy"
+            sandbox="allow-scripts"
+            style={{ ...frame, transform: `scale(${scale})` }}
+          />
+        </div>
+      </a>
       <div style={foot}>
         <span>Your demo, in presentation view</span>
-        <span style={{ color: 'var(--brand-accent, #2E6A86)' }}>Open my demo →</span>
+        <div style={actions}>
+          <a href={url} target="_blank" rel="noopener noreferrer" style={openBtn} data-testid="demo-open">
+            Open my demo →
+          </a>
+          {videoUrl ? (
+            <a href={videoUrl} target="_blank" rel="noopener noreferrer" style={watchBtn} data-testid="demo-watch">
+              <MovieIcon />
+              <span>Watch the walkthrough</span>
+            </a>
+          ) : null}
+        </div>
       </div>
-    </a>
+    </div>
   );
 }

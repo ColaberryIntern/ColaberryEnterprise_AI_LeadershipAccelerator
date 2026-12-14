@@ -16,6 +16,8 @@ export interface ClientDemo {
   demoUrl: string | null;
   /** The product demo (STORY-950), when the build made one. Optional so older payloads still type. */
   productDemoUrl?: string | null;
+  /** The narrated walkthrough (2026-12-14), when this engagement has one. */
+  walkthroughVideoUrl?: string | null;
   linkExpiresAt: string | null;
 }
 
@@ -49,7 +51,7 @@ export function EnterpriseClientDemoCard({ demo, businessAccount, clientId }: { 
           <StatusBadge label={badge.label} tone={badge.tone} />
         </div>
         <p className="mb-2">{demo.message}</p>
-        {demo.commandCenterUrl || demo.demoUrl || demo.productDemoUrl ? (
+        {demo.commandCenterUrl || demo.demoUrl || demo.productDemoUrl || demo.walkthroughVideoUrl ? (
           <>
             <div className="d-flex flex-wrap gap-2 mb-2">
               {demo.commandCenterUrl ? (
@@ -67,7 +69,20 @@ export function EnterpriseClientDemoCard({ demo, businessAccount, clientId }: { 
                   Open product demo
                 </a>
               ) : null}
+              {demo.walkthroughVideoUrl ? (
+                <a className="btn btn-outline-primary btn-sm" href={demo.walkthroughVideoUrl} target="_blank" rel="noopener noreferrer" data-testid="admin-watch-walkthrough">
+                  Watch walkthrough
+                </a>
+              ) : null}
             </div>
+            {/* 2026-12-14: a ready build with no walkthrough says so. An engagement that is
+                missing one should be visible from here, not discovered by a client not seeing
+                a Watch button on their own page. */}
+            {demo.state === 'ready' && !demo.walkthroughVideoUrl ? (
+              <p className="text-muted mb-2" data-testid="no-walkthrough">
+                No walkthrough video on this engagement yet. The client sees Open, but no Watch button.
+              </p>
+            ) : null}
             {demo.linkExpiresAt ? (
               <p className="text-muted mb-0">
                 These links work until {new Date(demo.linkExpiresAt).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} CT. Reload this page for new ones.
