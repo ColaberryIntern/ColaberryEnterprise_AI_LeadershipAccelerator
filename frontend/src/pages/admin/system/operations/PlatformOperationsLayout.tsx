@@ -57,7 +57,7 @@ export default function PlatformOperationsLayout() {
         <div>
           <h1 className="ops-question">{active.question}</h1>
           <p className="ops-subtitle">
-            Every agent and timer the registry claims, checked against what actually fired.
+            {active.subtitle ?? 'Every agent and timer the registry claims, checked against what actually fired.'}
           </p>
         </div>
         <Outlet />

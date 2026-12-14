@@ -310,3 +310,17 @@
 @media (prefers-reduced-motion: reduce) {
   .platform-ops * { transition: none !important; animation: none !important; }
 }
+
+/* --- failures tab ----------------------------------------------------------------- */
+.ops-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.ops-filters label { font-size: 13px; color: var(--ops-muted); display: flex; gap: 6px; align-items: center; }
+.ops-filters select { font-size: 13px; padding: 3px 6px; border-radius: 6px; }
+.ops-failure-text {
+  font-family: var(--ops-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.ops-failure-stack { margin-top: 6px; }
+.ops-failure-stack summary { cursor: pointer; font-size: 12px; color: var(--ops-muted); }
