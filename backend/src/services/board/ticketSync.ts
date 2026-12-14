@@ -15,8 +15,8 @@
  * error_class and the run continues with the next ticket. No retries inside a run. A subject that no longer exists (a
  * deleted request, a contract no longer live) is skipped and counted, never an error.
  *
- * Owner (CC-20261212-knae): an approved change request's `owner` event first assigns the to-do to the approver alone, due
- * in three working days with the requester still following, then posts who owns it. A completed to-do keeps the key and
+ * Owner (CC-20261212-knae): an approved change request's `owner` event first assigns the to-do to the approver, due in
+ * three working days, with the requester kept as a co-assignee, then posts who owns it. A completed to-do keeps the key and
  * gets nothing. An owner who is not in the project gets ONE note saying so (key kept, never retried).
  * Once the to-do is completed (then, or any later run), `owner:closed` is recorded silently, so the Tab Board stops showing
  * an owner and a due date for finished work (CC-20261212-knae follow-up). Until then it costs one to-do read per run.

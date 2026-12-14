@@ -6,7 +6,8 @@
  * Victoria's request (c9d51dac, approved 2026-12-08) sat four days that way. Ali, 2026-12-12, chose the rule:
  *
  *   owner   the APPROVER (Ali, or Kes when Kes approves). They work it from their Claude tab, which is what the ticket's
- *           own work rules already say (requestTicket.workRules). The intern stays on the ticket as a follower.
+ *           own work rules already say (requestTicket.workRules). The intern who asked stays ASSIGNED beside them
+ *           (Ali, 2026-12-14: "so they know what's going on").
  *   due     OWNER_WORKDAYS working days (Mon-Fri, Central) after the day the owner is assigned.
  *
  * The owner is DERIVED from the request row (approved_by_identity), never stored in a second place. The due date is

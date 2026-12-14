@@ -189,7 +189,7 @@ describe('owner: an approved change request names ONE owner with a due date (CC-
     const owner = requestEvents(CHANGE, CREATED, names, NOW).find((e) => e.key === 'owner')!;
     expect(owner.assign).toMatchObject({ email: 'ali@colaberry.com', dueOn: '2026-12-16', followerEmail: 'om-v' });
     expect(owner.html).toContain('Owner: Ali</strong>, due Wed 16 Dec');
-    expect(owner.html).toContain('Vee Intern follows this ticket');
+    expect(owner.html).toContain('Vee Intern, who asked for it, stays on this ticket');
     const evil = requestEvents(CHANGE, CREATED, () => '<b>x</b>', NOW).find((e) => e.key === 'owner')!;
     expect(evil.html).not.toContain('<b>x</b>');
   });
