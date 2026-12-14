@@ -233,6 +233,24 @@ describe('provision-on-assign — keeps the gate and preserves separation of dut
     }
   });
 
+  it('adds a builder row for an assignee who only holds a reviewer role, leaving the reviewer row alone', async () => {
+    // The Orem case: the approving admin was already a qa_reviewer, and the grant used to stop there.
+    memFindOne.mockResolvedValue(null); // no BUILDER row (the qa_reviewer row does not match the builder filter)
+    await expect(ensureAssigneeCanBuild('dp-1', 'reviewer-1', OPERATOR_ID)).resolves.toBeUndefined();
+    const lookup = memFindOne.mock.calls[0][0].where;
+    expect(lookup.delivery_role).toEqual(expect.arrayContaining(['builder', 'associate_builder']));
+    expect(lookup.delivery_role).not.toContain('qa_reviewer');
+    expect(memCreate).toHaveBeenCalledTimes(1);
+    expect(memCreate.mock.calls[0][0]).toMatchObject({ delivery_project_id: 'dp-1', platform_identity_id: 'reviewer-1', delivery_role: 'associate_builder' });
+  });
+
+  it('is idempotent: a second grant for the same assignee finds the builder row and creates nothing', async () => {
+    memFindOne.mockResolvedValueOnce(null).mockResolvedValue({ id: 'm-new', delivery_role: 'associate_builder' });
+    await ensureAssigneeCanBuild('dp-1', 'reviewer-1', OPERATOR_ID);
+    await ensureAssigneeCanBuild('dp-1', 'reviewer-1', OPERATOR_ID);
+    expect(memCreate).toHaveBeenCalledTimes(1);
+  });
+
   it('is a silent no-op when the membership already exists (nothing created, nothing logged)', async () => {
     const err = jest.spyOn(console, 'error').mockImplementation(() => {});
     try {

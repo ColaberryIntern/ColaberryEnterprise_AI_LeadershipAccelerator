@@ -66,6 +66,10 @@ function toView(row: GovBuildStoryAssignmentAttributes): AssignmentView {
   };
 }
 
+/** The delivery roles that grant `story.execute`, derived from the grant map so a new building role is picked up. */
+const BUILDING_ROLES: string[] = Object.values(DELIVERY_ROLES)
+  .filter((r) => rolesHaveDeliveryPermission([r], 'story.execute'));
+
 /**
  * PROVISION-ON-ASSIGN (operator-gated): the admin's deliberate assignment of a build story IS their act of
  * authorizing this person to build on this project. So, when the assignee has NO delivery membership here yet,
@@ -117,7 +121,14 @@ export async function ensureAssigneeCanBuild(
       context: { deliveryProjectId, assigneeIdentityId, grantedByIdentityId },
     }));
   }
-  const existing = await DeliveryProjectMember.findOne({ where });
+  // Look for an existing BUILDER membership only. This used to return on ANY membership, so an assignee who already
+  // held a non-building role on the project (a qa_reviewer, say: the admin who approved the bid) was handed the
+  // contract with no builder role. They could not hand in story evidence, and the contract dropped out of the admin
+  // nav. Seen on the Orem assessment bid (delivery project 7f60da20), 2026-12-14. A non-building row is left exactly
+  // as it is and a builder row is added beside it (the unique index is per role). A REVOKED builder row still
+  // matches here, so revoked membership is still not reinstated.
+  const builderWhere = { ...where, delivery_role: BUILDING_ROLES };
+  const existing = await DeliveryProjectMember.findOne({ where: builderWhere });
   if (existing) return; // never alter an existing membership — the engine gate decides
   try {
     await DeliveryProjectMember.create({
@@ -128,7 +139,7 @@ export async function ensureAssigneeCanBuild(
   } catch (err: any) {
     // Race: a concurrent assign inserted the membership between our findOne and create (the unique index
     // rejected ours). Benign ONLY if the row is now there — the gate reads whichever row won.
-    const raced = await DeliveryProjectMember.findOne({ where });
+    const raced = await DeliveryProjectMember.findOne({ where: builderWhere });
     if (raced) return;
     const errorClass = err?.name ?? err?.constructor?.name ?? 'Error';
     console.error(JSON.stringify({

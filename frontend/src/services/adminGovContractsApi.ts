@@ -46,6 +46,9 @@ export interface GovContractCard {
   /** Active interns assigned to this contract; drives the owner line and the "has an active intern" filter. */
   assignedInterns: GovContractAssignedIntern[];
   hasActiveIntern: boolean;
+  /** Active builders who are not interns: a staff member working the contract themselves. Optional so an older
+   *  backend that does not send it reads as none. */
+  staffBuilders?: GovContractAssignedIntern[];
   updatedAt: string | null;
   createdAt: string | null;
 }

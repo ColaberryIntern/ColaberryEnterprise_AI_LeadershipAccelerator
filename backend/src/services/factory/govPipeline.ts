@@ -79,6 +79,11 @@ export interface GovPipelineCard {
   assignedInterns: GovAssignedIntern[];
   /** Convenience: assignedInterns.length > 0. */
   hasActiveIntern: boolean;
+  /** Active builders (story.execute) on the delivery project who are NOT on the live intern roster: a staff member
+   *  working the pursuit themselves. Only the admin left nav reads it, so a contract Ali takes on is not dropped
+   *  from his sidebar. `hasActiveIntern` deliberately ignores it: the discovery board, morning email and intern
+   *  portfolio report are about interns. */
+  staffBuilders: GovAssignedIntern[];
   updatedAt: string | null;
   createdAt: string | null;
 }
@@ -212,6 +217,7 @@ export function projectGovPipelineCard(
   build: GovPipelineBuildProgress | null,
   assignedInterns: GovAssignedIntern[] = [],
   vettingOpportunity: any = null,
+  staffBuilders: GovAssignedIntern[] = [],
 ): GovPipelineCard {
   const rj = (rec && rec.requirements_json) || {};
   const established: any[] = Array.isArray(rj.established) ? rj.established : [];
@@ -257,6 +263,7 @@ export function projectGovPipelineCard(
     closeDate: resolveGovCloseDateWithVetting(rec, vettingOpportunity),
     assignedInterns,
     hasActiveIntern: assignedInterns.length > 0,
+    staffBuilders,
     updatedAt: toIso(rec && rec.updated_at),
     createdAt: toIso(rec && rec.created_at),
   };
@@ -288,6 +295,47 @@ export async function getGovBuildProgressLite(deliveryProjectId: string | null):
     studentProjectName = name || null;
   } catch { studentProjectName = null; }
   return { studentProjectId, pct, verified, total, studentProjectName };
+}
+
+/** PURE. Split a delivery project's active builders into roster interns (named from the roster) and everyone else.
+ *  A builder on the roster is an intern even when the roster is the only place their name lives; a builder off it
+ *  is staff. An empty roster (a roster read that failed) therefore makes every builder staff, which keeps the
+ *  contract visible to management rather than silently dropping it. */
+export function splitBuildersByRoster(
+  builders: ReadonlyArray<{ identityId: string; email: string | null }>,
+  roster: ReadonlyMap<string, { name: string; email: string | null }>,
+): { interns: GovAssignedIntern[]; staff: Array<{ identityId: string; email: string | null }> } {
+  const interns: GovAssignedIntern[] = [];
+  const staff: Array<{ identityId: string; email: string | null }> = [];
+  for (const b of builders) {
+    const r = roster.get(b.identityId);
+    if (r) interns.push({ identityId: b.identityId, name: r.name, email: r.email ?? b.email ?? null });
+    else staff.push({ identityId: b.identityId, email: b.email ?? null });
+  }
+  return { interns, staff };
+}
+
+/** PURE. The label for a staff builder: their display name, else the local part of their email, else "Staff". */
+export function staffBuilderName(displayName: string | null | undefined, email: string | null | undefined): string {
+  const dn = String(displayName ?? '').trim();
+  if (dn) return dn;
+  const local = String(email ?? '').split('@')[0].trim();
+  return local || 'Staff';
+}
+
+/** Name the staff builders from their platform identity. Display-only: a failed lookup falls back to the email. */
+async function namedStaffBuilders(staff: Array<{ identityId: string; email: string | null }>): Promise<GovAssignedIntern[]> {
+  if (staff.length === 0) return [];
+  const nameById = new Map<string, string | null>();
+  try {
+    const { default: PlatformIdentity } = await import('../../models/PlatformIdentity');
+    const rows: any[] = await PlatformIdentity.findAll({ where: { id: staff.map((s) => s.identityId) } });
+    for (const r of rows) nameById.set(String(r.id), r.display_name ?? null);
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'gov_pipeline_staff_names_failed',
+      outcome: 'failure', error_class: (err as Error)?.name ?? 'UnknownError', context: { count: staff.length } }));
+  }
+  return staff.map((s) => ({ identityId: s.identityId, name: staffBuilderName(nameById.get(s.identityId), s.email), email: s.email }));
 }
 
 /** List every in-flight pursuit (thread head) for a tenant, projected into funnel cards, newest-updated first.
@@ -344,19 +392,22 @@ export async function listGovPipeline(tenantId: string): Promise<GovPipelineCard
       try { build = await getGovBuildProgressLite(deliveryProjectId); } catch { build = null; }
     }
     // ACTIVE interns on this project = active builders (story.execute) that are ALSO in the live intern roster.
+    // Every other active builder is staff working the pursuit themselves (staffBuilders).
     let assignedInterns: GovAssignedIntern[] = [];
-    if (deliveryProjectId && activeInternById.size > 0) {
+    let staffBuilders: GovAssignedIntern[] = [];
+    if (deliveryProjectId) {
       try {
-        const builders = await listAssignableBuilders(deliveryProjectId);
-        assignedInterns = builders
-          .filter((b) => activeInternById.has(b.identityId))
-          .map((b) => {
-            const r = activeInternById.get(b.identityId)!;
-            return { identityId: b.identityId, name: r.name, email: r.email ?? b.email ?? null };
-          });
-      } catch { assignedInterns = []; }
+        const split = splitBuildersByRoster(await listAssignableBuilders(deliveryProjectId), activeInternById);
+        assignedInterns = split.interns;
+        staffBuilders = await namedStaffBuilders(split.staff);
+      } catch (err) {
+        console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'gov_pipeline_builders_failed',
+          outcome: 'failure', error_class: (err as Error)?.name ?? 'UnknownError', context: { deliveryProjectId } }));
+        assignedInterns = [];
+        staffBuilders = [];
+      }
     }
-    cards.push(projectGovPipelineCard(rec, build, assignedInterns, vetOppByKey.get(String(rec.canonical_opportunity_id ?? '')) ?? null));
+    cards.push(projectGovPipelineCard(rec, build, assignedInterns, vetOppByKey.get(String(rec.canonical_opportunity_id ?? '')) ?? null, staffBuilders));
   }
   return cards;
 }
