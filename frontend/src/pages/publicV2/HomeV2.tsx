@@ -222,7 +222,17 @@ function HomeV2(): React.ReactElement {
             rather than showing an unlicensed surface.
           */}
           <figure className="cbv2-plat5__fig">
-            {canShow('surface.readiness.rollup', ROUTE) ? (
+            {/* 2026-12-13 (Ali): show the client's AI project page, with a booked meeting and the
+                demo as a card, instead of the readiness dashboard. Fictional company, sample data. */}
+            {canShow('surface.client.project', ROUTE) ? (
+              <img
+                className="cbv2-shot"
+                src="/site-v2/shot-client-project.png"
+                alt="A client's AI project page for a sample company: the demo as a preview card, a booked meeting with Business Development, where the project stands, and the process they described."
+                loading="lazy"
+                decoding="async"
+              />
+            ) : canShow('surface.readiness.rollup', ROUTE) ? (
               <img
                 className="cbv2-shot"
                 src="/site-v2/shot-hero-dashboard.png"
@@ -241,7 +251,11 @@ function HomeV2(): React.ReactElement {
             )}
             <figcaption className="cbv2-cap">
               <SampleBadge />
-              <span>The company view, before your own work replaces it.</span>
+              <span>
+                {canShow('surface.client.project', ROUTE)
+                  ? 'Your AI project page: your demo, your meeting, and where it stands.'
+                  : 'The company view, before your own work replaces it.'}
+              </span>
             </figcaption>
           </figure>
         </div>

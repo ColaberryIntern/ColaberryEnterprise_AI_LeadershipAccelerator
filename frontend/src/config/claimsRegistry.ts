@@ -581,6 +581,20 @@ export const CLAIMS: readonly Claim[] = [
 
   /* ── product surfaces: capability gate does the work here ──────────────── */
   {
+    key: 'surface.client.project',
+    publicWording: 'Each client has one AI project page: their demo, their meeting and where it stands.',
+    verification: 'VERIFIED',
+    capability: 'live',
+    evidenceSource:
+      'Live at /ai-project (frontend/src/pages/client/ClientPage.tsx, routes/clientRoutes.tsx); ' +
+      'checked 2026-12-13 on a real client account in read-only view. The public screenshot uses ' +
+      'a fictional company and sample data.',
+    owner: 'Ali',
+    lastVerifiedAt: '2026-12-13',
+    approvedRoutes: ['/'],
+    requiresSampleLabel: true,
+  },
+  {
     key: 'surface.readiness.rollup',
     publicWording: 'One dashboard shows organization AI readiness, movement and the evidence behind it.',
     verification: 'VERIFIED',
