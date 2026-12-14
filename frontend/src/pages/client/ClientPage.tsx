@@ -127,7 +127,7 @@ const ClientPage: React.FC = () => {
             <h2 id="cp-demo" style={h2}>Your demo</h2>
             <p style={{ ...muted, marginBottom: ready ? 'var(--space-4)' : 0 }}>{demo.message}</p>
             {ready && demo.demoUrl ? (
-              <DemoPreview url={demo.demoUrl} />
+              <DemoPreview url={demo.demoUrl} videoUrl={demo.videoUrl} />
             ) : null}
           </section>
 

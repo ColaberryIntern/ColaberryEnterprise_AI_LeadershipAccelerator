@@ -22,11 +22,17 @@ export interface PortalClientDemo {
   message: string;
   commandCenterUrl: string | null;
   demoUrl: string | null;
+  /**
+   * The narrated walkthrough, when this project has one (2026-12-14). The client's card shows a
+   * Watch button beside Open only when this is set: a Watch button with nowhere to go is a worse
+   * answer than no Watch button, which is the same rule the Command Center link follows.
+   */
+  videoUrl: string | null;
   linkExpiresAt: string | null;
 }
 
 const say = (state: PortalClientDemo['state'], message: string): PortalClientDemo =>
-  ({ state, message, commandCenterUrl: null, demoUrl: null, linkExpiresAt: null });
+  ({ state, message, commandCenterUrl: null, demoUrl: null, videoUrl: null, linkExpiresAt: null });
 
 // 2026-12-11 (Ali, on the client emails: "No command center talk - just demo"; then "go with your
 // recommendation" for the site): the client sees ONE thing, their demo, a presentation of how the
@@ -47,7 +53,14 @@ export async function portalDemoFor(intake: EnterpriseIntake, now = new Date()):
       if (!v.demoUrl) return say('building', PORTAL_WORDS.building);
       // The client's "Open my demo" opens the product demo, the presentation of what they are
       // getting, when the build made one (2026-12-11); otherwise the operating demo, as before.
-      return { state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: null, demoUrl: v.productDemoUrl ?? v.demoUrl, linkExpiresAt: v.linkExpiresAt };
+      return {
+        state: 'ready',
+        message: PORTAL_WORDS.ready,
+        commandCenterUrl: null,
+        demoUrl: v.productDemoUrl ?? v.demoUrl,
+        videoUrl: v.walkthroughVideoUrl,
+        linkExpiresAt: v.linkExpiresAt,
+      };
     case 'no_interview':
       return say('waiting', PORTAL_WORDS.waiting);
     case 'waiting':

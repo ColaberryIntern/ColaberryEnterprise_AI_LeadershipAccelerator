@@ -173,6 +173,8 @@ export interface ClientDemoView {
   demoUrl: string | null;
   /** The product demo (STORY-950): the presentation of what the client is getting. 2026-12-11. */
   productDemoUrl: string | null;
+  /** The narrated walkthrough the client watches rather than clicks. 2026-12-14. */
+  walkthroughVideoUrl: string | null;
   linkExpiresAt: string | null;
 }
 
@@ -199,7 +201,7 @@ export function readyMessage(demo: boolean, productDemo: boolean): string {
 /** links: false (EI2's GET .../links) answers the state and its message with no signed link minted. */
 export async function clientDemoView(i: EnterpriseIntake, now = new Date(), opts: { links?: boolean } = {}): Promise<ClientDemoView> {
   const view = (state: ClientDemoView['state'], message: string): ClientDemoView =>
-    ({ state, message, commandCenterUrl: null, demoUrl: null, productDemoUrl: null, linkExpiresAt: null });
+    ({ state, message, commandCenterUrl: null, demoUrl: null, productDemoUrl: null, walkthroughVideoUrl: null, linkExpiresAt: null });
   if (!i.understanding_id || !i.interviewed_at) return view('no_interview', 'It starts when the AI interview is finished.');
   try {
     const s = await clientDemoStatus(i.understanding_id, opts);
@@ -213,6 +215,7 @@ export async function clientDemoView(i: EnterpriseIntake, now = new Date(), opts
         commandCenterUrl: s.command_center_url ? `${SITE}${s.command_center_url}` : null,
         demoUrl: s.demo_url ? `${SITE}${s.demo_url}` : null,
         productDemoUrl: s.product_demo_url ? `${SITE}${s.product_demo_url}` : null,
+        walkthroughVideoUrl: s.walkthrough_video_url ? `${SITE}${s.walkthrough_video_url}` : null,
         linkExpiresAt: s.link_expires_at,
       };
       default:

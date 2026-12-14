@@ -81,7 +81,7 @@ export function DemoCard({ demo }: { demo: ClientDemo }): React.ReactElement {
       <p style={{ ...muted, marginBottom: 'var(--space-4)' }}>{demo.message}</p>
       {/* 2026-12-11: the client sees only their demo; the Command Center stays on the admin page. */}
       {demo.state === 'ready' && demo.demoUrl && (
-        <DemoPreview url={demo.demoUrl} />
+        <DemoPreview url={demo.demoUrl} videoUrl={demo.videoUrl} />
       )}
     </section>
   );

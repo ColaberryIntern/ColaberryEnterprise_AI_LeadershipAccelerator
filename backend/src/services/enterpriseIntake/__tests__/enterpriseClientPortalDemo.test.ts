@@ -24,7 +24,7 @@ import { clientDemoForOrg, PORTAL_WORDS } from '../enterpriseClientPortalDemo';
 import { requireOrgManager } from '../../../middlewares/orgAuth';
 
 const view = (state: string, over: Record<string, any> = {}) =>
-  ({ state, message: 'admin words: It will not be tried again automatically.', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null, ...over });
+  ({ state, message: 'admin words: It will not be tried again automatically.', commandCenterUrl: null, demoUrl: null, productDemoUrl: null, walkthroughVideoUrl: null, linkExpiresAt: null, ...over });
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -40,14 +40,14 @@ describe('clientDemoForOrg', () => {
 
   it('no intake: none, nothing to show', async () => {
     mockFindOne.mockResolvedValue(null);
-    expect(await clientDemoForOrg('org-A')).toEqual({ state: 'none', message: '', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null });
+    expect(await clientDemoForOrg('org-A')).toEqual({ state: 'none', message: '', commandCenterUrl: null, demoUrl: null, videoUrl: null, linkExpiresAt: null });
   });
 
   it('ready: the demo link only (the Command Center stays admin-only) and when it stops working', async () => {
     mockFindOne.mockResolvedValue({ id: 'i-1' });
     mockView.mockResolvedValue(view('ready', { commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', linkExpiresAt: '2026-11-30T08:00:00Z' }));
     expect(await clientDemoForOrg('org-A')).toEqual({
-      state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: null, demoUrl: 'https://x/cc/demo/', linkExpiresAt: '2026-11-30T08:00:00Z',
+      state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: null, demoUrl: 'https://x/cc/demo/', videoUrl: null, linkExpiresAt: '2026-11-30T08:00:00Z',
     });
   });
 
@@ -57,14 +57,35 @@ describe('clientDemoForOrg', () => {
       commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', productDemoUrl: 'https://x/cc/product-demo/', linkExpiresAt: 'T',
     }));
     expect(await clientDemoForOrg('org-A')).toEqual({
-      state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: null, demoUrl: 'https://x/cc/product-demo/', linkExpiresAt: 'T',
+      state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: null, demoUrl: 'https://x/cc/product-demo/', videoUrl: null, linkExpiresAt: 'T',
     });
+  });
+
+  it('ready with a walkthrough: the Watch button gets its link beside the Open one (2026-12-14)', async () => {
+    mockFindOne.mockResolvedValue({ id: 'i-1' });
+    mockView.mockResolvedValue(view('ready', {
+      commandCenterUrl: 'https://x/cc/',
+      demoUrl: 'https://x/cc/demo/',
+      productDemoUrl: 'https://x/cc/product-demo/',
+      walkthroughVideoUrl: 'https://x/cc/walkthrough/',
+      linkExpiresAt: 'T',
+    }));
+    expect(await clientDemoForOrg('org-A')).toEqual({
+      state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: null,
+      demoUrl: 'https://x/cc/product-demo/', videoUrl: 'https://x/cc/walkthrough/', linkExpiresAt: 'T',
+    });
+  });
+
+  it('a build with no walkthrough answers videoUrl null, so no Watch button is drawn', async () => {
+    mockFindOne.mockResolvedValue({ id: 'i-1' });
+    mockView.mockResolvedValue(view('ready', { commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', linkExpiresAt: 'T' }));
+    expect((await clientDemoForOrg('org-A')).videoUrl).toBeNull();
   });
 
   it('a build with a Command Center but no demo is still "building" to the client, with no links', async () => {
     mockFindOne.mockResolvedValue({ id: 'i-1' });
     mockView.mockResolvedValue(view('ready', { commandCenterUrl: 'https://x/cc/', demoUrl: null, linkExpiresAt: 'T' }));
-    expect(await clientDemoForOrg('org-A')).toEqual({ state: 'building', message: PORTAL_WORDS.building, commandCenterUrl: null, demoUrl: null, linkExpiresAt: null });
+    expect(await clientDemoForOrg('org-A')).toEqual({ state: 'building', message: PORTAL_WORDS.building, commandCenterUrl: null, demoUrl: null, videoUrl: null, linkExpiresAt: null });
   });
 
   it('client words never mention the Command Center', () => {

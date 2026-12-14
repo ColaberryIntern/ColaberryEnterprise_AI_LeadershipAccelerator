@@ -12,6 +12,9 @@
  *   <base>/demo/                      the Connected Demo engine (shipped with the platform)
  *   <base>/demo/demo-spec.json        the demo's spec (stored artifact)
  *   <base>/product-demo/              the product demo, one self-contained page (stored artifact)
+ *   <base>/walkthrough/               the narrated walkthrough, in our own player (2026-12-14)
+ *   <base>/walkthrough/video.mp4      the video itself (stored artifact, kept base64)
+ *   <base>/walkthrough/captions.vtt   its captions, when the build made any (stored artifact)
  *   <base>/__platform/storage-shim.js an in-memory storage fallback, see below
  *
  * ## Why everything is served sandboxed
@@ -35,6 +38,9 @@ export type ServeTarget =
   | { kind: 'demo_engine' }
   | { kind: 'demo_spec' }
   | { kind: 'product_demo' }
+  | { kind: 'walkthrough_page' }
+  | { kind: 'walkthrough_video' }
+  | { kind: 'walkthrough_captions' }
   | { kind: 'shim' }
   | { kind: 'redirect'; to: string };
 
@@ -59,6 +65,10 @@ export function resolveServePath(rest: string): ServeTarget | null {
   if (rest === 'demo/demo-spec.json') return { kind: 'demo_spec' };
   if (rest === 'product-demo') return { kind: 'redirect', to: 'product-demo/' };
   if (rest === 'product-demo/' || rest === 'product-demo/index.html') return { kind: 'product_demo' };
+  if (rest === 'walkthrough') return { kind: 'redirect', to: 'walkthrough/' };
+  if (rest === 'walkthrough/' || rest === 'walkthrough/index.html') return { kind: 'walkthrough_page' };
+  if (rest === 'walkthrough/video.mp4') return { kind: 'walkthrough_video' };
+  if (rest === 'walkthrough/captions.vtt') return { kind: 'walkthrough_captions' };
   if (rest === SHIM_PATH) return { kind: 'shim' };
   if (LIVE_FILES.has(rest) || LIVE_ENRICHMENT.test(rest)) return { kind: 'live', path: rest };
   if (CC_FILE.test(rest) && !rest.split('/').some((s) => s.startsWith('.'))) return { kind: 'cc_file', path: rest };
@@ -71,6 +81,8 @@ export function contentTypeFor(path: string): string {
   if (path.endsWith('.js')) return 'text/javascript; charset=utf-8';
   if (path.endsWith('.json')) return 'application/json; charset=utf-8';
   if (path.endsWith('.md')) return 'text/markdown; charset=utf-8';
+  if (path.endsWith('.mp4')) return 'video/mp4';
+  if (path.endsWith('.vtt')) return 'text/vtt; charset=utf-8';
   return 'application/octet-stream';
 }
 

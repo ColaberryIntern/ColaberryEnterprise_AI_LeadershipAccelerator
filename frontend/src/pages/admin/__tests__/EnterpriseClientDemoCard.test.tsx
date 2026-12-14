@@ -103,6 +103,45 @@ describe('EnterpriseClientDemoCard', () => {
     expect(page({ businessAccount: acct })).not.toContain('See their screen');
   });
 
+  /*
+   * 2026-12-14: a fourth surface, the narrated walkthrough. Same rule as the three above: it
+   * gets its own name, and its absence is SAID rather than left as a missing button, because
+   * an engagement with no walkthrough should be visible from the admin page and not discovered
+   * by a client who sees no Watch button on their own.
+   */
+  it('shows Watch walkthrough when there is one, with its own label', () => {
+    const h = html({
+      state: 'ready', commandCenterUrl: 'https://x.test/cc/', demoUrl: 'https://x.test/cc/demo/',
+      productDemoUrl: 'https://x.test/cc/product-demo/', walkthroughVideoUrl: 'https://x.test/cc/walkthrough/',
+    });
+    expect(h).toContain('Watch walkthrough');
+    expect(h).toContain('href="https://x.test/cc/walkthrough/"');
+    expect(h).not.toContain('No walkthrough video on this engagement yet');
+    for (const other of ['Open Command Center', 'Mgmt Demo', 'Open product demo']) {
+      expect('Watch walkthrough'.startsWith(other)).toBe(false);
+      expect(other.startsWith('Watch walkthrough')).toBe(false);
+    }
+  });
+
+  it('says plainly when a READY engagement has no walkthrough', () => {
+    const h = html({
+      state: 'ready', commandCenterUrl: 'https://x.test/cc/', demoUrl: 'https://x.test/cc/demo/',
+      productDemoUrl: 'https://x.test/cc/product-demo/',
+    });
+    expect(h).toContain('No walkthrough video on this engagement yet');
+    expect(h).not.toContain('Watch walkthrough');
+  });
+
+  it('does not nag about a missing walkthrough while the build is still running', () => {
+    expect(html({ state: 'building' })).not.toContain('No walkthrough video on this engagement yet');
+    expect(html({ state: 'failed' })).not.toContain('No walkthrough video on this engagement yet');
+  });
+
+  it('shows the walkthrough even if it is the only surface with a link', () => {
+    const h = html({ state: 'ready', walkthroughVideoUrl: 'https://x.test/cc/walkthrough/' });
+    expect(h).toContain('href="https://x.test/cc/walkthrough/"');
+  });
+
   it('renders nothing without demo data', () => {
     expect(renderToStaticMarkup(<EnterpriseClientDemoCard demo={null} />)).toBe('');
   });

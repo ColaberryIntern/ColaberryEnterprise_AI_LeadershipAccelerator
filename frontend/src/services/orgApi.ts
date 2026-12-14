@@ -195,6 +195,8 @@ export interface OrgClientDemo {
   message: string;
   commandCenterUrl: string | null;
   demoUrl: string | null;
+  /** The narrated walkthrough (2026-12-14); null when this build has none. */
+  videoUrl: string | null;
   linkExpiresAt: string | null;
 }
 
