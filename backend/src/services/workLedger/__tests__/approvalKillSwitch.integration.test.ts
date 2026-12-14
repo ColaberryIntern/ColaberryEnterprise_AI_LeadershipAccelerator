@@ -149,11 +149,15 @@ describeIfDb('approval queue and the kill switch against Postgres (R1)', () => {
     expect((await row(id)).status).toBe('pending'); // the new window has not ended yet
     expect(initiateDm).not.toHaveBeenCalled();
 
-    // Once the new window ends, the normal sweep handles it as before.
+    // Once the new window ends, the normal sweep decides it. This row is outbound contact
+    // (reese_autonomous_outreach), so since board change request 970c63e6 (2026-12-13) it is
+    // rejected as expired_not_reviewed and never sent; before that rule it was approved and sent.
     await q(`UPDATE approval_requests SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = '${id}'`);
     await T.sweepExpiredApprovalRequests();
-    expect((await row(id)).status).toBe('approved');
-    expect(initiateDm).toHaveBeenCalledTimes(1);
+    const decided = await row(id);
+    expect(decided.status).toBe('rejected');
+    expect(decided.decision_channel).toBe('expired_not_reviewed');
+    expect(initiateDm).not.toHaveBeenCalled();
   });
 
   it('a person cannot approve while the flag is on, and nothing is written', async () => {
