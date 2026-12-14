@@ -100,6 +100,8 @@ export interface EnsureDeps {
   open: (kind: TicketKind, input: TicketInput) => Promise<OpenedTicket>;
   save: (t: NewTicket) => Promise<StoredTicket>;
   bucket: () => string;
+  /** Adds these people as assignees of an existing to-do when they are not on it yet (2026-12-13). Optional: absent = no top-up. */
+  assign?: (bucket: string, todoId: string, emails: string[]) => Promise<{ added: number[]; missing: string[] }>;
 }
 
 /** Pure. The ticket's title and body for a loaded request. */
@@ -112,7 +114,7 @@ export function ticketContent(kind: TicketKind, req: LoadedRequest): { title: st
 /** The flow with its I/O injected (see the header for the order). */
 export async function ensureTicketWith(kind: TicketKind, id: string, actorEmail: string, deps: EnsureDeps): Promise<TicketOutcome> {
   const stored = await deps.stored(id);
-  if (stored) return { kind: 'exists', url: stored.url, follower: null, missing: [] };
+  if (stored) return { kind: 'exists', url: stored.url, follower: null, missing: await topUp(stored.bucket, stored.todoId, id, actorEmail, deps) };
   const req = await deps.load(id);
   if (!req) return { kind: 'not_found', message: 'No such request.' };
   if ((req.r.kind === 'tool' ? 'tool' : 'change') !== kind) {
@@ -123,7 +125,7 @@ export async function ensureTicketWith(kind: TicketKind, id: string, actorEmail:
   const legacyTodo = legacy ? todoIdFromUrl(legacy) : null;
   if (legacy && legacyTodo) {
     const saved = await deps.save({ ...base, todoId: legacyTodo, listId: null, url: legacy });
-    return { kind: 'exists', url: saved.url, follower: null, missing: [] };
+    return { kind: 'exists', url: saved.url, follower: null, missing: await topUp(saved.bucket, legacyTodo, id, actorEmail, deps, req) };
   }
   let made: OpenedTicket;
   try {
@@ -136,6 +138,27 @@ export async function ensureTicketWith(kind: TicketKind, id: string, actorEmail:
   }
   const saved = await deps.save({ ...base, todoId: made.todoId, listId: made.listId, url: made.url });
   return { kind: 'opened', url: saved.url, follower: made.follower, missing: made.missing };
+}
+
+/**
+ * Ali, 2026-12-13: "When creating AI Agent tabs, make sure you assign the BC task to me and the user so they can be included and
+ * get correspondence when things are updated on the ticket." A NEW ticket is already assigned to both. An existing one (opened
+ * earlier, or adopted) is topped up here: the requester and whoever opened it are added if they are missing. Best effort: a
+ * failure is logged and the ticket is still returned, because the link matters more than the assignment. Returns the emails
+ * that are not people in the Basecamp project (they cannot be assigned until someone adds them).
+ */
+async function topUp(bucket: string, todoId: string, id: string, actorEmail: string, deps: EnsureDeps, loaded?: LoadedRequest | null): Promise<string[]> {
+  if (!deps.assign) return [];
+  try {
+    const req = loaded === undefined ? await deps.load(id) : loaded;
+    const emails = [req?.r.requested_by_identity ?? '', actorEmail].filter((e) => /@/.test(e));
+    if (!emails.length) return [];
+    return (await deps.assign(bucket, todoId, emails)).missing;
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'request_ticket_assign_failed',
+      error_class: (err as Error)?.constructor?.name ?? 'UnknownError', context: { id, todoId } }));
+    return [];
+  }
 }
 
 /** Production I/O. Dynamic imports so the route tests can mock each piece. */
@@ -167,6 +190,7 @@ export async function defaultDeps(requestId?: string): Promise<EnsureDeps> {
     },
     save: (t) => store.saveTicket(t),
     bucket: () => ops.ticketBucket(),
+    assign: (bucket, todoId, emails) => ops.addAssignees(bucket, todoId, emails),
   };
 }
 
