@@ -59,7 +59,7 @@ export function EnterpriseClientDemoCard({ demo, businessAccount, clientId }: { 
               ) : null}
               {demo.demoUrl ? (
                 <a className="btn btn-outline-primary btn-sm" href={demo.demoUrl} target="_blank" rel="noopener noreferrer">
-                  Open demo
+                  Mgmt Demo
                 </a>
               ) : null}
               {demo.productDemoUrl ? (
