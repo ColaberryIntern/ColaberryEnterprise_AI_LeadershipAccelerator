@@ -56,8 +56,8 @@
   <header>
     <div class="eyebrow">Colaberry Accelerator · Session Change Report</div>
     <h1>What changed this session</h1>
-    <div class="meta">Generated Sunday, December 13, 2026 at 7:28 PM</div>
-    <div><span class="sid">CC-20261213-zvom</span><span class="count">1 change</span></div>
+    <div class="meta">Generated Sunday, December 13, 2026 at 7:43 PM</div>
+    <div><span class="sid">CC-20261213-zvom</span><span class="count">2 changes</span></div>
   </header>
   <main>
     
@@ -72,6 +72,20 @@
           <div class="row"><span class="k">Verification</span><span class="v ver">backend jest `buildFailures.test.ts` + `platformOperationsFailuresRoutes.test.ts` 2 suites / 26 tests pass (platform role 200, revenue role 403, signed-out 401, 7 malformed queries 400 before the service runs, read failure 503, router registers GET only); frontend `FailuresTab.test.tsx` 6/6 pass; `tsc --noEmit` (TS 5.7.3) on backend `tsconfig.json`, `tsconfig.test.json` and frontend `tsconfig.json` shows no error in any touched file, with a planted control error caught in each run (the rest are missing-package errors in untouched files, local install only).</span></div>
           
         <div class="row"><span class="k">Notes</span><span class="v">Assumptions logged: (1) the Errors-tab need is met by showing campaign errors on this tab rather than granting the `intelligence` section, which would open the whole Intelligence page and was not asked for; (2) the &quot;run link&quot; is the run reference (trace id, or the row id) printed on each failure, since every trace view sits behind `intelligence`; (3) times show in Central. Failure modes: the DB read failing returns 503 with an `error_class`, logged as structured JSON; no retries (a page read; the person presses Refresh); nothing is written, so a repeat call changes nothing.</span></div>
+          
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="num">02</span>
+          <h2>Keep adminRoutes.tsx at the 500-line ceiling its route test enforces</h2>
+          <span class="badge">2026-12-13</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><span class="k">What changed</span><span class="v">The Platform Operations route comment is one line shorter, offsetting one of the two lines the Failures route added. CI&#39;s `admissionsOpsRoutes.test.tsx` failed because the file reached 501 lines.</span></div>
+          <div class="row"><span class="k">Verification</span><span class="v ver">file is 500 lines; `admissionsOpsRoutes.test.tsx` 27/27 pass locally.</span></div>
+          
           
         </div>
       </article>

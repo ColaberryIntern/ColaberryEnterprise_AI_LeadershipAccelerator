@@ -242,10 +242,9 @@ const adminRoutes = (
         <Route path="/admin/placement/inboxes" element={<CareerDeskPage />} />
         <Route path="/admin/placement/bookings" element={<CareerDeskPage />} />
         <Route path="/admin/placement/fees" element={<CareerDeskPage />} />
-        {/* Platform Operations (/admin/system/operations). Layout plus child routes, the same
-            shape as Comms Hub below, so a refresh keeps the tab. Seven tabs are designed;
-            Fleet and Failures (read-only) are built, and the strip says so rather than linking
-            to five empty screens. Section is 'system', derived from the NavLink in adminNav.ts. */}
+        {/* Platform Operations: layout plus child routes (like Comms Hub) so a refresh keeps the tab. Of seven
+            designed tabs, Fleet and Failures (read-only) are built; the strip greys the rest rather than linking
+            to empty screens. Section is 'system', derived from the NavLink in adminNav.ts. */}
         <Route path="/admin/system/operations" element={<PlatformOperationsLayout />}>
           <Route index element={<OperationsFleetTab />} />
           <Route path="failures" element={<OperationsFailuresTab />} />
