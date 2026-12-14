@@ -56,8 +56,10 @@ describe('ensureServiceOfferingSchema — DDL and model agree', () => {
     }
   });
 
-  it('MK1.1: adds the five pricing/delivery columns, all nullable with no default (existing rows untouched)', () => {
-    expect(added.map((a) => a.column).sort()).toEqual(['demo_url', 'price_max', 'price_min', 'price_unit', 'typical_weeks']);
+  it('adds the six pricing/delivery columns, all nullable with no default (existing rows untouched)', () => {
+    // Exhaustive on purpose: an added column that nothing else knows about is a column that silently loses data.
+    // MK1.1 brought five; C0.7 added deposit_usd so a build priced "$X down, then $Y a month" can be stored at all.
+    expect(added.map((a) => a.column).sort()).toEqual(['demo_url', 'deposit_usd', 'price_max', 'price_min', 'price_unit', 'typical_weeks']);
     for (const sql of SERVICE_OFFERING_STATEMENTS.filter((x) => /ADD\s+COLUMN/i.test(x))) {
       expect(sql).not.toMatch(/NOT\s+NULL|DEFAULT/i);
     }

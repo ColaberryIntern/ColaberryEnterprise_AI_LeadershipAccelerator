@@ -111,6 +111,8 @@ import {
 } from '../services/sbp/commandCenterTaskColumns';
 import { buildSchedule, Schedule } from '../services/sbp/buildSchedule';
 import type { BuildPlan } from '../services/sbp/planContract';
+import { threeSurfacesEnabledFor } from '../services/sbp/threeSurfaceFlag';
+import { env } from '../config/env';
 
 // TypeScript, not JavaScript, deliberately: this repo has no `allowJs`, so a
 // .js file under backend/src never reaches dist and the deploy step
@@ -203,11 +205,30 @@ function scheduleFor(plan: BuildPlan, cohortStart: string | Date | null): Schedu
  * script for the whole of its life precisely because the decision lived inline
  * in the sweep loop where nothing could reach it.
  */
-export function story000RowUpdate(row: SweepRow, plan: BuildPlan): {
+export function story000RowUpdate(
+  row: SweepRow,
+  plan: BuildPlan,
+  threeSurfaces = false,
+): {
   next: CommandCenterTaskColumns;
   drift: CommandCenterColumnDrift;
 } {
-  const next = commandCenterTaskColumns(plan, scheduleFor(plan, row.cohort_start));
+  /*
+   * `threeSurfaces` is a PARAMETER, not an env read, and it defaults to false.
+   *
+   * It has to be threaded because this function decides what a row SHOULD say,
+   * and the answer differs per enrollment. If it read the flag itself it could
+   * not be tested against both shapes in one suite; if it ignored the flag it
+   * would compute the old-shape columns for a build whose publish wrote the
+   * new ones, report drift, and rewrite that row BACKWARDS on every run -
+   * which is precisely the non-convergent sweep this script was rewritten to
+   * stop doing. The default is false so a caller that forgets it is wrong in
+   * the direction that changes nothing, rather than the direction that
+   * silently reverts 82 boards.
+   */
+  const next = commandCenterTaskColumns(plan, scheduleFor(plan, row.cohort_start), {
+    threeSurfaces,
+  });
   const drift = commandCenterColumnDrift(
     { build: row.current_build, acceptance: row.current_acceptance },
     next,
@@ -244,7 +265,10 @@ async function main() {
         continue;
       }
 
-      const { next, drift } = story000RowUpdate(row, plan);
+      // Same flag the publish path uses, resolved from this row's own
+      // enrollment so a cohort that is mid-rollout sweeps correctly either way.
+      const threeSurfaces = threeSurfacesEnabledFor(row.enrollment_id, env.sbpThreeSurfaces);
+      const { next, drift } = story000RowUpdate(row, plan, threeSurfaces);
       const current = row.current_build || '';
       const currentAcceptance = normaliseAcceptance(row.current_acceptance);
 

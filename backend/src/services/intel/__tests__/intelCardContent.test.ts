@@ -163,3 +163,106 @@ describe('generateIntelCardContent — structural gate', () => {
     expect(await generateIntelCardContent(ARGS)).toBeNull();
   });
 });
+
+/**
+ * RND-28. The retry used to be the identical request with double the budget, which is the
+ * right remedy for a truncation and the wrong one for a card that finished cleanly and
+ * left out its footer. Production logged 7 structure retries and 6 hard failures in 48
+ * hours, every one `stop_reason: "stop"` with `missing_marker:confidence`.
+ *
+ * What is asserted here is that the SECOND REQUEST DIFFERS, and differs only for the
+ * failure class where a different request is the remedy.
+ */
+describe('generateIntelCardContent - the structure retry is corrected, not repeated (RND-28)', () => {
+  /** The exact production failure: a whole, well-formed card with no footer. */
+  const NO_FOOTER = {
+    ...GOOD,
+    body_html: '<div class="ip"><p>Only 24.7% of the 3,200 domains sampled cleared the crawlability floor, which is the figure the four-layer model turns on.</p></div>',
+  };
+  const messagesOf = (call: number) => mockCreate.mock.calls[call][0].messages as Array<{ role: string; content: string }>;
+
+  it('tells the model WHAT it left out, in the words the gate uses', async () => {
+    mockCreate.mockResolvedValue(chatResponse(NO_FOOTER, 'stop'));
+
+    await generateIntelCardContent(ARGS);
+
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+    const retry = messagesOf(1);
+    const note = retry[retry.length - 1].content;
+    expect(note).toContain('Confidence:');
+    expect(note).toContain('incomplete');
+  });
+
+  it('hands back the model\'s OWN prior output, so the retry is a revision not a re-roll', async () => {
+    mockCreate.mockResolvedValue(chatResponse(NO_FOOTER, 'stop'));
+
+    await generateIntelCardContent(ARGS);
+
+    const retry = messagesOf(1);
+    const assistantTurns = retry.filter((m) => m.role === 'assistant');
+    expect(assistantTurns).toHaveLength(1);
+    expect(JSON.parse(assistantTurns[0].content).body_html).toBe(NO_FOOTER.body_html);
+    // The original instruction is still there; the correction is additive.
+    expect(retry[0].content).toBe(messagesOf(0)[0].content);
+    expect(retry[1].content).toBe(messagesOf(0)[1].content);
+  });
+
+  it('THE POINT: the first request is NOT repeated verbatim', async () => {
+    mockCreate.mockResolvedValue(chatResponse(NO_FOOTER, 'stop'));
+
+    await generateIntelCardContent(ARGS);
+
+    expect(messagesOf(1)).not.toEqual(messagesOf(0));
+  });
+
+  it('recovers when the corrected attempt supplies the footer', async () => {
+    mockCreate
+      .mockResolvedValueOnce(chatResponse(NO_FOOTER, 'stop'))
+      .mockResolvedValueOnce(chatResponse(GOOD, 'stop'));
+
+    const out = await generateIntelCardContent(ARGS);
+
+    expect(out).not.toBeNull();
+    expect(out!.body_html).toContain('Confidence:');
+  });
+
+  it('a TRUNCATION retry is still the same request, because more room IS the remedy', async () => {
+    // The discipline the correction must not break: telling a model that ran out of
+    // tokens to "add the footer" invites it to write the footer and drop the body.
+    mockCreate.mockResolvedValue(chatResponse(TRUNCATED, 'length'));
+
+    await generateIntelCardContent(ARGS);
+
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+    expect(messagesOf(1)).toEqual(messagesOf(0));
+  });
+
+  it('a corrected retry still gets the doubled budget, since a fixed card is LONGER', async () => {
+    mockCreate.mockResolvedValue(chatResponse(NO_FOOTER, 'stop'));
+
+    await generateIntelCardContent(ARGS);
+
+    expect(mockCreate.mock.calls[0][0].max_tokens).toBe(INTEL_CARD_MAX_TOKENS);
+    expect(mockCreate.mock.calls[1][0].max_tokens).toBe(INTEL_CARD_MAX_TOKENS_RETRY);
+  });
+
+  it('still bounded: a card that fails twice yields null and never a third call', async () => {
+    mockCreate.mockResolvedValue(chatResponse(NO_FOOTER, 'stop'));
+
+    expect(await generateIntelCardContent(ARGS)).toBeNull();
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs whether the retry was informed, so a blind one is visible without reading the code', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockCreate.mockResolvedValue(chatResponse(NO_FOOTER, 'stop'));
+
+    await generateIntelCardContent(ARGS);
+
+    const structureLines = warn.mock.calls
+      .map((c) => String(c[0]))
+      .filter((l) => l.includes('intel_card_incomplete_retrying') && l.includes('structure'));
+    expect(structureLines).toHaveLength(1);
+    expect(JSON.parse(structureLines[0]).context.retry_corrected).toBe(true);
+  });
+});

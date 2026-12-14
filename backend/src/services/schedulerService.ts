@@ -73,6 +73,7 @@ import { registerVisitorGeoCrons } from './scheduling/visitorGeoCrons';
 import { registerPlanRepoSyncCrons } from './scheduling/planRepoSyncCrons';
 import { registerBoardTicketSyncCrons } from './scheduling/boardTicketSyncCrons';
 import { registerWeeklyLiveBuzzWatchCrons } from './scheduling/weeklyLiveBuzzWatchCrons';
+import { registerWeeklyLiveRecapNudgeCrons } from './scheduling/weeklyLiveRecapNudgeCrons';
 import { runContentSync } from './explorerGrowth/content/runContentSync';
 import {
   isWithinSendWindow,
@@ -2186,11 +2187,11 @@ export function startScheduler(): void {
     });
   });
 
-  // Real-enforcement scoping, Phase 1 (2026-09-20) — releases a held
-  // ApprovalRequest that nobody reviewed within its real review window
-  // (default), so the queue never holds an action indefinitely. Calls the
-  // SAME approveApprovalRequest() the admin UI's Approve button calls — one
-  // real code path, inherits the replay + idempotency guard for free.
+  // Expiry sweep for ApprovalRequest rows nobody reviewed within their window.
+  // Since 2026-12-13 (board request 970c63e6) an expired OUTBOUND request is
+  // REJECTED as expired_not_reviewed and nothing is sent; other types are still
+  // approved through approveApprovalRequest(), with its replay + idempotency
+  // guard. A timeout never counts as a yes for outbound. See approvalRequestTimeoutJob.ts.
   cron.schedule('*/15 * * * *', () => {
     instrumentCronJob('ApprovalRequestTimeoutSweep', async () => {
       const { sweepExpiredApprovalRequests } = await import('./workLedger/approvalRequestTimeoutJob');
@@ -2264,6 +2265,8 @@ export function startScheduler(): void {
   registerBoardTicketSyncCrons();
   // Weekly Live buzz watch: re-check trend Shorts nightly until they post (WL9.2). See weeklyLiveBuzzWatchCrons.ts.
   registerWeeklyLiveBuzzWatchCrons();
+  // Weekly Live recap nudge: chase classes whose guests never got a recap (WL1.4). See weeklyLiveRecapNudgeCrons.ts.
+  registerWeeklyLiveRecapNudgeCrons();
 
   // Reliability alerting (Trust Center P1-5): rolling 15-min ai_events error-rate
   // check, alerts ali@colaberry.com on breach (2h in-memory cooldown, see
@@ -4132,6 +4135,7 @@ export function startScheduler(): void {
   void import('./scheduling/intakeProgressCrons').then((m) => m.registerIntakeProgressCrons()); // EI4b: E-Intake progress notes on Basecamp
   void import('./scheduling/paysimpleChargeLedgerSchedule').then((m) => m.registerPaysimpleChargeLedgerSync());
   void import('./scheduling/marketplaceContentPurgeCrons').then((m) => m.registerMarketplaceContentPurgeCrons());
+  void import('./scheduling/brandContentCrons').then((m) => m.registerBrandContentCrons()); // BE1.5: Brand Content Engine (only while its flag is on)
 }
 
 // ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@ import {
   type DomainToolStatus, type HealthSnapshotsResult, type ToolRunView, type ToolRunReviewVerdict,
 } from '../../../services/domainToolRunApi';
 import { timeAgo } from '../shell/trust';
+import TimerRegistryCard, { isTimerRecord, timerSummary } from './TimerRegistryCard';
 
 // CC-20261203-q7dn. Ali, 2026-12-03: "should be a tool and then attached to the button and we should
 // be able to tell the difference between a human and machine running it."
@@ -76,6 +77,7 @@ export function HealthCard({ result }: { result: HealthSnapshotsResult }) {
 function RunAnswer({ run }: { run: ToolRunView }) {
   const r = run.result as { error?: string; message?: string; status?: string; note?: string } | null;
   if (isHealth(run.result)) return <HealthCard result={run.result} />;
+  if (isTimerRecord(run.result)) return <TimerRegistryCard result={run.result} />;
   if (r && r.status === 'no_data') return <p className="adv2-gap">{r.note}</p>;
   if (r && r.error) return <p className="adv2-gap" role="alert">{r.message || r.error}</p>;
   return <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(run.result, null, 2)}</pre>;
@@ -122,6 +124,10 @@ function ToolRunnerCard({ agentId, tool }: { agentId: string; tool: DomainToolSt
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showRaw, setShowRaw] = useState(false);
+  // The tool's required inputs (e.g. read_timer_registry_entry's `timer`), typed in before Run.
+  const needs = tool.required_inputs ?? [];
+  const [inputs, setInputs] = useState<Record<string, string>>({});
+  const missing = needs.some((n) => !(inputs[n] ?? '').trim());
 
   const refresh = useCallback(() => listDomainToolRuns(agentId, tool.tool_name).then(setRuns)
     .catch((e) => setError(e?.response?.data?.error || 'Could not load past runs.')), [agentId, tool.tool_name]);
@@ -129,7 +135,8 @@ function ToolRunnerCard({ agentId, tool }: { agentId: string; tool: DomainToolSt
 
   const run = async () => {
     setRunning(true); setError(null);
-    try { const r = await runDomainTool(agentId, tool.tool_name); setRuns((prev) => [r, ...prev.filter((p) => p.id !== r.id)]); }
+    const args = Object.fromEntries(needs.map((n) => [n, (inputs[n] ?? '').trim()]));
+    try { const r = await (needs.length ? runDomainTool(agentId, tool.tool_name, args) : runDomainTool(agentId, tool.tool_name)); setRuns((prev) => [r, ...prev.filter((p) => p.id !== r.id)]); }
     catch (e: any) { setError(e?.response?.data?.error || 'The tool could not run.'); }
     finally { setRunning(false); }
   };
@@ -143,7 +150,17 @@ function ToolRunnerCard({ agentId, tool }: { agentId: string; tool: DomainToolSt
     <div className="adv2-tool" style={{ display: 'block' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
         <code>{tool.tool_name}</code>
-        <button type="button" className="adv2-btn" onClick={run} disabled={!tool.runnable || running} title={tool.why_not ?? 'Run it now as yourself'}>
+        {needs.map((n) => (
+          <label key={n} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+            <span>{n}</span>
+            <input
+              type="text" value={inputs[n] ?? ''} maxLength={100} aria-label={`${tool.tool_name} ${n}`}
+              onChange={(e) => setInputs((prev) => ({ ...prev, [n]: e.target.value }))}
+              onKeyDown={(e) => { if (e.key === 'Enter' && tool.runnable && !running && !missing) run(); }}
+            />
+          </label>
+        ))}
+        <button type="button" className="adv2-btn" onClick={run} disabled={!tool.runnable || running || missing} title={tool.why_not ?? (missing ? `Type the ${needs.join(', ')} first` : 'Run it now as yourself')}>
           {running ? 'Running…' : 'Run'}
         </button>
         {!tool.runnable && <span className="adv2-pill adv2-warn">{tool.why_not}</span>}
@@ -175,7 +192,7 @@ function ToolRunnerCard({ agentId, tool }: { agentId: string; tool: DomainToolSt
               <li key={r.id ?? r.created_at} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: '4px 0' }}>
                 <span className="adv2-muted">{fmtTime(r.created_at)}</span>
                 <RunnerBadge run={r} />
-                <span>{isHealth(r.result) ? `${r.result.latest.status}, ${r.result.latest.health_score}/100${r.result.freshness.overdue ? ', overdue' : ''}` : r.ok ? 'answered' : 'failed'}</span>
+                <span>{isHealth(r.result) ? `${r.result.latest.status}, ${r.result.latest.health_score}/100${r.result.freshness.overdue ? ', overdue' : ''}` : isTimerRecord(r.result) ? timerSummary(r.result) : r.ok ? 'answered' : 'failed'}</span>
                 <span className="adv2-muted">{r.review ? `${r.review.verdict === 'matches' ? '✓ signed off' : '✕ signed off as not matching'} by ${r.review.by}` : 'awaiting sign-off'}</span>
               </li>
             ))}

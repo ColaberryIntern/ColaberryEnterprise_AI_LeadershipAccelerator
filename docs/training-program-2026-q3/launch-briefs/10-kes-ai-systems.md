@@ -1,3 +1,8 @@
+> **HISTORICAL RECORD: written before Anthropic retired Skilljar. Noted 2026-12-10.**
+> Skilljar course names and links below are kept exactly as written, because this file
+> records what was decided at the time rather than where the courses live now.
+> The current course home is Claude Academy: https://academy.claude.com
+
 # Brief: Kes — AI Systems
 
 **You are:** Kes Delele, AI Systems Architect. You own `enterprise.colaberry.ai` (the student platform + ops console), plus every AI agent that ships into prod. CB User is your execution arm — Claude Code drives all the AI-tier tasks; you architect, review, approve, deploy.

@@ -4,6 +4,9 @@ import type { ContentItemStatus } from '../../models/ContentItem';
 import { transition } from './contentWorkflow';
 import { WorkflowError, type Actor } from './contentWorkflowService';
 import { reviewedAccountByVariant } from './reviewedAccounts';
+import { assertBrandSlotOpen, assertNotBrandProducer } from './brandSlotGuard';
+import { framingRefusal } from '../brandContent/businessFraming';
+import { crossPostRefusal } from '../brandContent/crossPostRule';
 
 /**
  * contentApprovalService — the reviewer's half of the approval loop.
@@ -34,9 +37,12 @@ export async function decideApproval(
   decision: ApprovalDecision,
   actor: Actor,
   note: string | null = null,
+  now: Date = new Date(),
 ): Promise<{ item: ContentItem; request: ContentApprovalRequest }> {
   const item = await ContentItem.findByPk(itemId);
   if (!item) throw new WorkflowError('Content item not found', 404, 'NotFound');
+  // BCE-40 (BE6.2): a brand's producer never decides one of its posts, in any direction.
+  await assertNotBrandProducer(itemId, actor.adminId);
 
   const request = await ContentApprovalRequest.findOne({ where: { content_item_id: itemId, status: 'pending' } });
   if (!request) throw new WorkflowError('No open approval request for this item.', 409, 'NoOpenRequest');
@@ -54,11 +60,25 @@ export async function decideApproval(
   const r = transition(item.status, target);
   if (!r.ok) throw new WorkflowError(r.reason, 409, 'IllegalTransition');
 
+  // BCE-22: approving a brand slot's post is refused once the slot is missed or inside its 30-minute cutoff.
+  // Asking for changes or rejecting stays open.
+  if (decision === 'approved') await assertBrandSlotOpen(itemId, now);
+
+  // BCE-14 (BE5.4): a brand video draft is approved only while its CURRENT body still carries the business problem,
+  // who has it, the split and exactly one next step. Leaf import: businessFraming.ts imports nothing.
+  if (decision === 'approved') {
+    const refusal = framingRefusal(item.canonical_body, item.metadata);
+    if (refusal) throw new WorkflowError(refusal, 409, 'FramingIncomplete');
+    // BCE-43/44 (BE6.3): an engine draft never links to YouTube, and an avatar video carries its disclosure line.
+    // Leaf import: crossPostRule.ts imports nothing.
+    const crossPost = crossPostRefusal(item.canonical_body, item.metadata);
+    if (crossPost) throw new WorkflowError(crossPost, 409, 'CrossPostRule');
+  }
+
   // Approving vouches for the account too. Only approving: a reviewer can always ask for
   // changes or reject.
   if (decision === 'approved') await reviewedAccountByVariant(item);
 
-  const now = new Date();
   const status: ContentApprovalStatus = decision;
   await request.update({
     status,

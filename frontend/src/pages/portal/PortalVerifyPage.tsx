@@ -5,6 +5,14 @@ import portalApi from '../../utils/portalApi';
 import { safeNextPath } from '../../utils/safeNextPath';
 import { fetchSettings } from '../../services/portalSettingsApi';
 import { defaultLanding } from './portalLanding';
+import { resolveVerifyBrand } from './loginBrand';
+
+/** A server fault is never shown raw ("Internal server error"): it reads as the link being broken. */
+function verifyErrorText(err: { response?: { status?: number; data?: { error?: string } } }): string {
+  const status = err.response?.status ?? 0;
+  if (status >= 500 || !err.response) return 'We could not check this link just now. Please request a new one.';
+  return err.response?.data?.error || 'Invalid or expired link. Please request a new one.';
+}
 
 function PortalVerifyPage() {
   const [searchParams] = useSearchParams();
@@ -21,6 +29,11 @@ function PortalVerifyPage() {
   // path below.
   const nextParam = safeNextPath(searchParams.get('next'));
   const retryLoginHref = nextParam ? `/portal/login?next=${encodeURIComponent(nextParam)}` : '/portal/login';
+  // Enterprise Client links (next=/portal/client) get the Colaberry Enterprise look; student
+  // links keep today's. See resolveVerifyBrand.
+  const brand = resolveVerifyBrand(nextParam);
+  const enterprise = brand === 'enterprise';
+  const accent = enterprise ? '#2E6A86' : '#FB2832';
 
   useEffect(() => {
     const token = searchParams.get('token');
@@ -51,31 +64,38 @@ function PortalVerifyPage() {
           .catch(() => navigate(defaultLanding(null), { replace: true }));
       })
       .catch((err) => {
-        setError(err.response?.data?.error || 'Invalid or expired link. Please request a new one.');
+        setError(verifyErrorText(err));
         setVerifying(false);
       });
   }, [searchParams, login, navigate]);
 
   return (
-    <div className="min-vh-100 d-flex align-items-center justify-content-center" style={{ background: 'var(--color-bg-alt)' }}>
-      <div className="card border-0 shadow-sm" style={{ maxWidth: 440, width: '100%' }}>
+    <div className="min-vh-100 d-flex flex-column align-items-center justify-content-center" data-brand={brand}
+      style={{ background: enterprise ? '#F8F8F7' : 'var(--color-bg-alt)' }}>
+      {enterprise ? (
+        // The same Enterprise lockup the client emails and the client site show.
+        <img src="/colaberry-enterprise-lockup.png" alt="Colaberry Enterprise" width={224} height={32}
+          style={{ display: 'block', width: 224, height: 'auto', marginBottom: 24 }} />
+      ) : null}
+      <div className="card border-0 shadow-sm" style={{ maxWidth: 440, width: '100%', ...(enterprise ? { border: '1px solid #E4E4E3', borderRadius: 8 } : {}) }}>
         <div className="card-body p-4 p-md-5 text-center">
           {verifying && !error ? (
             <>
-              <div className="spinner-border mb-3" style={{ color: '#FB2832' }} role="status">
+              <div className="spinner-border mb-3" style={{ color: accent }} role="status">
                 <span className="visually-hidden">Verifying...</span>
               </div>
-              <h2 className="h5 fw-semibold">Verifying Your Access</h2>
+              <h2 className="h5 fw-semibold">{enterprise ? 'Opening your AI project' : 'Verifying Your Access'}</h2>
               <p className="text-muted small">Please wait while we sign you in...</p>
             </>
           ) : (
             <>
               <div className="mb-3">
-                <span className="d-inline-flex align-items-center justify-content-center rounded-circle" style={{ width: 56, height: 56, background: '#f8d7da' }}>
-                  <i className="bi bi-exclamation-triangle" style={{ fontSize: 28, color: 'var(--color-secondary)' }}></i>
+                <span className="d-inline-flex align-items-center justify-content-center rounded-circle"
+                  style={{ width: 56, height: 56, background: enterprise ? '#EAF2F6' : '#f8d7da' }}>
+                  <i className="bi bi-exclamation-triangle" style={{ fontSize: 28, color: enterprise ? accent : 'var(--color-secondary)' }}></i>
                 </span>
               </div>
-              <h2 className="h5 fw-semibold">Verification Failed</h2>
+              <h2 className="h5 fw-semibold">{enterprise ? 'This sign-in link did not work' : 'Verification Failed'}</h2>
               <p className="text-muted small">{error}</p>
               {/*
                 Name the commonest cause, because the message above cannot.
@@ -89,12 +109,19 @@ function PortalVerifyPage() {
                 superseded link 16 times across 10 issued links. Nothing on
                 this page told her the older emails could never work.
               */}
-              <p className="text-muted small mb-3">
-                Asked for more than one link? Only the <strong>newest</strong> email works.
-                Open the most recent <em>Your Portal Access Link</em> email before requesting another.
-              </p>
-              <a href={retryLoginHref} className="btn btn-sm" style={{ background: '#FB2832', borderColor: '#FB2832', color: '#fff' }}>
-                Request New Link
+              {enterprise ? (
+                <p className="text-muted small mb-3">
+                  Asked for more than one link? Only the <strong>newest</strong> email works.
+                  Open the most recent email from Colaberry Enterprise AI before requesting another.
+                </p>
+              ) : (
+                <p className="text-muted small mb-3">
+                  Asked for more than one link? Only the <strong>newest</strong> email works.
+                  Open the most recent <em>Your Portal Access Link</em> email before requesting another.
+                </p>
+              )}
+              <a href={retryLoginHref} className="btn btn-sm" style={{ background: accent, borderColor: accent, color: '#fff', ...(enterprise ? { borderRadius: 8 } : {}) }}>
+                {enterprise ? 'Email me a new link' : 'Request New Link'}
               </a>
             </>
           )}

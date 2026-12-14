@@ -1,0 +1,305 @@
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be52/brandclipstest.js tb-be53/brandclipstest.js
+--- tb-be52/brandclipstest.js	1969-12-31 18:00:00.000000000 -0600
++++ tb-be53/brandclipstest.js	2026-12-12 09:49:16.989323300 -0600
+@@ -0,0 +1,101 @@
++'use strict';
++// Brand engine clips in the Videos view (BE5.3, CC-20261210-86k5). Run: node --test brandclipstest.js.
++// Enterprise is a fake here.
++const test = require('node:test'), assert = require('assert');
++const { createBrand, cleanClip } = require('./extension/brandwire');
++
++const BRAND = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
++const DONE = '11111111-1111-4111-8111-111111111111', RAW = '22222222-2222-4222-8222-222222222222';
++const C1 = 'c1111111-1111-4111-8111-111111111111', C2 = 'c2222222-2222-4222-8222-222222222222';
++const video = (id) => ({ id, kind: 'file', title: 'Close in 3 days', source: 'upload', url: null, duration_ms: null, problem: [], audience: [], session: [],
++  tags: [], live_session_id: null, created_at: '2026-12-12T13:00:00.000Z' });
++const clip = (id, o) => ({ id, source_id: DONE, start_ms: 60000, end_ms: 110000, hook: 'Your inbox is a job', problem: 'Leaders lose a day to triage',
++  confidence: 'lower', status: 'suggested', derived_asset_id: null, produce_status: null, produce_error: null, media: 'needs_media', spec: null,
++  excerpt: 'Your inbox is a job, not a task.', ...o });
++class Err extends Error { constructor(msg) { super(msg); this.errorClass = 'Http'; this.status = 409; } }
++
++function rig({ clips = [], post = () => ({}) } = {}) {
++  const calls = [];
++  let current = clips;
++  const ent = {
++    signedIn: async () => true, baseUrl: () => 'https://enterprise.colaberry.ai',
++    get: async (p) => {
++      calls.push(['GET', p]);
++      if (p.endsWith('/brands')) return { brands: [{ brand_id: BRAND, name: 'Split the Work' }] };
++      if (p.includes('/clips')) { if (current instanceof Error) throw current; return { clips: current }; }
++      if (p.includes('/videos/transcripts')) return { transcripts: [{ video_id: DONE, provider: 'whisper', status: 'done', error_class: null, attempts: 1, can_retry: false, duration_s: 600 }] };
++      if (p.includes('/videos')) return { videos: [video(DONE), video(RAW)] };
++      if (p.includes('/ideas')) return { ideas: [] };
++      return { week_start: '2026-12-14', today: '2026-12-14', week: [] };
++    },
++    post: async (p, body) => { calls.push(['POST', p, body]); const r = post(p); if (r instanceof Error) throw r; return r; },
++  };
++  const brand = createBrand({ ent, openExternal: () => {}, confirm: async () => true, askMove: async () => null, askLinks: async () => null,
++    onChange: () => {}, timers: { setInterval: () => 1, clearInterval: () => {} } });
++  return { brand, calls, set: (c) => { current = c; } };
++}
++
++test('cleaning: a malformed clip, a bad window or an unknown status is dropped; the line uses the phone page\'s words', () => {
++  assert.equal(cleanClip({ id: 'x', status: 'suggested' }), null);
++  assert.equal(cleanClip(clip(C1, { status: 'exploded' })), null);
++  assert.equal(cleanClip(clip(C1, { start_ms: 90000, end_ms: 60000 })), null);
++  assert.deepEqual(cleanClip(clip(C1)), { id: C1, status: 'suggested', window: '1:00 to 1:50 · 50s', hook: 'Your inbox is a job',
++    problem: 'Leaders lose a day to triage', lower: true, excerpt: 'Your inbox is a job, not a task.', media: '' });
++  assert.equal(cleanClip(clip(C1, { status: 'accepted', produce_status: 'spec_only' })).media, 'Needs media: cut it from the clip spec, then upload the cut.');
++  assert.equal(cleanClip(clip(C1, { status: 'accepted', produce_status: 'cut' })).media, 'Cut and ready to post.');
++});
++
++test('only a transcribed video offers Clips; opening reads its clips; closing forgets them', async () => {
++  const r = rig({ clips: [clip(C1)] });
++  await r.brand.handle({ type: 'bqlist' });
++  assert.deepEqual(r.brand.view().videos.map((v) => v.canClip), [true, false]);
++  await r.brand.handle({ type: 'bqvclips', id: RAW });
++  assert.equal(r.brand.view().clipsFor, '');
++  await r.brand.handle({ type: 'bqvclips', id: DONE });
++  const v = r.brand.view();
++  assert.equal(v.clipsFor, DONE);
++  assert.equal(v.clips.length, 1);
++  assert.ok(r.calls.some(([m, p]) => m === 'GET' && p === `/api/board/brand-engine/videos/${DONE}/clips?brandId=${BRAND}`));
++  await r.brand.handle({ type: 'bqvclips', id: DONE });
++  assert.equal(r.brand.view().clipsFor, '');
++  assert.equal(r.brand.view().clipsLoaded, false);
++});
++
++test('Suggest clips posts once to the video, then shows what came back', async () => {
++  const r = rig({ clips: [], post: () => { r.set([clip(C1), clip(C2, { start_ms: 300000, end_ms: 345000, confidence: 'normal' })]); return {}; } });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqvclips', id: DONE });
++  await Promise.all([r.brand.handle({ type: 'bqcsuggest' }), r.brand.handle({ type: 'bqcsuggest' })]);
++  assert.equal(r.calls.filter(([m]) => m === 'POST').length, 1);
++  assert.equal(r.calls.find(([m]) => m === 'POST')[1], `/api/board/brand-engine/videos/${DONE}/clips?brandId=${BRAND}`);
++  assert.deepEqual(r.brand.view().clips.map((c) => [c.window, c.lower]), [['1:00 to 1:50 · 50s', true], ['5:00 to 5:45 · 45s', false]]);
++});
++
++test('Accept and Dismiss post to the clip; a dismissed clip leaves the list; a decided clip sends nothing', async () => {
++  const r = rig({ clips: [clip(C1), clip(C2)], post: (p) => {
++    if (p.includes(C1)) r.set([clip(C1, { status: 'accepted', produce_status: 'spec_only' }), clip(C2)]);
++    else r.set([clip(C1, { status: 'accepted', produce_status: 'spec_only' }), clip(C2, { status: 'dismissed' })]);
++    return {};
++  } });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqvclips', id: DONE });
++  await r.brand.handle({ type: 'bqcaccept', id: C1 });
++  assert.ok(r.calls.some(([m, p]) => m === 'POST' && p === `/api/board/brand-engine/videos/clips/${C1}/accept?brandId=${BRAND}`));
++  assert.equal(r.brand.view().clips[0].media, 'Needs media: cut it from the clip spec, then upload the cut.');
++  await r.brand.handle({ type: 'bqcaccept', id: C1 });
++  assert.equal(r.calls.filter(([m]) => m === 'POST').length, 1);
++  await r.brand.handle({ type: 'bqcdismiss', id: C2 });
++  assert.deepEqual(r.brand.view().clips.map((c) => c.id), [C1]);
++  await r.brand.handle({ type: 'bqcaccept', id: 'not-a-clip' });
++  assert.equal(r.calls.filter(([m]) => m === 'POST').length, 2);
++});
++
++test('a refusal shows the server\'s sentence and keeps the clips; changing brand closes the clips', async () => {
++  const r = rig({ clips: [], post: () => new Err('Clips need a finished transcript first.') });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqvclips', id: DONE });
++  await r.brand.handle({ type: 'bqcsuggest' });
++  assert.match(r.brand.view().clipError, /finished transcript|could not|refused|409/i);
++  await r.brand.handle({ type: 'bqbrand', id: BRAND });
++  assert.equal(r.brand.view().clipsFor, '');
++});
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be52/brandpagetest.js tb-be53/brandpagetest.js
+--- tb-be52/brandpagetest.js	2026-12-12 09:08:49.919535400 -0600
++++ tb-be53/brandpagetest.js	2026-12-12 09:49:41.910944000 -0600
+@@ -117,6 +117,28 @@
+     await p.click(`[data-k="bqvtrans:${id(3)}"]`); await p.click(`[data-k="bqvtrans:${id(2)}"]`);
+     assert.deepEqual(await sent(), [{ type: 'bqvtrans', id: id(3) }, { type: 'bqvtrans', id: id(2) }]);
+     await narrow('videos'); await shot('videos');
++    // Clips (BE5.3): a transcribed video opens its clips; Accept and Dismiss send the clip id; an accepted clip says it needs media.
++    const CV = { ...VV, videoNote: '', videos: [{ id: id(4), title: 'Monday session 2026-12-14', source: 'Uploaded', length: '58:12', problem: [], audience: [], session: [], monday: false, canClip: true,
++      transcript: { text: 'Transcript ready (58:12).', tone: 'ok', action: '' } }], clipsFor: id(4), clipsLoaded: true, clipsDismissed: false, clipError: '', clipBusy: '', clips: [
++      { id: id(5), status: 'suggested', window: '1:00 to 1:50 · 50s', hook: evil + 'Your inbox is a job, not a task', problem: 'Leaders lose a day a week to triage', lower: true, excerpt: 'So the first thing we split is the inbox, because it is a job and not a task.', media: '' },
++      { id: id(6), status: 'accepted', window: '5:00 to 5:45 · 45s', hook: 'Split the work before you buy a tool', problem: 'Tools bought before the work is mapped', lower: false, excerpt: '', media: 'Needs media: cut it from the clip spec, then upload the cut.' },
++    ] };
++    await send(data(CV));
++    t = await p.textContent('#board');
++    assert.ok(t.includes('1:00 to 1:50 · 50s') && t.includes('Lower confidence') && t.includes('Problem: Leaders lose a day a week to triage') && t.includes('Needs media: cut it from the clip spec') && t.includes('Hide clips'), t.slice(0, 800));
++    assert.ok(t.includes(evil + 'Your inbox'), 'a clip hook with markup is text');
++    assert.equal(await p.$$eval('[data-k^="bqcaccept:"]', (e) => e.length), 1, 'only the suggested clip can be accepted');
++    await p.click(`[data-k="bqcaccept:${id(5)}"]`); await p.click(`[data-k="bqcdismiss:${id(5)}"]`); await p.click(`[data-k="bqvclips:${id(4)}"]`);
++    assert.deepEqual(await sent(), [{ type: 'bqcaccept', id: id(5) }, { type: 'bqcdismiss', id: id(5) }, { type: 'bqvclips', id: id(4) }]);
++    const cb = await p.$$eval('.bqclip button', (e) => e.map((x) => ({ w: x.scrollWidth, c: x.clientWidth, r: x.getBoundingClientRect().right })));
++    for (const x of cb) assert.ok(x.w <= x.c + 1 && x.r <= width, `${width}px: a clip button is cut off`);
++    await narrow('clips'); await shot('clips');
++    await send(data({ ...CV, clips: [], clipBusy: '' }));
++    await p.click('[data-k="bqcsuggest"]');
++    assert.deepEqual(await sent(), [{ type: 'bqcsuggest' }]);
++    await send(data({ ...CV, clips: [], clipBusy: 'suggest' }));
++    assert.equal(await p.isDisabled('[data-k="bqcsuggest"]'), true);
++    assert.ok((await p.textContent('#board')).includes('Finding clips...'));
+     await send(data({ ...VV, videoBusy: 'add' }));
+     assert.equal(await p.isDisabled('[data-k="bqvadd"]'), true); assert.equal(await p.isDisabled('[data-k="bqvrec"]'), true);
+     assert.equal(await p.isDisabled(`[data-k="bqvtrans:${id(3)}"]`), true, 'a transcript button waits too');
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be52/extension/brandview.js tb-be53/extension/brandview.js
+--- tb-be52/extension/brandview.js	2026-12-12 09:07:35.359777200 -0600
++++ tb-be53/extension/brandview.js	2026-12-12 09:48:52.625280400 -0600
+@@ -24,6 +24,7 @@
+ .bqcell[aria-pressed=true]{outline:2px solid var(--vscode-focusBorder)}
+ .bqempty{font-size:12px;color:var(--vscode-descriptionForeground);padding:4px 0}
+ .bqidea{font-size:12px;margin:4px 0 0;color:var(--vscode-descriptionForeground)}
++.bqclips{margin-top:6px;padding-top:6px;border-top:1px solid var(--vscode-panel-border,#8884)}.bqclip{margin-top:6px;font-size:12px}.bqclip .bqh{font-weight:600}.bqclip q{display:block;font-style:italic;color:var(--vscode-descriptionForeground);margin:2px 0}
+ .bqtx{font-size:12px;flex:1 1 auto;min-width:0}.bqtx.ok{color:var(--vscode-charts-green,#2ea043)}.bqtx.bad{color:var(--vscode-errorForeground,#c74e39)}.bqtx.wait,.bqtx.muted{color:var(--vscode-descriptionForeground)}
+ `;
+ 
+@@ -80,11 +81,33 @@
+     if(tags.length)c.append(el('div','bqidea',tags.join(' · ')));
+     const t=v.transcript;if(t){const tl=el('div','bqbtns');tl.dataset.k='bqvt:'+v.id;tl.append(el('span','bqtx '+t.tone,t.text));
+       if(t.action){const b=el('button','',d.videoBusy==='t:'+v.id?'Queuing...':t.action==='retry'?'Retry transcript':'Transcribe');b.dataset.k='bqvtrans:'+v.id;b.disabled=!!d.videoBusy;b.onclick=()=>api.postMessage({type:'bqvtrans',id:v.id});tl.append(b)}
++      if(v.canClip){const b=el('button','',d.clipsFor===v.id?'Hide clips':'Clips');b.dataset.k='bqvclips:'+v.id;b.setAttribute('aria-expanded',String(d.clipsFor===v.id));b.onclick=()=>api.postMessage({type:'bqvclips',id:v.id});tl.append(b)}
+       c.append(tl)}
++    if(d.clipsFor===v.id)c.append(bqclips(d));
+     w.append(c);
+   }
+   return out;
+ }
++function bqclips(d){
++  const box=el('div','bqclips');box.dataset.k='bqclips';
++  if(d.clipError)box.append(el('div','bqnote',d.clipError));
++  if(!d.clipsLoaded&&!d.clipError)box.append(el('p','msg','Loading clips...'));
++  if(d.clipsLoaded&&!d.clips.length&&!d.clipsDismissed){const s=el('button','main',d.clipBusy==='suggest'?'Finding clips...':'Suggest clips');s.dataset.k='bqcsuggest';s.disabled=!!d.clipBusy;s.onclick=()=>api.postMessage({type:'bqcsuggest'});box.append(s)}
++  if(d.clipsDismissed)box.append(el('p','msg','All suggestions were dismissed.'));
++  for(const c of d.clips||[]){
++    const r=el('div','bqclip');r.dataset.id=c.id;
++    const m=el('div','bqmeta');m.append(el('span','',c.window));if(c.lower)m.append(el('span','bqpill','Lower confidence'));r.append(m);
++    r.append(el('div','bqh',c.hook),el('div','bqidea','Problem: '+c.problem));if(c.excerpt)r.append(el('q','',c.excerpt));
++    if(c.status==='suggested'){const b=el('div','bqbtns');
++      const y=el('button','main',d.clipBusy==='accept:'+c.id?'Accepting...':'Accept');y.dataset.k='bqcaccept:'+c.id;y.disabled=!!d.clipBusy;y.onclick=()=>api.postMessage({type:'bqcaccept',id:c.id});
++      const n=el('button','',d.clipBusy==='dismiss:'+c.id?'Dismissing...':'Dismiss');n.dataset.k='bqcdismiss:'+c.id;n.disabled=!!d.clipBusy;n.onclick=()=>api.postMessage({type:'bqcdismiss',id:c.id});
++      b.append(y,n);r.append(b)}
++    if(c.media)r.append(el('div','bqtx wait',c.media));
++    box.append(r);
++  }
++  box.append(el('p','bqsub','Adjust a clip window on the phone page.'));
++  return box;
++}
+ function drawBrand(d){
+   const out=[],w=el('div','bqin');out.push(w);
+   if(!d||!d.visible){w.append(el('p','msg','The Brand engine is for the brand\'s approver.'));return out}
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be52/extension/brandwire.js tb-be53/extension/brandwire.js
+--- tb-be52/extension/brandwire.js	2026-12-12 09:07:31.651416800 -0600
++++ tb-be53/extension/brandwire.js	2026-12-12 09:48:52.558583600 -0600
+@@ -181,6 +181,26 @@
+   }
+ }
+ 
++// Clips (BE5.3): GET /videos/:id/clips lists a transcribed video's suggestions; POST /videos/:id/clips asks the AI once
++// (a second press returns the same clips). Accept makes a derived asset plus a clip spec; Dismiss drops it. Adjusting a
++// window stays on the phone page. Same words as the phone page (brandClipsApi.ts).
++const clock = (ms) => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss; };
++const C_STATUS = new Set(['suggested', 'accepted', 'dismissed']);
++const C_PRODUCE = new Set(['spec_only', 'queued', 'cutting', 'cut', 'failed']);
++function cleanClip(c) {
++  if (!c || typeof c !== 'object' || !UUID.test(String(c.id)) || !C_STATUS.has(c.status)) return null;
++  const a = Number(c.start_ms), b = Number(c.end_ms);
++  if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a || a < 0) return null;
++  const produce = C_PRODUCE.has(c.produce_status) ? c.produce_status : '';
++  return {
++    id: c.id, status: c.status, window: clock(a) + ' to ' + clock(b) + ' · ' + Math.round((b - a) / 1000) + 's',
++    hook: str(c.hook, 200), problem: str(c.problem, 300), lower: c.confidence === 'lower', excerpt: str(c.excerpt, 300),
++    media: c.status !== 'accepted' ? '' : produce === 'cut' ? 'Cut and ready to post.' : produce === 'queued' || produce === 'cutting' ? 'Being cut; it is ready within 10 minutes.'
++      : produce === 'failed' ? 'The cut failed. Use the clip spec to cut it by hand.' : 'Needs media: cut it from the clip spec, then upload the cut.',
++  };
++}
++const cleanClips = (r) => (Array.isArray(r && r.clips) ? r.clips : []).slice(0, 20).map(cleanClip).filter(Boolean);
++
+ /** Which buttons can work for a slot (the server is the real gate). */
+ function allowed(slot) {
+   const has = !!slot.item, live = ACTIVE.has(slot.state);
+@@ -192,6 +212,7 @@
+   let ideas = null, ideaError = '', adding = false;
+   let videos = null, videoError = '', videoBusy = '', videoNote = ''; // BE5.1
+   let transcripts = new Map(); // BE5.2: video id -> transcript state
++  let clipsFor = '', clips = null, clipError = '', clipBusy = ''; // BE5.3: the one video whose clips are open
+   const ideaBusy = new Map(); // idea id -> action running
+   const ideaRowNote = new Map(); // idea id -> last message
+   const busy = new Map();    // slot id -> action running
+@@ -268,10 +289,35 @@
+       return 'Transcript queued for "' + v.title + '". It runs within 10 minutes.';
+     });
+   };
++  async function loadClips() {
++    if (!brandId || !clipsFor) return;
++    try { clips = cleanClips(await ent.get('/api/board/brand-engine/videos/' + encodeURIComponent(clipsFor) + '/clips' + q())); clipError = ''; }
++    catch (e) { clipError = why(e); }
++  }
++  /** Open or close one video's clips. Only a transcribed video has clips. */
++  async function toggleClips(id) {
++    if (clipsFor === id) { clipsFor = ''; clips = null; clipError = ''; onChange(); return; }
++    const t = transcripts.get(id);
++    if (!t || t.status !== 'done' || !(videos || []).some((v) => v.id === id)) return;
++    clipsFor = id; clips = null; clipError = ''; onChange();
++    await loadClips(); onChange();
++  }
++  /** One clip action at a time: a double press sends one request. The clips are read again after. */
++  async function onClips(key, fn) {
++    if (clipBusy || !brandId || !clipsFor) return;
++    clipBusy = key; clipError = ''; onChange();
++    try { await fn(); await loadClips(); } catch (e) { clipError = why(e); }
++    finally { clipBusy = ''; onChange(); }
++  }
++  const suggestClips = () => onClips('suggest', () => ent.post('/api/board/brand-engine/videos/' + encodeURIComponent(clipsFor) + '/clips' + q(), {}));
++  const decideClip = (id, action) => {
++    if (!(clips || []).some((c) => c.id === id && c.status === 'suggested')) return undefined;
++    return onClips(action + ':' + id, () => ent.post('/api/board/brand-engine/videos/clips/' + encodeURIComponent(id) + '/' + action + q(), {}));
++  };
+   async function load() {
+     if (loading) return;
+     loading = true; onChange();
+-    try { await loadBrands(); await loadWeek(); await loadIdeas(); await loadVideos(); }
++    try { await loadBrands(); await loadWeek(); await loadIdeas(); await loadVideos(); await loadClips(); }
+     finally { loading = false; onChange(); }
+   }
+   async function poll() {
+@@ -360,7 +406,7 @@
+     const id = String(m.id || '');
+     switch (m.type) {
+       case 'bqlist': return load();
+-      case 'bqbrand': if (brands && brands.some((b) => b.id === id)) { brandId = id; week = null; ideas = null; videos = null; transcripts = new Map(); videoNote = ''; sentBack.clear(); await load(); } return undefined;
++      case 'bqbrand': if (brands && brands.some((b) => b.id === id)) { brandId = id; week = null; ideas = null; videos = null; transcripts = new Map(); videoNote = ''; clipsFor = ''; clips = null; clipError = ''; sentBack.clear(); await load(); } return undefined;
+       case 'bqapprove': return approve(id);
+       case 'bqmove': return move(id);
+       case 'bqskip': return skip(id);
+@@ -371,6 +417,10 @@
+       case 'bqvadd': return addVideos();
+       case 'bqvrec': return linkRecordings();
+       case 'bqvtrans': return transcribe(id);
++      case 'bqvclips': return toggleClips(id);
++      case 'bqcsuggest': return suggestClips();
++      case 'bqcaccept': return decideClip(id, 'accept');
++      case 'bqcdismiss': return decideClip(id, 'dismiss');
+       default: return undefined;
+     }
+   }
+@@ -387,7 +437,8 @@
+       visible, brands, brandId, weekStart: week ? week.weekStart : '', today: week ? week.today : '', todaySlots: today, week: slots,
+       loaded: !!week, loading, listError, note,
+       ideas: (ideas || []).map((i) => ({ ...i, busy: ideaBusy.get(i.id) || '', rowNote: ideaRowNote.get(i.id) || '' })), ideasLoaded: !!ideas, ideaError, adding,
+-      videos: (videos || []).map((v) => ({ ...v, transcript: transcriptLine(transcripts.get(v.id), v) })), videosLoaded: !!videos, videoError, videoBusy, videoNote,
++      videos: (videos || []).map((v) => ({ ...v, transcript: transcriptLine(transcripts.get(v.id), v), canClip: (transcripts.get(v.id) || {}).status === 'done' })), videosLoaded: !!videos, videoError, videoBusy, videoNote,
++      clipsFor, clips: (clips || []).filter((c) => c.status !== 'dismissed'), clipsLoaded: !!clips, clipsDismissed: !!clips && clips.length > 0 && clips.every((c) => c.status === 'dismissed'), clipError, clipBusy,
+       count: today.filter((s) => s.item && (s.state === 'drafted' || s.state === 'ready_for_review')).length,
+     };
+   }
+@@ -395,4 +446,4 @@
+   return { view, handle, poll, dispose: () => timers.clearInterval(timer) };
+ }
+ 
+-module.exports = { createBrand, cleanWeek, cleanSlot, cleanBrands, cleanIdea, ideaNote, cleanVideo, videoLength, cleanTranscript, transcriptLine, centralToIso, centralStamp, centralWhen, allowed };
++module.exports = { createBrand, cleanWeek, cleanSlot, cleanBrands, cleanIdea, ideaNote, cleanVideo, videoLength, cleanTranscript, transcriptLine, cleanClip, centralToIso, centralStamp, centralWhen, allowed };
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be52/extension/extension.js tb-be53/extension/extension.js
+--- tb-be52/extension/extension.js	2026-12-12 09:07:31.651416800 -0600
++++ tb-be53/extension/extension.js	2026-12-12 09:48:52.691430400 -0600
+@@ -478,7 +478,7 @@
+       else if (FULL && m.type === 'stab') await strat.openMove(m.id); // a Strategy move opens (or goes to) its own tab
+       else if (FULL && typeof m.type === 'string' && /^x(list|open|back|cc|demo|ent|bc|ask|tab|brief|all|ticket|l)$/.test(m.type)) await eintake.handle(m); // E-Intake (EI1.3; xl = the EI2 links drawer)
+       else if (FULL && typeof m.type === 'string' && /^mk(list|all|pull|paste|brief|open|link|post|draft|copy|status|sync|ladder)$/.test(m.type)) await market.handle(m); // Marketplace (MK2.5)
+-      else if (FULL && typeof m.type === 'string' && /^bq(list|brand|approve|move|skip|edit|idea|idismiss|iretry|vadd|vrec|vtrans)$/.test(m.type)) await brand.handle(m); // Brand engine (BE2.3; ideas BE3.1; videos BE5.1; transcripts BE5.2)
++      else if (FULL && typeof m.type === 'string' && /^bq(list|brand|approve|move|skip|edit|idea|idismiss|iretry|vadd|vrec|vtrans|vclips|csuggest|caccept|cdismiss)$/.test(m.type)) await brand.handle(m); // Brand engine (BE2.3; ideas BE3.1; videos BE5.1; transcripts BE5.2; clips BE5.3)
+       else if (FULL && typeof m.type === 'string' && /^l(refresh|read|file|close|use|runon|new|edit|save|cancel|delete|undo|fromtab|s(hare|prev|edit|send|retry|cancel|look|forget|withdraw|fix|mine)|g(open|refresh|more|type|read|close|file|copy|add|addpick|addclose|addsettle|pull)|mremove|up(compare|do|keep|restore|close))$/.test(m.type)) await lib.handle(m); // gadd*, mremove: LB4.1 (were missing until 1.46.1); up*: LB4.2; gpull: LB4.4
+       else if (typeof m.type === 'string' && /^w(start|open|remind|cancel|refresh|all)$/.test(m.type)) await worker.handle(m);
+       else if (autopilot && typeof m.type === 'string' && /^ap(arm|digest|toggle|boost)$/.test(m.type)) { await autopilot.handle(m); await refresh(); } // Autopilot strip + row switch

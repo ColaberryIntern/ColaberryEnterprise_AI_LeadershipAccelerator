@@ -18,6 +18,9 @@ const upload = {
   demoSpec: { schema_version: 2 },
   demoBytes: 20,
   demoProblems: [],
+  productDemo: null as string | null,
+  productDemoBytes: 0,
+  productDemoProblems: [] as { path: string | null; problem: string }[],
 };
 
 beforeEach(() => {
@@ -45,7 +48,7 @@ describe('saveRunArtifacts', () => {
   it('supersedes the active version before inserting the next, for both kinds, then marks the run uploaded', async () => {
     runStore.getRun.mockResolvedValue({ id: 'r', project_id: 'p', status: 'building', plan_version: 3 });
     const out = await saveRunArtifacts('r', upload, 2.5);
-    expect(out).toEqual({ duplicate: false, commandCenterVersion: 4, demoVersion: 4 });
+    expect(out).toEqual({ duplicate: false, commandCenterVersion: 4, demoVersion: 4, productDemoVersion: null });
     const sql = sequelize.query.mock.calls.map((c) => String(c[0]));
     expect(sql[0]).toMatch(/SET status = 'superseded'/);
     expect(sql[1]).toMatch(/INSERT INTO platform_build_artifacts/);
@@ -78,6 +81,28 @@ describe('saveRunArtifacts', () => {
     expect(runStore.transitionRun).toHaveBeenCalledWith('r', expect.anything(), 'uploaded', expect.objectContaining({
       errorClass: null,
       errorDetail: 'demo stored with problems: max must be a number',
+    }), { tx: 1 });
+  });
+
+  // 2026-12-11: the third surface. Stored as its own kind, beside the other two, in the same transaction.
+  it('stores the product demo as its own kind when one was uploaded', async () => {
+    runStore.getRun.mockResolvedValue({ id: 'r', project_id: 'p', status: 'building', plan_version: 3 });
+    const out = await saveRunArtifacts('r', { ...upload, productDemo: '<html><body>pd</body></html>', productDemoBytes: 28 }, 1);
+    expect(out.productDemoVersion).toBe(4);
+    const inserts = sequelize.query.mock.calls.filter((c) => String(c[0]).includes('INSERT INTO platform_build_artifacts'));
+    expect(inserts.map((c) => c[1].replacements.kind)).toEqual(['command_center', 'demo', 'product_demo']);
+    expect(JSON.parse(inserts[2][1].replacements.files)).toEqual({ 'product-demo/index.html': '<html><body>pd</body></html>' });
+    expect(runStore.transitionRun).toHaveBeenCalledWith('r', expect.anything(), 'uploaded', expect.objectContaining({ errorDetail: null, errorClass: null }), { tx: 1 });
+  });
+
+  it('a refused product demo is reported, never fails the run, and costs the other two nothing', async () => {
+    runStore.getRun.mockResolvedValue({ id: 'r', project_id: 'p', status: 'building', plan_version: 3 });
+    const out = await saveRunArtifacts('r', {
+      ...upload, productDemoProblems: [{ path: 'product-demo/index.html', problem: 'contains an <img> element' }],
+    }, 1);
+    expect(out).toEqual({ duplicate: false, commandCenterVersion: 4, demoVersion: 4, productDemoVersion: null });
+    expect(runStore.transitionRun).toHaveBeenCalledWith('r', expect.anything(), 'uploaded', expect.objectContaining({
+      errorClass: null, errorDetail: 'product demo not stored: contains an <img> element',
     }), { tx: 1 });
   });
 });

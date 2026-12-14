@@ -83,6 +83,7 @@ import { ensureLeadAttributionColumns } from './db/ensureLeadAttributionColumns'
 import { ensureScholarshipInterviewSchema } from './db/ensureScholarshipInterviewSchema';
 import { ensureWorkLedgerSchema } from './db/ensureWorkLedgerSchema';
 import { ensureExplorerGrowthSchema } from './db/ensureExplorerGrowthSchema';
+import { backfillLastHumanReached } from './db/backfillLastHumanReached';
 import { ensureScheduledEmailStatusWidth } from './db/ensureScheduledEmailStatusWidth';
 import { ensureExplorerKnowledgeDocumentSchema } from './db/ensureExplorerKnowledgeDocumentSchema';
 import { ensurePageEventLeadId } from './db/ensurePageEventLeadId';
@@ -128,6 +129,7 @@ import { ensureGovBidValueSchema } from './db/ensureGovBidValueSchema';
 import { ensureEnterpriseDealValueSchema } from './db/ensureEnterpriseDealValueSchema';
 import { ensureServiceOfferingSchema } from './db/ensureServiceOfferingSchema';
 import { ensureMarketplaceSchema } from './db/ensureMarketplaceSchema';
+import { ensureCommercialOfferSchema } from './db/ensureCommercialOfferSchema';
 import { ensureCaseStudyServiceLinkSchema } from './db/ensureCaseStudyServiceLinkSchema';
 import { ensureCaseStudyExternalImportSchema } from './db/ensureCaseStudyExternalImportSchema';
 import { ensureServiceGapSchema } from './db/ensureServiceGapSchema';
@@ -142,7 +144,7 @@ import { ensureBroadcastClipDecisionSchema } from './db/ensureBroadcastClipDecis
 import { ensureStudioSetupSchema } from './db/ensureStudioSetupSchema';
 import { ensureWeeklyLiveRecapSchema } from './db/ensureWeeklyLiveRecapSchema';
 import { ensureWeeklyLiveSchema } from './db/ensureWeeklyLiveSchema';
-import weeklyLiveRecapRoutes from './routes/weeklyLiveRecapRoutes';
+import weeklyLiveRecapRoutes from './routes/weeklyLiveRecapRoutes'; import { mountBrandContentPublic } from './routes/admin/brandContentMount'; // BE4.1, same line: timerScan pins server.ts line numbers
 import weeklyLivePlanRoutes from './routes/weeklyLivePlanRoutes';
 import weeklyLiveSurveyRoutes from './routes/weeklyLiveSurveyRoutes';
 import { failInterruptedRuns } from './services/weeklyLive/plans/planStore';
@@ -218,6 +220,7 @@ import { ensureHireInterviewSchema } from './db/ensureHireInterviewSchema';
 import { ensureCareerPrepSchema } from './db/ensureCareerPrepSchema';
 import { mountPlacementIntegrations, mountPlacementPublic, startPlacement } from './boot/placementBoot';
 import { ensureProgramRenameFdae } from './db/ensureProgramRenameFdae';
+import { ensureSalesKbEnrollmentCopy } from './db/ensureSalesKbEnrollmentCopy';
 import { startCareerPrep } from './services/careerPrep/boot';
 import { startHireVideoCoach } from './services/hire/hireVideoCoach';
 import { ensureOutcomeMeasurementsSchema } from './db/ensureOutcomeMeasurementsSchema';
@@ -228,6 +231,7 @@ import { ensureMediaLibrarySchema } from './db/ensureMediaLibrarySchema';
 import { ensurePublishingSchema } from './db/ensurePublishingSchema';
 import { ensureMarketingAttributionSchema } from './db/ensureMarketingAttributionSchema';
 import { ensureBrandGovernanceSchema } from './db/ensureBrandGovernanceSchema';
+import { ensureBrandContentSchema } from './db/ensureBrandContentSchema';
 import { ensureChannelAccountSchema } from './db/ensureChannelAccountSchema';
 import { ensureCommsHubSchema } from './db/ensureCommsHubSchema';
 import { startAdmissionsOps } from './boot/admissionsOpsBoot';
@@ -424,7 +428,7 @@ app.use(publicServiceRoutes);
 app.use(publicRoomJoinRoutes);
 
 // Weekly Live recap (Basecamp WL1): admin recap panel + the public recap page data and opt-out.
-app.use(weeklyLiveRecapRoutes);
+app.use(weeklyLiveRecapRoutes); mountBrandContentPublic(app); // BE4.1 email action links: public, token-checked, flag-gated, above adminRoutes. Same line: timerScan pins server.ts line numbers
 app.use(weeklyLivePlanRoutes);
 // Weekly Live class survey (WL5.6): the public guest answer (guest pass) and the deck's word chart (kit token).
 app.use(weeklyLiveSurveyRoutes);
@@ -1062,6 +1066,7 @@ async function ensureSubscriptionSchema() {
     `CREATE INDEX IF NOT EXISTS idx_subscriptions_status ON subscriptions (status)`,
     // Account-credit applied to this checkout's first charge (added 2026-07 with account_credits).
     `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS applied_credit_cents INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS surcharge_cents INTEGER NOT NULL DEFAULT 0`,
     // The standing PaySimple schedule, once one exists (added 2026-08 with recurring
     // billing). NULL means the member is still on manual renewal. This MUST land
     // before or with the deploy that ships the model field: Sequelize selects every
@@ -2709,6 +2714,9 @@ async function start(): Promise<void> {
   // layer (idempotent DDL, additive only). Nothing reads or writes them until the
   // EXPLORER_GROWTH_OS_ENABLED flag is on, which it is not by default.
   await ensureExplorerGrowthSchema();
+  // The Explorer outreach pause rule: fill last_human_reached_at (added just above) from the
+  // stored calls. Idempotent, never throws; see the module header.
+  await backfillLastHumanReached();
   // Widen scheduled_emails.status to 32. The Explorer draft phase writes
   // `explorer_draft_rejected` (23 chars) into a column the model declared VARCHAR(20),
   // where Postgres raises 22001 instead of truncating — which would roll back the
@@ -2842,6 +2850,9 @@ async function start(): Promise<void> {
   // Program rename (2026-11-17): "AI Systems Architect Accelerator" -> "Forward Deployed AI Engineer
   // Accelerator" in forward-facing rows only, backed up first. No-op once converged; never throws.
   await ensureProgramRenameFdae();
+  // Sales KB: the enroll answer said "the current cohort is open now"; the program enrolls in monthly
+  // batches. Exact-sentence replace, no-op once converged; never throws (board request dee9e4c7).
+  await ensureSalesKbEnrollmentCopy();
   await startCareerPrep();
   // Intro-video coaching (OpenAI): registers the transport and re-queues any video whose coaching
   // never landed. Not awaited past the sweep's query; the queue runs in the background.
@@ -2906,6 +2917,9 @@ async function start(): Promise<void> {
   // Versioned per-brand governance rules (T022). Rows, not a column, so an approval given
   // under version N can still be read against what N said after N+1 is published.
   await ensureBrandGovernanceSchema();
+  // Brand Content Engine (BE1.1): 4 additive tables, created whether or not
+  // BRAND_CONTENT_ENGINE_ENABLED is on (empty and harmless when off).
+  await ensureBrandContentSchema();
   // Right after brand governance, because it only touches the brands table: one nullable
   // column carrying the brand's Meta Pixel ID, so tracking is configured per brand rather
   // than pasted per page.
@@ -3858,6 +3872,17 @@ async function start(): Promise<void> {
   // idempotent; every existing row reads as `withdrawn_at IS NULL`, which is today's behaviour.
   // The module swallows its own statement errors, so this await is safe bare.
   await ensureUnsubscribeWithdrawalSchema();
+  // C0.7: what Colaberry SELLS (commercial_offers), kept apart from what Colaberry CAN DO
+  // (service_offerings). Two additive NEW tables; the capability catalog is touched only as a
+  // foreign-key parent. One `status` field on a capability row already drives four live surfaces
+  // at once — the gov-fit prompt, the public /government page, marketplace scoring and the
+  // proposal drafter — and no value of it means "quotable but not a bid capability", so a price
+  // list cannot live there. READ BY NOTHING YET: this creates the store and stops, so it is
+  // revertible without touching a path that serves anyone today. Registered LAST because its
+  // foreign keys name service_offerings, and a key to a table that does not exist yet is a boot
+  // error rather than a no-op. The module swallows its own statement errors, so this await is
+  // safe bare.
+  await ensureCommercialOfferSchema();
 
   // Run campaign seeding in background — it may make slow external API calls (GHL)
   // that should not block server startup

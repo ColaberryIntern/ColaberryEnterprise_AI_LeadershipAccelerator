@@ -85,7 +85,8 @@ const SRC = path.resolve(__dirname, '../..');
  */
 const BASELINE = {
   // ── ADVERTISING, still open. Outside this component's ownership (see ADVERTISING_STILL_OPEN).
-  'controllers/salesHubCoryController.ts': [1, 'ADVERTISING: "free Open House" in the fact sheet Cory writes sales replies from'],
+  // 'controllers/salesHubCoryController.ts' went to zero 2026-12-13: the fact sheet moved to
+  // services/salesHubPinnedFacts.ts and says "no cost and no card needed" instead.
   // C95 (2026-10-30): data/announcementWeek0.ts (5) and data/claudeStudios/weeks00to04.ts (2) went to zero.
   'data/weekBlueprints.ts': [2, 'ADVERTISING-ADJACENT: two internal tier notes in Week 0 generation prompts (the week title was fixed in C95)'],
   'seeds/seedColdOutboundCampaign.ts': [1, 'ADVERTISING: "a free, no-commitment tool" in cold-outbound generation instructions'],
@@ -264,7 +265,6 @@ const ADVERTISING_STILL_OPEN = [
   // 'controllers/enrollmentController.ts' was here until 2026-10-12. Its two advertising
   // response messages were removed; the two occurrences left are INTERNAL, so the path
   // belongs in the baseline but no longer on this list.
-  'controllers/salesHubCoryController.ts',
   // data/announcementWeek0.ts, data/claudeStudios/weeks00to04.ts and data/weekBlueprints.ts were here until
   // 2026-10-30 (C95). The first two went to zero; the two left in weekBlueprints are internal prompt notes.
   'seeds/seedColdOutboundCampaign.ts',

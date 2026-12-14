@@ -1,7 +1,7 @@
 jest.mock('../../../ops/basecampClient', () => ({ bcGet: jest.fn(), bcGetAll: jest.fn(), bcPost: jest.fn(), bcUploadAttachment: jest.fn(), bcUploadAttachmentStream: jest.fn() }));
 
 import { bcGet, bcGetAll, bcPost } from '../../../ops/basecampClient';
-import { findOrCreateTodo, liveTarget, personSgid } from '../handoffBasecamp';
+import { contentAssignees, findOrCreateTodo, findOrCreateTodoWith, findTodoByTitle, listComments, liveTarget, personSgid } from '../handoffBasecamp';
 
 /** WL9.4 Basecamp side: never a second to-do for one class, and a wrong person id never posts silently. */
 const T = { bucket: 49210714, list: 10496600129, assignee: 53082893, mentions: [47335940] };
@@ -31,6 +31,62 @@ describe('findOrCreateTodo', () => {
     getAll.mockRejectedValue(new Error('Basecamp 503'));
     await expect(findOrCreateTodo(T, TITLE, '2026-12-02')).rejects.toThrow('503');
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+/** WL9.6: the content work order needs its own description and two assignees, under the same no-duplicate rule. */
+describe('findOrCreateTodoWith', () => {
+  const CONTENT = 'Weekly Live content Nov 30, 2026: long video, Shorts, quote cards and LinkedIn post';
+  const p = { title: CONTENT, due: '2026-12-07', description: '<div>work order</div>', assigneeIds: [53082893, 47335940] };
+
+  it('creates one with both assignees, the description and the due date', async () => {
+    getAll.mockResolvedValue([]);
+    post.mockResolvedValue({ id: 9, content: CONTENT });
+    expect(await findOrCreateTodoWith(T, p)).toEqual({ id: 9, created: true });
+    expect(post).toHaveBeenCalledWith('/buckets/49210714/todolists/10496600129/todos.json', {
+      content: CONTENT, description: '<div>work order</div>', assignee_ids: [53082893, 47335940], notify: true, due_on: '2026-12-07',
+    });
+  });
+
+  it('adopts the one made by hand instead of making a second', async () => {
+    getAll.mockImplementation(async (u: string) => (u.includes('completed=true') ? [] : [{ id: 10588760451, content: CONTENT }]));
+    expect(await findOrCreateTodoWith(T, p)).toEqual({ id: 10588760451, created: false });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('does not confuse the content to-do with the video to-do in the same list', async () => {
+    getAll.mockImplementation(async (u: string) => (u.includes('completed=true') ? [] : [{ id: 777, content: TITLE }]));
+    post.mockResolvedValue({ id: 9 });
+    expect(await findOrCreateTodoWith(T, p)).toEqual({ id: 9, created: true });
+  });
+});
+
+describe('contentAssignees', () => {
+  it('is the assignee plus everyone mentioned', () => {
+    expect(contentAssignees(T)).toEqual([53082893, 47335940]);
+  });
+  it('drops a repeat, so Basecamp is never sent the same person twice', () => {
+    expect(contentAssignees({ ...T, mentions: [53082893, 47335940] })).toEqual([53082893, 47335940]);
+  });
+  it('survives no assignee at all', () => {
+    expect(contentAssignees({ ...T, assignee: null })).toEqual([47335940]);
+  });
+});
+
+describe('findTodoByTitle and listComments', () => {
+  it('finds a done to-do and creates nothing', async () => {
+    getAll.mockImplementation(async (u: string) => (u.includes('completed=true') ? [{ id: 42, content: ' X ' }] : []));
+    expect(await findTodoByTitle(T, 'X')).toBe(42);
+    expect(post).not.toHaveBeenCalled();
+  });
+  it('returns null rather than throwing when nothing matches', async () => {
+    getAll.mockResolvedValue([{ id: 1, content: 'something else' }]);
+    expect(await findTodoByTitle(T, 'X')).toBeNull();
+  });
+  it('reads a to-do\'s comments from the recording endpoint', async () => {
+    getAll.mockResolvedValue([{ id: 3, content: '<div>hi</div>' }]);
+    expect(await listComments(T, 4242)).toEqual([{ id: 3, content: '<div>hi</div>' }]);
+    expect(getAll).toHaveBeenCalledWith('/buckets/49210714/recordings/4242/comments.json');
   });
 });
 

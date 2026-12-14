@@ -9,7 +9,8 @@ import { sequelize } from '../config/database';
  *
  *   platform_build_runs       one row per build attempt. The state machine the runner moves
  *                             through (queued -> dispatched -> building -> uploaded | failed).
- *   platform_build_artifacts  one row per built version of one kind (command_center | demo).
+ *   platform_build_artifacts  one row per built version of one kind (command_center | demo |
+ *                             product_demo, the last added 2026-12-11).
  *                             Exactly one ACTIVE row per (project, kind), enforced by a partial
  *                             unique index rather than by application code, so two concurrent
  *                             uploads can never both win. Versions are never deleted: L13.2's
@@ -55,7 +56,7 @@ const STATEMENTS: ReadonlyArray<string> = [
   `CREATE TABLE IF NOT EXISTS platform_build_artifacts (
      id UUID PRIMARY KEY,
      project_id UUID NOT NULL,
-     kind TEXT NOT NULL CHECK (kind IN ('command_center','demo')),
+     kind TEXT NOT NULL CHECK (kind IN ('command_center','demo','product_demo')),
      version INTEGER NOT NULL,
      run_id UUID,
      plan_version INTEGER,
@@ -69,6 +70,25 @@ const STATEMENTS: ReadonlyArray<string> = [
      ON platform_build_artifacts (project_id, kind, version)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_platform_build_artifacts_active
      ON platform_build_artifacts (project_id, kind) WHERE status = 'active'`,
+  /*
+   * 2026-12-11: a third kind, `product_demo` (STORY-950). CREATE TABLE IF NOT EXISTS above does not
+   * touch a table that already exists, so the existing CHECK is widened here. Additive only: every
+   * row that was valid stays valid. Guarded on the constraint's current text, so it runs once and
+   * every later boot is a no-op.
+   */
+  `DO $$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM pg_constraint
+        WHERE conname = 'platform_build_artifacts_kind_check'
+          AND conrelid = 'platform_build_artifacts'::regclass
+          AND pg_get_constraintdef(oid) NOT LIKE '%product_demo%'
+     ) THEN
+       ALTER TABLE platform_build_artifacts DROP CONSTRAINT platform_build_artifacts_kind_check;
+       ALTER TABLE platform_build_artifacts ADD CONSTRAINT platform_build_artifacts_kind_check
+         CHECK (kind IN ('command_center','demo','product_demo'));
+     END IF;
+   END $$`,
 ];
 
 export class PlatformBuildSchemaError extends Error {

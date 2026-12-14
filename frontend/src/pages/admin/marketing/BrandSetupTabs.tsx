@@ -22,9 +22,11 @@ export interface BrandSetupTabsProps {
    */
   counts: { channels: number; approvals: number; domains: number | null; campaigns: number };
   onGo: (tab: BrandTabKey) => void;
+  /** Tabs not to draw, e.g. 'program' for a brand with no content program. */
+  hidden?: readonly BrandTabKey[];
 }
 
-export default function BrandSetupTabs({ active, counts, onGo }: BrandSetupTabsProps) {
+export default function BrandSetupTabs({ active, counts, onGo, hidden = [] }: BrandSetupTabsProps) {
   const countFor = (key: BrandTabKey): number | null => {
     if (key === 'channels') return counts.channels;
     if (key === 'approvals') return counts.approvals;
@@ -35,7 +37,7 @@ export default function BrandSetupTabs({ active, counts, onGo }: BrandSetupTabsP
 
   return (
     <ul className="nav nav-tabs px-3" data-testid="brand-setup-tabs">
-      {BRAND_TABS.map((t) => {
+      {BRAND_TABS.filter((t) => !hidden.includes(t.key)).map((t) => {
         const n = countFor(t.key);
         return (
           <li className="nav-item" key={t.key}>

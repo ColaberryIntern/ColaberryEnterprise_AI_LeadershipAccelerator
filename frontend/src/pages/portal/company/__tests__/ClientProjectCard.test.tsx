@@ -34,14 +34,13 @@ const base = { message: 'Words.', commandCenterUrl: null, demoUrl: null, linkExp
 const links = () => [...container.querySelectorAll('a')].map((a) => [a.textContent?.trim(), a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')]);
 
 describe('ClientProjectCard', () => {
-  it('ready: the title, the message, and both buttons opening in a new tab', async () => {
+  it('ready: the title, the message, and one button, Open my demo, opening in a new tab (no Command Center for the client)', async () => {
     mockGet.mockResolvedValue({ ...base, state: 'ready', commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/' });
     await render();
     expect(container.textContent).toContain(CLIENT_PROJECT_TITLE);
     expect(container.textContent).toContain('Words.');
     expect(links()).toEqual([
-      ['Open Command Center', 'https://x/cc/', '_blank', 'noopener noreferrer'],
-      ['Open demo', 'https://x/cc/demo/', '_blank', 'noopener noreferrer'],
+      ['Open my demo', 'https://x/cc/demo/', '_blank', 'noopener noreferrer'],
     ]);
   });
 

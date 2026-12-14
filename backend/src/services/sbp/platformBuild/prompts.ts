@@ -27,7 +27,11 @@ import type { BuildPlan } from '../planContract';
 import type { Schedule } from '../buildSchedule';
 import { commandCenterPrompt } from '../commandCenterStory';
 import { connectedDemoPrompt } from '../connectedDemoStory';
-import { PLATFORM_BUILD_MAX_CC_BYTES, PLATFORM_BUILD_MAX_DEMO_BYTES } from './uploadContract';
+import { productDemoPrompt } from '../productDemoStory';
+import {
+  PLATFORM_BUILD_MAX_CC_BYTES, PLATFORM_BUILD_MAX_DEMO_BYTES, PLATFORM_BUILD_MAX_PRODUCT_DEMO_BYTES,
+  PRODUCT_DEMO_UPLOAD_PATH,
+} from './uploadContract';
 
 /** The agent's last line when it believes it is finished. The runner checks for it. */
 export const PLATFORM_BUILD_DONE = 'PLATFORM_BUILD_DONE';
@@ -133,5 +137,89 @@ export function platformDemoPrompt(plan: BuildPlan, opts: { setupRetired?: boole
     '---',
     '',
     connectedDemoPrompt(plan),
+  ].join('\n');
+}
+
+/**
+ * Brief 3: the Product Demo (STORY-950). Writes `product-demo/index.html` only. 2026-12-11.
+ *
+ * Ali, 11 Dec: the intake should produce "your Command Center, your Customer and Mgmt Demo".
+ * Until now only a student's build had this brief; a client intake got the first two surfaces.
+ *
+ * Two places where the student brief has to be overruled here, and why:
+ *   - Links. The student brief links `command-center/index.html` and `demo/index.html`, which is
+ *     right in a repository and 404s on this surface. So the PATHS are overruled: `../demo/` and
+ *     `../`. Both surfaces are linked.
+ *
+ *     REVERSED 2026-12-12. This bullet used to forbid the Command Center link outright, citing
+ *     Ali on 29 Nov and 11 Dec that a client is shown the demo but never the Command Center. He
+ *     reversed it after the first enterprise run: "yes link the command center too". The old rule
+ *     also contradicted `PRODUCT_DEMO_ACCEPTANCE`, which requires BOTH links, so the platform
+ *     path was shipping a page that could not satisfy its own graded criterion whichever way the
+ *     rule went.
+ *
+ *     NOT THE SAME RULE AS THE DEMO BRIEF'S, which stays. That one forbids
+ *     `app.command_center_href` because the connected demo is served at
+ *     `/api/public/demo/:token`, unauthenticated, where the link resolves to nothing: a broken
+ *     door, not a closed one. This page is served inside the project's own base, where
+ *     `resolveServePath('')` returns the Command Center, so `../` genuinely opens it. The two
+ *     decisions look alike and rest on different ground; only the audience one was Ali's to
+ *     reverse.
+ *   - Colors. The plan carries no brand colors for an intake, so the brief cannot ask for the
+ *     client's real ones without inviting a guess. Inside the product it uses one calm palette
+ *     of its own; the chrome around it is the Colaberry Enterprise blue, never the training red.
+ *
+ * WHAT THE FIRST ENTERPRISE RUN EXPOSED, 2026-12-12. Three defects, all of them this brief's or
+ * the story brief's, none of them the runner disobeying:
+ *   - The plan carried no `form_factor`, so the brief said "Not established" and nothing told the
+ *     runner to print that. The deck never said what was being built. Fixed in
+ *     `stagedGeneration` (the field is now asked for and carried) and in `productDemoStory`
+ *     (both the decided and the undecided case now have to appear on the first screen).
+ *   - The brief listed 14 story titles as "one walkthrough for each place a person works" for a
+ *     plan with 5 screens, and required no interactivity beyond Back and Next. The deck mentioned
+ *     three of the five screens zero times and could not be navigated. Fixed by grouping on
+ *     `workspace.ref` and requiring named per-screen navigation.
+ *   - The brief asked for "our wordmark" and supplied none, so the runner invented a mark and put
+ *     it beside the Colaberry name. Fixed by shipping the real geometry in the brief and refusing
+ *     the upload without it.
+ *
+ * The fourth thing Ali reported, the demo-only link, was his own earlier rule rather than a
+ * defect, so it was asked rather than changed. He reversed it the same day; see the Links bullet.
+ */
+export function platformProductDemoPrompt(plan: BuildPlan, opts: { setupRetired?: boolean } = {}): string {
+  return [
+    '# PLATFORM BUILD MODE: read this block first',
+    '',
+    ...SHARED_RULES,
+    ...(opts.setupRetired ? RETIRED_RULES : []),
+    '- The Command Center and the demo are already built beside you. Read `command-center/data-model.json` '
+      + 'and `demo/demo-spec.json` for the screens and sample data, so all three tell the same story.',
+    `- Your only output is \`${PRODUCT_DEMO_UPLOAD_PATH}\`: ONE self-contained HTML file with its CSS and `
+      + 'JavaScript inline. No other file, and no `<img>` element anywhere: draw every picture as inline SVG. '
+      + 'The platform refuses a page with an `<img>` in it.',
+    `- Keep it under ${Math.floor(PLATFORM_BUILD_MAX_PRODUCT_DEMO_BYTES / 1000) - 20} KB. The platform refuses a product demo over `
+      + `${PLATFORM_BUILD_MAX_PRODUCT_DEMO_BYTES.toLocaleString('en-US')} bytes. Check the file size before you finish.`,
+    '- Links: this page is served at `product-demo/`, beside the demo and below the Command Center. '
+      + 'Link to BOTH, each in a new tab: the demo as `../demo/`, and the Command Center as `../`. '
+      + 'Those are the paths that work here; the brief below names repository paths '
+      + '(`command-center/index.html`, `demo/index.html`) which would 404 on this surface. Use '
+      + 'these paths on the TWO SCREENS the brief requires for them, and reproduce neither surface.',
+    '- The two screens for the other surfaces are REQUIRED, not optional. The brief below says what '
+      + 'each must tell a client. A deck that links them without explaining them is the defect this '
+      + 'rule exists to stop: on 2026-12-12 a client-facing deck carried one `../demo/` href and the '
+      + 'words "Command Center" zero times.',
+    '- Colors: the plan names no brand colors for this client, so do not guess theirs. Inside the product '
+      + 'screens use one calm, professional palette of your own. The presentation around them is Colaberry '
+      + 'Enterprise: accent `#2E6A86`, never the training red. Name the client in plain text only.',
+    '- Our mark: the brief below gives you the Colaberry Enterprise lockup as inline SVG. Paste it '
+      + 'in and draw no mark of your own. **The platform refuses a product demo that does not '
+      + 'contain that exact geometry**, so an approximation fails the upload rather than shipping.',
+    '- Present it as slides a person steps through (arrow keys and buttons), one idea per slide, with a '
+      + 'slide counter. It must also print one slide per landscape page, as the brief below explains.',
+    `- When the page is complete, end with this exact line on its own: ${PLATFORM_BUILD_DONE}`,
+    '',
+    '---',
+    '',
+    productDemoPrompt(plan),
   ].join('\n');
 }

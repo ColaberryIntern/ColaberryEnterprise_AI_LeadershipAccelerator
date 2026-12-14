@@ -55,8 +55,8 @@ export function usePickCard(d: ConversationDeps, ask: (text: string) => void): (
   return useCallback((card: OptionCard) => {
     const [kind, value] = split(card.id);
     if (kind === ADD_ID) { d.setForm({ mode: 'add' }); d.push(cora(ASK_ADD)); return; }
-    if (kind === CREATE_ID) { d.push(cora('What kind of interview should I make?'), cards('Interview type', typeCards())); return; }
-    if (kind === 'type') { d.setForm({ mode: 'practice', type: value as InterviewType }); d.push(cora('What role is it for?')); return; }
+    if (kind === CREATE_ID) { d.push(cora('What kind of interview do you want to practice?'), cards('Interview type', typeCards())); return; }
+    if (kind === 'type') { d.setForm({ mode: 'practice', type: value as InterviewType }); d.push(cora('What role is it for? Paste the job posting too, and your questions will come from it.')); return; }
     if (kind === 'plan' && value === 'custom') { d.push(cora('How long?'), cards('Session length', minuteCards())); return; }
     if (kind === 'plan') { void d.makePlan(value as PrepPlan['kind']); return; }
     if (kind === 'min') {

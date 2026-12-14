@@ -9,6 +9,7 @@ import ClosingCtaV5 from '../../components/publicV2/ClosingCtaV5';
 // carried across, since a dead import is one more thing a reader has to rule out.
 import { DemoPilotSection } from './homeV2Sections';
 import { ThreeServicesSection } from './homeV2Bands';
+import TwoWaysToGrow from './TwoWaysToGrow';
 import './homeV2.css';
 import '../../components/publicV2/heroV8.css';
 import '../../components/publicV2/engineModel.css';
@@ -38,13 +39,17 @@ function HomeV2(): React.ReactElement {
         title="We build, guide and train your company into AI."
         description={
           'A custom application designed around your business, or workflows that automate ' +
-          'your processes inside the systems you already run. We find where the ROI is, ' +
-          'prove it with a demo pilot, then keep going department by department.'
+          'the way your teams work. We find where the ROI is, prove it with a pilot, then keep ' +
+          'going department by department. The value each win returns can help pay for the next.'
         }
       />
 
       {/* 1 ─────────────────────────────────────────────────────────── hero ── */}
       <HeroV8 />
+
+      {/* 1b ── two ways to grow (2026-12-13): fund the next step from value, or from a
+          budget. Optional by design; see TwoWaysToGrow.tsx. */}
+      <TwoWaysToGrow />
 
       {/*
         THE OPERATING MODEL, MOVED UP. It used to sit below the goal chooser,
@@ -217,7 +222,17 @@ function HomeV2(): React.ReactElement {
             rather than showing an unlicensed surface.
           */}
           <figure className="cbv2-plat5__fig">
-            {canShow('surface.readiness.rollup', ROUTE) ? (
+            {/* 2026-12-13 (Ali): show the client's AI project page, with a booked meeting and the
+                demo as a card, instead of the readiness dashboard. Fictional company, sample data. */}
+            {canShow('surface.client.project', ROUTE) ? (
+              <img
+                className="cbv2-shot"
+                src="/site-v2/shot-client-project.png"
+                alt="A client's AI project page for a sample company: the demo as a preview card, a booked meeting with Business Development, where the project stands, and the process they described."
+                loading="lazy"
+                decoding="async"
+              />
+            ) : canShow('surface.readiness.rollup', ROUTE) ? (
               <img
                 className="cbv2-shot"
                 src="/site-v2/shot-hero-dashboard.png"
@@ -236,7 +251,11 @@ function HomeV2(): React.ReactElement {
             )}
             <figcaption className="cbv2-cap">
               <SampleBadge />
-              <span>The company view, before your own work replaces it.</span>
+              <span>
+                {canShow('surface.client.project', ROUTE)
+                  ? 'Your AI project page: your demo, your meeting, and where it stands.'
+                  : 'The company view, before your own work replaces it.'}
+              </span>
             </figcaption>
           </figure>
         </div>

@@ -22,6 +22,8 @@
  */
 import { COMMAND_CENTER_STORY_ID } from './commandCenterStory';
 import { connectedDemoForPublish, connectedDemoMaterializedFor } from './connectedDemoFlag';
+import { productDemoForPublish } from './productDemoFlag';
+import { threeSurfacesEnabledFor } from './threeSurfaceFlag';
 import type { SetupMode } from './planStore';
 
 interface SetupFacts { hasRow: boolean; hasRun: boolean; isDomain: boolean }
@@ -67,13 +69,45 @@ export async function setupStoriesRetiredFor(projectId: string | null | undefine
   return f !== null && f.hasRun && !f.hasRow && !f.isDomain;
 }
 
-export interface PublishSetup { setupRetired: boolean; connectedDemo: boolean }
+export interface PublishSetup {
+  setupRetired: boolean;
+  connectedDemo: boolean;
+  productDemo: boolean;
+  threeSurfaces: boolean;
+}
 
-/** WRITE: what this publish should render and materialize. Resolved once per publish. */
+/**
+ * WRITE: what this publish should render and materialize. Resolved once per publish.
+ *
+ * ## Why all three surface answers are resolved HERE
+ *
+ * `connectedDemo` was resolved once and threaded down because asking twice can
+ * answer differently between the render and the materialize, leaving a doc with
+ * no task or a task with no doc. `productDemo` and `threeSurfaces` carry exactly
+ * the same hazard and were simply never asked at all: nothing on the publish path
+ * read either flag, so `SBP_PRODUCT_DEMO` and `SBP_THREE_SURFACES` could be set to
+ * anything and a new build was unaffected. STORY-950 has never appeared on a board
+ * in production, and that is the reason.
+ *
+ * `productDemo` deliberately gets no `setupRetired` branch. That branch exists for
+ * `connectedDemo` because STORY-900 is a setup story and retiring setup must not
+ * mint a new one; STORY-950 is not a setup story, so `productDemoForPublish`'s own
+ * "enabled OR already materialized" rule is the whole answer.
+ *
+ * `threeSurfaces` is pure and takes no row lookup, by the explicit design argument
+ * in `threeSurfaceFlag.ts`: a row is not evidence of a shape, and inferring one
+ * from the other is how a build gets briefed for three surfaces while its board row
+ * describes one.
+ */
 export async function setupForPublish(
   projectId: string,
   enrollmentId: string | null | undefined,
-  settings: { platformBuild: boolean; connectedDemo: string | null | undefined },
+  settings: {
+    platformBuild: boolean;
+    connectedDemo: string | null | undefined;
+    productDemo: string | null | undefined;
+    threeSurfaces: string | null | undefined;
+  },
 ): Promise<PublishSetup> {
   const f = await softFacts(projectId);
   const setupRetired = f !== null && !f.hasRow && !f.isDomain && (settings.platformBuild || f.hasRun);
@@ -83,6 +117,8 @@ export async function setupForPublish(
     connectedDemo: setupRetired
       ? await connectedDemoMaterializedFor(projectId)
       : await connectedDemoForPublish(projectId, enrollmentId, settings.connectedDemo),
+    productDemo: await productDemoForPublish(projectId, enrollmentId, settings.productDemo),
+    threeSurfaces: threeSurfacesEnabledFor(enrollmentId, settings.threeSurfaces),
   };
 }
 

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ClientLayout, { TRAINING_HOME } from './ClientLayout';
+import DemoPreview from './portal/DemoPreview';
 import { card, h2, muted, pillBtn, sub, inputStyle } from '../portal/company/companyUi';
 import { getOrgClientOverview, OrgClientOverview, ClientStep, inviteMembers } from '../../services/orgApi';
 
@@ -110,7 +111,8 @@ const ClientPage: React.FC = () => {
   }
 
   const { client, demo, meeting, steps } = o;
-  const ready = demo.state === 'ready' && (demo.commandCenterUrl || demo.demoUrl);
+  // 2026-12-11: the client sees only their demo; the Command Center stays on the admin page.
+  const ready = demo.state === 'ready' && demo.demoUrl;
   return (
     <ClientLayout company={client.company}>
       <div data-testid="client-page" style={{ display: 'grid', gap: 'var(--space-6)' }}>
@@ -122,13 +124,10 @@ const ClientPage: React.FC = () => {
 
         <div style={grid}>
           <section data-testid="client-demo" style={{ ...card, borderTop: '4px solid var(--brand-accent)' }} aria-labelledby="cp-demo">
-            <h2 id="cp-demo" style={h2}>Your Command Center and demo</h2>
+            <h2 id="cp-demo" style={h2}>Your demo</h2>
             <p style={{ ...muted, marginBottom: ready ? 'var(--space-4)' : 0 }}>{demo.message}</p>
-            {ready ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
-                {demo.commandCenterUrl ? <a href={demo.commandCenterUrl} target="_blank" rel="noopener noreferrer" style={linkBtn}>Open Command Center</a> : null}
-                {demo.demoUrl ? <a href={demo.demoUrl} target="_blank" rel="noopener noreferrer" style={lineBtn}>Open demo</a> : null}
-              </div>
+            {ready && demo.demoUrl ? (
+              <DemoPreview url={demo.demoUrl} />
             ) : null}
           </section>
 

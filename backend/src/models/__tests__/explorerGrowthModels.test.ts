@@ -40,6 +40,8 @@ const PROFILE_ATTRS = [
   'last_call_reached',
   'last_call_outcome',
   'last_call_caller',
+  // The pause rule: newest reached call by Rose or Taiwo.
+  'last_human_reached_at',
   'scores_computed_at',
   'created_at',
   'updated_at',

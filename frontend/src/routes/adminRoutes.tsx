@@ -12,6 +12,7 @@ const AdmissionsOpsLayout = lazy(() => import('../pages/admin/admissionsOps/Admi
 const VoiceStudioLayout = lazy(() => import('../components/admin/voiceStudio/VoiceStudioLayout'));
 const PlatformOperationsLayout = lazy(() => import('../pages/admin/system/operations/PlatformOperationsLayout'));
 const OperationsFleetTab = lazy(() => import('../pages/admin/system/operations/FleetTab'));
+const OperationsFailuresTab = lazy(() => import('../pages/admin/system/operations/FailuresTab'));
 const CommsHubTodayTab = lazy(() => import('../components/admin/commsHub/TodayTab'));
 const CommsHubEventsTab = lazy(() => import('../components/admin/commsHub/EventsTab'));
 const CommsHubComposeTab = lazy(() => import('../components/admin/commsHub/ComposeTab'));
@@ -105,6 +106,8 @@ const MarketingShell = lazy(() => import('../pages/admin/marketing/MarketingShel
 const AdminMarketingOverviewPage = lazy(() => import('../pages/admin/marketing/AdminMarketingOverviewPage'));
 const AdminMarketingPerformancePage = lazy(() => import('../pages/admin/marketing/AdminMarketingPerformancePage'));
 const AdminBrandsPage = lazy(() => import('../pages/admin/marketing/AdminBrandsPage'));
+const AdminBrandEnginePage = lazy(() => import('../pages/admin/marketing/brandEngine/AdminBrandEnginePage'));
+const AdminBrandProducerPage = lazy(() => import('../pages/admin/marketing/brandEngine/AdminBrandProducerPage'));
 const AdminMediaLibraryPage = lazy(() => import('../pages/admin/marketing/library/AdminMediaLibraryPage'));
 const AdminMarketingCalendarPage = lazy(() => import('../pages/admin/marketing/AdminMarketingCalendarPage'));
 const AdminContentComposerPage = lazy(() => import('../pages/admin/marketing/composer/AdminContentComposerPage'));
@@ -129,6 +132,10 @@ const AdminFactoryCommandCenterPage = lazy(() => import('../pages/admin/AdminFac
 const AdminGovOpportunitiesPage = lazy(() => import('../pages/admin/AdminGovOpportunitiesPage'));
 const AdminGovQualificationPage = lazy(() => import('../pages/admin/AdminGovQualificationPage'));
 const AdminGovServicesPage = lazy(() => import('../pages/admin/AdminGovServicesPage'));
+// What we SELL (price list), as against what we CAN DO (Our Services, the line above). Its own page
+// because the two answer different questions and because AdminGovServicesPage is already near the
+// 500-line ceiling.
+const AdminOfferCatalogPage = lazy(() => import('../pages/admin/AdminOfferCatalogPage'));
 const AdminGovSectionPage = lazy(() => import('../pages/admin/AdminGovSectionPage')); // GV2.2
 const AdminCaseStudyDetailPage = lazy(() => import('../pages/admin/AdminCaseStudyDetailPage'));
 const InboxCOSPage = lazy(() => import('../pages/admin/inbox/InboxCOSPage'));
@@ -235,12 +242,12 @@ const adminRoutes = (
         <Route path="/admin/placement/inboxes" element={<CareerDeskPage />} />
         <Route path="/admin/placement/bookings" element={<CareerDeskPage />} />
         <Route path="/admin/placement/fees" element={<CareerDeskPage />} />
-        {/* Platform Operations (/admin/system/operations). Layout plus child routes, the same
-            shape as Comms Hub below, so a refresh keeps the tab. Seven tabs are designed;
-            Fleet is the one that is built, and the strip says so rather than linking to six
-            empty screens. Section is 'system', derived from the NavLink in adminNav.ts. */}
+        {/* Platform Operations: layout plus child routes (like Comms Hub) so a refresh keeps the tab. Of seven
+            designed tabs, Fleet and Failures (read-only) are built; the strip greys the rest rather than linking
+            to empty screens. Section is 'system', derived from the NavLink in adminNav.ts. */}
         <Route path="/admin/system/operations" element={<PlatformOperationsLayout />}>
           <Route index element={<OperationsFleetTab />} />
+          <Route path="failures" element={<OperationsFailuresTab />} />
         </Route>
         {/* Admissions & Ops (AO1.4): one layout route; the 16 screens are child routes from their own module. */}
         <Route path="/admin/admissions-ops" element={<AdmissionsOpsLayout />}>{admissionsOpsChildRoutes()}</Route>
@@ -397,6 +404,10 @@ const adminRoutes = (
               bookmarks, it is where the LinkedIn OAuth callback returns the browser, and the
               redirect preserves that callback's query string. */}
           <Route path="/admin/marketing/brands" element={<AdminBrandsPage />} />
+          {/* Brand engine approval page (BE2.2): phone first, ?brand=<id>. Its API answers 404 until the engine is switched on. */}
+          <Route path="/admin/marketing/brand-engine" element={<AdminBrandEnginePage />} />
+          {/* Producer page (BE6.2): the brand's released video briefs and master upload. Same brands section as above. */}
+          <Route path="/admin/marketing/brand-engine/producer" element={<AdminBrandProducerPage />} />
           {/* Campaign 360 (spec section 4). Deliberately the SAME component as /admin/campaigns/:id -
               the detail page already carries the tabs the spec describes, and a second page would
               be the duplicate destination the spec forbids. The marketing path exists so the IA
@@ -455,6 +466,7 @@ const adminRoutes = (
         <Route path="/admin/gov-opportunities" element={<AdminGovOpportunitiesPage />} />
         <Route path="/admin/gov-qualification" element={<AdminGovQualificationPage />} />
         <Route path="/admin/gov-services" element={<AdminGovServicesPage />} />
+        <Route path="/admin/offer-catalog" element={<AdminOfferCatalogPage />} />
         <Route path="/admin/my-gov-contracts" element={<AdminGovSectionPage />} />
         {/* Gov Dossier moved onto Our Services (16 Nov 2026); old links land on its section there. */}
         <Route path="/admin/gov-dossier" element={<Navigate to="/admin/gov-services#dossier" replace />} />

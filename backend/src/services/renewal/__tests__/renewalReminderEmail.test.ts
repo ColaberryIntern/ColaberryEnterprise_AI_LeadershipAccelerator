@@ -7,7 +7,10 @@
 import {
   renderRenewalReminderEmail, renewalSubject, urgencyWord, firstName, formatMoney, formatPeriodEnd,
 } from '../renewalReminderEmail';
-import { validateRenewalEmailStyle, findStyleViolations } from '../renewalReminderStyle';
+import {
+  validateRenewalEmailStyle, findStyleViolations, hasBrandedSignature,
+} from '../renewalReminderStyle';
+import { ALI_IDENTITY, ALI_TAGLINE_LINES, aliSignatureText } from '../../../config/aliSignature';
 
 const LINK = 'https://sandbox.paysimple.com/checkout/abc123XYZ';
 
@@ -40,10 +43,54 @@ describe('outbound style rules', () => {
 
   test('carries the branded signature in both bodies, exactly once', () => {
     const m = r();
-    expect(m.text).toContain('200 Chisholm Place, Suite 200');
-    expect(m.html).toContain('200 Chisholm Place, Suite 200');
+    // The canonical block, not a copy of it. Typed-out signatures here had drifted
+    // three ways from the one Ali approved before this assertion existed.
+    expect(m.text).toContain(aliSignatureText('letter'));
+    expect(m.html).toContain(ALI_IDENTITY.title);
+    expect(m.html).toContain(ALI_TAGLINE_LINES[0]);
     expect((m.text.match(/Ali Muwwakkil/g) || []).length).toBe(1);
     expect((m.html.match(/Ali Muwwakkil/g) || []).length).toBe(1);
+  });
+
+  test('carries the approved title, never the one retired on 2026-11-17', () => {
+    // The title is read from the canonical module rather than typed out. The exact
+    // string is pinned once, in config/__tests__/aliSignature.test.ts; writing it a
+    // second time here is itself a hand-written signature, and the ratchet in
+    // __tests__/aliSignatureRatchet.test.ts caught this file for doing it.
+    const m = r();
+    for (const body of [m.text, m.html]) {
+      expect(body).toContain(ALI_IDENTITY.title);
+      expect(body).not.toMatch(/AI Systems Architect/);
+      expect(body).not.toMatch(/Managing Director \/ Forward Deployed/);
+    }
+  });
+
+  test('does not invite a paying member to the introductory class', () => {
+    // This is why the signature is the `letter` variant. The full block ends with
+    // "Become a Forward Deployed AI Engineer: myfreeaiclass.com", which is an
+    // invitation to someone who has not enrolled. The reader here has, and is being
+    // asked for the next term. The two sentences do not belong in one email.
+    const m = r();
+    for (const body of [m.text, m.html]) {
+      expect(body).not.toContain('myfreeaiclass');
+      expect(body).not.toContain('Become a Forward Deployed AI Engineer');
+    }
+  });
+
+  test('no longer carries the postal address Ali dropped on 2026-12-10', () => {
+    const m = r();
+    expect(m.text).not.toMatch(/Chisholm/i);
+    expect(m.html).not.toMatch(/Chisholm/i);
+  });
+
+  test('escapes the ampersand in the tagline, so the HTML stays valid', () => {
+    // The third tagline line contains an "&". Unescaped in HTML it is an invalid
+    // entity, and Outlook renders the rest of the line unpredictably. The plain-text
+    // body must keep the bare character.
+    const m = r();
+    expect(m.html).toContain('business process redesign &amp; custom AI software');
+    expect(m.html).not.toContain('redesign & custom');
+    expect(m.text).toContain('business process redesign & custom AI software');
   });
 
   test('does not sign off with a bare "Ali" on top of the signature', () => {
@@ -301,6 +348,18 @@ describe('renewalSubject', () => {
 describe('the style gate itself', () => {
   test('catches an em-dash', () => {
     expect(findStyleViolations('Managing Director — hello', 'Managing Director — hello').length).toBeGreaterThan(0);
+  });
+
+  test('a bare mention of the title is not a signature', () => {
+    // The markers used to lead with /Managing Director/, so a body that merely said
+    // the words counted as signed and this gate waved an unsigned email through. These
+    // two are what pin the tightening: reverting the marker makes both pass.
+    expect(hasBrandedSignature('Ali is the Managing Director here.')).toBe(false);
+    expect(hasBrandedSignature('He is a Director, managing the program.')).toBe(false);
+    // The whole title counts, read from the canonical constant rather than typed out.
+    // Which separators and which retired wording ALI_TITLE_PATTERN accepts is pinned in
+    // config/__tests__/aliSignature.test.ts, where the literals are allowed to live.
+    expect(hasBrandedSignature(ALI_IDENTITY.title)).toBe(true);
   });
 
   test('catches a missing signature', () => {

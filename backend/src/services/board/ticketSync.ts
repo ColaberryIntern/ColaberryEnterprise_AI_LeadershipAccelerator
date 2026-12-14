@@ -15,6 +15,12 @@
  * error_class and the run continues with the next ticket. No retries inside a run. A subject that no longer exists (a
  * deleted request, a contract no longer live) is skipped and counted, never an error.
  *
+ * Owner (CC-20261212-knae): an approved change request's `owner` event first assigns the to-do to the approver alone, due
+ * in three working days with the requester still following, then posts who owns it. A completed to-do keeps the key and
+ * gets nothing. An owner who is not in the project gets ONE note saying so (key kept, never retried).
+ * Once the to-do is completed (then, or any later run), `owner:closed` is recorded silently, so the Tab Board stops showing
+ * an owner and a due date for finished work (CC-20261212-knae follow-up). Until then it costs one to-do read per run.
+ *
  * Not handled (known, accepted): a Basecamp POST that times out AFTER Basecamp created the comment is released and posted
  * again next run (one duplicate comment, never a lost one); a process killed between claim and post loses that one event
  * (the key stays claimed); a stage that returns to an earlier value is not announced again (key `stage:<stage>`); a to-do
@@ -37,6 +43,13 @@ export interface SyncDeps {
   release: (ticketId: string, key: string) => Promise<void>;
   post: (todoId: string, html: string) => Promise<void>;
   complete: (todoId: string) => Promise<void>;
+  /**
+   * CC-20261212-knae: make one person the to-do's owner with a due date (requeue-safe, see internRequestTickets.assignTodo).
+   * 'completed': the to-do is done, so the event's post is skipped. Absent: an owner event fails its ticket (logged).
+   */
+  assign?: (todoId: string, ownerEmail: string, dueOn: string, followerEmail: string | null) => Promise<'assigned' | 'completed'>;
+  /** Whether the to-do is completed (Basecamp `completed`). Absent: `owner:closed` is never recorded. */
+  isCompleted?: (todoId: string) => Promise<boolean>;
   /** MK3.1: a marketplace ticket's status sync (marketplaceSyncIo.syncTicketForJob). Returns how many writes it made. */
   marketplace?: (t: StoredTicket) => Promise<number>;
 }
@@ -52,7 +65,7 @@ async function eventsFor(t: StoredTicket, deps: SyncDeps, done: Set<string>): Pr
   }
   const r = await deps.requestSnapshot(t.subjectId);
   if (!r) return null;
-  const ids = [...r.decisions.map((d) => d.by), ...r.messages.map((m) => m.author), r.decidedBy ?? ''].filter(Boolean);
+  const ids = [...r.decisions.map((d) => d.by), ...r.messages.map((m) => m.author), r.decidedBy ?? '', r.requestedBy ?? ''].filter(Boolean);
   return requestEvents(r, t.createdAt, await deps.nameOf(ids));
 }
 
@@ -69,10 +82,28 @@ export async function syncTicket(t: StoredTicket, deps: SyncDeps): Promise<numbe
     for (const key of keys) {
       if (done.has(key)) continue;
       if (posted >= MAX_POSTS_PER_TICKET) return posted;
+      // A marker recorded only once the to-do is finished (`owner:closed`). Read BEFORE claiming, so an open to-do leaves
+      // no key behind and is simply checked again next run. A failed read throws with nothing to release.
+      if (e.whenCompleted && !(deps.isCompleted && await deps.isCompleted(t.todoId))) continue;
       if (!(await deps.claim(t.id, key))) continue; // another run took it
       try {
         if (key.endsWith(':complete')) await deps.complete(t.todoId);
-        else if (e.html) { await deps.post(t.todoId, e.html); posted++; }
+        else if (e.assign) {
+          // Assign BEFORE the post: a ticket must never announce an owner it does not have. A failure in either releases
+          // the key, and the retry re-sends the same assignment (same end state) before posting.
+          if (!deps.assign) throw new Error('The sync has no Basecamp assigner, so an owner cannot be named.');
+          let state: 'assigned' | 'completed' | 'unassignable';
+          try {
+            state = await deps.assign(t.todoId, e.assign.email, e.assign.dueOn, e.assign.followerEmail);
+          } catch (err) {
+            // Bounded: an owner outside the project will still be outside it in 15 minutes, so this is said ONCE on the
+            // ticket (key kept) rather than retried every run. Any other error is transient and rethrown (key released).
+            if ((err as Error)?.name !== 'OwnerNotInProjectError') throw err;
+            state = 'unassignable';
+          }
+          const html = state === 'assigned' ? e.html : state === 'unassignable' ? e.assign.unassignableHtml : null;
+          if (html) { await deps.post(t.todoId, html); posted++; }
+        } else if (e.html) { await deps.post(t.todoId, e.html); posted++; }
       } catch (err) {
         await deps.release(t.id, key);
         throw err;

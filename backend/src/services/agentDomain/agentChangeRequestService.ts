@@ -672,6 +672,10 @@ export interface DecideChangeRequestArgs {
 /**
  * Decide a change request. Nothing is built as a result; the row is the whole effect.
  *
+ * Nothing is BUILT, but somebody is named (CC-20261212-knae): the board's 15-minute ticket sync reads this row and, for
+ * an approved CHANGE request, assigns its Basecamp ticket to the approver with a due date (services/board/requestOwner.ts,
+ * ticketSync.ts). That lives in the sync, not here, so this module still triggers nothing and imports nothing new.
+ *
  * The gate runs INSIDE the transaction against a re-read, locked row. Checking a status read
  * before the transaction opened would let two simultaneous decisions both see `submitted` and both
  * write, leaving the second to overwrite the first and the row to name the wrong human.

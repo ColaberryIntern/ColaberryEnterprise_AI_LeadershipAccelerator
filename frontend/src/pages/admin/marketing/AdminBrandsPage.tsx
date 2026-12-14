@@ -29,8 +29,10 @@ import { ALL_BRANDS } from './brandScope';
 import { BRAND_TABS, domainNotice, isBrandTab, setupSummary, type BrandSetupFacts, type BrandTabKey } from './brandSetup';
 import BrandSetupTabs from './BrandSetupTabs';
 import { listItems, type ContentItem } from '../../../services/contentComposerApi';
-import { BrandPixelField } from './BrandPixelField';
-import { BrandSnackbarField } from './BrandSnackbarField';
+import BrandDetailsPanel from './BrandDetailsPanel';
+import ContentProgramPanel from './ContentProgramPanel';
+import { connectFailureText, genericConnectNotice } from './connectNotices';
+import { getProgram } from '../../../services/brandContentApi';
 import api from '../../../utils/api';
 import { forBrand, missingSlug, toMarketingCampaigns, type MarketingCampaign } from './marketingCampaigns';
 
@@ -52,6 +54,12 @@ function AdminBrandsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedBrandId, setSelectedBrandIdLocal] = useState<string | null>(null);
+  // BE1.4: the Content program tab appears only for a brand that has a program (404 = none, or the engine is off).
+  const [hasProgram, setHasProgram] = useState(false);
+  useEffect(() => {
+    setHasProgram(false);
+    if (selectedBrandId) getProgram(selectedBrandId).then((p) => setHasProgram(Boolean(p))).catch(() => setHasProgram(false));
+  }, [selectedBrandId]);
 
   /**
    * This page needs ONE brand - an account connects to a brand, not to "all of them" - while the
@@ -123,7 +131,8 @@ function AdminBrandsPage() {
       return;
     }
     const outcome = params.get('linkedin');
-    if (!outcome) return;
+    // A plain deep link (the BE1.5 reconnect email: ?brand=<id>&tab=channels) selects the brand and keeps the tab.
+    if (!outcome) { const b = params.get('brand'); if (b) setSelectedBrandId(b); return; }
     if (outcome === 'connected') {
       setConnectNotice({ tone: 'success', text: 'LinkedIn account connected. Posts for this brand can now publish directly.' });
       const brand = params.get('brand');
@@ -326,7 +335,7 @@ function AdminBrandsPage() {
         {summary.text}
       </div>
 
-      <BrandSetupTabs active={tab} counts={{ channels: live.length, approvals: facts.pendingApprovals, domains: facts.domainCount, campaigns: brandCampaigns.length }} onGo={goToTab} />
+      <BrandSetupTabs active={tab} counts={{ channels: live.length, approvals: facts.pendingApprovals, domains: facts.domainCount, campaigns: brandCampaigns.length }} onGo={goToTab} hidden={hasProgram ? [] : ['program']} />
 
       <div className="px-3 py-3">
         {tab === 'channels' && (
@@ -457,40 +466,18 @@ function AdminBrandsPage() {
 
         {tab === 'details' && (
           <SectionCard title="Details" subtitle={BRAND_TABS[4].hint} icon="information-line">
-            {(() => {
-              const brand = brands.find((b) => b.id === selectedBrandId);
-              if (!brand) return <p className="text-muted small mb-0">Choose a brand in the bar above.</p>;
-              return (
-                <>
-                  <dl className="row mb-3 small">
-                    <dt className="col-sm-3 text-muted">Name</dt><dd className="col-sm-9">{brand.name}</dd>
-                    <dt className="col-sm-3 text-muted">Slug</dt><dd className="col-sm-9"><code>{brand.slug}</code></dd>
-                    <dt className="col-sm-3 text-muted">Status</dt><dd className="col-sm-9">{brand.status}</dd>
-                    <dt className="col-sm-3 text-muted">Public address</dt>
-                    <dd className="col-sm-9">{brand.default_public_url ?? <span className="text-muted">not set</span>}</dd>
-                    <dt className="col-sm-3 text-muted">Support email</dt>
-                    <dd className="col-sm-9">{brand.support_email ?? <span className="text-muted">not set</span>}</dd>
-                  </dl>
-                  {/* The pixel and the snack bar ARE editable; the fields above are not, and
-                      saying which is which beats one sentence that used to claim nothing here
-                      could be edited. */}
-                  <p className="small text-muted mb-0">
-                    The fields above are read-only here. Posting times are set per post in the
-                    composer, not as recurring slots.
-                  </p>
-                  <BrandPixelField
-                    brand={brand}
-                    onSaved={(updated) => setBrands((prev) =>
-                      prev.map((b) => (b.id === updated.id ? { ...b, ...updated } : b)))}
-                  />
-                  <BrandSnackbarField
-                    brand={brand}
-                    onSaved={(updated) => setBrands((prev) =>
-                      prev.map((b) => (b.id === updated.id ? { ...b, ...updated } : b)))}
-                  />
-                </>
-              );
-            })()}
+            <BrandDetailsPanel
+              brand={brands.find((b) => b.id === selectedBrandId)}
+              onSaved={(updated) => setBrands((prev) => prev.map((b) => (b.id === updated.id ? { ...b, ...updated } : b)))}
+            />
+          </SectionCard>
+        )}
+
+        {tab === 'program' && (
+          <SectionCard title="Content program" subtitle={BRAND_TABS[5].hint} icon="calendar-schedule-line">
+            {selectedBrandId && hasProgram
+              ? <ContentProgramPanel brandId={selectedBrandId} />
+              : <p className="text-muted small mb-0">This brand has no content program.</p>}
           </SectionCard>
         )}
       </div>
@@ -498,83 +485,6 @@ function AdminBrandsPage() {
   );
 }
 
-/** The callback's `reason` codes, in words an operator can act on. */
-export function connectFailureText(reason: string | null): string {
-  switch (reason) {
-    case 'cancelled': return 'The LinkedIn connection was cancelled before finishing. Nothing was saved.';
-    case 'StateExpired': return 'The LinkedIn sign-in took longer than ten minutes and expired. Start it again.';
-    case 'StateInvalid': return 'The LinkedIn sign-in could not be verified. Start it again from this page.';
-    case 'ExchangeFailed': return 'LinkedIn refused the sign-in code. Start the connection again.';
-    case 'VaultUnavailable': return 'The credential store is not configured on this server, so the account could not be saved.';
-    case 'BrandNotFound': return 'The brand this connection was started for no longer exists.';
-    case 'provider_refused': return 'LinkedIn refused the connection. Check the app is approved for Share on LinkedIn and try again.';
-    default: return `The LinkedIn connection failed${reason ? ` (${reason})` : ''}. Start it again; if it repeats, check the server log.`;
-  }
-}
+export { connectFailureText, genericConnectNotice };
 
 export default AdminBrandsPage;
-
-/** Names for the networks' return messages; the Brands list itself comes from the server. */
-const NETWORK_NAMES: Record<string, string> = {
-  linkedin_org: 'LinkedIn Company Page',
-  meta: 'Facebook & Instagram',
-  youtube: 'YouTube',
-  tiktok: 'TikTok',
-  x: 'X',
-};
-
-/**
- * What to say after any network other than LinkedIn personal profiles sends the browser back.
- * Null when the query carries no outcome. Exported for the test: these sentences are what an
- * operator reads at the exact moment they find out whether it worked.
- */
-export function genericConnectNotice(params: URLSearchParams): { tone: 'success' | 'danger'; text: string } | null {
-  const connected = params.get('connected');
-  const failed = params.get('connect_error');
-  if (!connected && !failed) return null;
-  const name = NETWORK_NAMES[connected ?? params.get('connector') ?? ''];
-  // No known network (a hand-edited URL, or UnknownConnector): say it plainly without a name,
-  // rather than building "The The network connection failed" from a placeholder.
-  if (!name) {
-    return connected
-      ? { tone: 'success', text: 'Connected. The new accounts are listed below.' }
-      : { tone: 'danger', text: `The connection failed${failed ? ` (${failed})` : ''}. Start it again from this page.` };
-  }
-
-  if (connected) {
-    const n = Number(params.get('count') ?? '1');
-    const choose = Number(params.get('choose') ?? '0');
-    const handoff = `Until direct publishing is switched on for ${name}, its posts are prepared for you to publish by hand.`;
-    // A sign-in that found several destinations on one network connects none of them - a brand
-    // posts as one account per network, so the decision is the operator's. Reporting those in
-    // the same number as the connected ones is how "3 accounts added" once meant one added and
-    // two silently revoked.
-    if (choose > 0) {
-      return {
-        tone: 'success',
-        text: `${name} signed in. ${choose} accounts were found on this network and a brand posts as one, `
-          + `so choose which below - the others will be disconnected.`,
-      };
-    }
-    const accounts = `${n} account${n === 1 ? '' : 's'}`;
-    return {
-      tone: 'success',
-      text: `${name} connected: ${accounts} added to this brand. ${handoff}`,
-    };
-  }
-
-  switch (failed) {
-    case 'cancelled': return { tone: 'danger', text: `The ${name} connection was cancelled before finishing. Nothing was saved.` };
-    case 'StateExpired': return { tone: 'danger', text: `The ${name} sign-in took longer than ten minutes and expired. Start it again.` };
-    case 'StateInvalid':
-    case 'StateConnectorMismatch': return { tone: 'danger', text: `The ${name} sign-in could not be verified. Start it again from this page.` };
-    case 'NoAccountsFound': return { tone: 'danger', text: `${name} returned no accounts. In its sign-in window, choose the pages or accounts to connect, and check you are an admin of them.` };
-    case 'ProviderNotConfigured': return { tone: 'danger', text: `${name} is not set up on this server yet. Open "What it needs" under Connect a network.` };
-    case 'BrandNotFound': return { tone: 'danger', text: 'The brand this connection was started for no longer exists.' };
-    case 'ExchangeFailed': return { tone: 'danger', text: `${name} refused the sign-in code. Start the connection again.` };
-    case 'IdentityFailed': return { tone: 'danger', text: `${name} signed you in but would not say which account it was. Check the app permissions and try again.` };
-    case 'VaultUnavailable': return { tone: 'danger', text: 'The credential store is unavailable, so the account could not be saved securely. Nothing was connected.' };
-    case 'provider_refused': return { tone: 'danger', text: `${name} refused the connection. Check the app is approved for the permissions it asks for.` };
-    default: return { tone: 'danger', text: `The ${name} connection failed${failed ? ` (${failed})` : ''}. Start it again; if it repeats, check the server log.` };
-  }
-}

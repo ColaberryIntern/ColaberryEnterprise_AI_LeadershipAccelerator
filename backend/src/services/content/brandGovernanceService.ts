@@ -51,6 +51,8 @@ export const BrandGovernanceRulesSchema = z.object({
   audienceExclusions: z.array(z.string()),
   allowedLinkDomains: z.array(z.string().min(1)),
   requiredApprovers: z.array(z.object({ role: z.string().min(1), forContent: z.array(z.string()) })),
+  // Optional and additive (BE1.2): rule sets without it parse exactly as before.
+  linkPolicy: z.object({ bodyLinks: z.enum(['any', 'offer_only']) }).optional(),
 });
 
 export async function getCurrentRules(brandId: string): Promise<BrandGovernanceRules> {

@@ -12,9 +12,11 @@
  * so a double-click or an immediate retry never spawns a second extraction. Fire-and-forget; failures are
  * recorded on the row (status 'failed' + error_message), never thrown past the worker.
  */
+import { Op } from 'sequelize';
 import fs from 'fs/promises';
 import { FLAGS } from '../../../config/featureFlags';
 import GovExtractionJob from '../../../models/GovExtractionJob';
+import { reapStaleGovExtractions, staleBefore, GOV_EXTRACTION_REAPED_MESSAGE } from './govExtractionReaper';
 import { loadGovSourceBundleScoped } from './govSourceBundleStore';
 
 export interface ExtractionResultPayload {
@@ -86,12 +88,22 @@ export interface StartExtractionInput {
  * for the same bytes instead of starting a second one. The heavy work runs in executeExtractionJob, fire-and-forget.
  */
 export async function startGovExtraction(input: StartExtractionInput): Promise<{ jobId: string }> {
+  // RND-26. Close out anything this qualification left behind before asking whether a job
+  // is already in flight, because the answer below trusts `running` to mean "a process is
+  // working on it" and a killed process never says otherwise. Scoped to this tenant and
+  // qualification, so one upload never touches another's rows.
+  await reapStaleGovExtractions({ tenantId: input.tenantId, qualificationKey: input.qualificationKey });
+
   const existing = await GovExtractionJob.findOne({
     where: {
       tenant_id: input.tenantId,
       qualification_key: input.qualificationKey,
       sha256: input.sha256,
       status: ['queued', 'running'],
+      // Belt to the reap's braces. The reap is the fix; this makes the reuse decision
+      // correct on its own, so a reap that failed, or a row orphaned in the seconds since,
+      // degrades to "start a fresh job" rather than "hand back a dead one forever".
+      created_at: { [Op.gte]: staleBefore() },
     },
   });
 
@@ -187,5 +199,18 @@ export async function getGovExtractionStatus(
   if (!job) return null;
   if (job.status === 'completed') return { status: 'completed', result: (job.result_json || {}) as ExtractionResultPayload };
   if (job.status === 'failed') return { status: 'failed', error: job.error_message || 'Extraction failed.' };
+
+  // RND-26. An orphaned job keeps its `running` status until something reaps it, and this
+  // read is what the board polls. Reporting `running` for a job whose process died five
+  // weeks ago is how a ZIP came to read "analyzing" for 874 hours, so a job past the
+  // staleness window is answered as the failure it is.
+  //
+  // Deliberately does NOT write. A poll is a read, and making it a write would put an
+  // UPDATE on the hottest path in this service for no gain: the next `startGovExtraction`
+  // reaps the row, and the answer here is already correct without it.
+  if (job.created_at && new Date(job.created_at).getTime() < staleBefore().getTime()) {
+    return { status: 'failed', error: GOV_EXTRACTION_REAPED_MESSAGE };
+  }
+
   return { status: job.status as 'queued' | 'running' };
 }

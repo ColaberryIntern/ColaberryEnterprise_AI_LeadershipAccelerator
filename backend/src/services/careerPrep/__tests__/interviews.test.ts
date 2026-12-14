@@ -117,9 +117,54 @@ describe('practice interviews', () => {
   });
   it('are saved with source=practice and no date, once per 10 minutes', async () => {
     firstSave('p1');
-    expect(await createPractice('e1', { role: 'AI Engineer', type: 'behavioral' }, new Date('2026-11-16T18:00:00Z'))).toEqual({ id: 'p1', practiceUntil: '2026-11-19', duplicate: false });
+    const call = jest.fn();
+    expect(await createPractice('e1', { role: 'AI Engineer', type: 'behavioral' }, new Date('2026-11-16T18:00:00Z'), call)).toEqual({ id: 'p1', practiceUntil: '2026-11-19', duplicate: false, questions: null });
     expect(String(mockQuery.mock.calls[2][0])).toContain("'practice'");
+    // Role only: unchanged behavior, the default company and no job posting, and no model call.
+    expect(mockQuery.mock.calls[2][1].replacements).toMatchObject({ company: 'Practice interview', jd: null });
+    expect(call).not.toHaveBeenCalled();
     repeatSave('p1');
     expect((await createPractice('e1', { role: 'AI Engineer', type: 'behavioral' }, new Date('2026-11-16T18:00:00Z'))).duplicate).toBe(true);
+  });
+
+  describe('Practice now with a pasted job posting', () => {
+    const NOW = new Date('2026-12-11T18:00:00Z');
+    const WITH_JD = { role: 'BI Developer', type: 'technical' as const, company: '  Acme Gear  ', jdText: `  ${JD}  ` };
+
+    it('saves the posting and company, then writes the questions from the posting', async () => {
+      firstSave('p2');
+      mockQuery.mockResolvedValueOnce([[], 1]); // the questions UPDATE
+      const call = jest.fn(async () => JSON.stringify({ questions: QS }));
+      const r = await createPractice('e1', WITH_JD, NOW, call);
+      expect(r).toEqual({ id: 'p2', practiceUntil: '2026-12-14', duplicate: false, questions: QS });
+      expect(mockQuery.mock.calls[2][1].replacements).toMatchObject({ company: 'Acme Gear', jd: JD, role: 'BI Developer', type: 'technical' });
+      expect(String(mockQuery.mock.calls[2][0])).toContain('starts_at, practice_until, jd_text');
+      expect(String(mockQuery.mock.calls[3][0])).toContain('UPDATE career_interviews SET questions');
+      expect(mockQuery.mock.calls[3][1].replacements).toMatchObject({ id: 'p2', e: 'e1' });
+      expect(call).toHaveBeenCalledTimes(1);
+    });
+
+    it('is retry-safe: a double submit returns the first row and its questions, with no second model call', async () => {
+      repeatSave('p2', QS);
+      const call = jest.fn();
+      expect(await createPractice('e1', WITH_JD, NOW, call)).toEqual({ id: 'p2', practiceUntil: '2026-12-14', duplicate: true, questions: QS });
+      expect(call).not.toHaveBeenCalled();
+      expect(mockQuery).toHaveBeenCalledTimes(2); // lock + lookup only
+    });
+
+    it('keeps the practice row, without questions, when the model fails', async () => {
+      firstSave('p3');
+      const r = await createPractice('e1', WITH_JD, NOW, async () => { throw Object.assign(new Error('timeout'), { status: 504 }); });
+      expect(r).toEqual({ id: 'p3', practiceUntil: '2026-12-14', duplicate: false, questions: null });
+      expect(String((console.warn as jest.Mock).mock.calls[0][0])).toContain('"error_class":"UpstreamUnavailable"');
+    });
+
+    it('treats a blank posting and a blank company as not given', async () => {
+      firstSave('p4');
+      const call = jest.fn();
+      await createPractice('e1', { role: 'BI Developer', type: 'technical', company: '   ', jdText: '   ' }, NOW, call);
+      expect(mockQuery.mock.calls[2][1].replacements).toMatchObject({ company: 'Practice interview', jd: null });
+      expect(call).not.toHaveBeenCalled();
+    });
   });
 });

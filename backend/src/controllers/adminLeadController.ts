@@ -7,6 +7,7 @@ import {
   leadViewPreferenceSchema,
 } from '../schemas/leadAdminSchema';
 import { redactForLogs } from '../utils/piiRedaction';
+import { withGhlContactUrl, withGhlContactUrls } from '../services/leads/ghlLinkDecorator';
 import {
   listLeads,
   getLeadDetail,
@@ -57,7 +58,10 @@ export async function handleAdminListLeads(
       ...filters,
       website: websites && websites.length ? websites.join(',') : undefined,
     });
-    res.json({ ...result, appliedWebsites: websites ?? [] });
+    // The CRM deep link is resolved server-side, in one batch for the page: which GHL
+    // sub-account holds a person is a server fact, and the UI must not guess it.
+    const leads = await withGhlContactUrls(result.leads);
+    res.json({ ...result, leads, appliedWebsites: websites ?? [] });
   } catch (error) {
     if (error instanceof ZodError) {
       res.status(400).json({ error: 'Invalid query parameters' });
@@ -272,7 +276,8 @@ export async function handleAdminGetLead(
       }
     }
 
-    res.json({ ...result, visitor: visitorData });
+    const lead = await withGhlContactUrl(result.lead);
+    res.json({ ...result, lead, visitor: visitorData });
   } catch (error) {
     next(error);
   }

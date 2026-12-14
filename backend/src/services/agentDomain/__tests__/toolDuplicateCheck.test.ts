@@ -295,7 +295,8 @@ describe('a zero says WHICH zero it is', () => {
     // 58 since 2026-12-03: + read_curriculum_health_snapshots (CC-20261203-q7dn).
     // 59 since 2026-12-04: + admissions_visitor_signals_reader (CC-20261202-r1ws), the second
     // domain agent tool. 55 TOOL_CAPABILITIES entries plus the 4 behaviorless names above.
-    expect(check(NOVEL_PAYROLL).catalog_size).toBe(59);
+    // 60 since 2026-12-10: + read_timer_registry_entry (CC-20261210-b9e0), the third.
+    expect(check(NOVEL_PAYROLL).catalog_size).toBe(60);
   });
 
   it('flags an EMPTY catalog rather than reporting a clean result', () => {

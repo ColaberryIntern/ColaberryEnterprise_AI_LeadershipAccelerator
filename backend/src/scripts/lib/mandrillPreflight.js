@@ -20,8 +20,45 @@ const INFORMAL_SIGNOFFS = [
   /<p[^>]*>\s*sincerely,?\s*<br\s*\/?>\s*ali\s*<\/p>/i,
 ];
 
+/**
+ * What may sit BETWEEN "Managing Director" and the title that follows it:
+ * whitespace, markup, an HTML entity, a separator character. Nothing else.
+ *
+ * This replaced a `.{0,80}` window on 2026-12-11. That window would match eighty
+ * characters of ANY text, which became a false positive waiting to happen the moment
+ * the AI-less title was accepted below: "Ali Muwwakkil, our Managing Director, on the
+ * Forward Deployed Engineer path" fits inside eighty characters and is prose, not a
+ * signature. This module's own history is a false positive killing three cron jobs
+ * silently for weeks, so widening what counts as a signature without tightening what
+ * is allowed between its parts would trade one such bug for another.
+ *
+ * The gap is deliberately looser than ALI_TITLE_PATTERN in config/aliSignature.ts,
+ * which only allows whitespace around the separator. That one reads plain text and
+ * rendered bodies; this one reads raw HTML, where `<div>` and `&middot;` land between
+ * the words. The TITLES the two accept are kept identical, and a parity test asserts it.
+ */
+const TITLE_GAP =
+  '(?:\\s|<[^>]{0,200}>|&(?:[a-zA-Z]{1,10}|#[xX]?[0-9a-fA-F]{1,7});|[|/,.-]){0,40}';
+
+/**
+ * His name is NOT part of this. The title alone is the signature marker, because in an
+ * HTML block the name sits in a different element and in plain text on a different line.
+ *
+ * All three titles are accepted on READ: the approved one, the pre-rename "AI Systems
+ * Architect", and "Forward Deployed Engineer" with no AI in it. The AI-less form was
+ * added on 2026-12-11, after it turned out the campaign signature had carried it since
+ * the rename and no matcher anywhere could see it. A matcher blind to a stale title
+ * reports it as no title at all, which is worse than reporting it. Recognising a retired
+ * title here is not permission to write one.
+ */
+const ALI_TITLE_SOURCE =
+  'Managing Director' + TITLE_GAP
+  + '(?:Forward Deployed(?: AI)? Engineer|AI Systems Architect)';
+
+const ALI_TITLE_PATTERN = new RegExp(ALI_TITLE_SOURCE, 'i');
+
 const SIGNATURE_BLOCK_MARKERS = [
-  /Managing Director.{0,80}(?:Forward Deployed AI Engineer|AI Systems Architect)/i,
+  ALI_TITLE_PATTERN,
   /Colaberry Inc\.?\s*<\/?br/i,
   /200 Chisholm Place/i,
   /enterprise\.colaberry\.ai/i,
@@ -48,7 +85,7 @@ function findInformalSignoff(body) {
  * two are structural parts of the block itself.
  */
 const SIGNATURE_ANCHORS = [
-  /Managing Director.{0,80}?(?:Forward Deployed AI Engineer|AI Systems Architect)/gi,
+  new RegExp(ALI_TITLE_SOURCE, 'gi'),
   /200 Chisholm Place/gi,
 ];
 
@@ -213,4 +250,8 @@ module.exports = {
   findInformalSignoff,
   countSignatureBlocks,
   findEncodedDashes,
+  // Exported so the tests can assert on the title matcher directly, and so the parity
+  // test can compare it with ALI_TITLE_PATTERN in config/aliSignature.ts. Nothing in
+  // production reads it: the two functions above are the interface.
+  ALI_TITLE_PATTERN,
 };

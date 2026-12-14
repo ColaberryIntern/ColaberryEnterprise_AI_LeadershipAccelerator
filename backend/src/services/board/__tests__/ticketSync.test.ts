@@ -66,7 +66,8 @@ describe('requestEvents', () => {
   it('an approved tool carries its scaffold once, whatever screen approved it; an approved change says so', () => {
     expect(requestEvents({ ...REQ, status: 'approved', scaffoldHtml: '<pre>files</pre>' }, CREATED, names).map((e) => e.key)).toContain('scaffold');
     expect(requestEvents({ ...REQ, kind: 'change', status: 'approved', decisions: [], messages: [], decidedBy: 'ali@colaberry.com', decidedAt: '2026-12-02T13:00:00Z' }, CREATED, names))
-      .toEqual([expect.objectContaining({ key: 'approved', html: expect.stringContaining('Approved</strong> by Ali') })]);
+      .toEqual([expect.objectContaining({ key: 'approved', html: expect.stringContaining('Approved</strong> by Ali') }), expect.objectContaining({ key: 'owner' }),
+        expect.objectContaining({ key: 'owner:closed', html: null, whenCompleted: true })]);
   });
 });
 
@@ -175,5 +176,129 @@ describe('runTicketSyncWith', () => {
     const busy = world([ticket()], { requestSnapshot: async () => many });
     expect((await runTicketSyncWith(busy.deps)).posted).toBe(MAX_POSTS_PER_TICKET);
     expect((await runTicketSyncWith(busy.deps)).posted).toBe(15 - MAX_POSTS_PER_TICKET);
+  });
+});
+
+describe('owner: an approved change request names ONE owner with a due date (CC-20261212-knae)', () => {
+  // Friday 11 Dec 2026, 18:00 Central: three working days later is Wednesday 16 Dec.
+  const NOW = new Date('2026-12-12T00:00:00Z');
+  const CHANGE: RequestSnapshot = { ...REQ, kind: 'change', status: 'approved', decisions: [], messages: [], decidedBy: 'ali@colaberry.com',
+    decidedAt: '2026-12-01T12:00:00Z', requestedBy: 'om-v' }; // before the ticket opened: only `owner` fires
+
+  it('approved change -> owner event: the approver, due 3 working days out (Central), requester following, names escaped', () => {
+    const owner = requestEvents(CHANGE, CREATED, names, NOW).find((e) => e.key === 'owner')!;
+    expect(owner.assign).toMatchObject({ email: 'ali@colaberry.com', dueOn: '2026-12-16', followerEmail: 'om-v' });
+    expect(owner.html).toContain('Owner: Ali</strong>, due Wed 16 Dec');
+    expect(owner.html).toContain('Vee Intern follows this ticket');
+    const evil = requestEvents(CHANGE, CREATED, () => '<b>x</b>', NOW).find((e) => e.key === 'owner')!;
+    expect(evil.html).not.toContain('<b>x</b>');
+  });
+  it('backfill: approved BEFORE the ticket opened still gets an owner, dated from now, not from the old approval', () => {
+    const ev = requestEvents({ ...CHANGE, decidedAt: '2026-11-01T00:00:00Z' }, CREATED, names, NOW);
+    expect(ev.map((e) => e.key)).toEqual(['owner', 'owner:closed']);
+    expect(ev[0].assign!.dueOn).toBe('2026-12-16');
+  });
+  it('no owner for a tool, a submitted, a declined request, or one with no recorded approver', () => {
+    for (const s of [{ ...CHANGE, kind: 'tool' as const }, { ...CHANGE, status: 'submitted' }, { ...CHANGE, status: 'declined' }, { ...CHANGE, decidedBy: null }]) {
+      expect(requestEvents(s, CREATED, names, NOW).some((e) => e.key === 'owner')).toBe(false);
+    }
+  });
+
+  const run = (assign: SyncDeps['assign']) => {
+    const calls: string[] = [];
+    const w = world([ticket({ kind: 'change' })], { requestSnapshot: async () => CHANGE,
+      assign: assign && (async (...a) => { calls.push('assign'); return assign(...a); }) });
+    const post = w.deps.post;
+    w.deps.post = async (id, html) => { calls.push('post'); return post(id, html); };
+    return { w, calls };
+  };
+
+  it('assigns BEFORE it posts the owner comment, once: a rerun assigns and posts nothing', async () => {
+    const assign = jest.fn(async () => 'assigned' as const);
+    const { w, calls } = run(assign);
+    await runTicketSyncWith(w.deps);
+    expect(calls).toEqual(['assign', 'post']);
+    expect(assign).toHaveBeenCalledWith('900', 'ali@colaberry.com', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), 'om-v');
+    await runTicketSyncWith(w.deps);
+    expect(calls).toEqual(['assign', 'post']);
+  });
+  it('a completed to-do: the key is kept and nothing is posted', async () => {
+    const { w, calls } = run(async () => 'completed');
+    await runTicketSyncWith(w.deps);
+    expect(calls).toEqual(['assign']);
+    expect(w.events.get('t1')!.has('owner')).toBe(true);
+    expect(w.posts).toEqual([]);
+  });
+  it('a transient Basecamp failure releases the key (next run retries) and posts nothing', async () => {
+    const { w } = run(async () => { throw new Error('429'); });
+    expect((await runTicketSyncWith(w.deps)).failed).toBe(1);
+    expect(w.events.get('t1')!.has('owner')).toBe(false);
+    expect(w.posts).toEqual([]);
+  });
+  it('an owner outside the project: ONE note, key kept, never retried (bounded)', async () => {
+    const err = Object.assign(new Error('not in project'), { name: 'OwnerNotInProjectError' });
+    const assign = jest.fn(async () => { throw err; });
+    const { w } = run(assign);
+    await runTicketSyncWith(w.deps);
+    await runTicketSyncWith(w.deps);
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(w.posts).toHaveLength(1);
+    expect(w.posts[0][1]).toContain('No owner assigned');
+  });
+  it('no assigner wired: the ticket fails (logged) rather than announcing an owner it does not have', async () => {
+    const { w } = run(undefined);
+    expect((await runTicketSyncWith(w.deps)).failed).toBe(1);
+    expect(w.posts).toEqual([]);
+  });
+});
+
+describe('owner:closed: finished work stops showing an owner and a due date (CC-20261212-knae follow-up)', () => {
+  const CHANGE: RequestSnapshot = { ...REQ, kind: 'change', status: 'approved', decisions: [], messages: [], decidedBy: 'ali@colaberry.com',
+    decidedAt: '2026-12-01T12:00:00Z', requestedBy: 'om-v' };
+  const setup = (completed: () => Promise<boolean>, preDone: string[] = []) => {
+    const w = world([ticket({ kind: 'change' })], { requestSnapshot: async () => CHANGE, assign: async () => 'assigned', isCompleted: jest.fn(completed) });
+    for (const k of preDone) void w.deps.claim('t1', k);
+    return w;
+  };
+
+  it('an open to-do: no key is recorded, so the next run checks again; nothing is posted for it', async () => {
+    const w = setup(async () => false);
+    await runTicketSyncWith(w.deps);
+    expect(w.events.get('t1')!.has('owner:closed')).toBe(false);
+    expect(w.posts).toHaveLength(1); // the owner comment only
+  });
+  it('a to-do finished later: recorded once, silently, and never read again', async () => {
+    let finished = false;
+    const w = setup(async () => finished, ['owner']);
+    await runTicketSyncWith(w.deps);
+    expect(w.events.get('t1')!.has('owner:closed')).toBe(false);
+    finished = true;
+    await runTicketSyncWith(w.deps);
+    expect(w.events.get('t1')!.has('owner:closed')).toBe(true);
+    const reads = (w.deps.isCompleted as jest.Mock).mock.calls.length;
+    await runTicketSyncWith(w.deps);
+    expect((w.deps.isCompleted as jest.Mock).mock.calls.length).toBe(reads);
+    expect(w.posts).toEqual([]);
+  });
+  it('the backlog case: owner already recorded on a finished to-do -> owner:closed on the first run, no comment', async () => {
+    const w = setup(async () => true, ['owner']);
+    await runTicketSyncWith(w.deps);
+    expect(w.events.get('t1')!.has('owner:closed')).toBe(true);
+    expect(w.posts).toEqual([]);
+  });
+  it('a failed read fails the ticket (logged) and leaves no key behind', async () => {
+    const w = setup(async () => { throw new Error('502'); }, ['owner']);
+    expect((await runTicketSyncWith(w.deps)).failed).toBe(1);
+    expect(w.events.get('t1')!.has('owner:closed')).toBe(false);
+  });
+  it('no reader wired: never recorded, never an error', async () => {
+    const w = world([ticket({ kind: 'change' })], { requestSnapshot: async () => CHANGE, assign: async () => 'assigned' });
+    expect((await runTicketSyncWith(w.deps)).failed).toBe(0);
+    expect(w.events.get('t1')!.has('owner:closed')).toBe(false);
+  });
+  it('a tool or an unapproved request never gets the marker', () => {
+    for (const s of [{ ...CHANGE, kind: 'tool' as const }, { ...CHANGE, status: 'submitted' }]) {
+      expect(requestEvents(s, CREATED, names).some((e) => e.key === 'owner:closed')).toBe(false);
+    }
   });
 });

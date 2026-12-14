@@ -5,11 +5,12 @@ import { captureCampaignFromURL } from '../services/campaignAttributionService';
 import SEOHead from '../components/SEOHead';
 import PhoneConsentCheckbox from '../components/PhoneConsentCheckbox';
 import { phoneProblem } from '../utils/phone';
+import { AI_PILOT_PRICE } from '../config/claimsRegistry';
 
 // Standalone landing page for the SMB CEO "6-Week AI ROI Pilot" initiative.
 // Targets owner-operators of 5-50 person, operations-heavy companies. Low-barrier
-// paid pilot ($2,500, credited forward) that converts into a flexible retainer or
-// revenue-share deal. Mirrors the AlumniChampionPage standalone pattern.
+// paid pilot (price of record: `pricing.aiPilot`, credited forward) that converts into a
+// flexible retainer or revenue-share deal. Mirrors the AlumniChampionPage pattern.
 
 const DARK = {
   bg: '#0f1219',
@@ -114,7 +115,7 @@ function AIPilotLandingPage() {
     <>
       <SEOHead
         title="The 6-Week AI ROI Pilot for Small-Business CEOs | Colaberry"
-        description="You have the AI ideas. We build the first one that pays for itself, in 6 weeks, for $2,500 credited forward. A done-with-you AI pilot for CEOs of 5-50 person companies."
+        description={`You have the AI ideas. We build the first one that pays for itself, in 6 weeks, for ${AI_PILOT_PRICE} credited forward. A done-with-you AI pilot for CEOs of 5-50 person companies.`}
       />
 
       <div style={{ background: DARK.bg, color: DARK.text, minHeight: '100vh' }}>
@@ -133,7 +134,7 @@ function AIPilotLandingPage() {
             </h1>
             <p className="lead mb-4" style={{ color: DARK.textMuted, fontSize: '1.25rem' }}>
               A done-with-you AI ROI Pilot for small-business CEOs. Six weeks. One real working system.
-              <strong style={{ color: '#fff' }}> $2,500, credited toward whatever we build next.</strong>
+              <strong style={{ color: '#fff' }}> {AI_PILOT_PRICE}, credited toward whatever we build next.</strong>
             </p>
             <div className="d-flex justify-content-center gap-3 flex-wrap">
               <a href="#start" className="btn btn-lg fw-bold px-4" style={{ background: DARK.accent, color: DARK.bg, border: 'none' }}>
@@ -193,7 +194,7 @@ function AIPilotLandingPage() {
             </div>
             <div className="text-center mt-5">
               <div className="d-inline-block p-4 rounded-3" style={{ background: 'rgba(104,211,145,0.08)', border: '1px solid rgba(104,211,145,0.25)' }}>
-                <span style={{ color: DARK.green, fontWeight: 700, fontSize: '1.6rem' }}>$2,500</span>
+                <span style={{ color: DARK.green, fontWeight: 700, fontSize: '1.6rem' }}>{AI_PILOT_PRICE}</span>
                 <span style={{ color: DARK.text, marginLeft: 10 }}>for the full 6-week pilot.</span>
                 <div className="small mt-1" style={{ color: DARK.textMuted }}>
                   100% credited toward your first months if you continue. If we cannot find a worthwhile win, we tell you up front.

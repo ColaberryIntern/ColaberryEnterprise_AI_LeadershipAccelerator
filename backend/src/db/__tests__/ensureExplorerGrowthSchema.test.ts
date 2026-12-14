@@ -207,6 +207,22 @@ describe('the T305 brand dimension reaches BOTH a new and an existing database',
   });
 });
 
+describe('the pause column reaches both databases', () => {
+  it('last_human_reached_at is in the CREATE body and in a nullable ADD COLUMN', async () => {
+    const stmts = await runAndCapture();
+    const create = stmts.find((s) => /CREATE TABLE IF NOT EXISTS explorer_journey_profiles\b/i.test(s));
+    expect(columnsOf(create as string)).toContain('last_human_reached_at');
+    const alter = stmts.find((s) => /ADD COLUMN IF NOT EXISTS last_human_reached_at\b/i.test(s)) as string;
+    expect(alter).toBeDefined();
+    expect(alter).not.toMatch(/NOT NULL|DEFAULT/i);
+  });
+
+  it('holds no backfill: the data step is backfillLastHumanReached, run after this at boot', async () => {
+    const stmts = await runAndCapture();
+    expect(stmts.some((s) => /SET last_human_reached_at/.test(s))).toBe(false);
+  });
+});
+
 describe('the T207 call fields reach BOTH a new and an existing database', () => {
   // Same trap as the T305 block above, and worth restating because it is the one that
   // would ship silently: production already holds explorer_journey_profiles, so

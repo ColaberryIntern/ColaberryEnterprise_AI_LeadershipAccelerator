@@ -24,6 +24,12 @@ jest.mock('../openHouseService', () => ({ isDemoCohortName: (n: string) => /demo
 jest.mock('../enrollmentService', () => ({ retireRedundantExplorerAccounts: jest.fn() }));
 // The real one calls PaySimple and writes SQL. Mocked here so the supersede tests can
 // drive both outcomes — suspended and not — which is the whole point of that branch.
+// Transition offer: terms + paid alert are driven per-case; the pure surcharge rule stays real.
+jest.mock('../billing/checkoutOffers', () => ({
+  ...jest.requireActual('../billing/checkoutOffers'),
+  resolveTransitionTerms: (...a: unknown[]) => mockTransitionTerms(...a),
+  afterTransitionPaid: (...a: unknown[]) => mockAfterTransitionPaid(...a),
+}));
 jest.mock('../subscriptionScheduleService', () => ({
   suspendScheduleForSubscription: (...a: unknown[]) => mockSuspendSchedule(...a),
 }));
@@ -31,6 +37,8 @@ jest.mock('../subscriptionScheduleService', () => ({
 const NOW = Date.UTC(2026, 6, 15, 12);
 const mockRetireExplorer = retireRedundantExplorerAccounts as jest.Mock;
 const mockSuspendSchedule = jest.fn();
+const mockTransitionTerms = jest.fn();
+const mockAfterTransitionPaid = jest.fn();
 
 describe('subscriptionService', () => {
   beforeEach(() => {
@@ -49,6 +57,8 @@ describe('subscriptionService', () => {
     mockRetireExplorer.mockResolvedValue(undefined);
     // Default: a schedule suspends cleanly. The failure path is driven per-case.
     mockSuspendSchedule.mockResolvedValue({ suspended: true });
+    mockTransitionTerms.mockResolvedValue({ surchargeCents: 0 });
+    mockAfterTransitionPaid.mockResolvedValue('skipped');
   });
 
   describe('plans + helpers', () => {
@@ -391,7 +401,7 @@ describe('subscriptionService', () => {
       (createPaymentLink as jest.Mock).mockResolvedValue({ id: 'pl_1', payment_link: 'https://pay.example/abc' });
       (Subscription.create as jest.Mock).mockResolvedValue({});
       const r = await startCheckout('e1', 'annual', NOW);
-      expect(r).toEqual({ ok: true, payment_link: 'https://pay.example/abc', plan: 'annual', amount: 1788, full_amount: 1788, applied_credit: 0 });
+      expect(r).toEqual({ ok: true, payment_link: 'https://pay.example/abc', plan: 'annual', amount: 1788, full_amount: 1788, applied_credit: 0, surcharge: 0 });
       const created = (Subscription.create as jest.Mock).mock.calls[0][0];
       expect(created.status).toBe('pending');
       expect(created.payment_ref).toMatch(/^SUB-e1-/);
@@ -414,6 +424,35 @@ describe('subscriptionService', () => {
       const created = (Subscription.create as jest.Mock).mock.calls[0][0];
       expect(created.amount_cents).toBe(19900);        // full recurring price kept
       expect(created.applied_credit_cents).toBe(5000); // credit recorded for consumption on settle
+    });
+
+    // Dec 2026 transition offer (option 2): $105 contract release + $894 year = $999.
+    it('transition offer: charges $999 once, keeps the full recurring price, records the $105', async () => {
+      (Enrollment.findByPk as jest.Mock).mockResolvedValue({ full_name: 'Ada Lovelace', email: 'ada@x.io' });
+      (findOrCreateCustomer as jest.Mock).mockResolvedValue({ Id: 42 });
+      (createPaymentLink as jest.Mock).mockResolvedValue({ id: 'pl_1', payment_link: 'https://pay.example/t' });
+      (Subscription.create as jest.Mock).mockResolvedValue({});
+      (AccountCredit.findAll as jest.Mock).mockResolvedValue([{ id: 'al1', amount_cents: 89400, reason: 'alumni_annual_2026' }]);
+      mockTransitionTerms.mockResolvedValue({ surchargeCents: 10500 });
+      const r = await startCheckout('e1', 'annual', NOW, { offer: 'transition' });
+      expect(r).toMatchObject({ ok: true, amount: 999, full_amount: 1788, applied_credit: 894, surcharge: 105 });
+      expect(mockTransitionTerms).toHaveBeenCalledWith({ id: 'e1', email: 'ada@x.io' }, 'annual', 'transition', NOW);
+      expect((createPaymentLink as jest.Mock).mock.calls[0][0]).toMatchObject({ amount: 999, cohortName: 'Transition offer: Annual + contract release' });
+      const created = (Subscription.create as jest.Mock).mock.calls[0][0];
+      expect(created.amount_cents).toBe(178800);   // renewal stays the normal yearly price
+      expect(created.applied_credit_cents).toBe(89400);
+      expect(created.surcharge_cents).toBe(10500); // one time, this charge only
+    });
+
+    it('BREAK: transition terms without the alumni credit applied never charge $1,788 + $105', async () => {
+      (Enrollment.findByPk as jest.Mock).mockResolvedValue({ full_name: 'Ada Lovelace', email: 'ada@x.io' });
+      (findOrCreateCustomer as jest.Mock).mockResolvedValue({ Id: 42 });
+      (createPaymentLink as jest.Mock).mockResolvedValue({ id: 'pl_1', payment_link: 'https://pay.example/t' });
+      (Subscription.create as jest.Mock).mockResolvedValue({});
+      mockTransitionTerms.mockResolvedValue({ surchargeCents: 10500 }); // grant failed: no credit rows
+      const r = await startCheckout('e1', 'annual', NOW, { offer: 'transition' });
+      expect(r).toMatchObject({ ok: true, amount: 1788, surcharge: 0 });
+      expect((Subscription.create as jest.Mock).mock.calls[0][0].surcharge_cents).toBe(0);
     });
 
     /*
@@ -674,6 +713,19 @@ describe('subscriptionService', () => {
       await activateByRef('SUB-e1-1', { paymentId: 9 }, NOW);
       expect(sub.update).not.toHaveBeenCalled();
       expect(Enrollment.findByPk).not.toHaveBeenCalled();
+    });
+
+    it('transition offer paid: hands the row to the Taiwo alert on first activation only', async () => {
+      const sub: any = { status: 'pending', plan: 'annual', enrollment_id: 'e1', payment_ref: 'SUB-e1-1', amount_cents: 178800, applied_credit_cents: 89400, surcharge_cents: 10500, paysimple_payment_id: null, update: jest.fn(async (p: any) => Object.assign(sub, p)) };
+      const enrollment = { full_name: 'Ada Lovelace', email: 'ada@x.io', cohort_id: null, enrolled_at: null, update: jest.fn() };
+      (Subscription.findOne as jest.Mock).mockResolvedValue(sub);
+      (Enrollment.findByPk as jest.Mock).mockResolvedValue(enrollment);
+      await activateByRef('SUB-e1-1', { paymentId: 9, amount: 999 }, NOW);
+      expect(mockAfterTransitionPaid).toHaveBeenCalledTimes(1);
+      expect(mockAfterTransitionPaid).toHaveBeenCalledWith(sub, enrollment, 999);
+      // A duplicate webhook finds the row active and never re-alerts.
+      await activateByRef('SUB-e1-1', { paymentId: 9, amount: 999 }, NOW);
+      expect(mockAfterTransitionPaid).toHaveBeenCalledTimes(1);
     });
 
     it('activates + grants the Explorer a paid seat on first payment, origin intact', async () => {

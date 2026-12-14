@@ -11,6 +11,14 @@ jest.mock('../connectedDemoFlag', () => ({
   connectedDemoForPublish: (...a: unknown[]) => mockDemoPublish(...a),
   connectedDemoMaterializedFor: (...a: unknown[]) => mockDemoRow(...a),
 }));
+// RND-34: the model is mocked rather than the flag, so the real
+// `productDemoForPublish` runs and these tests exercise its actual rule
+// ("enabled OR already materialized") instead of a stand-in for it.
+const mockTaskCount = jest.fn(async (..._a: unknown[]) => 0);
+jest.mock('../../../models/StudentTask', () => ({
+  __esModule: true,
+  default: { count: (...a: unknown[]) => mockTaskCount(...a) },
+}));
 
 const mockIntake = jest.fn();
 jest.mock('../planStore', () => ({ getPublishedPlan: jest.fn(), getIntake: (...a: unknown[]) => mockIntake(...a) }));
@@ -70,22 +78,26 @@ describe('setupStoriesRetiredFor (read)', () => {
 });
 
 describe('setupForPublish (write)', () => {
-  const settings = { platformBuild: true, connectedDemo: 'all' };
+  const settings = {
+    platformBuild: true, connectedDemo: 'all', productDemo: 'off', threeSurfaces: 'off',
+  };
+  const OFF = { productDemo: false, threeSurfaces: false };
 
   it('retires both stories for a new project in platform mode, even when the demo flag is on', async () => {
     facts(false, false);
-    expect(await setupForPublish(P, E, settings)).toEqual({ setupRetired: true, connectedDemo: false });
+    expect(await setupForPublish(P, E, settings)).toEqual({ setupRetired: true, connectedDemo: false, ...OFF });
     expect(mockDemoPublish).not.toHaveBeenCalled();
   });
 
   it('keeps the rows of a project that already has them', async () => {
     facts(true, true);
-    expect(await setupForPublish(P, E, settings)).toEqual({ setupRetired: false, connectedDemo: true });
+    expect(await setupForPublish(P, E, settings)).toEqual({ setupRetired: false, connectedDemo: true, ...OFF });
   });
 
   it('gives a student build both stories', async () => {
     facts(false, false);
-    expect(await setupForPublish(P, E, { ...settings, platformBuild: false })).toEqual({ setupRetired: false, connectedDemo: true });
+    expect(await setupForPublish(P, E, { ...settings, platformBuild: false }))
+      .toEqual({ setupRetired: false, connectedDemo: true, ...OFF });
   });
 
   it('stays retired on a republish after the mode is turned off', async () => {
@@ -96,6 +108,67 @@ describe('setupForPublish (write)', () => {
   it('publishes as today when the lookup fails', async () => {
     mockQuery.mockRejectedValue(new Error('db down'));
     expect((await setupForPublish(P, E, settings)).setupRetired).toBe(false);
+  });
+
+  /**
+   * RND-34. The flags, the resolvers and every consumer already existed. The
+   * publish path never read SBP_PRODUCT_DEMO or SBP_THREE_SURFACES, so setting
+   * either changed nothing for a new build and STORY-950 never once reached a
+   * board. These assert the question is now asked, and asked per enrollment.
+   */
+  describe('the product demo and the three-surface shape', () => {
+    it('is off for both when the settings are off', async () => {
+      facts(false, false);
+      const s = await setupForPublish(P, E, { ...settings, platformBuild: false });
+      expect(s.productDemo).toBe(false);
+      expect(s.threeSurfaces).toBe(false);
+    });
+
+    it('turns the product demo on when its setting says all', async () => {
+      facts(false, false);
+      const s = await setupForPublish(P, E, { ...settings, platformBuild: false, productDemo: 'all' });
+      expect(s.productDemo).toBe(true);
+    });
+
+    it('turns the three-surface shape on when its setting says all', async () => {
+      facts(false, false);
+      const s = await setupForPublish(P, E, { ...settings, platformBuild: false, threeSurfaces: 'all' });
+      expect(s.threeSurfaces).toBe(true);
+    });
+
+    it('rolls out per enrollment, not all or nothing', async () => {
+      facts(false, false);
+      const mine = await setupForPublish(P, E, { ...settings, platformBuild: false, threeSurfaces: E });
+      expect(mine.threeSurfaces).toBe(true);
+      facts(false, false);
+      const other = await setupForPublish(
+        P, '11111111-2222-3333-4444-555555555555',
+        { ...settings, platformBuild: false, threeSurfaces: E },
+      );
+      expect(other.threeSurfaces).toBe(false);
+    });
+
+    it('keeps rendering the product demo for a build that already has the row', async () => {
+      facts(false, false);
+      mockTaskCount.mockResolvedValueOnce(1);
+      const s = await setupForPublish(P, E, { ...settings, platformBuild: false, productDemo: 'off' });
+      expect(s.productDemo).toBe(true);
+    });
+
+    it('never infers the three-surface shape from a row, only from the flag', async () => {
+      facts(true, true);
+      mockTaskCount.mockResolvedValue(1);
+      const s = await setupForPublish(P, E, { ...settings, platformBuild: false, threeSurfaces: 'off' });
+      expect(s.threeSurfaces).toBe(false);
+    });
+
+    it('treats the truthy-looking words as off, like every other rollout flag', async () => {
+      for (const word of ['true', 'on', '1', 'yes']) {
+        facts(false, false);
+        const s = await setupForPublish(P, E, { ...settings, platformBuild: false, threeSurfaces: word });
+        expect(s.threeSurfaces).toBe(false);
+      }
+    });
   });
 });
 

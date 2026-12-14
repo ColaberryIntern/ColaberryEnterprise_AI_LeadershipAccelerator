@@ -9,6 +9,7 @@
  */
 
 import { phoneProblem } from '../../utils/phone';
+import { ENTERPRISE_PILOT_PRICE } from '../../config/claimsRegistry';
 
 /**
  * The service question's answers (R23 Phase 5).
@@ -65,6 +66,21 @@ export const WHAT_HAPPENS: readonly { n: string; title: string; body: string }[]
     title: 'Meet with Business Development, booked in the same visit',
     body: 'Thirty minutes that start with your options, not our questions. Then you see the demo pilot and decide.',
   },
+  {
+    // 2026-12-13 (Ali): the paid Pilot is the step after the demo, and both ways to grow stay open.
+    n: '4',
+    title: 'Start your Pilot, then grow your way 🌱🚀',
+    body:
+      `Your Pilot (${ENTERPRISE_PILOT_PRICE.replace(/^From/, 'from')}) builds it for real. After that, grow one ` +
+      'step at a time and let the value help fund each build, or start a bigger partnership right away.',
+  },
+];
+
+/** Optional: how they want to grow after the pilot. Tells sales which conversation to have. */
+export const GROWTH_CHOICES: readonly { value: string; label: string }[] = [
+  { value: 'step_by_step', label: '🌱 Step by step, and let the value help fund each next build' },
+  { value: 'budget', label: '🚀 We have a budget for a bigger project' },
+  { value: 'not_sure', label: '🤔 Not sure yet' },
 ];
 
 export interface PilotForm {
@@ -83,6 +99,7 @@ export interface PilotForm {
   requiredReturn: string;
   startTiming: string;
   otherDeciders: string;
+  growthPreference: string;
   consentContact: boolean;
 }
 
@@ -102,6 +119,7 @@ export const EMPTY: PilotForm = {
   requiredReturn: '',
   startTiming: '',
   otherDeciders: '',
+  growthPreference: '',
   consentContact: false,
 };
 
@@ -162,6 +180,7 @@ export function toIntakeBody(
     requiredReturn: f.requiredReturn.trim(),
     startTiming: f.startTiming,
     otherDeciders: f.otherDeciders.trim(),
+    growthPreference: GROWTH_CHOICES.some((c) => c.value === f.growthPreference) ? f.growthPreference : '',
     consentContact: f.consentContact,
     utmSource: tracking.utmSource || '',
     utmMedium: tracking.utmMedium || '',

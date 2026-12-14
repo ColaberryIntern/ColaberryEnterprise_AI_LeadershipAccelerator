@@ -16,7 +16,7 @@ jest.mock('react-router-dom', () => {
   };
 });
 import { DemoPilotV2 } from '../DemoPilotV2';
-import { PRIVACY_POINTS, SAMPLE_CC_SRC, SAMPLE_DEMO_SRC } from '../DemoPilotTrust';
+import { PRIVACY_POINTS, SAMPLE_DEMO_SRC } from '../DemoPilotTrust';
 import { DEMO_PILOT_EVENTS, funnelProps } from '../demoPilotFunnel';
 import RedirectKeepingQuery from '../../../components/publicV2/RedirectKeepingQuery';
 
@@ -28,27 +28,45 @@ const html = (): string =>
   );
 const textOf = (h: string): string => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
-describe('W50: the sample build comes before any ask, Command Center first', () => {
-  it('shows the Command Center, then the demo, both before the form starts', () => {
+describe('W50: the sample demo comes before any ask (demo only since 2026-12-11)', () => {
+  it('shows the sample demo before the form starts', () => {
     const h = html();
-    const cc = h.indexOf(SAMPLE_CC_SRC);
     const demo = h.indexOf(SAMPLE_DEMO_SRC);
-    expect(cc).toBeGreaterThan(-1);
-    // Ali, 2026-12-09: the Command Center is how they imagine the business; the demo is how it runs.
-    expect(cc).toBeLessThan(demo);
+    expect(demo).toBeGreaterThan(-1);
     expect(demo).toBeLessThan(h.indexOf('<form'));
   });
 
-  it('labels both as sample work for a fictional company', () => {
+  it('says what the demo is, the way the client emails do, and never mentions a Command Center', () => {
+    const t = textOf(html().split('What you get back')[1]?.split('<form')[0] || '');
+    // 2026-12-13: the customer product demo, slide by slide (Ali: "show the Customer Demo").
+    expect(t).toContain('the product we');
+    expect(t).toContain('walkthrough of your finished application');
+    expect(t).toContain('opens in presentation view');
+    expect(t).toContain('signing in');
+    expect(t).not.toMatch(/command center|working demo|watch it run/i);
+    expect(html()).not.toContain('sample-command-center');
+  });
+
+  it('labels it as sample work made from public information, never as a client', () => {
     const t = textOf(html());
-    expect(t).toContain('This one is for a fictional millwork company');
+    expect(t).toContain('made from public information');
     expect(t).toContain('Sample data, not a client');
-    expect(html()).toMatch(/alt="Sample Command Center for a fictional company/);
-    expect(html()).toMatch(/alt="Sample demo:[^"]*Simulated, not live/);
+    expect(html()).toMatch(/alt="Product demo slide 1:[^"]*Sample data\./);
+  });
+
+  it('lets the visitor page through the slides', () => {
+    const h = html();
+    expect(h).toContain('Presentation view');
+    expect(h).toContain('aria-label="Next slide"');
+    expect(h).toContain('aria-label="Previous slide"');
+    expect((h.match(/aria-label="Show slide \d"/g) || []).length).toBe(4);
   });
 
   it('states no figure in the sample captions', () => {
-    const block = textOf(html().split('What you get back')[1]?.split('<form')[0] || '');
+    const block = textOf(
+      html().split('What you get back')[1]?.split('What happens after you send this')[0] || '',
+    );
+    expect(block.length).toBeGreaterThan(50);
     expect(block).not.toMatch(/\$\s?\d|\d+%/);
   });
 });

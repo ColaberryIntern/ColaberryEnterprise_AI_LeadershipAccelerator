@@ -176,3 +176,82 @@ describe('createContractList', () => {
     expect(contractListName('x'.repeat(200))).toHaveLength(5 + 120);
   });
 });
+
+describe('assignTodo: one owner, a due date, the requester still following (CC-20261212-knae)', () => {
+  const TODO = { completed: false, content: 'Change request: X (sales)', description: '<div>Change request id: r1</div>', starts_on: null,
+    completion_subscribers: [{ id: 3 }] };
+  const PEOPLE = [{ id: 1, email_address: 'Ali@colaberry.com' }, { id: 2, email_address: 'vee@example.com' }];
+  beforeEach(() => { mockGetAll.mockResolvedValue(PEOPLE); mockPut.mockResolvedValue(null); });
+
+  it('makes the owner the ONLY assignee with the due date, sends back what a PUT would otherwise clear, and re-follows the requester', async () => {
+    mockGet.mockResolvedValue(TODO);
+    expect(await tickets.assignTodo('900', 'ali@colaberry.com', '2026-12-16', 'vee@example.com')).toBe('assigned');
+    expect(mockGet).toHaveBeenCalledWith('/buckets/24865175/todos/900.json');
+    expect(mockPut).toHaveBeenNthCalledWith(1, '/buckets/24865175/todos/900.json', {
+      content: TODO.content, description: TODO.description, starts_on: null, completion_subscriber_ids: [3],
+      assignee_ids: [1], due_on: '2026-12-16', notify: true });
+    expect(mockPut).toHaveBeenNthCalledWith(2, '/buckets/24865175/recordings/900/subscription.json', { subscriptions: [2] });
+  });
+  it('a second call sends the identical writes (idempotent: same input, same end state)', async () => {
+    mockGet.mockResolvedValue(TODO);
+    await tickets.assignTodo('900', 'ali@colaberry.com', '2026-12-16', 'vee@example.com');
+    const first = mockPut.mock.calls.map((c) => JSON.stringify(c));
+    mockPut.mockClear();
+    await tickets.assignTodo('900', 'ali@colaberry.com', '2026-12-16', 'vee@example.com');
+    expect(mockPut.mock.calls.map((c) => JSON.stringify(c))).toEqual(first);
+  });
+  it('a completed to-do is left alone: no people read, no write', async () => {
+    mockGet.mockResolvedValue({ ...TODO, completed: true });
+    expect(await tickets.assignTodo('900', 'ali@colaberry.com', '2026-12-16')).toBe('completed');
+    expect(mockGetAll).not.toHaveBeenCalled();
+    expect(mockPut).not.toHaveBeenCalled();
+  });
+  it('an owner who is not in the project throws OwnerNotInProjectError and writes nothing (never someone else\'s ticket)', async () => {
+    mockGet.mockResolvedValue(TODO);
+    await expect(tickets.assignTodo('900', 'stranger@x.com', '2026-12-16')).rejects.toBeInstanceOf(tickets.OwnerNotInProjectError);
+    expect(mockPut).not.toHaveBeenCalled();
+  });
+  it('a failed re-follow is logged and the assignment still stands; a failed assignment propagates', async () => {
+    mockGet.mockResolvedValue(TODO);
+    mockPut.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('500'));
+    await expect(tickets.assignTodo('900', 'ali@colaberry.com', '2026-12-16', 'vee@example.com')).resolves.toBe('assigned');
+    expect(console.warn).toHaveBeenCalled();
+    mockPut.mockReset().mockRejectedValue(new Error('429'));
+    await expect(tickets.assignTodo('900', 'ali@colaberry.com', '2026-12-16')).rejects.toThrow('429');
+  });
+});
+
+describe('isTodoCompleted (CC-20261212-knae follow-up)', () => {
+  it('reads the to-do and answers only true for completed; an error propagates', async () => {
+    mockGet.mockResolvedValueOnce({ completed: true }).mockResolvedValueOnce({ completed: false }).mockResolvedValueOnce({});
+    expect(await tickets.isTodoCompleted('900')).toBe(true);
+    expect(mockGet).toHaveBeenCalledWith('/buckets/24865175/todos/900.json');
+    expect(await tickets.isTodoCompleted('900')).toBe(false);
+    expect(await tickets.isTodoCompleted('900')).toBe(false);
+    mockGet.mockRejectedValueOnce(new Error('502'));
+    await expect(tickets.isTodoCompleted('900')).rejects.toThrow('502');
+  });
+});
+
+describe('addAssignees (Ali, 2026-12-13: assign the BC task to me and the user)', () => {
+  const people = [{ id: 17454835, email_address: 'ali@colaberry.com' }, { id: 501, email_address: 'Mihret@x.com' }];
+  const todo = { content: 'Design-token drift', description: '<p>scope</p>', due_on: '2026-12-15', starts_on: null,
+    assignees: [{ id: 17454835 }], completion_subscribers: [{ id: 9 }] };
+  it('adds the missing person and sends every other field back unchanged (Basecamp replaces what it is sent)', async () => {
+    mockGetAll.mockResolvedValue(people); mockGet.mockResolvedValue(todo); mockPut.mockResolvedValue(null);
+    expect(await tickets.addAssignees('24865175', '10583895415', ['mihret@x.com', 'ali@colaberry.com', 'ghost@x.com'])).toEqual({ added: [501], missing: ['ghost@x.com'] });
+    expect(mockGetAll).toHaveBeenCalledWith('/projects/24865175/people.json');
+    expect(mockPut).toHaveBeenCalledWith('/buckets/24865175/todos/10583895415.json', { content: 'Design-token drift', description: '<p>scope</p>',
+      assignee_ids: [17454835, 501], completion_subscriber_ids: [9], due_on: '2026-12-15', starts_on: null });
+  });
+  it('everyone already assigned: nothing is written (idempotent)', async () => {
+    mockGetAll.mockResolvedValue(people); mockGet.mockResolvedValue({ ...todo, assignees: [{ id: 17454835 }, { id: 501 }] });
+    expect(await tickets.addAssignees('24865175', '1', ['mihret@x.com', 'ali@colaberry.com'])).toEqual({ added: [], missing: [] });
+    expect(mockPut).not.toHaveBeenCalled();
+  });
+  it('a bad id never reaches Basecamp; no emails reads nothing', async () => {
+    await expect(tickets.addAssignees('24865175', '1/../2', ['a@x.com'])).rejects.toThrow('Not a Basecamp id');
+    expect(await tickets.addAssignees('24865175', '1', ['', ' '])).toEqual({ added: [], missing: [] });
+    expect(mockGetAll).not.toHaveBeenCalled(); expect(mockGet).not.toHaveBeenCalled();
+  });
+});

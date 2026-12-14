@@ -111,7 +111,7 @@ export async function getLearnerProfile(enrollmentId: string): Promise<LearnerPr
     `SELECT p.enrollment_id, p.lead_id, p.email_normalized, p.primary_state, p.overlays,
             p.e_score, p.i_score, p.f_score, p.contactability, p.affinities, p.signal_summary,
             p.days_since_last_activity, p.state_entered_at, p.last_decision_at,
-            p.last_contacted_at, p.scores_computed_at, l.ghl_contact_id, l.source AS lead_source
+            p.last_contacted_at, p.scores_computed_at, l.ghl_contact_id, l.source AS lead_source, l.ghl_account_key
        FROM explorer_journey_profiles p
        LEFT JOIN leads l ON l.id = p.lead_id
       WHERE p.enrollment_id = :id`,

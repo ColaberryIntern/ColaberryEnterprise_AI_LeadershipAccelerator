@@ -72,7 +72,7 @@ const payloads = (a: DryRunAdapter): PublishPayload[] => a.calls.map((c) => c.pa
 async function seedWithAttachments(assets: Array<Record<string, unknown>>): Promise<string> {
   const item = await models.ContentItem.create({
     tenant_id: 't-1', brand_id: 'b-1', title: 'Post', canonical_body: 'Hello world',
-    content_type: 'text', status: 'scheduled', revision: 1, scheduled_for: new Date(OCC),
+    content_type: 'text', status: 'scheduled', human_approved: true, revision: 1, scheduled_for: new Date(OCC),
   });
   let position = 0;
   for (const attrs of assets) {
@@ -156,7 +156,7 @@ describe('a link asset is never handed to a provider as a file', () => {
     // `??` was added to prevent. Here the asset ROW is absent, not a link.
     const item = await models.ContentItem.create({
       tenant_id: 't-1', brand_id: 'b-1', title: 'Post', canonical_body: 'Hello',
-      content_type: 'text', status: 'scheduled', revision: 1, scheduled_for: new Date(OCC),
+      content_type: 'text', status: 'scheduled', human_approved: true, revision: 1, scheduled_for: new Date(OCC),
     });
     const orphanId = 'masset-does-not-exist';
     await models.ContentItemMedia.create({ content_item_id: item.id, media_asset_id: orphanId, position: 1 });

@@ -35,12 +35,12 @@
  *     student-authored `progress.json` is the one outcome that must never happen.
  */
 import {
-  commandCenterStoryDoc,
   commandCenterProgressSeedBlock,
   commandCenterStorySeed,
   COMMAND_CENTER_ACCEPTANCE,
   COMMAND_CENTER_STORY_ID,
 } from '../commandCenterStory';
+import { commandCenterStoryDoc } from '../story000Document';
 import { renderDocs } from '../renderDocs';
 import { parseProgressFile } from '../verification/progressContract';
 import { decideStory } from '../verification/verifyDecision';

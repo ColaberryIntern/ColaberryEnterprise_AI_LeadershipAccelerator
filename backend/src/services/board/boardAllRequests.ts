@@ -20,6 +20,7 @@
  * Read only. A failure is the caller's to log; the queue is served without this list (see boardQueue.loadQueue).
  */
 import { QueryTypes } from 'sequelize';
+import { needsOwner, ownerDueOn } from './requestOwner';
 
 export type RequestStage = 'you' | 'intern' | 'build' | 'closed';
 
@@ -37,6 +38,11 @@ export interface AllRequestRow {
   team_wrote_last?: boolean | null;
   /** True when the requester wrote after the latest tool decision (an answer or a resubmit after a send-back). */
   requester_after_decision?: boolean | null;
+  /** CC-20261212-knae: who decided it (the owner of an approved change) and when the sync assigned them. */
+  approved_by_identity?: string | null;
+  owner_assigned_at?: Date | string | null;
+  /** True once the sync recorded the owned to-do as completed (`owner:closed`). */
+  owner_closed?: boolean | null;
 }
 
 export interface AllRequest {
@@ -49,6 +55,14 @@ export interface AllRequest {
   stage: RequestStage;
   requestedAt: string | null;
   changedAt: string | null;
+  /**
+   * CC-20261212-knae. An approved change request still being built: its one owner (the approver) and due day. `ownerDueOn`
+   * is null until the ticket sync has assigned the owner. Absent on every other request.
+   */
+  owner?: string;
+  ownerDueOn?: string | null;
+  /** The approved change's Basecamp to-do is finished: no owner or due date is shown, the work is done. */
+  ticketDone?: true;
 }
 
 /** How far back a closed or decided request is still shown. Anything still waiting on someone is shown whatever its age. */
@@ -78,7 +92,16 @@ export function toAllRequest(r: AllRequestRow): AllRequest {
     kind: r.kind === 'tool' ? 'tool' : 'change', id: String(r.id), title: r.title, from: r.requested_by_identity,
     context: `agent domain ${r.domain_key}`, status: r.status, stage: stageOf(r.status, r.last_verb, !!r.team_wrote_last, !!r.requester_after_decision),
     requestedAt: iso(r.requested_at), changedAt: iso(r.updated_at),
+    ...ownerOf(r),
   };
+}
+
+/** Pure: the owner fields for a request still in `build`, by the one rule in requestOwner.ts. */
+function ownerOf(r: AllRequestRow): Pick<AllRequest, 'owner' | 'ownerDueOn' | 'ticketDone'> {
+  const stage = stageOf(r.status, r.last_verb, !!r.team_wrote_last, !!r.requester_after_decision);
+  if (stage !== 'build' || !needsOwner(r.kind, r.status, r.approved_by_identity)) return {};
+  if (r.owner_closed) return { ticketDone: true };
+  return { owner: String(r.approved_by_identity), ownerDueOn: r.owner_assigned_at ? ownerDueOn(new Date(r.owner_assigned_at)) : null };
 }
 
 /**
@@ -99,6 +122,11 @@ export async function loadAllRequests(): Promise<AllRequest[]> {
   const { sequelize } = await import('../../config/database');
   const rows = await sequelize.query<AllRequestRow>(
     `SELECT r.id, r.kind, r.title, r.domain_key, r.status, r.requested_by_identity, r.requested_at, r.updated_at,
+            r.approved_by_identity,
+            (SELECT e.posted_at FROM board_tickets t JOIN board_ticket_events e ON e.ticket_id = t.id
+              WHERE t.subject_type = 'request' AND t.subject_id = r.id::text AND e.event_key = 'owner') AS owner_assigned_at,
+            EXISTS (SELECT 1 FROM board_tickets t JOIN board_ticket_events e ON e.ticket_id = t.id
+              WHERE t.subject_type = 'request' AND t.subject_id = r.id::text AND e.event_key = 'owner:closed') AS owner_closed,
             ${STAGE_COLUMNS}
        FROM agent_domain_change_requests r
       WHERE r.status = 'submitted'

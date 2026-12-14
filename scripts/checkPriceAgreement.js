@@ -327,6 +327,76 @@ function checkForecast(P) {
 }
 
 // ---------------------------------------------------------------------------
+// Surface 5 - the AI Pilot offer price
+// ---------------------------------------------------------------------------
+
+/**
+ * The AI Pilot price lives in the claims registry, not in a backend constant, because its
+ * only surfaces are two frontend pages. Audited 2026-12-11 it was typed as a literal in all
+ * ten places with no constant, no registry key and no row anywhere - so nothing in the build
+ * would have caught one of the four routed pages disagreeing with the other three.
+ *
+ * Three things have to hold, and each is a separate failure:
+ *   1. the registry record is publishable, so AI_PILOT_PRICE is a real price and not its
+ *      "priced on a call" fallback quietly shipping as the live state;
+ *   2. the export is DERIVED through publicClaim rather than typed;
+ *   3. neither page types a dollar figure, so there is nothing left to edit out of agreement.
+ */
+const AI_PILOT_REGISTRY = 'frontend/src/config/claimsRegistry.ts';
+const AI_PILOT_PAGES = [
+  'frontend/src/pages/AIPilotLandingPage.tsx',
+  'frontend/src/pages/AIPilotVerticalPage.tsx',
+];
+
+/** The registry record, as a block of source, so its fields can be judged together. */
+const AI_PILOT_RECORD_RE = /\{\s*key:\s*'pricing\.aiPilot'[\s\S]*?\n\s*\},/;
+/** The export must read the registry; a typed string here is the same defect one level up. */
+const AI_PILOT_DERIVED_RE = /AI_PILOT_PRICE:\s*string\s*=\s*\n?\s*publicClaim\('pricing\.aiPilot'/;
+/** Any dollar figure left on a page. $0 and single digits are not prices; a comma or 3+ digits is. */
+const DOLLAR_LITERAL_RE = /\$\s?\d[\d,]{2,}/;
+
+function checkAiPilot() {
+  const reg = read(AI_PILOT_REGISTRY);
+
+  const record = AI_PILOT_RECORD_RE.exec(reg);
+  if (!record) {
+    fail('ai pilot', `${AI_PILOT_REGISTRY}: no 'pricing.aiPilot' record. The pilot pages read `
+      + 'their price from it, so a missing record means they render the fallback wording.');
+  } else {
+    const v = /verification:\s*'([A-Z_]+)'/.exec(record[0]);
+    if (!v || !['VERIFIED', 'OWNER_ATTESTED', 'ILLUSTRATIVE'].includes(v[1])) {
+      fail('ai pilot', `${AI_PILOT_REGISTRY}: 'pricing.aiPilot' is ${v ? v[1] : 'unreadable'}, `
+        + 'so every pilot surface silently degrades to "priced on a call". If the offer really '
+        + 'is withdrawn, retire the pages too rather than leaving them quoting nothing.');
+    }
+    if (/approvedRoutes:\s*\[\s*\]/.test(record[0])) {
+      fail('ai pilot', `${AI_PILOT_REGISTRY}: 'pricing.aiPilot' has no approved routes, so the `
+        + 'price cannot render on the pages that are built to show it.');
+    }
+  }
+
+  if (!AI_PILOT_DERIVED_RE.test(reg)) {
+    fail('ai pilot', `${AI_PILOT_REGISTRY}: AI_PILOT_PRICE must be derived through `
+      + "publicClaim('pricing.aiPilot', ...). Typing the figure here moves the drift up one "
+      + 'level instead of removing it.');
+  }
+
+  for (const f of AI_PILOT_PAGES) {
+    const src = read(f);
+    if (!/AI_PILOT_PRICE/.test(src)) {
+      fail('ai pilot', `${f} does not reference AI_PILOT_PRICE.`);
+    }
+    const lit = DOLLAR_LITERAL_RE.exec(src);
+    if (lit) {
+      fail('ai pilot', `${f} still types a price (${lit[0].trim()}). It must read `
+        + 'AI_PILOT_PRICE so there is nothing on the page to edit out of agreement.');
+    }
+  }
+
+  notes.push(`ai pilot: ${AI_PILOT_PAGES.length} page(s) read the price from the claims registry`);
+}
+
+// ---------------------------------------------------------------------------
 // Self-test: every rule proves it can still reject
 // ---------------------------------------------------------------------------
 
@@ -409,6 +479,37 @@ function selfTest() {
   check('passes a derived annual charge',
     typedCharge.test('export const ANNUAL_CHARGE = MEMBERSHIP_PRICE.annualPerMonth * ANNUAL_TERM_MONTHS;'), false);
 
+  // The AI Pilot rules. Same regexes the real run uses, driven against both states.
+  const pubRe = /verification:\s*'([A-Z_]+)'/;
+  const publishable = (rec) => {
+    const m = pubRe.exec(rec);
+    return !!m && ['VERIFIED', 'OWNER_ATTESTED', 'ILLUSTRATIVE'].includes(m[1]);
+  };
+  check('catches the pilot claim being withdrawn under the pages',
+    publishable("key: 'pricing.aiPilot', verification: 'DO_NOT_PUBLISH',"), false);
+  check('passes a verified pilot claim',
+    publishable("key: 'pricing.aiPilot', verification: 'VERIFIED',"), true);
+  check('catches the pilot claim losing every approved route',
+    /approvedRoutes:\s*\[\s*\]/.test("approvedRoutes: [],"), true);
+  check('passes a pilot claim with routes',
+    /approvedRoutes:\s*\[\s*\]/.test("approvedRoutes: ['/ai-pilot'],"), false);
+  check('catches the pilot price being typed instead of derived',
+    AI_PILOT_DERIVED_RE.test("export const AI_PILOT_PRICE: string = '$2,500';"), false);
+  check('passes a pilot price read from the registry',
+    AI_PILOT_DERIVED_RE.test(
+      "export const AI_PILOT_PRICE: string =\n  publicClaim('pricing.aiPilot', '/ai-pilot') ?? 'x';"),
+    true);
+  check('catches a price literal returning to a pilot page',
+    DOLLAR_LITERAL_RE.test("<span>$2,500</span>"), true);
+  check('catches an un-commaed price literal too',
+    DOLLAR_LITERAL_RE.test("for $2500 credited forward"), true);
+  check('passes a pilot page that renders the constant',
+    DOLLAR_LITERAL_RE.test("<span>{AI_PILOT_PRICE}</span>"), false);
+  // $0 and single digits are not price claims; flagging them would make the rule unusable
+  // on ordinary copy and get it switched off.
+  check('does not flag a zero or a single digit as a price',
+    DOLLAR_LITERAL_RE.test("no setup cost, $0 down, $5 of API usage"), false);
+
   const failed = cases.filter((c) => !c.pass);
   for (const c of cases) {
     console.log(`  ${c.pass ? 'ok  ' : 'FAIL'}  ${c.name}`
@@ -437,6 +538,7 @@ function main() {
   checkMaya(P);
   checkKnowledgeBase(P);
   checkForecast(P);
+  checkAiPilot();
 
   for (const n of notes) console.log('  ' + n);
 

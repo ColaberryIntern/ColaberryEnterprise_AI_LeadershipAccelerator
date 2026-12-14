@@ -199,9 +199,18 @@ describe('DemoPilotV2 — the two figures', () => {
     expect(html()).toContain('name="process"');
   });
 
-  it('states no figure of its own', () => {
-    // The page asks the customer for numbers. It must not supply any.
-    expect(textOf(html())).not.toMatch(/\$\s?[\d,]/);
+  it('states no figure of its own, except the approved Pilot price', () => {
+    // The page asks the customer for numbers. The one figure it supplies is the Pilot price
+    // in step 4, read from the claims registry (Ali, 2026-12-13: "Pilot price only").
+    const figures = textOf(html()).match(/\$\s?[\d,]+/g) || [];
+    expect(figures).toEqual(['$499']);
+  });
+
+  it('asks, optionally, how they want to grow after the pilot', () => {
+    const h = html();
+    expect(h).toContain('name="growthPreference"');
+    expect(textOf(h)).toContain('We have a budget for a bigger project');
+    expect(textOf(h)).toContain('Start your Pilot, then grow your way');
   });
 });
 

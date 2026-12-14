@@ -111,7 +111,8 @@ describe('readCurriculumHealthSnapshots (the tool)', () => {
 
 describe('registration', () => {
   it('is on PlatformDomainAgent\'s compiled tool list, and only there', () => {
-    expect(domainAgentToolNames('PlatformDomainAgent')).toEqual([TOOL_NAME]);
+    // read_timer_registry_entry joined it on 2026-12-10 (CC-20261210-b9e0); this one stays first.
+    expect(domainAgentToolNames('PlatformDomainAgent')).toEqual([TOOL_NAME, 'read_timer_registry_entry']);
     expect(domainAgentToolNames('SalesDomainAgent')).toEqual([]);
     expect(domainAgentToolNames('constructor')).toEqual([]);
     expect(DOMAIN_AGENT_TOOLS.PlatformDomainAgent).toContain(readCurriculumHealthSnapshotsSchema);

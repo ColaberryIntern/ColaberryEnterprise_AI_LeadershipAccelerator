@@ -99,3 +99,66 @@ describe('GET /api/board/school/connect', () => {
     spy.mockRestore();
   });
 });
+
+/** My Project list (CC-20261211-7558): every project of the student, and stories filtered to one of THEIR projects. */
+describe('GET /api/board/school/projects and ?projectId=', () => {
+  const MINE = [{ id: 'p0', name: 'Briefing agent', createdAt: '2026-11-01T00:00:00.000Z' }, { id: 'p1', name: '  ', createdAt: '2026-12-01T00:00:00.000Z' }];
+  function appMine(myProjects = jest.fn(async () => MINE), active = 'p1') {
+    const app = express();
+    app.use((req, _res, next) => { (req as any).board = STUDENT; next(); });
+    app.use(schoolRoutes({ activeProjectId: async () => active, supportRoom: jest.fn(), myProjects }));
+    return { app, myProjects };
+  }
+
+  it('lists every project of the student\'s own enrollment with story counts and the active one marked', async () => {
+    mockLoadStories.mockResolvedValue(new Map([['p0', [{ ...STORY, projectId: 'p0', verified: true }, { ...STORY, id: 't2', projectId: 'p0' }]], ['p1', [STORY]]]));
+    const { app, myProjects } = appMine();
+    const r = await request(app).get('/api/board/school/projects').expect(200);
+    expect(myProjects).toHaveBeenCalledWith('enr-ada');
+    expect(r.body).toEqual({ activeProjectId: 'p1', projects: [
+      { id: 'p0', name: 'Briefing agent', active: false, stories: 2, done: 1, createdAt: '2026-11-01T00:00:00.000Z' },
+      { id: 'p1', name: 'Untitled project', active: true, stories: 1, done: 0, createdAt: '2026-12-01T00:00:00.000Z' },
+    ] });
+  });
+
+  it('an active project missing from the list is still listed (never hidden)', async () => {
+    mockLoadStories.mockResolvedValue(new Map());
+    const { app } = appMine(jest.fn(async () => []), 'p9');
+    const r = await request(app).get('/api/board/school/projects').expect(200);
+    expect(r.body.projects).toEqual([{ id: 'p9', name: 'Untitled project', active: true, stories: 0, done: 0, createdAt: null }]);
+  });
+
+  it('?projectId= reads one of the student\'s other projects', async () => {
+    mockLoadStories.mockResolvedValue(new Map([['p0', [{ ...STORY, projectId: 'p0' }]]]));
+    const r = await request(appMine().app).get('/api/board/school/stories?projectId=p0').expect(200);
+    expect(mockLoadStories).toHaveBeenCalledWith(['p0']);
+    expect(r.body.projectId).toBe('p0');
+  });
+
+  it('?projectId= of someone else\'s project is a 404 and reads no stories', async () => {
+    const r = await request(appMine().app).get('/api/board/school/stories?projectId=p-other').expect(404);
+    expect(r.body.error).toMatch(/not found/); expect(mockLoadStories).not.toHaveBeenCalled();
+  });
+
+  it('a malformed ?projectId= is a 400 and nothing is read', async () => {
+    const { app, myProjects } = appMine();
+    await request(app).get('/api/board/school/stories?projectId=..%2Fx').expect(400);
+    expect(myProjects).not.toHaveBeenCalled(); expect(mockLoadStories).not.toHaveBeenCalled();
+  });
+
+  it('a non-student board session gets 401 on the list and nothing is read', async () => {
+    const myProjects = jest.fn();
+    const app = express();
+    app.use((req, _res, next) => { (req as any).board = { email: 'kes@colaberry.com', known: true }; next(); });
+    app.use(schoolRoutes({ activeProjectId: jest.fn(), supportRoom: jest.fn(), myProjects }));
+    const r = await request(app).get('/api/board/school/projects');
+    expect(r.status).toBe(401); expect(myProjects).not.toHaveBeenCalled();
+  });
+
+  it('a database failure on the list is one sentence, 500', async () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const r = await request(appMine(jest.fn(async () => { throw new Error('db down'); })).app).get('/api/board/school/projects');
+    expect(r.status).toBe(500); expect(JSON.stringify(r.body)).not.toContain('db down');
+    spy.mockRestore();
+  });
+});

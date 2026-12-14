@@ -1,0 +1,144 @@
+{
+  "_note": "14 slots a week. Times are local to the brand timezone and are starting settings. fallback_format is used when a video slot has no ready media. Afternoon video slots use the same master file that goes to YouTube that day (also_publish). The Wednesday long-form build is YouTube only and is in the series list in brand_profile.json.",
+  "slot_times_local": {
+    "am": "07:45",
+    "pm": "12:15"
+  },
+  "slots": [
+    {
+      "day": "mon",
+      "slot_key": "am",
+      "pillar": "teardown",
+      "format": "document",
+      "label": "Workflow teardown",
+      "cta": "business"
+    },
+    {
+      "day": "mon",
+      "slot_key": "pm",
+      "pillar": "build",
+      "format": "video",
+      "fallback_format": "text",
+      "label": "Tonight's build: the business problem we solve live",
+      "source": "monday_session.promo",
+      "cta": "learner",
+      "also_publish": "youtube"
+    },
+    {
+      "day": "tue",
+      "slot_key": "am",
+      "pillar": "build",
+      "format": "multi_image",
+      "label": "Last night's build: problem, what the agent did, result",
+      "source": "monday_session.recap",
+      "cta": "business"
+    },
+    {
+      "day": "tue",
+      "slot_key": "pm",
+      "pillar": "build",
+      "format": "video",
+      "fallback_format": "image",
+      "label": "Session clip 1: the hook moment",
+      "source": "monday_session.clip_hook",
+      "cta": "none",
+      "also_publish": "youtube"
+    },
+    {
+      "day": "wed",
+      "slot_key": "am",
+      "pillar": "pov",
+      "format": "text",
+      "label": "Point of view",
+      "cta": "none"
+    },
+    {
+      "day": "wed",
+      "slot_key": "pm",
+      "pillar": "build",
+      "format": "video",
+      "fallback_format": "text",
+      "label": "Session clip 2: where the person stays in control",
+      "source": "monday_session.clip_control",
+      "cta": "learner",
+      "also_publish": "youtube"
+    },
+    {
+      "day": "thu",
+      "slot_key": "am",
+      "pillar": "build",
+      "format": "multi_image",
+      "label": "Build log from Colaberry's own systems",
+      "source": "shipped_work",
+      "cta": "none"
+    },
+    {
+      "day": "thu",
+      "slot_key": "pm",
+      "pillar": "news",
+      "format": "video",
+      "fallback_format": "text",
+      "label": "This Week in AI (avatar)",
+      "source": "series.this_week_in_ai",
+      "cta": "learner",
+      "also_publish": "youtube"
+    },
+    {
+      "day": "fri",
+      "slot_key": "am",
+      "pillar": "conversation",
+      "format": "poll_or_text",
+      "label": "Ask the room",
+      "cta": "none"
+    },
+    {
+      "day": "fri",
+      "slot_key": "pm",
+      "pillar": "proof_offer",
+      "format": "video",
+      "fallback_format": "image",
+      "label": "Session clip 3, or a proof story",
+      "source": "monday_session.clip_result",
+      "cta": "business",
+      "also_publish": "youtube"
+    },
+    {
+      "day": "sat",
+      "slot_key": "am",
+      "pillar": "conversation",
+      "format": "image",
+      "label": "Road notes: what leaders are saying",
+      "source": "events_or_calls",
+      "cta": "none"
+    },
+    {
+      "day": "sat",
+      "slot_key": "pm",
+      "pillar": "teardown",
+      "format": "video",
+      "fallback_format": "text",
+      "label": "The Split, or Still Doing It By Hand? (alternating)",
+      "source": "series.the_split|series.still_by_hand",
+      "cta": "business",
+      "also_publish": "youtube"
+    },
+    {
+      "day": "sun",
+      "slot_key": "am",
+      "pillar": "pov",
+      "format": "long_text",
+      "label": "The Weekly Split: the week's best idea, longer",
+      "source": "results.best_post",
+      "cta": "business"
+    },
+    {
+      "day": "sun",
+      "slot_key": "pm",
+      "pillar": "build",
+      "format": "text_or_video",
+      "label": "Next Monday's build: what problem should we solve?",
+      "source": "monday_session.teaser",
+      "cta": "learner"
+    }
+  ]
+}

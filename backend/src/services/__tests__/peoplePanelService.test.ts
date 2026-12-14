@@ -150,6 +150,55 @@ describe('getPeoplePanel — staff viewer', () => {
     expect(panel.viewer_role).toBe('staff');
   });
 
+  /**
+   * RND-27. The businesses block is guarded, so a broken query does not break the panel - it
+   * makes the panel quietly wrong instead. In production it logged
+   * `column Sponsor.created_at does not exist` and returned no businesses at all.
+   *
+   * The cause is Sequelize, not Postgres: `limit` beside a hasMany `include` wraps the parent
+   * in a subquery whose select list is exactly `attributes`, so ordering by a column that
+   * `attributes` omits orders by something the subquery never selected.
+   *
+   * These assert the RULE rather than the one column, because the next person to add an
+   * `order` here will hit the same wall: every ordered column must also be selected.
+   */
+  describe('the sponsor query orders only by columns it selects (RND-27)', () => {
+    const optionsPassed = async () => {
+      (isStaffOrMgmt as jest.Mock).mockResolvedValue(true);
+      (CommunityMember.findAll as jest.Mock).mockResolvedValue([]);
+      (Cohort.findAll as jest.Mock).mockResolvedValue([]);
+      (Enrollment.findAll as jest.Mock).mockResolvedValue([]);
+      (Sponsor.findAll as jest.Mock).mockResolvedValue([]);
+      await getPeoplePanel('staff-me', null, NOW);
+      return (Sponsor.findAll as jest.Mock).mock.calls[0][0] as {
+        attributes: string[];
+        order: Array<[string, string]>;
+        limit?: number;
+        include?: unknown[];
+      };
+    };
+
+    it('selects created_at, the column it orders by', async () => {
+      const o = await optionsPassed();
+      expect(o.attributes).toContain('created_at');
+    });
+
+    it('selects EVERY ordered column, so a new order cannot reintroduce the failure', async () => {
+      const o = await optionsPassed();
+      const ordered = o.order.map(([col]) => col);
+      expect(ordered.length).toBeGreaterThan(0);
+      expect(ordered.filter((c) => !o.attributes.includes(c))).toEqual([]);
+    });
+
+    it('still pairs a limit with an include, which is what forces the subquery', async () => {
+      // The control. Drop either one and Sequelize stops wrapping the parent, the bug
+      // becomes unreproducible, and the two assertions above would pass for the wrong reason.
+      const o = await optionsPassed();
+      expect(typeof o.limit).toBe('number');
+      expect(Array.isArray(o.include) && o.include.length).toBeGreaterThan(0);
+    });
+  });
+
   it('degrades businesses to [] when the sponsor join fails (best-effort)', async () => {
     (CommunityMember.findAll as jest.Mock).mockResolvedValue([]);
     (Cohort.findAll as jest.Mock).mockResolvedValue([]);

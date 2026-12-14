@@ -1,7 +1,8 @@
 import { buildContentPlan, reviewPlan, reviewShorts, type ContentPlanInput, type TrendCandidate } from '../contentPlan';
 import { CASE_STEPS, STORY_KINDS, type CaseChart, type PlannedShort } from '../../shorts/shortMix';
 import { VIRAL_WEIGHTS } from '../../scoring';
-import type { BuzzVerdict, FoundVideo, StoryProof } from '../../shorts/buzzRules';
+import type { BuzzVerdict, FoundVideo } from '../../shorts/buzzRules';
+import type { DatedStory } from '../../shorts/newsFreshness';
 import type { ClipMark } from '../clipOffsets';
 
 const part = { pass: true, days: 3, proof: [] as FoundVideo[], found: 0 };
@@ -13,7 +14,9 @@ const buzz = (pass: boolean): BuzzVerdict => ({
   humanCheck: 'check the links',
 });
 
-const story = (label: string, pass = true): StoryProof => ({ label, pass, fresh: pass, proof: null });
+// brokeOn is required copy now, not decoration: a story with no established date cannot be called
+// this week's (newsFreshness, Ali 2026-12-10). The class in this fixture is 2026-12-14.
+const story = (label: string, pass = true, brokeOn = '2026-12-12'): DatedStory => ({ label, pass, fresh: pass, proof: null, brokeOn });
 
 const clip = (id: string): ClipMark => ({
   momentId: id, kind: 'clip', startSeconds: 580, tapSeconds: 600,
@@ -149,5 +152,40 @@ describe('reviewShorts and reviewPlan', () => {
     expect(edited.ready).toBe(true);
     expect(edited.builtAt).toBe(built.builtAt);
     expect(edited.sessionId).toBe(built.sessionId);
+  });
+});
+
+describe('the news rule has two halves, and both run in the plan', () => {
+  it('reports a story that broke before the window as a plan problem', () => {
+    const stories = { ...allStories(), exciting: story('exciting story', true, '2026-11-20') };
+    const plan = buildContentPlan({ ...base, stories });
+    expect(plan.problems.join(' ')).toContain('"exciting story" is not from this week');
+    expect(plan.ready).toBe(false);
+  });
+
+  it('reports a story that repeats the previous roundup', () => {
+    const stories = { ...allStories(), revolutionary: story('the Nvidia chip story') };
+    const plan = buildContentPlan({ ...base, stories, priors: [{ airDate: '2026-12-07', beats: ['Nvidia'] }] });
+    expect(plan.problems.join(' ')).toContain('continues "Nvidia" from the previous roundup');
+    expect(plan.ready).toBe(false);
+  });
+
+  it('says nothing about freshness when every story is this week\'s and repeats nothing', () => {
+    const plan = buildContentPlan({ ...base, stories: allStories(), priors: [{ airDate: '2026-12-07', beats: ['Qwen'] }] });
+    expect(plan.problems.join(' ')).not.toContain('not from this week');
+  });
+
+  it('echoes the priors onto the plan, so a re-review cannot silently drop the check', () => {
+    const stories = { ...allStories(), revolutionary: story('the Nvidia chip story') };
+    const priors = [{ airDate: '2026-12-07', beats: ['Nvidia'] }];
+    const built = buildContentPlan({ ...base, stories, priors });
+    expect(built.priors).toEqual(priors);
+    // The hazard this guards: a human edits the copy, the plan is re-judged, and the repeat vanishes.
+    const edited = reviewPlan(built);
+    expect(edited.problems.join(' ')).toContain('continues "Nvidia"');
+  });
+
+  it('defaults priors to an empty list rather than undefined', () => {
+    expect(buildContentPlan(base).priors).toEqual([]);
   });
 });

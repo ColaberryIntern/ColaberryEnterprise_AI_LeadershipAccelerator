@@ -15,6 +15,7 @@ import {
 import portalApi from '../../../utils/portalApi';
 import { trackLeadOnce } from '../../../services/metaPixel';
 import { emitPointsEarned, onPointsEarned, emitCardCollected } from '../../../services/pointsFx';
+import { closeCardAndRefresh } from '../../../components/timeline/watchProgressRefresh';
 import { uploadResume, fileToBase64, resumeParseProblem } from '../../../services/portalSettingsApi';
 import { runtimeApi } from '../runtime/runtimeApi';
 import { TimelineFeedCard } from '../../../components/timeline/TimelineCard';
@@ -468,7 +469,7 @@ const TodayShell: React.FC = () => {
       </div>
       <CardDetailDrawer
         card={selectedCard}
-        onClose={() => setSelectedCard(null)}
+        onClose={closeCardAndRefresh({ clear: () => setSelectedCard(null), reload: () => { void loadAll(); } })}
         firstWinPending={firstLessonPending}
         next={drawerNext}
         onComplete={async (card, opts) => {

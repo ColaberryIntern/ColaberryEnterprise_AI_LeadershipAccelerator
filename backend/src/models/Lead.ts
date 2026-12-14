@@ -55,6 +55,7 @@ interface LeadAttributes {
   lead_temperature?: string;
   temperature_updated_at?: Date;
   ghl_contact_id?: string | null;
+  ghl_account_key?: string | null;
   visitor_id?: string | null;
   executive_briefing_requested?: boolean;
   executive_briefing_score?: number | null;
@@ -124,6 +125,7 @@ class Lead extends Model<LeadAttributes> implements LeadAttributes {
   declare lead_temperature: string;
   declare temperature_updated_at: Date;
   declare ghl_contact_id: string | null;
+  declare ghl_account_key: string | null;
   declare visitor_id: string | null;
   declare executive_briefing_requested: boolean;
   declare executive_briefing_score: number | null;
@@ -325,6 +327,21 @@ Lead.init(
     },
     ghl_contact_id: {
       type: DataTypes.STRING(100),
+      allowNull: true,
+    },
+    /**
+     * Which GHL sub-account `ghl_contact_id` lives in, recorded when the contact was written.
+     *
+     * NULL is a real state, not a defect: every contact created before 2026-12-08 predates this
+     * column. The contact-link resolver treats NULL as "fall back to this lead's current route".
+     *
+     * It is recorded rather than re-derived because routing POLICY moves while a contact does
+     * not. On 2026-12-08 the alumni group was repointed to School of Data Analytics and the
+     * 5,481 contacts already written stayed in Agent Cory AI; a link derived from the route
+     * would open the wrong sub-account and show an empty record.
+     */
+    ghl_account_key: {
+      type: DataTypes.STRING(64),
       allowNull: true,
     },
     visitor_id: {

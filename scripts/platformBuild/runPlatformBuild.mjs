@@ -7,9 +7,10 @@
  *
  *   1. Prove who we are with a GitHub OIDC token (no stored secret; the repo is public).
  *   2. Claim the run and download the workspace: the project's rendered docs plus two briefs.
- *   3. Prove the command sandbox holds, then run the agent (OpenAI Codex, codexEngine.mjs) twice in
- *      that workspace: the Command Center brief, then the demo brief.
- *   4. Upload index.html, command-center/** and demo/demo-spec.json. The platform validates and
+ *   3. Prove the command sandbox holds, then run the agent (OpenAI Codex, codexEngine.mjs) in that
+ *      workspace: the Command Center brief, the demo brief, and the product demo brief when the
+ *      bundle carries one (2026-12-11).
+ *   4. Upload index.html, command-center/**, demo/demo-spec.json and product-demo/index.html. The platform validates and
  *      stores them as a new version, and serves them itself.
  *   5. On any failure, report it with an error class so the run is marked failed and the next
  *      publish can try again.
@@ -39,6 +40,7 @@ const WORKSPACE = path.resolve(env.WORKSPACE || 'workspace');
 const MODEL = env.PLATFORM_BUILD_MODEL || DEFAULT_MODEL;
 const AGENT_MINUTES_CC = Number(env.PLATFORM_BUILD_MINUTES_CC || 30);
 const AGENT_MINUTES_DEMO = Number(env.PLATFORM_BUILD_MINUTES_DEMO || 15);
+const AGENT_MINUTES_PRODUCT_DEMO = Number(env.PLATFORM_BUILD_MINUTES_PRODUCT_DEMO || 15);
 
 const say = (event, data = {}) => console.log(JSON.stringify({ event, ...data }));
 
@@ -157,6 +159,16 @@ async function main() {
       cost += err.cost || 0;
       say('demo_agent_failed', { error_class: err.errorClass || err.name });
     }
+    // The product demo (STORY-950): only when the platform asked for it, and, like the demo,
+    // never able to cost the surfaces already built. Its upload is judged on its own too.
+    if (prompts.product_demo) {
+      try {
+        cost += await runAgent(engine, 'product_demo', prompts.product_demo, AGENT_MINUTES_PRODUCT_DEMO, doneMarker);
+      } catch (err) {
+        cost += err.cost || 0;
+        say('product_demo_agent_failed', { error_class: err.errorClass || err.name });
+      }
+    }
   } catch (err) {
     err.cost = cost + (err.cost || 0);
     throw err;
@@ -178,6 +190,8 @@ async function main() {
     command_center_version: saved.json.commandCenterVersion ?? null,
     demo_version: saved.json.demoVersion ?? null,
     demo_problems: (saved.json.demo_problems || []).length,
+    product_demo_version: saved.json.productDemoVersion ?? null,
+    product_demo_problems: (saved.json.product_demo_problems || []).length,
     duplicate: Boolean(saved.json.duplicate),
     cost_usd: Number(cost.toFixed(4)),
   });

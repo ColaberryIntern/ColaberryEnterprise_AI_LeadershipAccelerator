@@ -25,16 +25,18 @@ import { STUDENT_DATA_CONTRACT_PATH, renderStudentDataContract } from './student
 import type { Schedule } from './buildSchedule';
 import type { UnderstandingItem } from '../delivery/projectUnderstanding';
 import { NOJEKYLL_PATH } from './commandCenterLocation';
-import {
-  COMMAND_CENTER_STORY_ID,
-  commandCenterStoryDoc,
-  commandCenterStorySeed,
-} from './commandCenterStory';
+import { surfaceRenderPlan } from './surfaceRenderPlan';
 import {
   CONNECTED_DEMO_STORY_ID,
   connectedDemoStoryDoc,
   connectedDemoStorySeed,
 } from './connectedDemoStory';
+import {
+  PRODUCT_DEMO_STORY_ID,
+  productDemoStoryDoc,
+  productDemoStorySeed,
+} from './productDemoStory';
+import { buildProgressSeeds } from './progressSeeds';
 import { demoKitFiles } from './demoKit';
 import type { RepoWriteAccess } from './repoConnect/connectionAccess';
 import {
@@ -163,6 +165,21 @@ export interface RenderContext {
    * its output because of an environment variable is one nobody can test in both states.
    */
   connectedDemo?: boolean;
+  /**
+   * Whether this render includes STORY-950, the product demo.
+   *
+   * OMITTED MEANS OFF, for the same reason `connectedDemo` above is optional: a renderer
+   * whose output depends on an environment variable it reads itself cannot be tested in
+   * both states. Every existing caller keeps rendering byte-for-byte what it renders today
+   * until it deliberately passes this.
+   */
+  productDemo?: boolean;
+  /**
+   * STORY-000 is ONE story covering all three surfaces, so `.colaberry/progress.json`
+   * gets ONE entry rather than three. Three entries against one board row would have the
+   * portal grading three stories a student holds one task for.
+   */
+  threeSurfaces?: boolean;
   /** L13.4: the platform built the Command Center and demo. OMITTED MEANS STORY-000 is rendered. */
   setupRetired?: boolean;
 }
@@ -227,20 +244,17 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
     stories: byKey(plan.stories, (s) => s.id),
   };
 
-  /*
-   * Whether this render includes STORY-900. Computed ONCE, up here, and read by three places:
-   * the STORIES.md index, the story doc and kit below, and the progress seed.
-   *
-   * One expression rather than three, because three copies of `ctx.connectedDemo && !planHasDemo`
-   * is exactly how a plan ends up indexed in STORIES.md with no doc behind the link.
-   */
-  const planHasDemo = plan.stories.some((s) => s.id === CONNECTED_DEMO_STORY_ID);
-  const rendersDemo = ctx.connectedDemo === true && !planHasDemo;
+  // WHICH surface files this render produces, decided in one place rather than
+  // as six booleans read from three places each. See `surfaceRenderPlan.ts`:
+  // the gate that was never written is why the three-surface board row and the
+  // three-surface repo document described different work.
+  const surfaces = surfaceRenderPlan(plan, ctx);
+  const { rendersDemo, rendersProductDemo } = surfaces;
 
   const releaseByKey = new Map(plan.releases.map((r) => [r.key, r]));
   const files: RenderedFile[] = [
     { path: 'docs/REQUIREMENTS.md', content: renderRequirements(plan) },
-    { path: 'docs/STORIES.md', content: renderStories(plan, rendersDemo, ctx.setupRetired === true) },
+    { path: 'docs/STORIES.md', content: renderStories(plan, rendersDemo, ctx.setupRetired === true, rendersProductDemo, surfaces.threeSurfaces) },
     { path: 'docs/TRACEABILITY.md', content: renderTraceability(plan) },
     // The field-by-field spec of `.colaberry/plan.json` and `.colaberry/progress.json`.
     // Plan-independent by design (see studentDataContract), so it costs one
@@ -301,9 +315,7 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
   // The override carries the id, so the lookup, the doc path and the seed key move together and
   // cannot disagree.
   const override = ctx.commandCenterOverride ?? null;
-  const commandCenterStoryId = override?.storyId ?? COMMAND_CENTER_STORY_ID;
-  const addsCommandCenter = ctx.setupRetired !== true
-    && !plan.stories.some((s) => s.id === commandCenterStoryId);
+  const { commandCenterStoryId, addsCommandCenter, storyDoc } = surfaces;
   if (addsCommandCenter) {
     files.push({
       path: `docs/stories/${commandCenterStoryId}.md`,
@@ -322,9 +334,16 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
       // target that the repo copy and plan.json did not, and the enrichment
       // step sent every agent to read a truth section that was never rendered.
       // Same inputs as plan.json below, so the three cannot disagree.
+      //
+      // `storyDoc` is the SHAPE, and it is RND-37: `ctx.threeSurfaces` used to
+      // reach `progressSeeds` and nothing else, so the board row carried all
+      // three surfaces while this file came out byte-identical to the
+      // one-surface version. See `story000Document.ts` for the full account.
+      // An override still wins: a domain project's Command Center is its own
+      // story, so composing over it would describe work it does not have.
       content: override
         ? override.doc
-        : commandCenterStoryDoc(orderedPlan, ctx.schedule ?? null, {
+        : storyDoc(orderedPlan, ctx.schedule ?? null, {
           writeAccess: ctx.repoWriteAccess ?? null,
           truth: ctx.truth ?? undefined,
         }),
@@ -348,14 +367,34 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
    * `demo/`, which is deliberately NOT on the allowlist: that directory belongs to their agent,
    * exactly as `index.html` does for STORY-000.
    */
-  if (rendersDemo) {
+  if (surfaces.rendersDemoDoc) {
     files.push({
       path: `docs/stories/${CONNECTED_DEMO_STORY_ID}.md`,
       // Ordered plan, for the reason the Command Center doc above gives: array order must not
       // reach the bytes, or a sync commits a file whose only change is the order it was built in.
       content: connectedDemoStoryDoc(orderedPlan),
     });
+  }
+  // The demo ENGINE, not a story doc. Surface 2 of the three-surface shape IS
+  // the operating demo, so the kit ships there too: a student briefed to build
+  // a demo and handed no engine cannot build it.
+  if (surfaces.rendersDemoKit) {
     files.push(...demoKitFiles());
+  }
+
+  /*
+   * STORY-950, the product demo. No kit ships with it: unlike the connected demo there is no
+   * engine to hand over, because the deliverable is one self-contained page rather than a
+   * renderer driven by a spec. The brief carries what must be true instead; see
+   * `productDemoStory.ts` for why each criterion is there.
+   */
+  if (surfaces.rendersProductDemoDoc) {
+    files.push({
+      path: `docs/stories/${PRODUCT_DEMO_STORY_ID}.md`,
+      // Ordered plan, for the reason the two docs above give: array order must not reach the
+      // bytes, or a sync commits a file whose only change is the order it was built in.
+      content: productDemoStoryDoc(orderedPlan),
+    });
   }
 
   // Machine-readable bookkeeping, and the data half of the Command Center. The
@@ -392,31 +431,16 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
   // rejected. repoWriter merges this over whatever is already in the repo so a
   // republish does not wipe the student's ticks.
   //
-  // STORY-000 is seeded here too, for the same reason its doc is rendered above:
-  // without an entry, the agent had to AUTHOR the story block and every one of its
-  // criterion sentences from scratch, which is precisely the retyping this file
-  // exists to remove. Seeded, it flips booleans like every other story.
-  // `renderProgressFile` sorts by id, so STORY-000 lands first and the output
-  // stays byte-identical across renders — repoWriter's content-hash idempotency
-  // depends on that. repoWriter then MERGES this over the file already in the
-  // repo, so adding the skeleton cannot reset a flag the student has set.
-  //
-  // The override's criteria are the SIX the portal grades, so seeding them here is what finally
-  // makes the two sides agree. `mergeProgressFile` maps over the RENDERED stories, so the stale
-  // bare `STORY-000` entry already sitting in a domain builder's repo is dropped on the next sync
-  // rather than left beside the real one — the file self-heals, which the markdown cannot.
-  const progressSeeds: PlanStorySeed[] = [
-    ...byKey(plan.stories, (s) => s.id),
-    ...(addsCommandCenter
-      ? [override
-        ? { id: override.storyId, release: override.release, acceptance: [...override.acceptance] }
-        : commandCenterStorySeed()]
-      : []),
-    // Seeded for the same reason STORY-000 is: without an entry the agent retypes the acceptance
-    // criteria from memory, and the verifier then matches nothing it wrote. `rendersDemo` and
-    // not `ctx.connectedDemo`, so a plan that carries its own STORY-900 is seeded from the plan.
-    ...(rendersDemo ? [connectedDemoStorySeed()] : []),
-  ];
+  // The seed list, and the reasoning behind every branch in it, lives in progressSeeds.ts:
+  // this file was 511 lines against a 500-line ceiling and that block was most of the weight.
+  const progressSeeds: PlanStorySeed[] = buildProgressSeeds({
+    planSeeds: byKey(plan.stories, (s) => s.id),
+    addsCommandCenter,
+    override,
+    rendersDemo,
+    rendersProductDemo,
+    threeSurfaces: surfaces.threeSurfaces,
+  });
   files.push({
     path: PROGRESS_FILE_PATH,
     content: serialiseProgressFile(

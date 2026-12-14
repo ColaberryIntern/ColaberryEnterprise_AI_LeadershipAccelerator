@@ -10,24 +10,24 @@ import type { ServiceOffering } from '../../../../services/factoryApi';
  */
 const priced: ServiceOffering = {
   id: 'svc-a', name: 'Service A', status: 'active',
-  priceMin: 111, priceMax: 222, priceUnit: 'project', typicalWeeks: 3, demoUrl: 'https://example.test/demo',
+  priceMin: 111, priceMax: 222, priceUnit: 'project', typicalWeeks: 3, demoUrl: 'https://example.test/demo', deposit: 444,
 };
 
 describe('formFrom / inputFrom', () => {
-  it('round-trips the five pricing fields', () => {
+  it('round-trips the six pricing fields', () => {
     const f = formFrom(priced);
-    expect(f).toMatchObject({ priceMin: '111', priceMax: '222', priceUnit: 'project', typicalWeeks: '3', demoUrl: 'https://example.test/demo' });
-    expect(inputFrom(f)).toMatchObject({ priceMin: 111, priceMax: 222, priceUnit: 'project', typicalWeeks: 3, demoUrl: 'https://example.test/demo' });
+    expect(f).toMatchObject({ priceMin: '111', priceMax: '222', priceUnit: 'project', typicalWeeks: '3', demoUrl: 'https://example.test/demo', deposit: '444' });
+    expect(inputFrom(f)).toMatchObject({ priceMin: 111, priceMax: 222, priceUnit: 'project', typicalWeeks: 3, demoUrl: 'https://example.test/demo', deposit: 444 });
   });
 
   it('a new service with blank pricing sends nulls (not priced yet)', () => {
-    expect(inputFrom({ ...emptyForm, name: 'X' })).toMatchObject({ priceMin: null, priceMax: null, priceUnit: null, typicalWeeks: null, demoUrl: null });
+    expect(inputFrom({ ...emptyForm, name: 'X' })).toMatchObject({ priceMin: null, priceMax: null, priceUnit: null, typicalWeeks: null, demoUrl: null, deposit: null });
   });
 
   it('an edit omits pricing fields the person did not change, so a stored price is never wiped', () => {
     const initial = formFrom(priced);
     const body = inputFrom({ ...initial, name: 'Renamed' }, initial);
-    for (const k of ['priceMin', 'priceMax', 'priceUnit', 'typicalWeeks', 'demoUrl']) expect(body).not.toHaveProperty(k);
+    for (const k of ['priceMin', 'priceMax', 'priceUnit', 'typicalWeeks', 'demoUrl', 'deposit']) expect(body).not.toHaveProperty(k);
   });
 
   it('an edit that opened WITHOUT stored pricing (fallback data) and changed nothing sends no pricing keys', () => {
@@ -50,6 +50,7 @@ describe('priceError (client twin of the server check)', () => {
     [{ typicalWeeks: '0' }, /whole number/],
     [{ typicalWeeks: '1.5' }, /whole number/],
     [{ demoUrl: 'ftp://x' }, /https:\/\//],
+    [{ deposit: '-1' }, /Deposit must be a number/],
   ])('%p is rejected', (patch, msg) => {
     expect(priceError({ ...emptyForm, ...patch })).toMatch(msg);
   });
@@ -57,6 +58,8 @@ describe('priceError (client twin of the server check)', () => {
   it('blank, equal bounds, and 0 are fine', () => {
     expect(priceError(emptyForm)).toBeNull();
     expect(priceError({ ...emptyForm, priceMin: '0', priceMax: '0', typicalWeeks: '1', demoUrl: 'https://example.test' })).toBeNull();
+    // A deposit far larger than the recurring price is the normal shape of a build, not an error.
+    expect(priceError({ ...emptyForm, priceMin: '100', priceMax: '100', deposit: '99999' })).toBeNull();
   });
 });
 
@@ -77,13 +80,16 @@ function typeInto(id: string, value: string): void {
 }
 
 describe('ServiceFormModal pricing UI', () => {
-  it('renders the five fields, blocks Save with a message when min > max, and saves once fixed', async () => {
+  it('renders the six fields, blocks Save with a message when min > max, and saves once fixed', async () => {
     const onSave = jest.fn();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
     await act(async () => { root?.render(<ServiceFormModal title="Edit service" initial={formFrom(priced)} saving={false} onCancel={() => undefined} onSave={onSave} />); });
-    for (const id of ['svc-price-min', 'svc-price-max', 'svc-price-unit', 'svc-weeks', 'svc-demo']) expect(document.getElementById(id)).not.toBeNull();
+    for (const id of ['svc-price-min', 'svc-price-max', 'svc-price-unit', 'svc-weeks', 'svc-demo', 'svc-deposit']) expect(document.getElementById(id)).not.toBeNull();
+    // C0.7: a cohort is sold per head, so the unit has to be offerable in the form, not just accepted by the API.
+    const units = Array.from((document.getElementById('svc-price-unit') as HTMLSelectElement).options).map((o) => o.value);
+    expect(units).toEqual(['', 'project', 'month', 'hour', 'person']);
     typeInto('svc-price-min', '999');
     expect(document.getElementById('svc-pricing-error')?.textContent).toMatch(/Minimum price cannot be more/);
     const save = Array.from(container.querySelectorAll('button')).find((b) => /save service/i.test(b.textContent ?? '')) as HTMLButtonElement;
@@ -93,6 +99,6 @@ describe('ServiceFormModal pricing UI', () => {
     expect(save.disabled).toBe(false);
     act(() => { save.click(); });
     expect(onSave).toHaveBeenCalledTimes(1);
-    expect(onSave.mock.calls[0][0]).toMatchObject({ priceMin: '100', priceMax: '222' });
+    expect(onSave.mock.calls[0][0]).toMatchObject({ priceMin: '100', priceMax: '222', deposit: '444' });
   });
 });

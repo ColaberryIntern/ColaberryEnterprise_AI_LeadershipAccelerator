@@ -35,7 +35,21 @@ describe('ensurePlatformBuildSchema', () => {
     await ensurePlatformBuildSchema();
     const ddl = sequelize.query.mock.calls.map((c) => String(c[0])).filter((s) => !s.includes('information_schema'));
     expect(ddl.length).toBeGreaterThan(0);
-    for (const s of ddl) expect(s).toMatch(/IF NOT EXISTS/);
+    // A CREATE is idempotent by IF NOT EXISTS; the one ALTER (the product_demo kind, 2026-12-11)
+    // is idempotent by its guard: it only runs while the constraint still lacks product_demo.
+    for (const s of ddl) {
+      if (s.startsWith('DO $$')) expect(s).toMatch(/NOT LIKE '%product_demo%'/);
+      else expect(s).toMatch(/IF NOT EXISTS/);
+    }
+  });
+
+  it('widens the kind check to product_demo on a table that already exists, and on a new one', async () => {
+    sequelize.query.mockImplementation(async (sql: string) =>
+      (sql.includes('information_schema') ? tablesPresent(PLATFORM_BUILD_TABLES.map(() => true)) : [[]]));
+    await ensurePlatformBuildSchema();
+    const ddl = sequelize.query.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(ddl).toMatch(/kind TEXT NOT NULL CHECK \(kind IN \('command_center','demo','product_demo'\)\)/);
+    expect(ddl).toMatch(/ADD CONSTRAINT platform_build_artifacts_kind_check\s+CHECK \(kind IN \('command_center','demo','product_demo'\)\)/);
   });
 
   it('allows only one live run per project, so a republish cannot start a second paid run', async () => {

@@ -13,7 +13,7 @@ import type { LlmCall } from './careerPrepLlm';
  *             (placementLink.ts, a module of its own so the booking work never loads the model client;
  *             IDEMPOTENT on placement_interview_id).
  *   added     the student typed it in (and may paste the job description for practice questions).
- *   practice  "Create one for me": no date, a 4-day practice window.
+ *   practice  "Practice now": no date, a 4-day practice window; may carry a pasted job posting for questions.
  *
  * RETRY-SAFE: saving the same interview again within 10 minutes (a double click, a network retry)
  * returns the first row and does not call the model again. The check and the insert run under a
@@ -71,7 +71,7 @@ export async function addInterview(enrollmentId: string, input: AddInput, call?:
   return { id: row.id, questions, duplicate: false };
 }
 
-export interface PracticeInput { role: string; type: InterviewType }
+export interface PracticeInput { role: string; type: InterviewType; company?: string; jdText?: string }
 
 /** The practice window ends PRACTICE_DAYS Central days from today (inclusive of today). */
 export function practiceUntil(now: Date): string {
@@ -79,12 +79,23 @@ export function practiceUntil(now: Date): string {
   return new Date(today + (PRACTICE_DAYS - 1) * 86_400_000).toISOString().slice(0, 10);
 }
 
-export async function createPractice(enrollmentId: string, input: PracticeInput, now = new Date()): Promise<{ id: string; practiceUntil: string; duplicate: boolean }> {
+/**
+ * "Practice now": no date, a 4-day window. A pasted job posting (optional) is saved and its questions are written
+ * the way addInterview does, after the row is saved and outside the lock; a failed model call keeps the row.
+ */
+export async function createPractice(enrollmentId: string, input: PracticeInput, now = new Date(), call?: LlmCall): Promise<{ id: string; practiceUntil: string; duplicate: boolean; questions: string[] | null }> {
   const until = practiceUntil(now);
+  const jd = input.jdText?.trim() || null;
   const { row, created } = await insertOnce(enrollmentId,
     `enrollment_id = :e AND source = 'practice' AND role = :role AND type = :type`,
-    `INSERT INTO career_interviews (enrollment_id, source, company, role, type, starts_at, practice_until)
-     VALUES (:e, 'practice', 'Practice interview', :role, :type, NULL, :until) RETURNING id`,
-    { e: enrollmentId, role: input.role, type: input.type, until });
-  return { id: row.id, practiceUntil: until, duplicate: !created };
+    `INSERT INTO career_interviews (enrollment_id, source, company, role, type, starts_at, practice_until, jd_text)
+     VALUES (:e, 'practice', :company, :role, :type, NULL, :until, :jd) RETURNING id`,
+    { e: enrollmentId, role: input.role, type: input.type, until, company: input.company?.trim() || 'Practice interview', jd });
+  if (!created) return { id: row.id, practiceUntil: until, duplicate: true, questions: row.questions };
+  const questions = jd ? await questionsFromJd(jd, input.role, input.type, call) : null;
+  if (questions) {
+    await sequelize.query('UPDATE career_interviews SET questions = CAST(:q AS JSONB) WHERE id = :id AND enrollment_id = :e',
+      { replacements: { q: JSON.stringify(questions), id: row.id, e: enrollmentId } });
+  }
+  return { id: row.id, practiceUntil: until, duplicate: false, questions };
 }

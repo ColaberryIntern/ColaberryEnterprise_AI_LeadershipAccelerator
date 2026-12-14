@@ -51,7 +51,8 @@ const BasecampFeed = z.object({ items: z.array(FeedItem), stale: z.literal(true)
 const Progress = z.object({ noUpdateSince: z.string().nullable(), updatesPaused: z.boolean() }).strict();
 const FileOut = z.object({ file: z.record(z.string(), z.unknown()), text: z.string(), basecamp: BasecampFeed, progress: Progress }).strict();
 const LinksOut = z.object({
-  state: z.string(), message: z.string(), commandCenterUrl: z.string().nullable(), demoUrl: z.string().nullable(), linkExpiresAt: z.string().nullable(),
+  state: z.string(), message: z.string(), commandCenterUrl: z.string().nullable(), demoUrl: z.string().nullable(),
+  productDemoUrl: z.string().nullable().optional(), linkExpiresAt: z.string().nullable(),
 }).strict();
 
 const isoOrNull = (d: unknown): string | null => {

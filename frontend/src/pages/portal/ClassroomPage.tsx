@@ -19,6 +19,7 @@ import ClassroomNextStepHero from '../../components/timeline/ClassroomNextStepHe
 import { bySectionOrder } from './classroomNextStep';
 import { weekCardsFor } from './classroomWeekCards';
 import { emitPointsEarned, onPointsEarned, emitCardCollected } from '../../services/pointsFx';
+import { closeCardAndRefresh } from '../../components/timeline/watchProgressRefresh';
 import { filterCardsByQuery, tokenizeQuery } from '../../utils/classroomSearch';
 import { readViewSnapshot, restoreScroll, usePersistScrollOnScroll } from '../../hooks/useScrollRestore';
 import { PaywallScreen } from '../../components/paywall/PageGate';
@@ -487,7 +488,11 @@ const ClassroomPage: React.FC = () => {
         </aside>
       </div>
 
-      <CardDetailDrawer card={selectedCard} onClose={() => setSelectedCard(null)} onComplete={completeCard} />
+      <CardDetailDrawer
+        card={selectedCard}
+        onClose={closeCardAndRefresh({ clear: () => setSelectedCard(null), reload: () => { void load(); } })}
+        onComplete={completeCard}
+      />
     </div>
     )}
     </PortalShell>

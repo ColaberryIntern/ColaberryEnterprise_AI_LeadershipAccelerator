@@ -14,7 +14,7 @@ jest.mock('../../automatedSendStop', () =>
 
 import { FREE_WORD_RULE } from '../../content/bannedCopyRule';
 import {
-  EmailNotSent, REMINDER_SUBJECT, buildDemoReadyHtml, buildReminderHtml, demoReadySubject, sendAliBrief, sendDemoReady, sendInterviewReminder,
+  EmailNotSent, REMINDER_SUBJECT, buildDemoReadyHtml, buildReminderHtml, DEMO_READY_SUBJECT, sendAliBrief, sendDemoReady, sendInterviewReminder,
 } from '../enterpriseIntakeEmails';
 import { stopDouble, ON, UNREADABLE } from '../../__tests__/helpers/automatedSendStopDouble';
 
@@ -42,12 +42,12 @@ describe('stop guard R4', () => {
 
   it.each([['flag on', ON], ['unreadable', UNREADABLE]])('%s: the demo-ready email (5-minute sweep) throws AutomatedSendBlocked and nothing is sent', async (_l, v) => {
     stopDouble.always(v);
-    await expect(sendDemoReady({ to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t', hasDemo: true })).rejects.toMatchObject({ error_class: 'AutomatedSendBlocked' });
+    await expect(sendDemoReady({ to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t' })).rejects.toMatchObject({ error_class: 'AutomatedSendBlocked' });
     expect(mockSendMail).not.toHaveBeenCalled();
   });
 
   it('release 5: the demo-ready email goes out as automated', async () => {
-    await sendDemoReady({ to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t', hasDemo: true });
+    await sendDemoReady({ to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t' });
     expect(mockSendMail.mock.calls[0][1]).toBe('automated');
   });
 });
@@ -65,9 +65,10 @@ beforeEach(() => {
 describe('interview reminder', () => {
   it('carries the link, the meeting, escapes their text, and keeps the copy rules', () => {
     const html = buildReminderHtml(DATA);
-    expect(html).toContain('Hi Pat,');
+    expect(html).toContain('Pat, it is time for your');
     expect(html).toContain('href="https://enterprise.colaberry.ai/demo-pilot?intake=x"');
-    expect(html).toContain('Your meeting with our Business Development team is on <strong>Monday, November 23 at 9:00 AM Central');
+    expect(html).toContain('Monday, November 23 at 9:00 AM Central');
+    expect(html).toContain('Your meeting with our Business Development team');
     expect(html).not.toContain('Ali Muwwakkil');
     expect(html).toContain('Acme &lt;Co&gt;');
     expect(html).not.toMatch(new RegExp(`\\b${FREE_WORD_RULE.word}\\b`, 'i'));
@@ -105,29 +106,49 @@ describe("Ali's brief", () => {
   });
 });
 
-describe('Command Center and demo ready (W50.2)', () => {
-  const READY = { to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme <Co>', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t&next=%2Fportal%2Fclient', hasDemo: true };
+describe('Demo ready (W50.2)', () => {
+  const READY = { to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme <Co>', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t&next=%2Fportal%2Fclient' };
 
   it('carries the sign-in link, escapes their text, and keeps the copy rules', () => {
     const html = buildDemoReadyHtml(READY);
-    expect(html).toContain('Hi Pat,');
+    expect(html).toContain('Pat, your demo is');
     expect(html).toContain('href="https://enterprise.colaberry.ai/portal/verify?token=t&amp;next=%2Fportal%2Fclient"');
     expect(html).toContain('Acme &lt;Co&gt;');
-    expect(html).toContain('verifies, validates or approves');
+    // The demo is a presentation behind sign-in (Ali, 2026-12-10), never a working app to try.
+    expect(html).toContain('opens in presentation view');
+    expect(html).toContain('shown only inside your account');
+    expect(html).not.toMatch(/working demo|try it/i);
     expect(html).not.toMatch(new RegExp(`\\b${FREE_WORD_RULE.word}\\b`, 'i'));
     expect(html).not.toMatch(/[–—]/);
   });
 
-  it('promises a demo only when one built', () => {
-    expect(demoReadySubject(true)).toBe('Your Command Center and demo are ready');
-    expect(demoReadySubject(false)).toBe('Your Command Center is ready');
-    const ccOnly = buildDemoReadyHtml({ ...READY, hasDemo: false });
-    expect(ccOnly).not.toMatch(/\bdemo\b/i);
-    expect(ccOnly).toContain('Command Center for Acme &lt;Co&gt; is ready');
+  // Ali, 2026-12-10: "No command center talk - just demo." Client emails never name it.
+  it('talks about the demo only, never the Command Center', () => {
+    expect(DEMO_READY_SUBJECT).toBe('Your demo is ready');
+    expect(buildDemoReadyHtml(READY)).not.toMatch(/command\s*center/i);
+    expect(buildReminderHtml(DATA)).not.toMatch(/command\s*center/i);
   });
 
   it('is never redirected (it carries a login)', async () => {
     await sendDemoReady(READY);
-    expect(mockResolve).toHaveBeenCalledWith('pat@acme.com', 'Your Command Center and demo are ready', { neverRedirect: true });
+    expect(mockResolve).toHaveBeenCalledWith('pat@acme.com', 'Your demo is ready', { neverRedirect: true });
+  });
+});
+
+// Ali, 2026-12-10: the ready email went out as a plain note with a red button, off the Enterprise
+// brand the welcome, invite and sign-in emails use. Both client-facing intake emails must stay on it.
+describe('Enterprise brand on the client intake emails', () => {
+  const READY = { to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t' };
+  const cases: Array<[string, string]> = [
+    ['ready (demo)', buildDemoReadyHtml(READY)],
+    ['reminder', buildReminderHtml(DATA)],
+    ['reminder (no meeting)', buildReminderHtml({ ...DATA, meetingWhen: null })],
+  ];
+  it.each(cases)('%s: Enterprise lockup, berry-blue button, never the training red', (_name, html) => {
+    expect(html).toContain('colaberry-enterprise-lockup.png');
+    expect(html).toMatch(/bgcolor="#2E6A86"/i);
+    expect(html).not.toMatch(/#C20E1E|#FB2832/i);
+    expect(html).toContain('Colaberry Enterprise AI');
+    expect(html).not.toMatch(/[\u2013\u2014]/);
   });
 });

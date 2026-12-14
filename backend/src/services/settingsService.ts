@@ -53,15 +53,31 @@ const DEFAULTS: Record<string, any> = {
   ghl_mirror_enabled: false,
   ghl_api_key: '',
   ghl_location_id: 'JFWwp8q7l6T12NWTIOKG',
-  // Group key -> GHL sub-account. Open-house and training-site signups belong in
-  // the School of Data Analytics account, NOT the default (Agent Cory AI) that
-  // every other source uses. Their key lives in ghl_api_key_school_of_data_analytics,
-  // which is intentionally unset: until it is provisioned those leads are
-  // withheld from GHL rather than written to the wrong account.
+  // Group key -> GHL sub-account. Open-house, training-site and alumni leads belong in the
+  // School of Data Analytics account, NOT the default (Agent Cory AI) that every other source
+  // uses. Their key is ghl_api_key_school_of_data_analytics.
+  //
+  // That key USED to be unset, and the note here used to say those leads were withheld from GHL
+  // until it was provisioned. It has been provisioned: read on 2026-12-11 it is present in
+  // production, and links for this account resolve. Nothing is withheld on its behalf any more.
+  //
+  // WHY `alumni` IS IN THIS MAP even though it changes nothing today. The production row has
+  // carried it since 2026-12-08 and a row always overrides this map, so adding it here moved no
+  // lead. It is here because DEFAULTS is what answers if that row is ever deleted, and without
+  // this line the answer is the default account. Agent Cory AI is an outbound dialer, and the
+  // alumni group is where every training alum lands: 5,481 of them already have a contact there,
+  // and routing the rest into a dialer by silent fallback is the single outcome this map exists
+  // to prevent. A default that disagrees with the live row is a trapdoor, not a spare tyre.
+  //
+  // NOT every account named by a route has a location configured: `cora` has none, so the 2,088
+  // leads routed to it resolve to no link at all. Pre-existing, tracked separately on BC
+  // 10598417100, and deliberately not papered over here.
+  //
   // See services/leads/ghlAccountRouting.ts.
   ghl_account_routes: {
     open_house: 'school_of_data_analytics',
     training_colaberry: 'school_of_data_analytics',
+    alumni: 'school_of_data_analytics',
   },
   ghl_api_key_school_of_data_analytics: '',
   /**
@@ -141,6 +157,38 @@ export async function getSetting(key: string): Promise<any> {
   const setting = await SystemSetting.findOne({ where: { key } });
   if (setting) return setting.value;
   return DEFAULTS[key] !== undefined ? DEFAULTS[key] : null;
+}
+
+/**
+ * Several settings in ONE query, with exactly `getSetting`'s semantics for each key.
+ *
+ * WHY THIS EXISTS. `getSetting` is one `SELECT` per call and there is no cache anywhere in this
+ * module, so resolving anything per row costs a query per row. The GoHighLevel contact link needs
+ * a location per lead, and a 500-lead admin list was therefore 1,000 to 2,000 settings queries for
+ * an answer that only ever has a handful of distinct values. This turns that into one.
+ *
+ * It is NOT `getAllSettings`. That one reads every row and REDACTS the v2 tokens, because its only
+ * caller hands the result to an admin browser. This one is for server-side callers that know which
+ * keys they want, and it returns values unredacted, exactly as `getSetting` already does for the
+ * same keys one at a time. It therefore widens no exposure: anything reachable here was already
+ * reachable through `getSetting`.
+ *
+ * MUST NOT be wired to a route. A route needs `getAllSettings`, whose redaction is the thing that
+ * makes it safe to send outward.
+ *
+ * A key with no row falls back to `DEFAULTS`, and a key in neither is `null`, so the returned
+ * object always has an entry for every key asked for. Duplicate keys are answered once. An empty
+ * list makes no query at all.
+ */
+export async function getSettingsByKeys(keys: readonly string[]): Promise<Record<string, any>> {
+  const wanted = [...new Set(keys)];
+  const result: Record<string, any> = {};
+  for (const key of wanted) result[key] = DEFAULTS[key] !== undefined ? DEFAULTS[key] : null;
+  if (wanted.length === 0) return result;
+
+  const rows = await SystemSetting.findAll({ where: { key: wanted } });
+  for (const row of rows) result[row.key] = row.value;
+  return result;
 }
 
 /**

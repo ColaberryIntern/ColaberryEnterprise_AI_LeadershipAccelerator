@@ -340,6 +340,14 @@ export const TOOL_CAPABILITIES: Record<string, ToolCapability> = {
   // tool may NOT see is the governed part: admissionsSignalsReader's header is the written record
   // of the excluded columns (ip_address, user_agent, fingerprint, lead_id, email, name, page_url,
   // event_data, questions_asked, conversation_summaries, personality_notes).
+  // PlatformDomainAgent (domainAgentTools.ts), CC-20261210-b9e0. Read only; produces nothing persisted.
+  read_timer_registry_entry: {
+    reads: [
+      'ai_agents: the one registry row whose agent_name is the timer (schedule, enabled, trigger_type)',
+      'cron_schedule_configs: the override row with the same agent_name, if any (active_schedule, enabled)',
+    ],
+    produces: [],
+  },
   admissions_visitor_signals_reader: {
     reads: [
       'admissions_memory: one visitor\'s saved interest tags and visitor_type, reached by an anonymous keyed id rather than by visitor id',

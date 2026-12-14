@@ -2,8 +2,8 @@
 
 **Intensive:** 4 — Design AI That Scales  
 **Theme:** Governance + AI Governance Engine  
-**Type:** Colaberry-original (no dedicated Anthropic Skilljar course)  
-**Background course:** Claude with the Anthropic API (Week 3 Skilljar course — already completed)  
+**Type:** Colaberry-original (no dedicated Anthropic Claude Academy course)  
+**Background course:** Building with the Claude API (Week 3 Claude Academy course — already completed)  
 **Architecture Day:** Monday 2026-09-28  
 **Build Day:** Thursday 2026-10-01  
 **BC list:** Curriculum (https://app.basecamp.com/3945211/buckets/47502609/todolists/9946468992), Week 10 group  
@@ -17,7 +17,7 @@ Week 10 opens Intensive 4 (Design AI That Scales). Students arrive with a multi-
 
 This maps directly to the LOCKED Capstone Evaluation Rubric dimension "Governance layer (audit log, approval flow, escalation path)" (A12, `docs/training-program-2026-q3/launch-briefs/11-swati-curriculum-twc.md`) and to the TWC-filed Seminar 4 outcome "AI Governance Engine (audit logging, human approval flows, escalation paths)" (`docs/training-program-2026-q3/TWC_INTENSIVE_OUTCOMES.md`). Scope is locked to those three components plus the two items explicitly deferred from Week 9's Non-Goals: circuit breaker and transaction/rollback safety.
 
-Anthropic has no Skilljar course on governance or audit architecture — this is Colaberry-original content. The read/watch layer draws on Anthropic's tool-use and agentic-workflow documentation for the mechanics of pausing an agent mid-action for approval; the governance *pattern* itself (audit log, approval gate, escalation, circuit breaker) is standard software architecture, not Claude-specific.
+Anthropic has no Claude Academy course on governance or audit architecture — this is Colaberry-original content. The read/watch layer draws on Anthropic's tool-use and agentic-workflow documentation for the mechanics of pausing an agent mid-action for approval; the governance *pattern* itself (audit log, approval gate, escalation, circuit breaker) is standard software architecture, not Claude-specific.
 
 ---
 

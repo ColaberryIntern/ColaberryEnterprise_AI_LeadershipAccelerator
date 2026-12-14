@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saturday Session — The Transition Plan</title>
+<style>
+  :root{
+    --cherry:#FB2832; --cherry-deep:#E5121D; --cherry-dark:#C20E1E;
+    --leaf:#5BA63C; --leaf-soft:#eaf6e3;
+    --berry:#367895; --amber:#E8920C; --amber-soft:#fdf0dd;
+    --ink:#1a202c; --ink-2:#2d3748; --muted:#64748b; --line:#e8e2de;
+    --bg:#ffffff; --bg-soft:#faf7f5; --shadow:0 18px 50px rgba(26,32,44,.14);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:#111;overflow:hidden}
+  .slide{position:absolute;inset:0;display:none;flex-direction:column;background:var(--bg);padding:4.5vh 5vw;overflow:hidden}
+  .slide.active{display:flex;animation:fadein .35s ease}
+  @keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .slide.wm::after{content:"";position:absolute;right:-70px;bottom:-90px;width:420px;height:420px;
+    background:url("{{IMG:colaberry-mark.png}}") no-repeat center/contain;opacity:.055;pointer-events:none}
+  .slide.statement.wm::after{background-image:url("{{IMG:colaberry-mark-white.png}}");opacity:.10}
+  #progress{position:fixed;top:0;left:0;height:5px;background:var(--cherry);width:0;z-index:50;transition:width .3s ease}
+  #counter{position:fixed;bottom:16px;right:22px;z-index:50;font-size:13px;color:#94a3b8;font-weight:600;letter-spacing:1px}
+  #hint{position:fixed;bottom:16px;left:22px;z-index:50;font-size:12px;color:#b8b0aa}
+  #livepill{position:fixed;top:14px;right:18px;z-index:55;font-size:11px;font-weight:800;letter-spacing:1.5px;padding:5px 12px;border-radius:999px;background:#94a3b8;color:#fff}
+  #livepill.on{background:var(--leaf)}
+  .kicker{color:var(--cherry-deep);font-weight:800;letter-spacing:3px;text-transform:uppercase;font-size:clamp(12px,1.15vw,16px);margin-bottom:1.6vh}
+  h1{font-size:clamp(32px,4.4vw,64px);line-height:1.08;letter-spacing:-.5px}
+  h2{font-size:clamp(26px,3.4vw,50px);line-height:1.1;letter-spacing:-.5px}
+  .sub{color:var(--muted);font-size:clamp(15px,1.5vw,21px);line-height:1.5;margin-top:1.8vh;max-width:58ch}
+  .red{color:var(--cherry-deep)}
+  ul.points{margin-top:2.4vh;list-style:none}
+  ul.points li{position:relative;padding-left:30px;margin:1.3vh 0;font-size:clamp(14px,1.3vw,19px);line-height:1.45;color:var(--ink-2)}
+  ul.points li::before{content:"";position:absolute;left:0;top:.5em;width:14px;height:14px;border-radius:4px;background:var(--cherry);opacity:.9}
+  ul.points li b{color:var(--ink)}
+  .brandbar{display:flex;align-items:center;gap:14px;margin-bottom:3vh;z-index:2}
+  .wordmark{height:30px;width:150px;background:url("{{IMG:colaberry-horizontal.png}}") no-repeat left center/contain}
+  .wordmark.white{background-image:url("{{IMG:colaberry-horizontal-white.png}}");height:26px;width:130px}
+  .brandbar .bsec{font-weight:700;letter-spacing:2.5px;font-size:13px;color:#a89f99;text-transform:uppercase;border-left:2px solid var(--line);padding-left:14px}
+  .split{display:grid;grid-template-columns:minmax(0,46fr) minmax(0,54fr);gap:4vw;align-items:center;flex:1;min-height:0}
+  .split.rev{grid-template-columns:minmax(0,54fr) minmax(0,46fr)}
+  .center{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;min-height:0}
+  .center.mid{align-items:center;text-align:center}
+  .shot{position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:#fff;height:70vh}
+  .shot img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block}
+  .shot .tag{position:absolute;top:12px;left:12px;background:var(--cherry);color:#fff;font-size:11px;font-weight:800;letter-spacing:1.5px;padding:5px 12px;border-radius:999px;z-index:2}
+  .shot .tag.pub{background:var(--berry)}
+  .shot .cap{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(20,15,12,.84));color:#fff;font-size:13px;padding:26px 16px 12px;letter-spacing:.4px}
+  .photo{position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow)}
+  .photo img{width:100%;height:100%;object-fit:cover;display:block}
+  .photostack{display:grid;grid-template-rows:3fr 2fr;gap:2vh;height:72vh}
+  .statement{background:radial-gradient(120% 140% at 20% 0%,#ff5a4e 0%,var(--cherry) 42%,var(--cherry-dark) 100%);color:#fff}
+  .statement .kicker{color:#ffd9d4}
+  .statement h1{color:#fff;font-size:clamp(36px,5vw,76px)}
+  .statement .sub{color:#ffe4e1}
+  .stats{display:flex;gap:2vw;margin-top:3.4vh;flex-wrap:wrap}
+  .stat{border:1.5px solid var(--line);border-left:6px solid var(--cherry);border-radius:14px;padding:1.8vh 1.6vw;background:var(--bg-soft);min-width:11vw}
+  .stat b{display:block;font-size:clamp(24px,2.7vw,40px);letter-spacing:-.5px}
+  .stat span{display:block;color:var(--muted);font-size:clamp(11px,.95vw,14px);text-transform:uppercase;letter-spacing:1.3px;margin-top:4px}
+  .stat.berry{border-left-color:var(--berry)} .stat.amber{border-left-color:var(--amber)} .stat.leaf{border-left-color:var(--leaf)}
+  .src{margin-top:2vh;font-size:clamp(10px,.85vw,12px);color:#a59c96;letter-spacing:.4px}
+  .quote{position:relative;border:1.5px solid var(--line);border-radius:18px;background:#fff;box-shadow:var(--shadow);padding:2.6vh 2.2vw 2vh 3.4vw;margin:1.2vh 0}
+  .quote::before{content:"\201C";position:absolute;left:.9vw;top:.2vh;font-size:clamp(50px,5vw,84px);font-weight:800;color:var(--cherry);opacity:.85;font-family:Georgia,serif;line-height:1}
+  .quote p{font-size:clamp(15px,1.55vw,23px);line-height:1.42;color:var(--ink);font-weight:600}
+  .quote .who{margin-top:1.2vh;font-size:clamp(11px,1vw,14px);color:var(--muted);font-weight:700;letter-spacing:.6px;text-transform:uppercase}
+  .quote .who b{color:var(--cherry-deep)}
+  .quote.berry::before{color:var(--berry)} .quote.amber::before{color:var(--amber)}
+  .phases{display:grid;grid-template-columns:repeat(4,1fr);gap:1.4vw;flex:1;margin-top:2.6vh;min-height:0}
+  .phase{position:relative;border:1.5px solid var(--line);border-radius:16px;background:var(--bg-soft);padding:2.2vh 1.2vw;display:flex;flex-direction:column;overflow:hidden}
+  .phase .ic{font-size:clamp(28px,2.6vw,40px);margin-bottom:1vh}
+  .phase h3{font-size:clamp(15px,1.4vw,20px);line-height:1.25;margin-bottom:.6vh}
+  .phase .wk{font-size:clamp(10px,.9vw,13px);color:var(--cherry-deep);font-weight:800;letter-spacing:2px;text-transform:uppercase;margin-bottom:1vh}
+  .phase p{font-size:clamp(12px,1.08vw,15.5px);color:var(--ink-2);line-height:1.45}
+  .phase .ghost{position:absolute;right:14px;bottom:0;font-size:clamp(100px,10vw,170px);font-weight:800;color:rgba(26,32,44,.055);line-height:.8}
+  .phase:nth-child(1){border-top:5px solid var(--cherry)} .phase:nth-child(2){border-top:5px solid var(--berry)}
+  .phase:nth-child(3){border-top:5px solid var(--amber)} .phase:nth-child(4){border-top:5px solid var(--leaf)}
+  .bookcover{width:min(19vw,250px);aspect-ratio:2/3;border-radius:10px;box-shadow:0 24px 60px rgba(26,32,44,.35);
+    background:linear-gradient(160deg,#0e1b26 0%,#16324a 55%,#0b1220 100%);color:#fff;display:flex;flex-direction:column;padding:2vh 1.3vw;border:1px solid rgba(255,255,255,.15)}
+  .bookcover .bc-top{font-size:10px;letter-spacing:2.5px;color:#7fd1c0;font-weight:800;text-transform:uppercase}
+  .bookcover h3{font-size:clamp(18px,1.9vw,28px);line-height:1.12;margin-top:1.2vh;font-weight:800}
+  .bookcover .bc-sub{font-size:clamp(10px,.85vw,13px);color:#bcd3e2;line-height:1.4;margin-top:1.2vh}
+  .bookcover .bc-author{margin-top:auto;font-size:clamp(11px,.95vw,14px);font-weight:700;border-top:1px solid rgba(255,255,255,.25);padding-top:1.2vh}
+  .bookcover .bc-author span{display:block;font-weight:500;color:#9fb8c9;font-size:.85em}
+  .ram{width:min(12vw,150px);aspect-ratio:1/1;border-radius:20px;overflow:hidden;border:4px solid #fff;box-shadow:var(--shadow)}
+  .ram img{width:100%;height:100%;object-fit:cover;display:block}
+  .prizes{display:grid;grid-template-columns:1fr 1fr;gap:2.4vw;flex:1;margin-top:2vh;min-height:0;align-items:stretch}
+  .prize{border:2px solid var(--line);border-radius:22px;padding:3vh 2vw;display:flex;gap:1.6vw;align-items:center;background:#fff;box-shadow:var(--shadow)}
+  .prize.gold{border-color:var(--amber);background:linear-gradient(160deg,#fffaf0,#fdf0dd)}
+  .prize .big{font-size:clamp(40px,4.6vw,70px);font-weight:900;letter-spacing:-1px;color:var(--cherry-deep);line-height:1}
+  .prize h3{font-size:clamp(18px,1.9vw,28px);margin:.8vh 0}
+  .prize p{font-size:clamp(13px,1.2vw,17px);color:var(--ink-2);line-height:1.45}
+  .raffle{margin-top:2.4vh;background:var(--amber-soft);border:2px solid var(--amber);border-radius:16px;padding:1.6vh 1.6vw;font-size:clamp(13px,1.25vw,17px);color:#5f3803;line-height:1.5}
+  .raffle b{color:#3f2600}
+  .doors{display:grid;grid-template-columns:1.15fr 1fr;gap:2.4vw;flex:1;margin-top:2vh;min-height:0}
+  .door{border:2px solid var(--line);border-radius:20px;padding:2.6vh 2vw;display:flex;flex-direction:column;background:#fff}
+  .door.primary{border-color:var(--cherry);box-shadow:var(--shadow)}
+  .door .dk{font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--muted)}
+  .door.primary .dk{color:var(--cherry-deep)}
+  .door h3{font-size:clamp(20px,2.1vw,30px);margin:.6vh 0}
+  .price{font-size:clamp(34px,4vw,58px);font-weight:800;letter-spacing:-1px}
+  .price small{font-size:.38em;color:var(--muted);font-weight:600}
+  .door ul{list-style:none;margin-top:1.4vh}
+  .door li{padding:.7vh 0 .7vh 26px;position:relative;font-size:clamp(13px,1.2vw,17px);color:var(--ink-2)}
+  .door li::before{content:"✓";position:absolute;left:0;color:var(--leaf);font-weight:800}
+  .sum{margin-top:auto;border-top:2px dashed var(--line);padding-top:1.4vh;display:flex;justify-content:space-between;font-size:clamp(14px,1.35vw,19px);font-weight:700}
+  .sum b{color:var(--cherry-deep);font-size:1.25em}
+  .agrow{display:flex;align-items:center;gap:1.4vw;padding:1.3vh 1.4vw;border:1.5px solid var(--line);border-radius:16px;background:#fff;margin:1vh 0;box-shadow:0 6px 18px rgba(26,32,44,.05)}
+  .agrow .n{width:42px;height:42px;flex:none;border-radius:50%;background:var(--cherry);color:#fff;font-weight:800;font-size:19px;display:flex;align-items:center;justify-content:center}
+  .agrow.hot{border-color:var(--cherry);box-shadow:var(--shadow)} .agrow.hot .n{background:var(--cherry-dark)}
+  .agrow .t{flex:1;font-size:clamp(15px,1.45vw,20px);font-weight:700}
+  .agrow .t span{display:block;font-weight:500;color:var(--muted);font-size:.72em;margin-top:2px}
+  .agrow .mins{font-family:Consolas,monospace;font-size:clamp(12px,1.05vw,15px);color:var(--berry);font-weight:700;white-space:nowrap}
+  .bigbtn{display:inline-flex;align-items:center;gap:14px;background:var(--cherry);color:#fff;text-decoration:none;font-weight:800;
+    font-size:clamp(17px,1.8vw,26px);padding:2.2vh 2.6vw;border-radius:999px;box-shadow:0 18px 44px rgba(251,40,50,.4)}
+  .ladder{display:flex;gap:1vw;align-items:stretch;margin-top:2.6vh}
+  .rung{flex:1;border-radius:16px;padding:2vh 1.2vw;color:#fff;display:flex;flex-direction:column;gap:.6vh}
+  .rung b{font-size:clamp(15px,1.4vw,20px)} .rung span{font-size:clamp(11px,1vw,14px);opacity:.9}
+  .arrow{align-self:center;font-size:28px;color:#c9c1bb}
+  .bars{display:flex;align-items:flex-end;gap:3vw;height:34vh;margin-top:3vh;padding:0 1vw;border-bottom:2px solid var(--line)}
+  .bar{flex:1;border-radius:12px 12px 0 0;position:relative;display:flex;align-items:flex-start;justify-content:center;color:#fff;font-weight:800;padding-top:1vh;font-size:clamp(16px,1.6vw,24px)}
+  .bar i{position:absolute;bottom:-4.4vh;left:0;right:0;text-align:center;color:var(--muted);font-style:normal;font-size:clamp(11px,1vw,14px);font-weight:700}
+  .bigqr{width:min(34vh,330px);height:min(34vh,330px);border:2px solid var(--line);border-radius:20px;padding:14px;background:#fff;box-shadow:var(--shadow)}
+  .bigqr svg{width:100%;height:100%}
+  .count{font-size:clamp(60px,9vw,140px);font-weight:900;color:var(--cherry-deep);line-height:1;letter-spacing:-2px;transition:transform .2s}
+  .count.bump{transform:scale(1.12)}
+  .url{font-size:clamp(14px,1.4vw,20px);font-weight:700;color:var(--berry);margin-top:1.4vh;word-break:break-all}
+
+  /* ---------- live poll slide (platform voting) ---------- */
+  .slide.poll{background:radial-gradient(120% 120% at 10% 0%,#1b2a44 0%,#0B1220 60%);padding:3vh 3vw;color:#fff}
+  .pollhead{display:flex;align-items:center;gap:1.6vw;margin-bottom:1.4vh}
+  .pollhead .plabel{font-weight:800;letter-spacing:2.5px;font-size:clamp(12px,1.1vw,15px);color:#ff6a71;text-transform:uppercase}
+  .pollhead .spacer{flex:1}
+  .qrmini{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:6px 12px 6px 6px;color:var(--ink)}
+  .qrmini .q{width:min(9vh,84px);height:min(9vh,84px)} .qrmini .q svg{width:100%;height:100%;display:block}
+  .qrmini span{font-size:clamp(10px,.95vw,13px);font-weight:700;line-height:1.25}
+  .pq{font-size:clamp(24px,2.9vw,44px);font-weight:800;line-height:1.15;max-width:1200px;margin:1vh 0 2.4vh}
+  .pvoted{display:flex;align-items:baseline;gap:12px;color:#9fb3c8;font-weight:700;letter-spacing:1px;font-size:clamp(13px,1.2vw,17px)}
+  .pvoted b{font-size:clamp(34px,3.6vw,58px);color:#fff;font-weight:900;letter-spacing:-1px;transition:transform .2s}
+  .pvoted b.bump{transform:scale(1.15)}
+  .popts{display:grid;gap:1.4vh;margin-top:2vh;max-width:1250px}
+  .popt{position:relative;border-radius:16px;background:#16233a;border:2px solid #27405f;overflow:hidden;padding:2vh 1.6vw;display:flex;justify-content:space-between;align-items:center;font-size:clamp(16px,1.6vw,24px);font-weight:700}
+  .popt .fill{position:absolute;inset:0;width:0;background:linear-gradient(90deg,#FB2832,#ff7a57);opacity:.55;transition:width .7s cubic-bezier(.2,.9,.3,1);z-index:0}
+  .popt:nth-child(2) .fill{background:linear-gradient(90deg,#367895,#4fb0d8)}
+  .popt:nth-child(3) .fill{background:linear-gradient(90deg,#E8920C,#ffc04d)}
+  .popt:nth-child(4) .fill{background:linear-gradient(90deg,#5BA63C,#8fd16b)}
+  .popt .lab,.popt .num{position:relative;z-index:1}
+  .popt .num{font-variant-numeric:tabular-nums;color:#fff}
+  .popt.correct{border-color:#8fd16b;box-shadow:0 0 0 4px rgba(143,209,107,.25)}
+  .popt.correct .lab::after{content:"  ✓";color:#8fd16b}
+  .pctrl{display:flex;gap:12px;margin-top:2.4vh;align-items:center;flex-wrap:wrap}
+  .pbtn{background:#27405f;color:#fff;border:none;border-radius:999px;padding:1.3vh 2vw;font-weight:800;cursor:pointer;font-size:clamp(13px,1.1vw,16px)}
+  .pbtn.primary{background:var(--cherry);box-shadow:0 12px 30px rgba(251,40,50,.4)}
+  .pstate{font-weight:800;letter-spacing:2px;font-size:12px;text-transform:uppercase;padding:6px 12px;border-radius:999px;background:#3b2a55;color:#e4d4ff}
+  .pstate.locked{background:#5a3b10;color:#ffd38a} .pstate.revealed{background:#1e4a2a;color:#bdeecb}
+  .preveal{margin-top:2vh;max-width:1200px;background:#101c2e;border:1.5px solid #233650;border-radius:14px;padding:1.8vh 1.6vw;color:#dbe6f0;font-size:clamp(14px,1.35vw,20px);display:none}
+  .pright{margin-top:1.2vh;color:#bdeecb;font-weight:700;font-size:clamp(13px,1.1vw,16px);display:none}
+  .pnolive{color:#ffd38a;font-weight:700;font-size:13px;margin-left:8px}
+  .rafflebox{margin-top:2vh;text-align:center;display:none}
+  .rafflebig{font-size:clamp(40px,5vw,84px);font-weight:900;color:#F5C542;min-height:1.2em;letter-spacing:-1px}
+  .rafflechips{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:1.4vh}
+  .rafflechips span{background:#1e4a2a;border:1.5px solid #8fd16b;border-radius:999px;padding:.9vh 1.4vw;font-weight:800}
+  .confetti{position:fixed;top:-14px;width:10px;height:16px;border-radius:2px;z-index:200;pointer-events:none;animation:fall 2.6s linear forwards}
+  @keyframes fall{to{transform:translateY(106vh) rotate(760deg)}}
+  #notes{position:fixed;left:0;right:0;bottom:0;background:rgba(20,15,12,.95);color:#ffe4e1;padding:16px 26px;font-size:15px;line-height:1.5;z-index:60;display:none;border-top:3px solid var(--cherry);max-height:40vh;overflow:auto}
+  #notes b{color:#fff}
+  @media print{body{overflow:visible;background:#fff}.slide{display:flex !important;position:relative;page-break-after:always;height:100vh}#progress,#counter,#hint,#notes,#livepill{display:none !important}@page{size:letter landscape;margin:0}}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<div id="counter"></div>
+<div id="hint">← → navigate · N notes · Q show QR</div>
+<div id="livepill">REHEARSAL · LIVE OFF</div>
+<div id="notes"></div>
+
+<style>
+  .tours{display:grid;grid-template-columns:repeat(2,1fr);gap:2vw;flex:none;margin-top:3.4vh}
+  .tour{min-height:38vh}
+  .split .tours .tour{min-height:0}
+  .statement .stat{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.4);border-left-color:#fff}
+  .statement .stat b{color:#fff} .statement .stat span{color:#ffe4e1}
+  .tour{border:2px solid var(--line);border-radius:20px;padding:2.6vh 2vw;background:#fff;box-shadow:0 10px 30px rgba(26,32,44,.07);display:flex;flex-direction:column}
+  .tour .ic{font-size:clamp(30px,3vw,46px)}
+  .tour h3{font-size:clamp(19px,2vw,29px);margin:1vh 0 .6vh}
+  .tour p{font-size:clamp(13px,1.2vw,17px);color:var(--ink-2);line-height:1.5}
+  .tour ul{list-style:none;margin-top:1vh}
+  .tour li{padding:.6vh 0 .6vh 24px;position:relative;font-size:clamp(13px,1.15vw,16px);color:var(--ink-2)}
+  .tour li::before{content:"✓";position:absolute;left:0;color:var(--leaf);font-weight:800}
+  .tour .go{margin-top:auto;padding-top:1.6vh;display:flex;gap:10px;flex-wrap:wrap}
+  .golink{display:inline-flex;align-items:center;gap:8px;background:var(--cherry);color:#fff;text-decoration:none;font-weight:800;font-size:clamp(13px,1.15vw,17px);padding:1.2vh 1.4vw;border-radius:999px;box-shadow:0 10px 26px rgba(251,40,50,.3)}
+  .golink.alt{background:var(--berry);box-shadow:0 10px 26px rgba(54,120,149,.3)}
+  .tour:nth-child(1){border-top:6px solid var(--cherry)} .tour:nth-child(2){border-top:6px solid var(--berry)}
+  .tour:nth-child(3){border-top:6px solid var(--amber)} .tour:nth-child(4){border-top:6px solid var(--leaf)}
+  .doors3{display:grid;grid-template-columns:repeat(3,1fr);gap:1.6vw;flex:none;min-height:56vh;margin-top:2vh}
+  .doors3 .door{padding:2.2vh 1.4vw}
+  .doors3 .price{font-size:clamp(28px,3.2vw,48px)}
+  .doors3 .dk b{display:inline-block;background:var(--ink);color:#fff;border-radius:6px;padding:2px 8px;margin-right:6px}
+  .door.primary .dk b{background:var(--cherry)}
+  .mig{width:100%;border-collapse:separate;border-spacing:0 1.1vh;margin-top:1.6vh}
+  .mig td{background:#fff;border:1.5px solid var(--line);padding:1.5vh 1.3vw;font-size:clamp(13px,1.25vw,18px);color:var(--ink-2);vertical-align:middle}
+  .mig td:first-child{border-radius:14px 0 0 14px;border-right:none;color:var(--muted)}
+  .mig td.ar{border-left:none;border-right:none;color:var(--cherry);font-weight:900;text-align:center;width:4vw}
+  .mig td:last-child{border-radius:0 14px 14px 0;border-left:none;font-weight:700;color:var(--ink)}
+  .mig th{text-align:left;font-size:clamp(11px,1vw,14px);letter-spacing:2px;text-transform:uppercase;color:var(--cherry-deep);padding:0 1.3vw}
+  .splitflow{display:grid;grid-template-columns:1fr auto 1.4fr auto 1fr;gap:1.4vw;align-items:stretch;margin-top:3vh}
+  .sf{border-radius:20px;padding:2.6vh 1.6vw;display:flex;flex-direction:column;gap:1vh}
+  .sf h3{font-size:clamp(18px,1.9vw,28px)} .sf p,.sf li{font-size:clamp(13px,1.2vw,17px);line-height:1.45}
+  .sf ul{list-style:none} .sf li{padding:.4vh 0}
+  .sf.task{background:var(--bg-soft);border:2px solid var(--line)}
+  .sf.ai{background:linear-gradient(160deg,#0B1220,#1b2a44);color:#fff} .sf.ai h3{color:#ff8a8f}
+  .sf.human{background:var(--leaf-soft);border:2px solid var(--leaf)} .sf.human h3{color:#2f6b19}
+  .sfarrow{align-self:center;font-size:clamp(26px,3vw,44px);color:#c9c1bb;font-weight:900}
+  .tl{display:flex;gap:1vw;margin-top:3vh;align-items:stretch}
+  .tl .stop{flex:1;border-radius:16px;padding:2vh 1.2vw;background:var(--bg-soft);border:1.5px solid var(--line);border-top:6px solid var(--berry)}
+  .tl .stop.now{border-top-color:var(--cherry);background:#fff;box-shadow:var(--shadow)}
+  .tl .yr{font-family:Consolas,monospace;font-weight:800;color:var(--cherry-deep);font-size:clamp(15px,1.5vw,22px)}
+  .tl h3{font-size:clamp(15px,1.4vw,20px);margin:.6vh 0}
+  .tl p{font-size:clamp(12px,1.05vw,15px);color:var(--ink-2);line-height:1.45}
+  .partner{display:inline-flex;align-items:center;gap:12px;background:#fff;border:2px solid var(--berry);border-radius:999px;padding:1.2vh 1.6vw;margin-top:2.6vh;font-weight:800;color:var(--berry);font-size:clamp(14px,1.35vw,19px)}
+</style>
+
+<!-- ======================= 1 · WELCOME ======================= -->
+<section class="slide wm" data-min="2" data-title="Welcome" data-note="Warm, direct, no hype. 'Thank you for being here. Some of you have been with Colaberry for years, and this session is for you. Today I am going to tell you three things straight: where the data jobs are going, what we built for the next chapter, and exactly what happens to your account and your plan.' Then: 'Grab your phone. This is interactive, and I want your votes all the way through.'">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">Saturday Session · The Transition Plan</span></div>
+  <div class="split">
+    <div>
+      <div class="kicker">Saturday Session · December 2026</div>
+      <h1>Colaberry is moving.<br><span class="red">Here's your path.</span></h1>
+      <p class="sub">In the next 60 minutes: where data analyst and BI jobs are going, the role companies like Anthropic and OpenAI are betting on, the new platform we built, and your three options for the move.</p>
+      <div class="stats">
+        <div class="stat"><b>Since 2012</b><span>training with Colaberry</span></div>
+        <div class="stat berry"><b>New platform</b><span>built, tested, live</span></div>
+        <div class="stat amber"><b>3 options</b><span>you choose</span></div>
+      </div>
+    </div>
+    <div class="photo" style="height:70vh"><img src="{{IMG:developer-code.jpg}}" alt="Building with AI"></div>
+  </div>
+</section>
+
+<!-- ======================= 2 · LOBBY ======================= -->
+<section class="slide wm" data-oh="lobby" data-min="3" data-title="Connect your phone" data-note="Give it 60 to 90 seconds. 'Scan this code. If you already have an account on the new platform, log in. If you don't, just type your name and email: that is enough to vote today.' Read the counter out loud as it climbs. Don't move on until most phones are in. Press Q at any point to come back to this code.">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">Connect your phone</span></div>
+  <div class="split">
+    <div>
+      <div class="kicker">Before we start · 60 seconds</div>
+      <h2>Grab your phone.<br><span class="red">Your vote counts today.</span></h2>
+      <ul class="points">
+        <li><b>Scan the code.</b> Have a new-platform account? Log in. No account yet? Your name and email is enough to vote.</li>
+        <li>Vote in the <b>live polls and trivia</b>: the bars move on this screen as you answer</li>
+        <li>The last poll asks <b>which option you're choosing</b>, so we can plan the move around you</li>
+      </ul>
+      <div class="url" data-checkin></div>
+    </div>
+    <div class="center mid">
+      <div class="bigqr" data-qr></div>
+      <div style="margin-top:3vh;color:var(--muted);font-weight:800;letter-spacing:2px;font-size:13px;text-transform:uppercase">In the room right now</div>
+      <div class="count" data-present>0</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 3 · AGENDA ======================= -->
+<section class="slide wm" data-min="1" data-title="Today's plan" data-note="30 seconds. 'Here is the plan. I am saving the options for the end on purpose: you will make a better decision once you have seen the new platform with your own eyes.'">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">Today's plan</span></div>
+  <div class="center" style="max-width:1080px;width:100%;margin:0 auto">
+    <div class="kicker">The next 60 minutes</div>
+    <h2 style="margin-bottom:1.4vh">Here's the plan.</h2>
+    <div style="width:100%">
+      <div class="agrow"><span class="n">1</span><span class="t">The jobs aren't going away. They're migrating.<span>What Anthropic and OpenAI are investing in, and the Forward Deployed Engineer</span></span><span class="mins">13 min</span></div>
+      <div class="agrow"><span class="n">2</span><span class="t">Why so many careers feel stuck<span>Splitting the work between AI and people</span></span><span class="mins">5 min</span></div>
+      <div class="agrow"><span class="n">3</span><span class="t">Our story: 2012 to the new platform</span><span class="mins">6 min</span></div>
+      <div class="agrow hot"><span class="n">4</span><span class="t">Tour the new platform, live<span>Campus · Classroom · Projects · Community · Live events · Career Prep · Hire</span></span><span class="mins">12 min</span></div>
+      <div class="agrow hot"><span class="n">5</span><span class="t">The transition plan + your three options</span><span class="mins">10 min</span></div>
+      <div class="agrow"><span class="n">6</span><span class="t">Your vote + Q&amp;A</span><span class="mins">7 min</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 4 · POLL: HOW LONG ======================= -->
+<section class="slide poll" data-poll="tr-tenure" data-kind="poll" data-min="1" data-title="Poll: how long have you been with us?"
+  data-q="How long have you been part of Colaberry?"
+  data-options='["Since before 2020","2020 to 2022","2023 to 2024","2025 or 2026"]'
+  data-note="Icebreaker. 'Phones out. How long have you been with us?' Narrate the bars as they move, then Lock and Reveal. Call out the longest-standing group by name if you can see it: 'Some of you have been with us through every version of this company. Thank you.'">
+</section>
+
+<!-- ======================= 5 · STATEMENT ======================= -->
+<section class="slide statement wm" data-min="1" data-title="They're migrating" data-note="Read it slowly. PAUSE. 'I hear it every week: are data analyst jobs gone? Is BI dead? No. The work is not disappearing. It is moving into a new shape, and the people who move with it are the ones getting hired.' Then: 'Let me show you how big the bet on that new shape is.'">
+  <div class="center mid">
+    <div class="kicker">The most important idea today</div>
+    <h1>Data Analyst and BI jobs<br>aren't going away.<br><u>They're migrating.</u></h1>
+    <p class="sub" style="margin-top:4vh">The work you trained for is moving into a new role. Today you'll see where it's going, and how to move with it.</p>
+  </div>
+</section>
+
+<!-- ======================= 6 · PREDICTION ======================= -->
+<section class="slide poll" data-poll="tr-predict" data-kind="prediction" data-min="1" data-title="Prediction: how many engineers?"
+  data-q="In October, Anthropic committed $100 million to train a new kind of engineer. How many are they training?"
+  data-options='["1,000","5,000","10,000","50,000"]'
+  data-note="A prediction, no answer marked: the next slide is the reveal. 'This is a real number from October. Make your call.' Let the bars build, Lock, Reveal the spread, then advance.">
+</section>
+
+<!-- ======================= 7 · THE INVESTMENT SIGNAL ======================= -->
+<section class="slide wm" data-min="3" data-title="Where the money is going" data-note="The reveal: ten thousand. 'Anthropic is paying to train ten thousand of these engineers, starting with firms like McKinsey, Deloitte and Morgan Stanley. And OpenAI has built a whole Forward Deployed Engineering team: they are hiring for it in San Francisco, New York and London, with teams for healthcare and financial services.' Then the partner line, plainly: 'And here is our news: Colaberry is now a member of Anthropic's Claude Partner Network. We are business partners with the company making that hundred-million-dollar bet.' Do NOT name a partner tier and do NOT say we certify anyone: we prepare people for Anthropic's own certifications. Anthropic says Frontier Deployed Engineer; everyone else says Forward Deployed Engineer. Same job.">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">Follow the money</span></div>
+  <div class="kicker">The biggest AI companies are investing in people</div>
+  <h2>The bet isn't on the AI.<br><span class="red">It's on the people who make it work.</span></h2>
+  <div class="prizes" style="margin-top:2.6vh;flex:none">
+    <div class="prize" style="flex-direction:column;align-items:flex-start">
+      <div class="dk" style="font-size:12px;font-weight:800;letter-spacing:2px;color:var(--muted);text-transform:uppercase">Anthropic · Oct 2, 2026</div>
+      <div class="big">$100M</div>
+      <h3>to train 10,000 Frontier Deployed Engineers</h3>
+      <p>The Claude Frontier Academy: learn it, lead a real 12-week project inside a company, then get assessed on what you did. First cohort includes Accenture, Deloitte, McKinsey and Morgan Stanley.</p>
+    </div>
+    <div class="prize" style="flex-direction:column;align-items:flex-start">
+      <div class="dk" style="font-size:12px;font-weight:800;letter-spacing:2px;color:var(--muted);text-transform:uppercase">OpenAI</div>
+      <div class="big" style="color:var(--berry)">FDE team</div>
+      <h3>A Forward Deployed Engineering organization</h3>
+      <p>OpenAI is hiring Forward Deployed Engineers in San Francisco, New York and London, with dedicated roles for healthcare and financial services.</p>
+    </div>
+  </div>
+  <div class="partner">🤝 Colaberry is now a member of Anthropic's Claude Partner Network</div>
+  <div class="src">Sources: anthropic.com/news/claude-frontier-academy (Oct 2, 2026) · openai.com/careers (Forward Deployed Engineer postings)</div>
+</section>
+
+<!-- ======================= 8 · WHAT AN FDE DOES ======================= -->
+<section class="slide wm" data-min="2" data-title="What a Forward Deployed Engineer does" data-note="Make the role concrete. 'An FDE walks into a business, finds the process worth fixing, designs the system, builds it with AI tools like Claude Code, puts guardrails around it, and stays until it works with real data and real people.' Then connect it to them: 'Look at that list. Understanding the data, understanding the business, proving the numbers are right. You already have half of this job. That is the point of today.' If asked 'do I need to be a programmer': no. You learn to direct Claude Code and think in systems.">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">The role</span></div>
+  <div class="center" style="max-width:1150px">
+    <div class="kicker">The Forward Deployed Engineer</div>
+    <h2>An architect who ships<br><span class="red">inside the customer's business.</span></h2>
+    <ul class="points">
+      <li><b>Sits with the business</b>, not behind a ticket queue</li>
+      <li>Turns a messy business problem into a <b>system design</b></li>
+      <li><b>Builds it fast</b> with AI tools like Claude Code</li>
+      <li>Makes it <b>safe and reliable</b>: guardrails, approvals, checks</li>
+      <li><b>Owns the outcome</b>: adoption, numbers, trust</li>
+    </ul>
+    <p class="sub">If you've worked in data, you already understand the business and the numbers. That's half the job.</p>
+  </div>
+</section>
+
+<!-- ======================= 9 · THE MIGRATION MAP ======================= -->
+<section class="slide wm" data-min="3" data-title="How the work migrates" data-note="This is the slide for the analysts and BI developers in the room. Walk it row by row. 'You used to write the SQL. Now you direct the AI to write it, and you check that it is right. You used to build the dashboard. Now you build the system that acts on the numbers.' Land it: 'Same knowledge. New tools. Higher value. That is what migrating means.' This is our read of how the work is changing, not a statistic: present it that way.">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">The migration</span></div>
+  <div class="kicker">Your skills don't disappear. They move up.</div>
+  <h2>Same knowledge. <span class="red">New shape.</span></h2>
+  <table class="mig">
+    <tr><th>Data Analyst / BI Developer</th><th></th><th>Forward Deployed AI Engineer</th></tr>
+    <tr><td>Write the SQL query by hand</td><td class="ar">→</td><td>Direct AI to write it, then verify the result is right</td></tr>
+    <tr><td>Build the dashboard</td><td class="ar">→</td><td>Build the AI system that acts on the numbers</td></tr>
+    <tr><td>Clean and prepare the data</td><td class="ar">→</td><td>Design the data layer an AI agent can trust</td></tr>
+    <tr><td>Present the insight in a meeting</td><td class="ar">→</td><td>Own the business outcome the system delivers</td></tr>
+    <tr><td>Wait for requirements</td><td class="ar">→</td><td>Sit with the business and find the problem worth fixing</td></tr>
+  </table>
+  <div class="src">Colaberry's read of how the role is changing · not a labor statistic</div>
+</section>
+
+<!-- ======================= 10 · TRIVIA: PAY ======================= -->
+<section class="slide poll" data-poll="tr-pay" data-kind="trivia" data-answer="2" data-min="1" data-title="Trivia: what does it pay?"
+  data-q="What is the median total compensation for a Forward Deployed Engineer (Levels.fyi)?"
+  data-options='["About $95,000","About $140,000","About $205,000","About $350,000"]'
+  data-reveal="About $205,000 median total compensation. The middle half of the market earns $172K to $277K (Levels.fyi, Sep 2026)."
+  data-note="Most of the room guesses low. 'What do you think this role pays? Median, total comp.' Lock, Reveal, read the names who got it right. Say 'this role pays', never 'you will earn': it is market data, not a promise.">
+</section>
+
+<!-- ======================= 11 · DEMAND ======================= -->
+<section class="slide wm" data-min="2" data-title="Demand is moving fast" data-note="Let the numbers carry it. 'Six hundred and forty-three postings in April of last year. Five thousand three hundred and thirty in April of this year.' Pause. 'That is where the data jobs are migrating to.' Postings are Indeed data reported by Business Insider; pay is Levels.fyi. Market data, not an outcome promise.">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">Demand · pay</span></div>
+  <div class="split">
+    <div>
+      <div class="kicker">FDE job postings · Indeed data</div>
+      <div class="bars">
+        <div class="bar" style="height:17%;background:#c9c1bb">643<i>April 2025</i></div>
+        <div class="bar" style="height:100%;background:linear-gradient(180deg,#ff5a4e,var(--cherry-dark))">5,330<i>April 2026</i></div>
+      </div>
+      <p class="sub" style="margin-top:6vh"><b class="red">About 8× in one year.</b> The number of people who can prove they've done this work did not grow eightfold.</p>
+    </div>
+    <div>
+      <div class="kicker">What it pays · Levels.fyi</div>
+      <div class="stats" style="margin-top:0">
+        <div class="stat"><b>$205K</b><span>median total comp</span></div>
+        <div class="stat berry"><b>$172K–$277K</b><span>middle 50% of the market</span></div>
+      </div>
+      <div class="kicker" style="margin-top:4vh">Where it leads</div>
+      <div class="ladder">
+        <div class="rung" style="background:var(--cherry)"><b>FDE</b><span>deploys one system</span></div><div class="arrow">→</div>
+        <div class="rung" style="background:var(--berry)"><b>AI Architect</b><span>designs many</span></div><div class="arrow">→</div>
+        <div class="rung" style="background:var(--amber)"><b>Head of AI</b><span>owns the strategy</span></div>
+      </div>
+      <div class="src">Sources: Indeed via Business Insider · levels.fyi Forward Deployed Engineer (updated Sep 2026)</div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 12 · WHY YOU'RE STUCK: SPLIT THE WORK ======================= -->
+<section class="slide wm" data-min="3" data-title="Why careers feel stuck" data-note="The heart of the session. Slow down. 'Many of you have told me you feel stuck: applying, interviewing, and nothing moves. Here is why. Companies changed how work gets done. Every task now gets split in two: the AI does most of the work, and a person confirms it is right.' Walk left to right. 'Until you can split a task like this, you are doing the AI's job by hand, and that is slow and expensive. Companies stall the same way: until they split the work, everything stays inefficient. The person who knows how to split the work is the person they hire.'">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">Why things are at a standstill</span></div>
+  <div class="kicker">The new way work gets done</div>
+  <h2>Split the work. <span class="red">AI does most of it. You confirm it.</span></h2>
+  <div class="splitflow">
+    <div class="sf task"><h3>The task</h3><p>"Build the weekly sales report and flag anything unusual."</p></div>
+    <div class="sfarrow">→</div>
+    <div class="sf ai"><h3>🤖 The AI does most of the work</h3><ul><li>Pulls and joins the data</li><li>Writes the queries</li><li>Builds the report</li><li>Drafts the summary of what changed</li></ul></div>
+    <div class="sfarrow">→</div>
+    <div class="sf human"><h3>🧑 The human confirms</h3><ul><li>Checks the numbers are right</li><li>Catches what looks wrong</li><li>Approves and owns the result</li></ul></div>
+  </div>
+  <p class="sub" style="max-width:none;margin-top:3vh"><b>Until a task is split this way, it stays slow.</b> That's true for a company, and it's true for a career.</p>
+</section>
+
+<!-- ======================= 13 · DECISION THEATER ======================= -->
+<section class="slide poll" data-poll="tr-split" data-kind="trivia" data-answer="1" data-min="2" data-title="Decision theater: split the work"
+  data-q="Your manager wants the Monday sales report rebuilt. Which split is right?"
+  data-options='["You do it all by hand; AI only fixes your spelling","AI pulls, builds and drafts it; you check the numbers and send it","AI builds it and emails it to the VP automatically, no review","Wait until the AI is good enough to do it all"]'
+  data-reveal="B. The AI does most of the work, and a person confirms before anything leaves the building. A is too slow, C has nobody accountable, and D never ships."
+  data-note="Make them think. 'You are the analyst. Which split would you choose?' Lock, Reveal, read the names who got it right. Then: 'C is the one that scares companies: an AI emailing the VP numbers nobody checked. The person who confirms is the job.'">
+</section>
+
+<!-- ======================= 14 · OUR STORY ======================= -->
+<section class="slide wm" data-min="3" data-title="Our story: since 2012" data-note="Tell it personally, in your own words. 'We have been training people since 2012. Over those years AI kept showing up in our lives, quietly at first, then all at once. When ChatGPT arrived at the end of 2022, I knew I had to understand it deeply and use it myself, not just teach it. So I did. I used AI to build an entirely new platform for you.' Then: 'Let me show you what that means.'">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">Our story</span></div>
+  <div class="kicker">Training since 2012</div>
+  <h2>AI kept growing in our lives.<br><span class="red">So I learned it, and built with it.</span></h2>
+  <div class="tl">
+    <div class="stop"><div class="yr">2012</div><h3>Colaberry starts training</h3><p>Data professionals, one cohort at a time.</p></div>
+    <div class="stop"><div class="yr">2012–2022</div><h3>AI grows in the background</h3><p>Recommendations, assistants, smarter tools, a little more every year.</p></div>
+    <div class="stop"><div class="yr">Late 2022</div><h3>ChatGPT arrives</h3><p>AI becomes something everyone can use. The way work gets done starts to change.</p></div>
+    <div class="stop"><div class="yr">2025–2026</div><h3>I learned it and used it</h3><p>Using AI to design and build an entirely new Colaberry platform.</p></div>
+    <div class="stop now"><div class="yr">Today</div><h3>Built. Tested. Live.</h3><p>Classes running, real users, and now your move.</p></div>
+  </div>
+</section>
+
+<!-- ======================= 15 · BUILT, TESTED, LIVE ======================= -->
+<section class="slide wm" data-min="2" data-title="Built, tested, and running" data-note="Short and confident. 'This is not a prototype. We built it, we tested it, we have run classes on it, and people use it every day. Our Open Houses run on it. Our weekly live classes run on it. Today, this session runs on it: you are voting on it right now.' Then: 'So now it is your turn to move over.'">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">The new platform</span></div>
+  <div class="center">
+    <div class="kicker">Not a prototype</div>
+    <h2>We built it. We tested it.<br><span class="red">We run classes on it. People use it every day.</span></h2>
+    <div class="stats">
+      <div class="stat"><b>Built</b><span>with AI, from the ground up</span></div>
+      <div class="stat berry"><b>Tested</b><span>with real classes and Open Houses</span></div>
+      <div class="stat amber"><b>Live</b><span>active users today</span></div>
+      <div class="stat leaf"><b>Now</b><span>you're voting on it</span></div>
+    </div>
+    <p class="sub" style="margin-top:3.4vh">Next: we're migrating everyone from the old platform to this one.</p>
+  </div>
+</section>
+
+<!-- ======================= 16 · POLL: AI USE ======================= -->
+<section class="slide poll" data-poll="tr-ai-now" data-kind="poll" data-min="1" data-title="Poll: how are you using AI today?"
+  data-q="How are you using AI in your work right now?"
+  data-options='["Every day","Now and then","I tried it and stopped","Not yet"]'
+  data-note="Honest check. 'No wrong answers. How are you using AI today?' Lock, Reveal. Whatever the spread: 'Wherever you are on this, the platform I am about to show you meets you there.'">
+</section>
+
+<!-- ======================= 17 · TOUR: CAMPUS ======================= -->
+<section class="slide wm" data-min="3" data-title="Tour: the Campus" data-note="Switch to a logged-in platform tab, or click the button. 'This is the Campus, the front door. Everything lives in one place now: your classes, your projects, your community, your career.' Click through two or three rooms, then come back to the deck. If the link lands on Today instead of the campus map, that is the Today view: it shows what to do next.">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">Tour · live in the platform</span></div>
+  <div class="split">
+    <div>
+      <div class="kicker">Stop 1 · the front door</div>
+      <h2>The Campus.<br><span class="red">Everything in one place.</span></h2>
+      <ul class="points">
+        <li><b>One login</b> for classes, projects, community, events and career</li>
+        <li><b>Today</b> tells you exactly what to do next</li>
+        <li>Built for <b>building</b>, not just watching videos</li>
+      </ul>
+      <div style="margin-top:3.4vh;display:flex;gap:14px;flex-wrap:wrap">
+        <a class="bigbtn" href="https://enterprise.colaberry.ai/portal/campus" target="_blank" rel="noopener" onclick="event.stopPropagation()">▶ Open the Campus</a>
+        <a class="golink alt" href="https://enterprise.colaberry.ai/portal/today" target="_blank" rel="noopener" onclick="event.stopPropagation()">Today view →</a>
+      </div>
+    </div>
+    <div class="tours" style="grid-template-columns:1fr 1fr;margin-top:0">
+      <div class="tour"><div class="ic">🏫</div><h3>Classroom</h3><p>12 weeks, step by step</p></div>
+      <div class="tour"><div class="ic">🛠️</div><h3>Projects</h3><p>Real-world builds</p></div>
+      <div class="tour"><div class="ic">🎥</div><h3>Live + playback</h3><p>Join live or watch later</p></div>
+      <div class="tour"><div class="ic">💼</div><h3>Career Prep</h3><p>From practice to hired</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 18 · TOUR: CLASSROOM + PROJECTS ======================= -->
+<section class="slide wm" data-min="3" data-title="Tour: Classroom and Projects" data-note="Click Classroom first: show the 12 weeks and open one week. 'Twelve weeks, four stages, and every week is building something.' Then click Projects: 'And this is where you build a real-world project, your own business problem, with the platform handing you the next step and the exact prompt for Claude Code.' Come back to the deck.">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">Tour · live in the platform</span></div>
+  <div class="kicker">Stops 2 and 3 · learn it, then build it</div>
+  <h2>Learn in the Classroom. <span class="red">Build real projects.</span></h2>
+  <div class="tours">
+    <div class="tour">
+      <div class="ic">🏫</div><h3>Classroom · 12 weeks</h3>
+      <ul><li>Four stages: foundation, your AI team, connect it to the real world, scale and govern it</li><li>Self-paced, with live sessions every week</li><li>Every week ends with something built</li></ul>
+      <div class="go"><a class="golink" href="https://enterprise.colaberry.ai/portal/classroom" target="_blank" rel="noopener" onclick="event.stopPropagation()">▶ Open the Classroom</a></div>
+    </div>
+    <div class="tour">
+      <div class="ic">🛠️</div><h3>Real-world project building</h3>
+      <ul><li>Define your own business problem on day one</li><li>The platform turns it into a build plan</li><li>Each step gives you the context, the task and the prompt</li></ul>
+      <div class="go"><a class="golink alt" href="https://enterprise.colaberry.ai/portal/projects" target="_blank" rel="noopener" onclick="event.stopPropagation()">▶ Open Projects</a></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 19 · TOUR: COMMUNITY + LIVE ======================= -->
+<section class="slide wm" data-min="2" data-title="Tour: Community and Live Events" data-note="Click Community: 'This is where you find the people building next to you.' Then Live Events: 'Live classes and events every week. Miss one? Every session has a playback.' Open Playback to show a recording. Come back to the deck.">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">Tour · live in the platform</span></div>
+  <div class="kicker">Stops 4 and 5 · you're not doing this alone</div>
+  <h2>A community. <span class="red">Live events, with playback.</span></h2>
+  <div class="tours">
+    <div class="tour">
+      <div class="ic">👥</div><h3>Community</h3>
+      <ul><li>The people building next to you</li><li>Ask questions, share wins, find partners</li></ul>
+      <div class="go"><a class="golink" href="https://enterprise.colaberry.ai/portal/community" target="_blank" rel="noopener" onclick="event.stopPropagation()">▶ Open Community</a></div>
+    </div>
+    <div class="tour">
+      <div class="ic">🎥</div><h3>Live Events + Playback</h3>
+      <ul><li>Live classes and events every week</li><li>Missed one? Watch the playback any time</li></ul>
+      <div class="go"><a class="golink alt" href="https://enterprise.colaberry.ai/portal/events" target="_blank" rel="noopener" onclick="event.stopPropagation()">▶ Live Events</a><a class="golink alt" href="https://enterprise.colaberry.ai/portal/replays" target="_blank" rel="noopener" onclick="event.stopPropagation()">▶ Playback</a></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 20 · TOUR: CAREER PREP + HIRE ======================= -->
+<section class="slide wm" data-min="3" data-title="Tour: Career Prep and Hire" data-note="This is the one they care most about. 'Placement services are not going away. They are moving here, into two places. Career Prep is where you practice, prepare and get interview-ready. And hire.refactored.ai is where companies find people who have proven they can build.' Click Career Prep, then open hire.refactored.ai. Never promise a job or a placement rate: say 'support', 'prepare', 'get in front of employers'.">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">Tour · live in the platform</span></div>
+  <div class="kicker">Stop 6 · placement services are moving here</div>
+  <h2>Placement services move to <span class="red">Career Prep and Hire.</span></h2>
+  <div class="tours">
+    <div class="tour">
+      <div class="ic">💼</div><h3>Career Prep</h3>
+      <ul><li>Interview practice and preparation</li><li>Résumé and story built from your real projects</li><li>Certification prep for Anthropic's own exams</li></ul>
+      <div class="go"><a class="golink" href="https://enterprise.colaberry.ai/portal/career" target="_blank" rel="noopener" onclick="event.stopPropagation()">▶ Open Career Prep</a></div>
+    </div>
+    <div class="tour">
+      <div class="ic">🤝</div><h3>hire.refactored.ai</h3>
+      <ul><li>Where employers find proven builders</li><li>Your profile shows the systems you actually built</li><li>Case studies instead of claims</li></ul>
+      <div class="go"><a class="golink alt" href="https://hire.refactored.ai" target="_blank" rel="noopener" onclick="event.stopPropagation()">▶ Open hire.refactored.ai</a></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 21 · POLL: EXCITED ======================= -->
+<section class="slide poll" data-poll="tr-excited" data-kind="poll" data-min="1" data-title="Poll: what are you most excited to use?"
+  data-q="Which part of the new platform will you use first?"
+  data-options='["The 12-week Classroom","Real-world project building","Community and live events","Career Prep and Hire"]'
+  data-note="'Which part are you most excited to use?' Lock, Reveal. Read the top answer back: 'Good, because that is where we will point you first after the move.'">
+</section>
+
+<!-- ======================= 22 · STATEMENT: RETIRING ======================= -->
+<section class="slide statement wm" data-min="1" data-title="app.colaberry.com is retiring" data-note="Say it plainly and calmly. 'Here is the part I need everyone to hear. After the New Year, app.colaberry.com shuts down. We will not be using it anymore. Everyone moves to the new platform. What you get to decide is HOW you move.'">
+  <div class="center mid">
+    <div class="kicker">The transition</div>
+    <h1>After the New Year,<br>app.colaberry.com<br><u>shuts down.</u></h1>
+    <p class="sub" style="margin-top:4vh">Everyone moves to the new platform. You choose how.</p>
+  </div>
+</section>
+
+<!-- ======================= 23 · THREE OPTIONS ======================= -->
+<section class="slide wm" data-min="6" data-title="Your three options" data-note="Take your time. Walk them left to right. Option 1: 'You can stay on your current plan. Your agreement continues as it is, and your services move to the new platform. Placement support moves to Career Prep and hire.refactored.ai.' Option 2, the transition offer: 'Or you can get out of your current contract, the one where you are paying a high amount for placement. A one-hundred-and-five-dollar contract release, plus a full year on the new platform at fifty percent off: eight hundred and ninety-four instead of seventeen eighty-eight. Total: nine hundred and ninety-nine dollars. That offer is good until December thirty-first.' Option 3: 'Or move over at zero dollars and use the live sessions and Career Prep, and pay for a membership when you want the classroom content.' Do not quote the $199 month-to-month rate on screen. Contract-specific questions (what my current balance is, how my agreement reads) go to the billing team one-on-one, never in front of the group.">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">The transition plan</span></div>
+  <div class="kicker">Everyone moves. You choose how.</div>
+  <h2>Your three options.</h2>
+  <div class="doors3">
+    <div class="door">
+      <div class="dk"><b>1</b>Keep what you have</div>
+      <h3>Stay on your current plan</h3>
+      <div class="price" style="font-size:clamp(22px,2.4vw,36px)">No change<small> to your agreement</small></div>
+      <ul>
+        <li>Your current plan continues as it is</li>
+        <li>Your account moves to the new platform</li>
+        <li>Placement support moves to Career Prep + hire.refactored.ai</li>
+      </ul>
+    </div>
+    <div class="door primary">
+      <div class="dk"><b>2</b>The transition offer · until Dec 31</div>
+      <h3>Exit your contract + a year at 50% off</h3>
+      <div class="price">$999<small> total</small></div>
+      <ul>
+        <li>Contract release: <b>$105</b></li>
+        <li>A full year on the new platform: <b>$1,788 → $894</b></li>
+        <li>No more high placement payments</li>
+        <li>Classroom, projects, community, live events, Career Prep</li>
+      </ul>
+      <div class="sum"><span>$105 + $894</span><b>$999</b></div>
+    </div>
+    <div class="door">
+      <div class="dk"><b>3</b>Start at $0</div>
+      <h3>Move over at $0</h3>
+      <div class="price">$0<small> to start</small></div>
+      <ul>
+        <li>Live sessions and Career Prep at $0</li>
+        <li>Community access</li>
+        <li>Classroom content needs a paid membership</li>
+      </ul>
+    </div>
+  </div>
+  <div class="src">Annual membership $1,788 ($149/mo billed annually) · transition offer valid through December 31, 2026 · questions about your own agreement: the billing team, one-on-one</div>
+</section>
+
+<!-- ======================= 24 · TRIVIA: THE MATH ======================= -->
+<section class="slide poll" data-poll="tr-math" data-kind="trivia" data-answer="1" data-min="1" data-title="Trivia: do the math"
+  data-q="Contract release $105, plus a year at 50% off $1,788. What's the total?"
+  data-options='["$894","$999","$1,788","$1,893"]'
+  data-reveal="$105 + ($1,788 ÷ 2 = $894) = $999. A full year on the new platform and out of your old contract, for under $1,000."
+  data-note="Fun and fast. 'Let's see who was listening. Do the math.' Lock, Reveal, read the names who got it right. 'Nine ninety-nine. Out of the old contract and a full year on the new platform.'">
+</section>
+
+<!-- ======================= 25 · THE TIMELINE ======================= -->
+<section class="slide wm" data-min="2" data-title="The transition timeline" data-note="Make it concrete. 'Today you see the options. Between now and December thirty-first, choose: if you want the transition offer, that is the window. Over the New Year we move every account to the new platform. After that, app.colaberry.com is off.' Then: 'Questions about your own agreement? Talk to the billing team one-on-one. Don't wait until the last week.'">
+  <div class="brandbar"><div class="wordmark"></div><span class="bsec">The transition plan</span></div>
+  <div class="kicker">What happens, and when</div>
+  <h2>Four steps. <span class="red">No surprises.</span></h2>
+  <div class="tl">
+    <div class="stop now"><div class="yr">Today</div><h3>See your options</h3><p>Ask your questions. Vote on which option you're leaning toward.</p></div>
+    <div class="stop"><div class="yr">By Dec 31</div><h3>Choose your option</h3><p>The $999 transition offer is available until December 31, 2026.</p></div>
+    <div class="stop"><div class="yr">New Year</div><h3>Accounts move</h3><p>Everyone gets access to the new platform.</p></div>
+    <div class="stop"><div class="yr">After</div><h3>app.colaberry.com off</h3><p>We stop using the old platform completely.</p></div>
+  </div>
+  <div style="margin-top:3.4vh"><a class="bigbtn" href="https://enterprise.colaberry.ai/portal/signup" target="_blank" rel="noopener" onclick="event.stopPropagation()">▶ Create your new-platform account</a></div>
+</section>
+
+<!-- ======================= 26 · POLL: WHICH OPTION ======================= -->
+<section class="slide poll" data-poll="tr-option" data-kind="poll" data-min="1" data-title="Poll: which option will you choose?"
+  data-q="Which option are you leaning toward?"
+  data-options='["1 · Stay on my current plan","2 · The $999 transition offer","3 · Start at $0 + Career Prep","I need to talk it over first"]'
+  data-note="The vote that matters most. 'Last vote. Which option are you leaning toward? This is not a contract, it helps us plan the move around you.' Lock, Reveal. Thank every group. To 'talk it over': 'Good. Do it this week, and bring your questions to the billing team before December thirty-first.'">
+</section>
+
+<!-- ======================= 27 · CLOSE ======================= -->
+<section class="slide statement wm" data-min="6" data-title="Questions" data-note="LEAVE THIS UP through Q&A. 'The jobs are migrating, and so are we. You have been with us through every chapter, and I want you in this one.' Paste the signup link in the chat. Take questions. Anything about a specific person's contract or balance: 'Let's take that one-on-one with the billing team,' never in front of the group.">
+  <div class="center mid">
+    <div class="kicker">The jobs are migrating. So are we.</div>
+    <h1>Let's move together.</h1>
+    <div class="stats" style="justify-content:center">
+      <div class="stat"><b>3 options</b><span>stay · $999 offer · $0 start</span></div>
+      <div class="stat"><b>Dec 31</b><span>transition offer ends</span></div>
+      <div class="stat"><b>New Year</b><span>app.colaberry.com retires</span></div>
+    </div>
+    <p class="sub" style="margin-top:3.4vh">Questions? Ask away. We're staying on.</p>
+  </div>
+</section>
+
+
+<script>
+(function(){
+  var K = window.__KITLIVE__ || { enabled: false };
+  var LIVE = !!(K.enabled && K.liveStateUrl && K.broadcastUrl && K.token);
+  var slides = [].slice.call(document.querySelectorAll('.slide'));
+  var notes = document.getElementById('notes'), counter = document.getElementById('counter'), progress = document.getElementById('progress');
+  var pill = document.getElementById('livepill');
+  var i = 0, notesOn = false, seq = 0, live = null, lastPresent = -1;
+  var DECK_ID = 'tr-' + Math.random().toString(36).slice(2, 10);
+  var pstate = {};   // poll key -> voting | locked | revealed
+  // Winners are drawn AND recorded by the platform (raffle-draw), so a reload,
+  // a second computer, or the post-event packet all see the same names.
+  var winners = {};  // poll key -> [display names], loaded from the server
+  function loadWinners(){
+    if (!LIVE || !K.raffleWinnersUrl) return;
+    fetch(K.raffleWinnersUrl + '?t=' + encodeURIComponent(K.token), { headers: { Accept: 'application/json' } })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){
+        if (!d || !d.winners) return;
+        winners = {};
+        d.winners.forEach(function(w){ (winners[w.poll_key] = winners[w.poll_key] || [])[w.draw_number - 1] = w.display_name; });
+        slides.forEach(function(s){ if (s.dataset.raffle) renderWinners(s); });
+      }).catch(function(){});
+  }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
+  if (LIVE) { pill.textContent = 'LIVE'; pill.className = 'on'; }
+
+  /* ---- QR + check-in URL from the platform ---- */
+  if (K.qrSvg) document.querySelectorAll('[data-qr]').forEach(function(el){ el.innerHTML = K.qrSvg; });
+  if (K.checkinUrl) document.querySelectorAll('[data-checkin]').forEach(function(el){ el.textContent = K.checkinUrl.replace(/^https?:\/\//, ''); });
+
+  /* ---- build every poll slide from its data-* attributes ---- */
+  slides.forEach(function(s){
+    if (!s.dataset.poll) return;
+    var opts = JSON.parse(s.dataset.options);
+    var kindLabel = s.dataset.raffle ? '● Live draw' : s.dataset.kind === 'trivia' ? '● Live trivia' : s.dataset.kind === 'prediction' ? '● Live prediction' : '● Live poll';
+    s.innerHTML =
+      '<div class="pollhead"><div class="wordmark white"></div><span class="plabel">' + kindLabel + '</span><span class="pstate">Voting open</span>' + (LIVE ? '' : '<span class="pnolive">rehearsal · live voting off</span>') +
+      '<span class="spacer"></span><div class="qrmini"><div class="q">' + (K.qrSvg || '') + '</div><span>scan + log in<br>to vote</span></div></div>' +
+      '<div class="pq">' + esc(s.dataset.q) + '</div>' +
+      '<div class="pvoted"><b data-voted>0</b> voted</div>' +
+      '<div class="popts">' + opts.map(function(o, k){ return '<div class="popt" data-idx="' + k + '"><div class="fill"></div><span class="lab">' + String.fromCharCode(65 + k) + '. ' + esc(o) + '</span><span class="num"></span></div>'; }).join('') + '</div>' +
+      '<div class="pctrl"><button class="pbtn" data-act="lock">🔒 Lock vote</button><button class="pbtn primary" data-act="reveal" style="display:none">🎉 Reveal</button><button class="pbtn" data-act="reopen" style="display:none">↩ Reopen</button></div>' +
+      (s.dataset.reveal ? '<div class="preveal">' + esc(s.dataset.reveal) + '</div>' : '') +
+      '<div class="pright"></div>' +
+      (s.dataset.raffle ? '<div class="rafflebox"><button class="pbtn primary" data-act="draw" style="font-size:clamp(16px,1.6vw,24px);padding:1.8vh 3vw">🎲 Draw winner</button><div class="rafflebig"></div><div class="rafflechips"></div></div>' : '');
+    renderWinners(s);
+  });
+
+  function question(s){
+    if (!s.dataset.poll) return null;
+    var st = pstate[s.dataset.poll] || 'voting';
+    return {
+      key: s.dataset.poll, kind: s.dataset.kind || 'poll', q: s.dataset.q, options: JSON.parse(s.dataset.options),
+      answer: s.dataset.answer != null ? Number(s.dataset.answer) : null, revealed: st === 'revealed', theater: { state: st },
+    };
+  }
+
+  /* ---- platform broadcast: what every phone + the presenter phone shows ---- */
+  function broadcast(){
+    if (!LIVE) return;
+    var s = slides[i], q = question(s);
+    var body = {
+      slide_index: i, slide_id: s.dataset.poll || ('tr-slide-' + i), title: s.dataset.title || '', segment_label: 'Transition Plan',
+      phase: q ? 'question' : 'status', question: q, presenter_tip: s.dataset.note || '', presenter_preface: '',
+      next_title: i + 1 < slides.length ? (slides[i + 1].dataset.title || '') : 'End of the show',
+      seq: Date.now() * 10 + (seq++ % 10), deck_id: DECK_ID,
+    };
+    fetch(K.broadcastUrl + '?t=' + encodeURIComponent(K.token), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(function(){});
+  }
+
+  /* ---- live-state polling: the moving numbers ---- */
+  function poll(){
+    if (!LIVE) return;
+    fetch(K.liveStateUrl + '?t=' + encodeURIComponent(K.token), { headers: { Accept: 'application/json' } })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){ if (d) { live = d; render(); } })
+      .catch(function(){});
+  }
+  function bump(el){ el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); setTimeout(function(){ el.classList.remove('bump'); }, 220); }
+
+  function render(){
+    var s = slides[i];
+    var present = (live && live.present) || 0;
+    document.querySelectorAll('[data-present]').forEach(function(el){ if (String(present) !== el.textContent) { el.textContent = present; if (present > lastPresent && lastPresent >= 0) bump(el); } });
+    lastPresent = present;
+    if (!s.dataset.poll) return;
+    var key = s.dataset.poll, st = pstate[key] || 'voting';
+    var p = live && live.poll && live.poll.key === key ? live.poll : null;
+    var tally = (p && p.tally) || [], total = (p && p.total) || 0;
+    var votedEl = s.querySelector('[data-voted]');
+    if (votedEl && votedEl.textContent !== String(total)) { votedEl.textContent = total; bump(votedEl); }
+    var badge = s.querySelector('.pstate');
+    badge.className = 'pstate ' + st; badge.textContent = st === 'locked' ? '🔒 Vote locked' : st === 'revealed' ? '✅ Results' : 'Voting open';
+    s.querySelector('[data-act="lock"]').style.display = st === 'voting' ? '' : 'none';
+    s.querySelector('[data-act="reveal"]').style.display = st === 'locked' ? '' : 'none';
+    s.querySelector('[data-act="reopen"]').style.display = st === 'locked' ? '' : 'none';
+    var ans = s.dataset.answer != null ? Number(s.dataset.answer) : -1;
+    s.querySelectorAll('.popt').forEach(function(row){
+      var k = Number(row.dataset.idx), n = tally[k] || 0, pct = total ? Math.round(n / total * 100) : 0;
+      row.querySelector('.fill').style.width = pct + '%';
+      row.querySelector('.num').textContent = n + ' · ' + pct + '%';
+      row.classList.toggle('correct', st === 'revealed' && k === ans && !s.dataset.raffle);
+    });
+    var rv = s.querySelector('.preveal'); if (rv) rv.style.display = st === 'revealed' ? 'block' : 'none';
+    var right = s.querySelector('.pright'), names = (p && p.correctResponders) || null;
+    if (right) {
+      if (st === 'revealed' && names && names.length) {
+        right.textContent = s.dataset.raffle ? '🎟️ ' + names.length + ' in the draw' : '✅ Got it right: ' + names.join(', ');
+        right.style.display = 'block';
+      } else right.style.display = 'none';
+    }
+    var rb = s.querySelector('.rafflebox'); if (rb) rb.style.display = st === 'revealed' ? 'block' : 'none';
+  }
+
+  function renderWinners(s){
+    var box = s.querySelector('.rafflechips'); if (!box) return;
+    var won = winners[s.dataset.poll] || [];
+    box.innerHTML = won.map(function(n, k){ return '<span>#' + (k + 1) + ' ' + esc(n) + '</span>'; }).join('');
+  }
+
+  function confetti(){
+    var colors = ['#FB2832', '#5BA63C', '#F5C542', '#367895', '#ffffff', '#E8920C'];
+    for (var c = 0; c < 110; c++) {
+      var b = document.createElement('i'); b.className = 'confetti';
+      b.style.left = Math.random() * 100 + 'vw'; b.style.background = colors[c % colors.length];
+      b.style.animationDelay = Math.random() * .7 + 's'; b.style.animationDuration = 1.9 + Math.random() * 1.7 + 's';
+      document.body.appendChild(b);
+      setTimeout((function(el){ return function(){ if (el.parentNode) el.parentNode.removeChild(el); }; })(b), 4600);
+    }
+  }
+
+  var drawing = false;
+  function draw(s){
+    var key = s.dataset.poll, max = Number(s.dataset.raffle) || 1;
+    var won = (winners[key] || []).filter(Boolean);
+    var big = s.querySelector('.rafflebig');
+    if (won.length >= max) { big.textContent = 'All ' + max + ' winners drawn 🎉'; return; }
+    if (!LIVE || !K.raffleDrawUrl) { big.textContent = 'Draws run live only (Present, not Rehearse)'; return; }
+    if (drawing) return;
+    drawing = true;
+    // Spin through the entrants on screen while the platform draws and records.
+    var names = (live && live.poll && live.poll.key === key && live.poll.correctResponders) || [];
+    var spins = 0, result = null, failed = null;
+    fetch(K.raffleDrawUrl + '?t=' + encodeURIComponent(K.token), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ poll_key: key, draw_number: won.length + 1, max_winners: max }) })
+      .then(function(r){ return r.json().then(function(d){ if (r.ok) result = d; else failed = (d && d.error) || 'Draw failed'; }); })
+      .catch(function(){ failed = 'No connection. Press Draw again.'; });
+    var t = setInterval(function(){
+      if (names.length) big.textContent = names[Math.floor(Math.random() * names.length)];
+      if (++spins < 22 || (!result && !failed && spins < 120)) return;
+      clearInterval(t); drawing = false;
+      if (!result) { big.textContent = failed || 'Draw timed out. Press Draw again.'; return; }
+      (winners[key] = winners[key] || [])[result.draw_number - 1] = result.display_name;
+      big.textContent = '🏆 ' + result.display_name;
+      renderWinners(s); confetti();
+    }, 85);
+  }
+
+  document.addEventListener('click', function(e){
+    var b = e.target.closest('[data-act]');
+    if (b) {
+      e.stopPropagation();
+      var s = slides[i], key = s.dataset.poll, act = b.dataset.act;
+      if (act === 'draw') { draw(s); return; }
+      pstate[key] = act === 'lock' ? 'locked' : act === 'reveal' ? 'revealed' : 'voting';
+      if (act === 'reveal') confetti();
+      broadcast(); render(); setTimeout(poll, 400);
+      return;
+    }
+    if (e.target.closest('a')) return;
+    if (e.clientX > innerWidth * 0.5) show(i + 1); else show(i - 1);
+  });
+
+  function show(n){
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function(s, k){ s.classList.toggle('active', k === i); });
+    counter.textContent = (i + 1) + ' / ' + slides.length;
+    progress.style.width = ((i + 1) / slides.length * 100) + '%';
+    notes.innerHTML = '<b>Slide ' + (i + 1) + ' · ' + esc(slides[i].dataset.title || '') + ' · ~' + (slides[i].dataset.min || '?') + ' min</b><br>' + esc(slides[i].dataset.note || '');
+    broadcast(); render(); poll();
+  }
+  addEventListener('keydown', function(e){
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') show(i + 1);
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') show(i - 1);
+    else if (e.key === 'n' || e.key === 'N') { notesOn = !notesOn; notes.style.display = notesOn ? 'block' : 'none'; }
+    else if (e.key === 'q' || e.key === 'Q') { var lob = slides.findIndex(function(s){ return s.dataset.oh === 'lobby'; }); if (lob >= 0) show(lob); }
+    else if (e.key === 'Home') show(0);
+  });
+  setInterval(poll, 2500);
+  show(0);
+  loadWinners();
+})();
+</script>
+</body>
+</html>

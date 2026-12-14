@@ -7,13 +7,13 @@ import {
 } from '../serviceOfferingPricing';
 
 describe('pricingFromRow', () => {
-  it('reads NUMERIC strings from pg as numbers and returns all five keys', () => {
-    expect(pricingFromRow({ price_min: '111.00', price_max: '222.50', price_unit: 'month', typical_weeks: 4, demo_url: 'https://example.test' }))
-      .toEqual({ priceMin: 111, priceMax: 222.5, priceUnit: 'month', typicalWeeks: 4, demoUrl: 'https://example.test' });
+  it('reads NUMERIC strings from pg as numbers and returns all six keys', () => {
+    expect(pricingFromRow({ price_min: '111.00', price_max: '222.50', price_unit: 'month', typical_weeks: 4, demo_url: 'https://example.test', deposit_usd: '333.00' }))
+      .toEqual({ priceMin: 111, priceMax: 222.5, priceUnit: 'month', typicalWeeks: 4, demoUrl: 'https://example.test', deposit: 333 });
   });
 
   it('returns null for every unset field (not priced yet)', () => {
-    expect(pricingFromRow({})).toEqual({ priceMin: null, priceMax: null, priceUnit: null, typicalWeeks: null, demoUrl: null });
+    expect(pricingFromRow({})).toEqual({ priceMin: null, priceMax: null, priceUnit: null, typicalWeeks: null, demoUrl: null, deposit: null });
   });
 
   it('drops a stored unit that is not one of the allowed units', () => {
@@ -28,9 +28,9 @@ describe('toMoney', () => {
 });
 
 describe('mergePricing', () => {
-  it('happy path: writes all five columns', () => {
-    expect(mergePricing({}, { priceMin: 100, priceMax: 200, priceUnit: 'project', typicalWeeks: 6, demoUrl: ' https://example.test/d ' }))
-      .toEqual({ price_min: 100, price_max: 200, price_unit: 'project', typical_weeks: 6, demo_url: 'https://example.test/d' });
+  it('happy path: writes all six columns', () => {
+    expect(mergePricing({}, { priceMin: 100, priceMax: 200, priceUnit: 'project', typicalWeeks: 6, demoUrl: ' https://example.test/d ', deposit: 400 }))
+      .toEqual({ price_min: 100, price_max: 200, price_unit: 'project', typical_weeks: 6, demo_url: 'https://example.test/d', deposit_usd: 400 });
   });
 
   it('rejects min > max', () => {
@@ -43,7 +43,7 @@ describe('mergePricing', () => {
 
   it('keeps stored values the patch does not mention, and null clears one', () => {
     expect(mergePricing({ price_min: '100', price_max: '200', price_unit: 'hour' }, { priceMax: null }))
-      .toEqual({ price_min: 100, price_max: null, price_unit: 'hour', typical_weeks: null, demo_url: null });
+      .toEqual({ price_min: 100, price_max: null, price_unit: 'hour', typical_weeks: null, demo_url: null, deposit_usd: null });
   });
 
   it('accepts min == max and a price of 0 (boundaries)', () => {
@@ -57,6 +57,8 @@ describe('mergePricing', () => {
     ['weeks above the cap', { typicalWeeks: MAX_WEEKS + 1 }],
     ['a negative price', { priceMin: -1 }],
     ['a price above the cap', { priceMax: MAX_AMOUNT_USD + 1 }],
+    ['a negative deposit', { deposit: -1 }],
+    ['a deposit above the cap', { deposit: MAX_AMOUNT_USD + 1 }],
     ['a non-url demo link', { demoUrl: 'not a url' }],
     ['a javascript: demo link', { demoUrl: 'javascript:alert(1)' }],
   ])('rejects %s', (_label, patch) => {
@@ -79,5 +81,50 @@ describe('touchesPricing', () => {
     expect(touchesPricing({})).toBe(false);
     expect(touchesPricing({ priceMin: null })).toBe(true);
     expect(touchesPricing({ demoUrl: 'https://example.test' })).toBe(true);
+    expect(touchesPricing({ deposit: null })).toBe(true);
+  });
+});
+
+/**
+ * C0.7: the deposit and the per-person unit. Both exist because three of the six offers approved on 2026-12-11
+ * could not be stored at all - a build sold as "$7,777 down, then $888 a month" had nowhere to put the deposit,
+ * and a cohort sold per head had to be filed as a project price, which under-quotes twenty people by twenty times.
+ */
+describe('deposit and the per-person unit (C0.7)', () => {
+  it('a deposit survives a round trip and is independent of the recurring price', () => {
+    const cols = mergePricing({}, { priceMin: 500, priceMax: 500, priceUnit: 'month', deposit: 333 });
+    expect(cols).toMatchObject({ price_min: 500, price_unit: 'month', deposit_usd: 333 });
+    expect(pricingFromRow(cols as unknown as Record<string, unknown>).deposit).toBe(333);
+  });
+
+  it('a deposit alone is allowed: a one-off project has no recurring price to pair with', () => {
+    expect(mergePricing({}, { deposit: 333 })).toMatchObject({ price_min: null, price_max: null, deposit_usd: 333 });
+  });
+
+  it('a deposit larger than the recurring price is allowed, because that is the normal shape', () => {
+    expect(() => mergePricing({}, { priceMin: 100, priceMax: 100, deposit: 9000 })).not.toThrow();
+  });
+
+  it('clearing the deposit stores null rather than leaving the old amount behind', () => {
+    expect(mergePricing({ deposit_usd: '333' }, { deposit: null }).deposit_usd).toBeNull();
+  });
+
+  it('a patch that does not mention the deposit keeps it', () => {
+    expect(mergePricing({ deposit_usd: '333' }, { priceMin: 50 }).deposit_usd).toBe(333);
+  });
+
+  it('accepts the per-person unit and still rejects one that is not on the list', () => {
+    expect(mergePricing({}, { priceUnit: 'person' }).price_unit).toBe('person');
+    expect(() => mergePricing({}, { priceUnit: 'head' as never })).toThrow(ServicePricingError);
+  });
+
+  it('reads a stored per-person unit back rather than dropping it as unknown', () => {
+    expect(pricingFromRow({ price_unit: 'person' }).priceUnit).toBe('person');
+  });
+
+  it('is idempotent with a deposit present', () => {
+    const patch = { priceMin: 10, priceMax: 20, priceUnit: 'person' as const, deposit: 99 };
+    const once = mergePricing({}, patch);
+    expect(mergePricing(once, patch)).toEqual(once);
   });
 });

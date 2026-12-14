@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import './demoPilotTrust.css';
 
 /**
@@ -9,59 +9,85 @@ import './demoPilotTrust.css';
  * the best-performing demos put no form in front of the example (Navattic 2025), and data privacy
  * is the first worry about AI for IT leaders (Cloudera 2025, 53%), with integration second.
  *
- * 1. SampleBuild: THE COMMAND CENTER FIRST, then the demo. Ali, 2026-12-09: "The demo is not the
- *    eye catcher here... the command center should be shown 1st because that's how you imagine the
- *    business and then the demo is actually how it runs. They won't understand the demo without
- *    understanding the CC 1st." So the Command Center is the large image and the demo a smaller
- *    second step. Both are real platform output for a FICTIONAL company (an internal test intake,
- *    "Millwork Quoting System"); the caption says so, and names no client and states no figure.
- *    Screenshots, not live links: a Command Center view link expires after 12 hours by design.
+ * 1. SampleBuild: THE DEMO ONLY. History: on 2026-12-09 Ali had the Command Center shown first
+ *    ("that's how you imagine the business"). On 2026-12-10 the client emails moved to "no command
+ *    center talk, just demo": the demo is a presentation of how the finished product will look and
+ *    work, shown inside the client's account in presentation view. On 2026-12-11 Ali approved the
+ *    same for this page ("go with your recommendation"), so it shows one sample and says exactly
+ *    what the client gets. The image is real platform output for a FICTIONAL company with sample
+ *    data; the caption says so, names no client and states no figure. The Command Center stays an
+ *    internal and admin tool.
  * 2. PrivacyNote: what the interview needs and does not need, stated as facts about the process.
  *    No claim about model training or certification; those would need the Claim Registry.
  */
 
-export const SAMPLE_CC_SRC = '/images/demo-pilot/sample-command-center.png';
-export const SAMPLE_DEMO_SRC = '/images/demo-pilot/sample-demo-shift-coverage.png';
+/**
+ * 2026-12-13 (Ali: "show the Customer Demo instead of the Mgmt Demo... the page that shows
+ * what we are building for them"): four slides of a real product demo, the presentation a
+ * client opens in their account. From a real build for a commercial HVAC contractor; the
+ * slides carry no client name and only sample data, and the caption says so.
+ */
+export const SAMPLE_SLIDES: readonly { src: string; alt: string }[] = [
+  {
+    src: '/images/demo-pilot/sample-product-demo-1.png',
+    alt: 'Product demo slide 1: the title slide of a planned maintenance agreement system, with a sample dispatch board showing a response window approaching. Sample data.',
+  },
+  { src: '/images/demo-pilot/sample-product-demo-2.png', alt: 'Product demo slide 2 of the same walkthrough. Sample data.' },
+  { src: '/images/demo-pilot/sample-product-demo-3.png', alt: 'Product demo slide 3 of the same walkthrough. Sample data.' },
+  { src: '/images/demo-pilot/sample-product-demo-4.png', alt: 'Product demo slide 4 of the same walkthrough. Sample data.' },
+];
+
+/** The first slide, kept as the page's lead image (tests assert it renders before the form). */
+export const SAMPLE_DEMO_SRC = SAMPLE_SLIDES[0].src;
 
 export const PRIVACY_POINTS: readonly string[] = [
   'No data, logins or system access needed. You describe the process in plain words.',
-  'No integration to set up. The demo runs on sample data.',
+  'No integration to set up. Your demo is built from what you describe, with sample data.',
   'Uploading your own documents is optional.',
 ];
 
-export function SampleBuild({ onOpen }: { onOpen?: (which: 'command_center' | 'demo') => void }): React.ReactElement {
+export function SampleBuild({ onOpen }: { onOpen?: (which: 'demo') => void }): React.ReactElement {
+  const [i, setI] = useState(0);
+  const go = (n: number): void => {
+    setI((n + SAMPLE_SLIDES.length) % SAMPLE_SLIDES.length);
+    onOpen?.('demo');
+  };
+  const slide = SAMPLE_SLIDES[i];
   return (
     <div className="cbv2-dpx-sample" aria-labelledby="cbv2-dpx-sample-k">
       <p className="cbv2-dpx-sample__k" id="cbv2-dpx-sample-k">What you get back</p>
-      <figure className="cbv2-dpx-sample__cc">
-        <a href={SAMPLE_CC_SRC} target="_blank" rel="noopener noreferrer" onClick={() => onOpen?.('command_center')} className="cbv2-dpx-sample__img">
-          <img
-            src={SAMPLE_CC_SRC}
-            width={1424}
-            height={1030}
-            loading="lazy"
-            alt="Sample Command Center for a fictional company's Millwork Quoting System: the project overview, a five-release track from initial setup to integration, and the next story to build."
-          />
-        </a>
+      <figure>
+        <div className="cbv2-dpx-viewer">
+          <p className="cbv2-dpx-viewer__bar">
+            <span>Presentation view</span>
+            <span aria-live="polite">{`Slide ${i + 1} of ${SAMPLE_SLIDES.length}`}</span>
+          </p>
+          <div className="cbv2-dpx-sample__img">
+            <img src={slide.src} width={1440} height={900} loading="lazy" alt={slide.alt} />
+          </div>
+          <div className="cbv2-dpx-viewer__ctl">
+            <button type="button" onClick={() => go(i - 1)} aria-label="Previous slide">‹ Back</button>
+            <div className="cbv2-dpx-viewer__thumbs">
+              {SAMPLE_SLIDES.map((s, k) => (
+                <button
+                  type="button"
+                  key={s.src}
+                  onClick={() => go(k)}
+                  aria-label={`Show slide ${k + 1}`}
+                  aria-current={k === i ? 'true' : undefined}
+                >
+                  <img src={s.src} width={96} height={60} loading="lazy" alt="" />
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => go(i + 1)} aria-label="Next slide">Next ›</button>
+          </div>
+        </div>
         <figcaption>
-          <strong>1. Your Command Center: how AI would run your process.</strong> The plan for your business, step by
-          step: the outcomes, the people, the AI agents, the guardrails and the releases. This one is for a fictional
-          millwork company.
-        </figcaption>
-      </figure>
-      <figure className="cbv2-dpx-sample__demo">
-        <a href={SAMPLE_DEMO_SRC} target="_blank" rel="noopener noreferrer" onClick={() => onOpen?.('demo')} className="cbv2-dpx-sample__img">
-          <img
-            src={SAMPLE_DEMO_SRC}
-            width={1280}
-            height={860}
-            loading="lazy"
-            alt="Sample demo: a Coverage console showing open and filled shift gaps and cover requests waiting for approval. Banner reads Simulated, not live, sample data only."
-          />
-        </a>
-        <figcaption>
-          <strong>2. Then the demo: watch it run.</strong> Every Command Center opens a working demo of the process.
-          Sample data, not a client&apos;s.
+          <strong>Your demo: the product we&apos;d build for you.</strong> A walkthrough of your finished
+          application, slide by slide, built from your AI interview around the process you describe. You see it
+          by signing in to your AI project page, and it opens in presentation view. Sample from a real build for a
+          commercial HVAC contractor, made from public information. Sample data, not a client&apos;s.
         </figcaption>
       </figure>
     </div>

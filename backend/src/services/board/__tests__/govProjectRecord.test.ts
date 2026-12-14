@@ -161,10 +161,11 @@ describe('loadGovProjectRecord', () => {
   it('a read error propagates (the route answers 500)', async () => {
     await expect(loadGovProjectRecord(P, { isApprover: true }, src({ gaps: jest.fn(async () => { throw new Error('db'); }) }), async () => FEED)).rejects.toThrow('db');
   });
-  // GP4: the progress flags ride on the record.
+  // GP4: the progress flags ride on the record. QUIET: a contract with nothing on its Basecamp to-do.
+  const QUIET = { items: [] };
   const TUE = () => new Date('2026-12-08T18:00:00Z'); // Tuesday noon Central
   it('GP4: last activity Friday, now Tuesday → "no update" since Friday; 3 failed runs → paused', async () => {
-    const r = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: jest.fn(async () => ({ lastActivityAt: '2026-12-04T20:00:00.000Z', failures: 3 })) }), async () => FEED, TUE);
+    const r = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: jest.fn(async () => ({ lastActivityAt: '2026-12-04T20:00:00.000Z', failures: 3 })) }), async () => QUIET, TUE);
     expect(r?.progress).toEqual({ noUpdateSince: '2026-12-04T20:00:00.000Z', updatesPaused: true });
   });
   it('GP4: activity Monday → not stale; 2 failures → not paused', async () => {
@@ -179,8 +180,31 @@ describe('loadGovProjectRecord', () => {
     const won = { ...rows().submission!, outcome: 'won' };
     const b = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: quiet, submission: jest.fn(async () => won) }), async () => FEED, TUE);
     expect(b?.progress?.noUpdateSince).toBeNull();
-    const c = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: quiet }), async () => FEED, TUE);
+    const c = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: quiet }), async () => QUIET, TUE);
     expect(c?.progress?.noUpdateSince).toBe('2026-11-02T20:00:00.000Z');
+  });
+  // CC-20261211-7558 (Ali: "No update in 2 working days ... it's not really in tune with what's really going on"): the interns
+  // update the contract on Basecamp, so a comment or a completed to-do there is activity; the board's own marked notes are not.
+  it('an intern\'s Basecamp comment on Monday clears "no update" even when the platform was quiet since Friday', async () => {
+    const friday = jest.fn(async () => ({ lastActivityAt: '2026-12-04T20:00:00.000Z', failures: 0 }));
+    const r = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: friday }), async () => FEED, TUE); // Ama, Mon 12-07
+    expect(r?.progress).toEqual({ noUpdateSince: null, updatesPaused: false });
+    const done = { items: [{ kind: 'completed' as const, id: '9', at: '2026-12-08T14:00:00.000Z', who: 'Kofi', text: 'Pricing sheet' }] };
+    expect((await loadGovProjectRecord(P, { isApprover: true }, src({ progress: friday }), async () => done, TUE))?.progress?.noUpdateSince).toBeNull();
+  });
+  it('the board\'s own marked Basecamp notes are not activity: still "no update" since the last real one', async () => {
+    const friday = jest.fn(async () => ({ lastActivityAt: '2026-12-04T20:00:00.000Z', failures: 0 }));
+    const notes = { items: [
+      { kind: 'comment' as const, id: '7', at: '2026-12-08T15:00:00.000Z', who: 'Ali', text: 'Today on this contract: 2 updates ref [gov-prog:digest:2026-12-08]' },
+      { kind: 'comment' as const, id: '8', at: '2026-12-08T16:00:00.000Z', who: 'Ali', text: 'Who owns the pricing sheet? ref gov-ask:abc' },
+    ] };
+    const r = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: friday }), async () => notes, TUE);
+    expect(r?.progress?.noUpdateSince).toBe('2026-12-04T20:00:00.000Z');
+  });
+  it('an older Basecamp comment never moves the last activity back', async () => {
+    const monday = jest.fn(async () => ({ lastActivityAt: '2026-12-07T20:00:00.000Z', failures: 0 }));
+    const old = { items: [{ kind: 'comment' as const, id: '1', at: '2026-11-20T15:00:00.000Z', who: 'Ama', text: 'Started' }] };
+    expect((await loadGovProjectRecord(P, { isApprover: true }, src({ progress: monday }), async () => old, TUE))?.progress?.noUpdateSince).toBeNull();
   });
   it('GP4: a failed progress read leaves the flags out (unknown) and never fails the record; no reader → no flags', async () => {
     const r = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: jest.fn(async () => { throw new Error('db'); }) }), async () => FEED, TUE);

@@ -49,3 +49,14 @@ export const LOGIN_BRAND_BACK: Record<LoginBrand, { href: string; site: string }
   enterprise: { href: '/', site: 'enterprise.colaberry.ai' },
   training: { href: 'https://training.colaberry.com', site: 'training.colaberry.com' },
 };
+
+/**
+ * The brand of the sign-in LINK page (/portal/verify). Enterprise Client links always carry
+ * next=/portal/client (emailService, enterpriseIntakeReadyEmail, participantService), so that
+ * destination, or /ai-project, means a client and gets the Enterprise look. Anything else is a
+ * student's portal link and keeps today's look. Ali, 2026-12-10: "when i clicked on it i got
+ * colaberry training branding".
+ */
+export function resolveVerifyBrand(next: string | null | undefined): LoginBrand {
+  return next && /^\/(portal\/client|ai-project)(\/|\?|#|$)/.test(next) ? 'enterprise' : 'training';
+}

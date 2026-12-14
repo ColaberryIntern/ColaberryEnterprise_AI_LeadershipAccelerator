@@ -29,7 +29,7 @@ export const PAYING_MEMBERS_CTE = `paying AS (
  * "Cash collected" (memberships + deposits - refunds), but counted per CHARGE rather than read
  * from `enrollments.amount_paid`, which a renewal OVERWRITES with the latest charge.
  *
- *   paid terms     amount_cents x periods paid - applied_credit_cents
+ *   paid terms     amount_cents x periods paid - applied_credit_cents + surcharge_cents
  *                  A reminder-link renewal is a new row (one period each). An AUTOPAY renewal
  *                  extends the SAME row's current_period_end (subscriptionScheduleService), so a
  *                  row's periods are its span divided by its cadence, rounded: one for a manual
@@ -49,7 +49,7 @@ export const COLLECTED_CTE = `terms AS (
                     ELSE GREATEST(1, ROUND(EXTRACT(EPOCH FROM (s.current_period_end - s.started_at)) / 86400.0
                                            / CASE WHEN s.plan = 'annual' THEN 365.25 ELSE 30.4375 END))
                   END
-                  - COALESCE(s.applied_credit_cents, 0)) AS cents
+                  - COALESCE(s.applied_credit_cents, 0) + COALESCE(s.surcharge_cents, 0)) AS cents
          FROM subscriptions s
          JOIN enrollments e ON e.id = s.enrollment_id
          LEFT JOIN community_members cm ON cm.enrollment_id = e.id

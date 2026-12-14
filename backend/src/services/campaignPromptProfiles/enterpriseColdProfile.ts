@@ -70,8 +70,8 @@ ENTERPRISE COLD RULES (these override any general style preference):
 - You are Ali, writing in the first person. Never write as "the team" and never mention an assistant or AI writing this.
 - Open with "Hi {first name}," using the first name from THE PERSON below.
 - One idea and one question per email.
-- The subject is 1-4 words, lowercase, honest. Never "Re:" or "Fwd:", and never imply a conversation, meeting or relationship that did not happen.
-- Never start the subject with "ai", and never write "ai interview" or "ai options" in it. Make it about their own work or company, for example "bid review at suffolk" or "quote turnaround".
+- The subject is 2-5 words, lowercase, honest. Never "Re:" or "Fwd:", and never imply a conversation, meeting or relationship that did not happen.
+- The subject names their company (its short name is fine) and one piece of their own work, for example "bid review at suffolk" or "elastic renewal quotes". Never start the subject with "ai", and never write "ai interview" or "ai options" in it.
 - The ONLY links allowed are these, exactly as written, and only when the step instructions ask for a link: ${links.join(' , ')}
 - Use only the facts the step allows. Never invent facts about the person, their company, Colaberry's results or clients.
 - Never mention that they opened, clicked or read anything.
@@ -171,6 +171,19 @@ export function normalizeSubject(s: string): string {
   return (s || '').toLowerCase().replace(/^\s*((re|fwd?)\s*:\s*)+/, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+const LEGAL_SUFFIX = new Set(['the', 'inc', 'incorporated', 'llc', 'llp', 'ltd', 'limited', 'corp', 'corporation', 'co', 'company', 'plc', 'gmbh', 'ag', 'sa', 'group', 'holdings']);
+
+/**
+ * The word a subject must carry to name this company: the first word of the name once "The" and
+ * legal suffixes are dropped ("EOS IT Solutions" -> "eos", "People Inc." -> "people"). Null when
+ * the company is unknown or has no usable word, and then the subject check is skipped.
+ */
+export function companySubjectWord(company: string | null | undefined): string | null {
+  const words = normalizeSubject(company || '').split(' ').filter((w) => w && !LEGAL_SUFFIX.has(w));
+  const first = words[0] || '';
+  return first.length >= 2 ? first : null;
+}
+
 /** FACT BANK lines ("F7: text [Source to name: ...]") from the campaign prompt, without the source. */
 export function parseFactBank(systemPrompt: string): string[] {
   const out: string[] = [];
@@ -243,6 +256,8 @@ export function screenEnterpriseColdDraft(input: {
   facts?: string[];
   /** When the step asks for a case study: the body must link one of these. */
   requiredOneOf?: string[];
+  /** The person's company: the subject must name it (companySubjectWord). Unknown: not checked. */
+  company?: string | null;
 }): string[] {
   const problems: string[] = [];
   if (!/^\s*(<p[^>]*>)?\s*(hi|hello)\b/i.test(input.body)) problems.push('does not open with "Hi {first name},"');
@@ -267,7 +282,14 @@ export function screenEnterpriseColdDraft(input: {
     problems.push(`body is ${words} words (write ${WORDS_ASKED.min}-${WORDS_ASKED.max})`);
   }
   const subjectWords = input.subject.trim().split(/\s+/).filter(Boolean).length;
-  if (subjectWords === 0 || subjectWords > SUBJECT_MAX_WORDS) problems.push(`subject is ${subjectWords} words (write 1-4)`);
+  if (subjectWords === 0 || subjectWords > SUBJECT_MAX_WORDS) problems.push(`subject is ${subjectWords} words (write 2-5)`);
+  // 2026-12-11, batch 1 re-send: with "ai" gone the model wrote "automation for <topic>" from a few
+  // shared topics, so 8 of 15 collided with someone else's subject and were held. Naming the
+  // company makes each subject this person's own (Ali's example: "bid review at suffolk").
+  const companyWord = companySubjectWord(input.company);
+  if (subj && companyWord && !` ${subj} `.includes(` ${companyWord} `)) {
+    problems.push(`subject "${input.subject.trim()}" does not name their company (put "${companyWord}" in it, e.g. "bid review at suffolk")`);
+  }
   if (PRETEXT.test(input.subject)) problems.push('subject implies an earlier conversation');
   // 2026-12-10, batch 1: almost every subject read "ai interview for <topic>", so two people got a
   // subject someone else already had and were held (Ali: fix the pattern, not the topic). A subject

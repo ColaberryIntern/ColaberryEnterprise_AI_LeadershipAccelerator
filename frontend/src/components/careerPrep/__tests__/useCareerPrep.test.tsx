@@ -114,7 +114,7 @@ describe('useCareerPrep (CP3.3, CP3.4)', () => {
     expect(state.anchorId).toBe('new1');
   });
 
-  it('Create one for me asks for the type, then the role', async () => {
+  it('Practice now asks for the type, then the role and posting', async () => {
     dash.mockResolvedValue(empty);
     await mount();
     await act(async () => { state.pick(lastCards().id, lastCards().cards.find((c) => c.id === 'create')!); });

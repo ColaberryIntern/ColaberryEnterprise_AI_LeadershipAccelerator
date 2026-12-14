@@ -42,6 +42,30 @@ export function progressFlags(row: ProgressRow | null, now: Date): ProgressFlags
   return { noUpdateSince: stale ? at!.toISOString() : null, updatesPaused: (row?.failures ?? 0) >= UPDATES_PAUSED_AFTER };
 }
 
+/** The board's own Basecamp notes end with a visible ref marker (govProgressPoster, govAsk, intake posters): not activity. */
+const BOARD_NOTE = /\bref \[?(gov-prog|gov-ask|intake-prog|intake-brief)[:\]]/i;
+
+/**
+ * CC-20261211-7558 (Ali, 2026-12-12: "I see 'No update in 2 working days' so it's not really in tune with what's really going
+ * on"): the interns update the contract on its Basecamp to-do, which the platform-only activity never saw. The newest
+ * comment or completed to-do on the contract's Basecamp, leaving out the board's own marked notes; null when there is none.
+ */
+export function basecampActivityAt(items: ReadonlyArray<{ at: string; text?: string }> | null | undefined): string | null {
+  let best: string | null = null;
+  for (const i of items ?? []) {
+    if (!i || typeof i.at !== 'string' || Number.isNaN(Date.parse(i.at)) || BOARD_NOTE.test(String(i.text ?? ''))) continue;
+    if (!best || Date.parse(i.at) > Date.parse(best)) best = i.at;
+  }
+  return best;
+}
+
+/** The progress row with its last activity moved up to `at` when that is newer. Pure. */
+export function withActivityAt(row: ProgressRow, at: string | null): ProgressRow {
+  if (!at || Number.isNaN(Date.parse(at))) return row;
+  const cur = row.lastActivityAt ? Date.parse(row.lastActivityAt) : NaN;
+  return Number.isNaN(cur) || Date.parse(at) > cur ? { ...row, lastActivityAt: new Date(at).toISOString() } : row;
+}
+
 /** GP4 attempt 2: the same flags for a contract that may be finished. Stale only while it is still being worked (not
  * submitted, no outcome): once it is submitted or decided, silence is expected. Paused shows either way. Shared by the
  * record (govProjectRecord) and the queue's cards (govProgressCards). */

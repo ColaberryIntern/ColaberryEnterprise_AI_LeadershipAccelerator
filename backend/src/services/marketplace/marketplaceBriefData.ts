@@ -14,7 +14,7 @@ export const briefLoadDeps: BriefLoadDeps = {
   opportunity: (id) => getOpportunity(id),
   async services(ids): Promise<BriefService[]> {
     const [rows] = await sequelize.query(
-      'SELECT id, name, description, price_min, price_max, price_unit, typical_weeks, demo_url FROM service_offerings WHERE id = ANY($1::uuid[])',
+      'SELECT id, name, description, price_min, price_max, price_unit, typical_weeks, demo_url, deposit_usd FROM service_offerings WHERE id = ANY($1::uuid[])',
       { bind: [ids] },
     );
     return (rows as Array<Record<string, unknown>>).map((r) => ({

@@ -165,6 +165,9 @@ export function makeFakeModelSet() {
     PlatformDeliveryEvent: fakeModel('PlatformDeliveryEvent', 'devent'),
     ChannelAccount: fakeModel('ChannelAccount', 'chacct', { status: 'connected', revoked_at: null, handle: null, avatar_url: null, granted_scopes: [], missing_scopes: [], connected_at: new Date('2026-09-10T12:00:00Z'), last_health_check_at: null, last_health_ok: null, last_health_error_class: null, connected_by: null }),
     ConnectorCredential: fakeModel('ConnectorCredential', 'cred'),
+    // Brand slots (BE4.5): the composer's 30-minute guard reads them. Empty unless a test adds one.
+    ContentPlanSlot: fakeModel('ContentPlanSlot', 'pslot', { state: 'open', content_item_id: null }),
+    BrandContentProducer: fakeModel('BrandContentProducer', 'bprod'), // BE6.2: the producer guard reads it. Empty unless a test adds one.
   };
   return set;
 }

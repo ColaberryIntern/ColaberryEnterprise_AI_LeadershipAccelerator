@@ -208,6 +208,34 @@ export async function openTicketIn(listId: number, input: TicketInput, now = new
   return { url: made.app_url, todoId: String(made.id), listId: String(listId), follower, missing };
 }
 
+interface AssignTodo { content?: string; description?: string | null; due_on?: string | null; starts_on?: string | null;
+  assignees?: Array<{ id: number }>; completion_subscribers?: Array<{ id: number }> }
+const BC_ID = /^\d{1,14}$/;
+
+/**
+ * Adds people (by email) as assignees of an existing to-do, keeping everyone already on it (2026-12-13). Basecamp's update
+ * replaces every field it is sent, so the to-do is read first and its content, description, dates and completion
+ * subscribers are sent back unchanged. No change needed: nothing is written. Emails that are not people in the project come
+ * back in `missing`. Idempotent: a second call finds them assigned and writes nothing. Errors propagate (the caller logs).
+ */
+export async function addAssignees(bucket: string, todoId: string, emails: string[]): Promise<{ added: number[]; missing: string[] }> {
+  if (!BC_ID.test(bucket) || !BC_ID.test(todoId)) throw new Error('Not a Basecamp id');
+  const wanted = [...new Set(emails.map(norm).filter(Boolean))];
+  if (!wanted.length) return { added: [], missing: [] };
+  const people = await bcGetAll<Person>(`/projects/${bucket}/people.json`);
+  const missing = wanted.filter((e) => idIn(people, e) === null);
+  const ids = [...new Set(wanted.map((e) => idIn(people, e)).filter((x): x is number => x !== null))];
+  const todo = await bcGet<AssignTodo>(`/buckets/${bucket}/todos/${todoId}.json`);
+  const have = (todo.assignees ?? []).map((a) => a.id);
+  const added = ids.filter((i) => !have.includes(i));
+  if (!added.length) return { added, missing };
+  await bcPut(`/buckets/${bucket}/todos/${todoId}.json`, {
+    content: todo.content ?? '', description: todo.description ?? '', assignee_ids: [...have, ...added],
+    completion_subscriber_ids: (todo.completion_subscribers ?? []).map((p) => p.id), due_on: todo.due_on ?? null, starts_on: todo.starts_on ?? null,
+  });
+  return { added, missing };
+}
+
 /** Opens one ticket in the kind's group of the Intern Requests list. */
 export async function openTicket(kind: TicketKind, input: TicketInput, now = new Date()): Promise<OpenedTicket> {
   const { groups } = await ensureList();
@@ -228,6 +256,57 @@ export async function postComment(todoId: string, html: string): Promise<{ id: s
  */
 export async function completeTodo(todoId: string): Promise<void> {
   await bcPost<null>(`/buckets/${BUCKET()}/todos/${todoId}/completion.json`, {});
+}
+
+/** The owner of an approved request is not a person in the internship project, so the to-do cannot be theirs. */
+export class OwnerNotInProjectError extends Error {
+  constructor(email: string) {
+    super(`${email} is not a person in the internship Basecamp project, so the ticket cannot be assigned to them.`);
+    this.name = 'OwnerNotInProjectError';
+  }
+}
+
+interface FullTodo {
+  completed?: boolean; content?: string; description?: string; starts_on?: string | null;
+  completion_subscribers?: Array<{ id: number }>;
+}
+
+/**
+ * Makes ONE person the owner of a ticket: the only assignee, with a due date, and the requester kept as a follower
+ * (CC-20261212-knae; Ali, 2026-12-12: the approver owns an approved change request).
+ *
+ * Basecamp's to-do PUT clears any field it is not sent, so the content, description, start date and completion
+ * subscribers are read first and sent back unchanged. A completed to-do is left alone ('completed', no write): the work
+ * is done and a new owner would only notify people about nothing. Same input, same end state, so a retry is safe.
+ *
+ * Failure: an owner who is not in the project throws OwnerNotInProjectError (never silently someone else's ticket);
+ * Basecamp errors propagate. Re-following the requester is best effort (logged), as when the ticket opened.
+ */
+export async function assignTodo(todoId: string, ownerEmail: string, dueOn: string, followerEmail?: string): Promise<'assigned' | 'completed'> {
+  const path = `/buckets/${BUCKET()}/todos/${todoId}.json`;
+  const todo = await bcGet<FullTodo>(path);
+  if (todo.completed) return 'completed';
+  const people = await projectPeople();
+  const ownerId = idIn(people, ownerEmail);
+  if (ownerId === null) throw new OwnerNotInProjectError(ownerEmail);
+  await bcPut(path, {
+    content: todo.content ?? '', description: todo.description ?? '', starts_on: todo.starts_on ?? null,
+    completion_subscriber_ids: (todo.completion_subscribers ?? []).map((p) => p.id),
+    assignee_ids: [ownerId], due_on: dueOn, notify: true,
+  });
+  const followerId = idIn(people, followerEmail ?? '');
+  if (followerId !== null) {
+    try {
+      await bcPut(`/buckets/${BUCKET()}/recordings/${todoId}/subscription.json`, { subscriptions: [followerId] });
+    } catch (err) { warn('intern_ticket_follower_failed', err, { todoId }); }
+  }
+  return 'assigned';
+}
+
+/** Whether a ticket's to-do is completed. Basecamp errors propagate (the sync logs them and checks again next run). */
+export async function isTodoCompleted(todoId: string): Promise<boolean> {
+  const todo = await bcGet<{ completed?: boolean }>(`/buckets/${BUCKET()}/todos/${todoId}.json`);
+  return todo?.completed === true;
 }
 
 /** Test seam: forget the memoized list setup. */

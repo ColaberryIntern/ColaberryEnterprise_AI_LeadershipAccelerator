@@ -3,8 +3,9 @@ import { classInstant } from '../../centralDate';
 import { getZoomAccessToken } from '../../zoom/zoomApiClient';
 import { downloadTranscriptBody, listHostRecordings, parseVtt, pickTranscriptFile, renderTranscript } from '../../zoom/zoomTranscripts';
 import * as bc from './handoffBasecamp';
+import { contentDescription, contentDueOn, contentTodoTitle } from './contentTodo';
 import {
-  chooseRecording, chooseVideo, commentHtml, dueOn, errorLine, timing, todoTitle, waitForTranscript,
+  chooseRecording, chooseVideo, commentHtml, dueOn, errorLine, timing, todoTitle, waitForTranscript, weeklyLiveRoomId,
   type RecordingFile, type RoomRecording,
 } from './handoffRules';
 import * as store from './handoffStore';
@@ -26,7 +27,6 @@ import * as store from './handoffStore';
  * Not handled: a recording made from another host's room (not in this host's listing) stays "no recording".
  */
 export const enabled = () => process.env.WEEKLY_LIVE_HANDOFF_ENABLED === 'true';
-const ROOM = () => process.env.WEEKLY_LIVE_ZOOM_ROOM_ID || '8563379136';
 
 export interface HandoffDeps {
   now: Date;
@@ -99,7 +99,7 @@ export async function runHandoff(opts: RunOptions = {}, partial: Partial<Handoff
 
     let meetings = byDate.get(s.session_date);
     if (!meetings) { meetings = await d.listRecordings(addDays(s.session_date, -1), addDays(s.session_date, 1)); byDate.set(s.session_date, meetings); }
-    const rec = chooseRecording(meetings, ROOM(), windowStart, windowEnd);
+    const rec = chooseRecording(meetings, weeklyLiveRoomId(), windowStart, windowEnd);
     if (!rec) {
       if (when === 'give_up') {
         if (writes) await d.store.markFailed(s.id, 'No Zoom recording of this class was found within 48 hours.');
@@ -155,6 +155,29 @@ export async function runHandoff(opts: RunOptions = {}, partial: Partial<Handoff
       if (writes) await d.store.markSent(s.id, commentId, mode);
       outcomes.push({ session: s.id, outcome: 'sent', todoId, commentId, video: mode });
       log('info', 'sent', { correlation_id, outcome: 'success', duration_ms: Date.now() - started, context: { session_id: s.id, todo_id: todoId, video: mode, speakers, sandbox: Boolean(opts.sandbox) } });
+
+      /**
+       * The content work order (WL9.6), created only AFTER the video post is recorded as sent.
+       *
+       * Deliberately in its own try and never rethrown. The video reaching Piyush is this job's
+       * promise; a Basecamp failure on a second to-do must not mark a delivered handoff as failed,
+       * because `markFailed` on the comment stage is what stops the next sweep posting the video
+       * twice. A miss here is logged and can be made by hand, which is what happened every week
+       * before this existed.
+       */
+      if (!opts.sandbox) {
+        try {
+          const made = await d.bc.findOrCreateTodoWith(target, {
+            title: contentTodoTitle(s.session_date),
+            due: contentDueOn(s.session_date),
+            description: contentDescription({ classTitle: s.title, sessionDate: s.session_date, videoTodoTitle: title }),
+            assigneeIds: d.bc.contentAssignees(target),
+          });
+          log('info', 'content_todo', { correlation_id, outcome: 'success', context: { session_id: s.id, todo_id: made.id, created: made.created } });
+        } catch (e) {
+          log('error', 'content_todo_failed', { correlation_id, outcome: 'failure', error_class: errorLine(e).split(':')[0], context: { session_id: s.id } });
+        }
+      }
     } catch (e) {
       const error = errorLine(e);
       if (stage === 'comment') {

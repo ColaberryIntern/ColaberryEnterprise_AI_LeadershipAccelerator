@@ -6,6 +6,7 @@ import type { AskAi } from '../aiCall';
 import { ROOM_ID, roomLink } from '../choose/chooseSession';
 import { centralDate } from '../curriculumMap';
 import * as plans from '../plans/planStore';
+import { announcePostingWeek, type AnnounceOutcome } from '../handoff/announcePostingWeek';
 import { addDays, briefDueOn, classTimes, label, promotionSlots } from './briefCalendar';
 import { renderBrief, type BriefFacts } from './briefRender';
 import { REAL, sendToJackie, todoTitle, type SendDeps } from './briefSend';
@@ -23,6 +24,8 @@ export class BriefError extends Error {
 }
 
 interface Ctx { planId: string; topicId: string; sessionId: string; airDate: string; }
+/** The posting-week step on the approve path. See `approveBrief` for why it is injectable. */
+export type Announce = (p: { airDate: string; approvedOn: string }) => Promise<AnnounceOutcome>;
 async function ctxOf(planId: string): Promise<Ctx> {
   const plan = await plans.getPlan(planId);
   if (!plan) throw new BriefError(404, 'Not found', 'not_found');
@@ -84,8 +87,14 @@ export async function startBrief(planId: string, rewrite: boolean, run: Backgrou
   return briefView(planId);
 }
 
-/** Ali's approve: send one to-do to Jackie. Approving again returns the same to-do. */
-export async function approveBrief(planId: string, by: string, deps: SendDeps = REAL): Promise<BriefView> {
+/**
+ * Ali's approve: send one to-do to Jackie. Approving again returns the same to-do.
+ *
+ * `announce` is injectable for one reason: it reads and writes live Basecamp, and the integration
+ * suite calls this against a real database. A test must not be able to post a comment to the team's
+ * to-do, so the suite passes its own.
+ */
+export async function approveBrief(planId: string, by: string, deps: SendDeps = REAL, announce: Announce = announcePostingWeek): Promise<BriefView> {
   const c = await ctxOf(planId);
   const row = await store.getBrief(planId);
   if (!row || row.topic_id !== c.topicId || row.status !== 'ready' || !row.copy || !row.written_on) throw new BriefError(409, 'The brief is not written yet.', 'not_ready');
@@ -98,6 +107,21 @@ export async function approveBrief(planId: string, by: string, deps: SendDeps = 
     const sent = await sendToJackie({ title: todoTitle(row.copy.eventName, f.airLabel), html: renderBrief(row.copy, f), slug: `weekly-live-${c.airDate}`, summary: row.copy.summary, dueOn: briefDueOn(centralDate(), c.airDate), siteUrl: f.siteUrl, approvedBy: by }, deps);
     await store.finishSend(planId, attempt, { todoId: sent.todoId, url: sent.url });
     log('weekly_live.brief_send', planId, 'success', t0, undefined, { todo_id: sent.todoId, adopted: sent.adopted });
+
+    /**
+     * The same promotion week, on Piyush and Sohail's content to-do (WL9.6). Jackie's brief has always
+     * carried the schedule; they could not see it, so on 2026-12-08 it was carried across by hand.
+     *
+     * This runs after the send is recorded. It sits inside the try, but it cannot reach the catch:
+     * `announcePostingWeek` returns an outcome and never throws, by construction and by test. That
+     * matters, because the catch below tells Ali the send failed and to approve again, and a
+     * delivered brief must never report that. "Nothing to post on" is a normal answer here, not a
+     * fault: it means the handoff has not created that class's content to-do.
+     */
+    const week = await announce({ airDate: c.airDate, approvedOn: centralDate() });
+    const ok = week.posted || week.reason === 'already_posted';
+    log('weekly_live.posting_week', planId, ok ? 'success' : 'failure', t0, ok ? undefined : week.reason,
+      week.posted ? { todo_id: week.todoId, comment_id: week.commentId } : { reason: week.reason, detail: week.detail });
   } catch (e) {
     await store.finishSend(planId, attempt, { error: 'Sending to Basecamp failed. Approve again to retry.' }).catch(() => undefined); // the claim goes stale anyway
     log('weekly_live.brief_send', planId, 'failure', t0, classifyError(e));

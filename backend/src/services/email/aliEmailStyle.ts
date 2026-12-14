@@ -25,23 +25,35 @@
 // port the compiled backend can actually import. Rules kept identical; where
 // they differ, the kit wins and this file is the thing that is wrong.
 
-/** Plain-text signature (reference_email_signature). The Gmail executor sends text/plain. */
-export const ALI_SIGNATURE_TEXT = [
-  'Ali Muwwakkil',
-  'Managing Director / Forward Deployed AI Engineer',
-  'Colaberry Inc.',
-  '',
-  '200 Chisholm Place, Suite 200, Plano, TX 75075',
-  'ali@colaberry.com  |  enterprise.colaberry.ai',
-  'Design Your AI Organization: https://advisor.colaberry.ai/advisory',
-].join('\n');
+import { ALI_TITLE_PATTERN, aliSignatureText } from '../../config/aliSignature';
+
+/**
+ * Plain-text signature. The Gmail executor sends text/plain, so this is the block that
+ * actually reaches anyone Ali replies to.
+ *
+ * It used to be written out here, and had fallen three changes behind the signature he
+ * approved: the retired slash separator, a postal address he decided on 2026-12-10 to
+ * drop, and an advisory call to action the approved block does not carry. That is the
+ * drift he noticed. It now comes from config/aliSignature, whose own test asserts the
+ * words match the inbox-zero kit exactly, so this surface cannot fall behind again.
+ */
+export const ALI_SIGNATURE_TEXT = aliSignatureText('full');
 
 export const STYLE_KIT_URL = 'https://3.basecamp.com/3945211/buckets/7463955/todos/9982045924';
 
-/** Markers that mean a branded signature is already present in a body. */
+/**
+ * Markers that mean a branded signature is already present in a body.
+ *
+ * Deliberately generous, and `.some()` rather than `.all()`: this decides whether to
+ * APPEND a signature, so a false negative double-signs an already-signed email while a
+ * false positive merely leaves a body alone. The title pattern accepts both separators
+ * and both titles, because a body drafted before the rename is still a signed body.
+ *
+ * The Chisholm line stays even though the approved signature no longer carries it. Mail
+ * drafted earlier, and the surfaces this file has not reached yet, still do.
+ */
 const SIGNATURE_MARKERS = [
-  // Both titles: bodies drafted before the 2026-11-17 program rename carry the old one.
-  /Managing Director\s*\/\s*(?:Forward Deployed AI Engineer|AI Systems Architect)/i,
+  ALI_TITLE_PATTERN,
   /200 Chisholm Place/i,
   /enterprise\.colaberry\.ai/i,
 ];

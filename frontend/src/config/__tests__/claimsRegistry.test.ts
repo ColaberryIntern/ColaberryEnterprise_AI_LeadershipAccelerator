@@ -16,6 +16,7 @@ import {
   publicClaim,
   blockedClaims,
   requiresSampleLabel,
+  AI_PILOT_PRICE,
   type Claim,
 } from '../claimsRegistry';
 
@@ -305,5 +306,51 @@ describe('blockedClaims — the audit surface', () => {
         'pricing.repo.1788',
       ]),
     );
+  });
+});
+
+/**
+ * The AI Pilot price. Four routed, live pages quote it, and until 2026-12-11 all ten
+ * occurrences were hand-typed literals with no constant, no registry key and no row
+ * anywhere - so nothing in the build could notice one page disagreeing with another.
+ *
+ * These tests guard the two failure modes the arrangement introduces: the figure drifting
+ * away from the registry, and the "priced on a call" fallback shipping as the live state
+ * because the claim was quietly retired under the pages that depend on it.
+ */
+describe('AI_PILOT_PRICE - the pilot price of record', () => {
+  const FALLBACK = 'priced on a call';
+
+  it('is publishable, so the pages quote a price rather than the fallback', () => {
+    const claim = getClaim('pricing.aiPilot') as Claim;
+    expect(claim).toBeDefined();
+    expect(isPublishable(claim)).toBe(true);
+    expect(AI_PILOT_PRICE).not.toBe(FALLBACK);
+  });
+
+  it('is the registry wording verbatim, never a second copy of the figure', () => {
+    expect(AI_PILOT_PRICE).toBe(getClaim('pricing.aiPilot')?.publicWording);
+  });
+
+  it('renders on every pilot route the app actually serves', () => {
+    // These four are the routes declared in App.tsx. A page added without its route
+    // added here renders the fallback, which is why the list is asserted, not assumed.
+    for (const route of ['/ai-pilot', '/ai-pilot/transport', '/ai-pilot/construction', '/ai-pilot/care']) {
+      expect(publicClaim('pricing.aiPilot', route)).toBe(AI_PILOT_PRICE);
+    }
+  });
+
+  it('does not leak onto the pricing ladder, which scopes its own figures', () => {
+    const claim = getClaim('pricing.aiPilot') as Claim;
+    expect(claim.approvedRoutes).not.toContain('*');
+    expect(isApprovedForRoute(claim, '/pricing')).toBe(false);
+    expect(publicClaim('pricing.aiPilot', '/pricing')).toBeNull();
+  });
+
+  it('degrades to a phrase rather than a stale number if the claim is ever withdrawn', () => {
+    // Proves the fallback path: a key that is not publishable yields null, so the
+    // ?? in AI_PILOT_PRICE can only ever produce wording, never an old price.
+    expect(publicClaim('pricing.retired.4500', '/ai-pilot')).toBeNull();
+    expect(FALLBACK).not.toMatch(/\d/);
   });
 });

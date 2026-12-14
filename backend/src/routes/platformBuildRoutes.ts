@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { env } from '../config/env';
 import { verifyRunnerToken, RunnerIdentityError } from '../services/sbp/platformBuild/runnerIdentity';
 import { getRun, transitionRun } from '../services/sbp/platformBuild/runStore';
-import { checkUpload } from '../services/sbp/platformBuild/uploadContract';
+import { checkUpload, PRODUCT_DEMO_UPLOAD_PATH } from '../services/sbp/platformBuild/uploadContract';
 import { saveRunArtifacts, activeArtifact, activeArtifactSummary, RunNotAcceptingUpload } from '../services/sbp/platformBuild/artifactStore';
 import { runnerBundle, liveProjectFile } from '../services/sbp/platformBuild/bundle';
 import { verifyViewToken } from '../services/sbp/platformBuild/viewToken';
@@ -103,8 +103,13 @@ router.post('/api/platform-build/runs/:runId/artifacts', async (req: Request, re
       runId: run.id, projectId: run.project_id, duplicate: saved.duplicate,
       commandCenterVersion: saved.commandCenterVersion, demoVersion: saved.demoVersion,
       demoProblems: verdict.accepted.demoProblems.length,
+      productDemoVersion: saved.productDemoVersion, productDemoProblems: verdict.accepted.productDemoProblems.length,
     });
-    res.json({ ok: true, ...saved, demo_problems: verdict.accepted.demoProblems });
+    res.json({
+      ok: true, ...saved,
+      demo_problems: verdict.accepted.demoProblems,
+      product_demo_problems: verdict.accepted.productDemoProblems,
+    });
   } catch (err) {
     if (err instanceof RunNotAcceptingUpload) { res.status(409).json({ error: err.message }); return; }
     log('platform_build_upload_failed', 'failure', { message: (err as Error).message }, (err as Error).name);
@@ -202,6 +207,15 @@ async function serveView(req: Request, res: Response, token: string, rest: strin
         send(res, 200, html, 'text/html; charset=utf-8', viewHeaders({ html: true, nonce }));
         return;
       }
+      case 'product_demo': {
+        // Agent-written HTML like the Command Center, so the same sandbox and storage shim, and
+        // no platform link injected: the page carries its own links to the other surfaces.
+        const pd = await activeArtifact(projectId, 'product_demo');
+        const body = pd?.files[PRODUCT_DEMO_UPLOAD_PATH];
+        if (body === undefined) break;
+        send(res, 200, injectShim(body, `../${SHIM_PATH}`), 'text/html; charset=utf-8', viewHeaders({ html: true }));
+        return;
+      }
       case 'cc_file': {
         const cc = await activeArtifact(projectId, 'command_center');
         const body = cc?.files[target.path];
@@ -220,7 +234,7 @@ async function serveView(req: Request, res: Response, token: string, rest: strin
     // A data file the page asked for and we do not have (an optional enrichment file, say) is a
     // plain 404 the sandboxed page can READ. Without the CORS header the browser reports it as a
     // network failure instead, found by loading the v13 Command Center in Edge.
-    const isPage = target.kind === 'cc_file' ? target.path.endsWith('.html') : target.kind === 'demo_engine';
+    const isPage = target.kind === 'cc_file' ? target.path.endsWith('.html') : target.kind === 'demo_engine' || target.kind === 'product_demo';
     if (!isPage) {
       send(res, 404, '{"error":"not found"}', 'application/json; charset=utf-8', viewHeaders({ html: false }));
       return;

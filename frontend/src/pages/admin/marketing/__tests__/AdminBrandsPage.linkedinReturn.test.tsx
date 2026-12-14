@@ -123,6 +123,20 @@ describe('coming back from LinkedIn', () => {
     expect(container.querySelector('[data-testid="linkedin-connect-notice"]')!.textContent).toMatch(/LinkedIn account connected/);
   });
 
+  it('a plain deep link (the reconnect email) selects its brand and keeps the tab, with no notice (BE1.5)', async () => {
+    const SECOND = '9b9b9b9b-0000-4000-8000-000000000002';
+    (brandApi.listBrands as jest.Mock).mockResolvedValue({ brands: [
+      { id: BRAND, name: 'Colaberry', slug: 'colaberry', status: 'active', timezone: 'America/Chicago' },
+      { id: SECOND, name: 'The Workflow Architect', slug: 'workflow-architect', status: 'active', timezone: 'America/Chicago' },
+    ], scope_mode: 'scoped' });
+    renderAt(`${BACKEND_RETURN_PATH}?brand=${SECOND}&tab=channels`);
+    await flush();
+    await flush();
+    expect(container.querySelector('[data-testid="linkedin-connect-notice"]')).toBeNull();
+    expect(container.querySelector('h1, h2')?.textContent ?? container.textContent).toContain('The Workflow Architect');
+    expect((accountApi.listChannelAccounts as jest.Mock).mock.calls.some((c) => c[0]?.brand_id === SECOND)).toBe(true);
+  });
+
   it('with no ?linkedin= there is no notice', async () => {
     renderAt(BACKEND_RETURN_PATH);
     await flush();

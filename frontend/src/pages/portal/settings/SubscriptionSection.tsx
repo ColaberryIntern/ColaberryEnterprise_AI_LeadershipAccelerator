@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   fetchSubscription, startSubscriptionCheckout, cancelSubscription, confirmSubscriptionCheckout,
-  SubscriptionView, PlanId,
+  SubscriptionView, PlanId, CheckoutOffer,
 } from '../../../services/subscriptionApi';
 import { trackEvent } from '../../../utils/tracker';
 import { markOncePerSession } from '../../../utils/oncePerSession';
@@ -49,11 +49,16 @@ const SubscriptionSection: React.FC<{ onToast?: (m: string) => void }> = ({ onTo
 
   useEffect(() => {
     let alive = true;
-    fetchSubscription().then((v) => { if (alive) setView(v); }).catch(() => { /* section stays hidden-ish */ });
+    fetchSubscription().then((v) => {
+      if (!alive) return;
+      setView(v);
+      // The transition-offer email links to ?offer=transition: open the plans so the offer is visible.
+      if (v.transition_offer_eligible && new URLSearchParams(window.location.search).get('offer') === 'transition') setShowPlans(true);
+    }).catch(() => { /* section stays hidden-ish */ });
     return () => { alive = false; };
   }, []);
 
-  const onChoose = async (plan: PlanId) => {
+  const onChoose = async (plan: PlanId, offer?: CheckoutOffer) => {
     if (busy || waiting) return;
     setBusy(true);
     // Explorer Growth OS §6.3 friction. Checkout is a PaySimple HOSTED redirect,
@@ -63,7 +68,7 @@ const SubscriptionSection: React.FC<{ onToast?: (m: string) => void }> = ({ onTo
     // client-side payment_failed here would be inventing an event this flow
     // cannot produce.
     if (markOncePerSession(`payment_attempt:${plan}`)) {
-      trackEvent('payment_attempt', { plan });
+      trackEvent('payment_attempt', offer ? { plan, offer } : { plan });
     }
     // Open the tab SYNCHRONOUSLY, in direct response to the click, before any
     // await. Once window.open() happens after an async gap (even a fast one),
@@ -83,7 +88,7 @@ const SubscriptionSection: React.FC<{ onToast?: (m: string) => void }> = ({ onTo
       return;
     }
     try {
-      const { payment_link } = await startSubscriptionCheckout(plan);
+      const { payment_link } = await startSubscriptionCheckout(plan, offer);
       window.open(payment_link, CHECKOUT_WINDOW_NAME, 'noopener'); // navigates the tab opened above
       setWaiting(true);
     } catch (err: any) {
@@ -145,8 +150,24 @@ const SubscriptionSection: React.FC<{ onToast?: (m: string) => void }> = ({ onTo
   const annualOnlyCents = Math.max(0, creditFor('annual') - creditFor('monthly'));
 
   // Plan-selection grid. `withFree` prepends the current (Free) plan, selected.
+  // One-time $105 a plain annual checkout adds for a transition-list member already holding the credit.
+  const annualSurchargeCents = view.annual_surcharge_cents || 0;
+
   const renderPlans = (withFree: boolean) => (
     <div className={`set-plans${withFree ? ' has-current-plan' : ''}`}>
+      {view.transition_offer_eligible && (
+        <div className="set-transition-offer" style={{ gridColumn: '1 / -1' }} data-testid="transition-offer">
+          <div className="ttl">Transition offer: $999, through December 31</div>
+          <p>
+            Exit your current agreement and get a full year on the new platform at 50% off:
+            $105 contract release + $894 for the year = <strong>$999</strong>, charged once today.
+            Next year it renews at the regular annual price. Once you pay, our billing team closes your old agreement.
+          </p>
+          <button className="te-btn cherry sm" disabled={busy} onClick={() => onChoose('annual', 'transition')}>
+            {busy ? 'Starting…' : 'Take the $999 offer'}
+          </button>
+        </div>
+      )}
       {creditCents > 0 && (
         <div className="set-credit-banner" style={{ gridColumn: '1 / -1' }}>
           <span className="set-credit-chip">${money(creditCents / 100)} credit</span>
@@ -168,7 +189,10 @@ const SubscriptionSection: React.FC<{ onToast?: (m: string) => void }> = ({ onTo
         </div>
       )}
       {plans.map((p) => {
-        const { appliedCents, chargeDollars } = firstCharge(p.price, creditFor(p.id));
+        const base = firstCharge(p.price, creditFor(p.id));
+        const surchargeCents = p.id === 'annual' && base.appliedCents > 0 ? annualSurchargeCents : 0;
+        const { appliedCents } = base;
+        const chargeDollars = base.chargeDollars + surchargeCents / 100;
         return (
         <div key={p.id} className={`set-plan${p.id === 'annual' ? ' featured' : ''}`}>
           {p.id === 'annual' && <span className="set-plan-badge">Best value</span>}
@@ -180,6 +204,7 @@ const SubscriptionSection: React.FC<{ onToast?: (m: string) => void }> = ({ onTo
               <span className="was">${money(p.price)}</span>
               <span className="now">You pay ${money(chargeDollars)} today</span>
               <span className="lbl">−${money(appliedCents / 100)} credit applied</span>
+              {surchargeCents > 0 && <span className="lbl">+${money(surchargeCents / 100)} contract release</span>}
             </div>
           )}
           <p className="set-plan-blurb">{p.blurb}</p>

@@ -55,8 +55,9 @@ async function memberBilling(enrollmentId: string): Promise<MemberBilling> {
      UNION ALL
      SELECT paysimple_customer_id, amount_cents FROM subscriptions WHERE enrollment_id = :id AND plan IN ('annual', 'monthly')
      UNION ALL
-     SELECT NULL, amount_cents - COALESCE(applied_credit_cents, 0) FROM subscriptions
-      WHERE enrollment_id = :id AND plan IN ('annual', 'monthly') AND COALESCE(applied_credit_cents, 0) > 0`,
+     SELECT NULL, amount_cents - COALESCE(applied_credit_cents, 0) + COALESCE(surcharge_cents, 0) FROM subscriptions
+      WHERE enrollment_id = :id AND plan IN ('annual', 'monthly')
+        AND (COALESCE(applied_credit_cents, 0) > 0 OR COALESCE(surcharge_cents, 0) > 0)`,
     { type: QueryTypes.SELECT, replacements: { id: enrollmentId } });
   return {
     customerIds: [...new Set(rows.map((r) => r.cid).filter((v): v is string => !!v).map(String))],

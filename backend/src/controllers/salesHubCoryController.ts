@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { chatCompletion } from '../intelligence/assistant/openaiHelper';
+import { getPinnedFacts } from '../services/salesHubPinnedFacts';
 
 /**
  * POST /api/sales-hub/cory
@@ -21,16 +22,8 @@ const BodySchema = z.object({
   context: z.array(ContextItem).max(8).default([]),
 });
 
-// Confirmed canonical facts — safe to ground on even when retrieval misses.
-const PINNED_FACTS =
-  'Forward Deployed AI Engineer Accelerator (Founding Cohort), powered by Anthropic + Claude Code. ' +
-  'The membership IS the full 12-week, project-based program: all four Architect Intensives, Anthropic Architect certification prep, a full-time internship experience, and guided GitHub portfolio projects. No separate course fees. ' +
-  'Pricing: $149/mo billed annually (founding rate, locks for as long as the membership stays active) or $199/mo monthly (cancel anytime). ' +
-  'Founding Cohort capped at 40 seats. Schedule: 4 live hours per week (Monday Architecture Day 2h + Thursday Build Day 2h). ' +
-  'Dates: free Open House Thursday July 16, 2026; cohort kickoff Thursday July 23, 2026; Architect Expo early October. ' +
-  'Outcome: a deployed AI system, a GitHub portfolio, and the Anthropic Architect certification. Enroll at training.colaberry.com. ' +
-  'STUDENT-PAID third-party costs that Colaberry does NOT cover (always disclose): an Anthropic subscription for Claude Code (about $20/mo) and LLM API usage on the student\'s own key (most projects under $10/mo), paid directly to the providers. ' +
-  'Refund/cancellation terms are drafted and pending final approval.';
+// The canonical facts Cory grounds on are built per request (services/salesHubPinnedFacts.ts),
+// so the Open House date is always the live one rather than a string that goes stale.
 
 const SYSTEM =
   'You are Cory, Colaberry\'s warm, sharp admissions assistant for the Forward Deployed AI Engineer Accelerator. ' +
@@ -55,8 +48,9 @@ export async function handleSalesHubCory(req: Request, res: Response): Promise<v
         .join('\n\n')
     : '(no specific matches found in the knowledge base)';
 
+  const pinnedFacts = await getPinnedFacts();
   const user =
-    `PINNED FACTS:\n${PINNED_FACTS}\n\n` +
+    `PINNED FACTS:\n${pinnedFacts}\n\n` +
     `CONTEXT (most relevant Q&A from the sales knowledge base):\n${ctxText}\n\n` +
     `The rep asks: ${question}\n\nWrite Cory's answer.`;
 

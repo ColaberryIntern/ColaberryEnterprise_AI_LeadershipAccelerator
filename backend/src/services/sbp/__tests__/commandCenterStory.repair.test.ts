@@ -40,10 +40,10 @@
  */
 import {
   commandCenterPrompt,
-  commandCenterStoryDoc,
   COMMAND_CENTER_ACCEPTANCE,
   COMMAND_CENTER_STORY_ID,
 } from '../commandCenterStory';
+import { commandCenterStoryDoc } from '../story000Document';
 import { BLOCK_BEGIN, BLOCK_END } from '../managedBlock';
 import { PLAN_FILE_PATH } from '../planDocument';
 import { PROGRESS_FILE_PATH } from '../verification/progressContract';

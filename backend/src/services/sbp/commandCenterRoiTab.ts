@@ -21,15 +21,48 @@
  * and `caseStudyPublishClaimScan.ts` enforces the same thing on anything
  * published.
  *
- * So this tab asserts no ROI figure at all. It states the two numbers the
- * student gave at intake, in their words, and makes every other input a control
- * the reader moves themselves. A number the reader chose is an assumption they
- * own; a number we chose for them is a claim we cannot support. That distinction
- * is the whole design, and the prompt says it out loud so the builder keeps it.
+ * So this tab asserts no RETURN figure of its own, and that part has not
+ * changed: the outcome is computed in front of the client from inputs they can
+ * see, and our internal estimate (`enterpriseIntakeRoi.ts`, stamped "INTERNAL
+ * ONLY... never reach the client") stays where it is.
+ *
+ * ## WHAT CHANGED ON 2026-12-13, AND WHY THE OLD RULE WAS WRONG TWICE
+ *
+ * This tab used to say: never pre-fill a rate, a volume or a duration the
+ * student did not state; leave the control empty and print "set an assumption
+ * to see this". Ali, looking at the result: "we should try to fill out the
+ * defaults so we can at least discuss a baseline."
+ *
+ * That rule was wrong on its own terms, and separately it was moot.
+ *
+ * Wrong, because an empty page is not the honest option it was taken for. A
+ * client cannot disagree with a blank, so a blank is never corrected; a filled
+ * page whose every figure is badged with its source gets argued with, and the
+ * argument is where the real numbers come from.
+ *
+ * Moot, because the seeds it protected never existed. It sourced them from
+ * `plan.derived.understanding.entries`; measured 2026-12-13, 0 of 101 published
+ * plans carry `derived` at all. Every ROI page ever rendered was blank, and the
+ * doctrine in this header was describing a pipeline that had never run.
+ *
+ * The honesty property survives intact and is now carried by labelling rather
+ * than by absence: four distinct badges, and a sentence on the page stating
+ * what share of the model rests on OUR numbers. See `roiDefaults.ts`.
+ *
+ * ## The two authorities this header used to cite
+ *
+ * It cited `v2Lab.ts` and `caseStudyPublishClaimScan.ts` as if they governed
+ * this surface. Checked 2026-12-13: the first governs a PUBLIC lead-capture
+ * page shown to anonymous visitors, the second governs PUBLISHED case studies.
+ * Neither covers a token-gated client Command Center. They are good rules in
+ * their own scope and they are not this module's scope.
  *
  * PURE. Same context in, byte-identical lines out.
  */
 import { bullet, good, type TabContext } from './commandCenterTabContext';
+import {
+  PROVENANCE_LABEL, ROI_INPUT_DEFAULTS, ourShareOfInputs, planFacts,
+} from './roiDefaults';
 import type { BuildPlan } from './planContract';
 
 /** How many stories put a person in front of a screen, and how many never do. */
@@ -100,14 +133,17 @@ export function roiTab(c: TabContext): string[] {
 
   lines.push('### 10. Potential ROI and time savings');
   lines.push(
-    'Source: `plan.derived.understanding.entries` for the two numbers the student actually '
-    + 'stated: the entry under dimension `current_workflow` that answers "How many, in a '
-    + 'normal week and on the busiest" (the volume), and the entry under `pain_points` that '
-    + 'answers "How long it takes today, or how often it goes wrong" (the baseline). Also '
-    + '`plan.stories[].workspace.kind` for which work still puts a person in front of a '
-    + 'screen, `plan.agents[].autonomy_level` and `plan.agents[].approval_gates` for the '
-    + 'review a person still owes, and `plan.releases[].starts_on` for when each saving '
-    + 'could begin.',
+    'Source: `plan.stories[].workspace.kind` for which work still puts a person in front of a '
+    + 'screen, `plan.agents[].autonomy_level` and `plan.agents[].approval_gates` for the review '
+    + 'a person still owes, and `plan.releases[].starts_on` for when each saving could begin. '
+    + 'Those are counts from the plan itself and are facts. Every other input is seeded from '
+    + 'the starting points listed below, which are OURS, not theirs.',
+  );
+  lines.push(
+    'Do NOT read `plan.derived.understanding`. It does not exist: measured 2026-12-13, 0 of 101 '
+    + 'published plans carry a `derived` key at all, which is why this page rendered blank every '
+    + 'time it was ever built. A source that has never once been populated is not a cautious '
+    + 'default, it is a dead reference, and a page built on one shows a reader nothing.',
   );
 
   lines.push(
@@ -121,12 +157,31 @@ export function roiTab(c: TabContext): string[] {
   );
 
   lines.push(
-    'Never pre-fill a rate, a volume or a duration the student did not state. Where the '
-    + 'intake has no answer, the control starts empty, the figures below it read "set an '
-    + 'assumption to see this", and the tab still renders, because an empty model is honest and a '
-    + 'guessed one is not. Where the intake does have an answer, seed the control with it, '
-    + 'show the student\'s own sentence beside it in quotes, and mark the control "as you '
-    + 'stated it" until the reader moves it, at which point it is marked "your assumption".',
+    '**Open with every control already filled in, and badge each one with where its number came '
+    + 'from.** This reverses the rule this tab shipped with, on Ali\'s instruction of 2026-12-13: '
+    + '"we should try to fill out the defaults so we can at least discuss a baseline". An empty '
+    + 'page is not the honest option it was taken for - it gives a client nothing to disagree '
+    + 'with, and a number nobody can argue with is never corrected. A filled page whose every '
+    + 'figure is labelled with its source is both honest and useful.',
+  );
+  lines.push(
+    'Four badges, and they must be visually distinct, not four shades of the same thing: **from '
+    + 'your plan** (counted from their own document, a fact), **fixed** (arithmetic such as 52 '
+    + 'weeks in a year), **our starting point, not your number** (ours, chosen to be argued '
+    + 'with), and **your assumption** (they moved it). A control flips to "your assumption" the '
+    + 'moment it is touched, and a reset returns every one to its badge above.',
+  );
+  lines.push(
+    'The page must say out loud, as a sentence and not only as badges, what share of the total '
+    + 'rests on OUR starting points rather than theirs. A reader who would have to count the '
+    + 'badges to work that out is being misled by omission even when every badge is correct.',
+  );
+  lines.push(
+    '**Our own return estimate stays out of this page.** The figure in the internal brief - a '
+    + 'percentage of their hours this could take back - is an estimate for us, stamped internal '
+    + 'in `enterpriseIntakeRoi.ts`, and putting it here would turn a sales estimate into a '
+    + 'promise. Seed INPUTS, never an outcome. The outcome is computed in front of the client '
+    + 'from numbers they can see and change.',
   );
   lines.push(
     'Label every derived figure with the arithmetic that produced it, in one line a reader '
@@ -134,6 +189,25 @@ export function roiTab(c: TabContext): string[] {
     + 'sixty. Nothing on this tab may appear without the inputs that produced it being '
     + 'visible on the same screen.',
   );
+
+  lines.push('');
+  lines.push('Seed the controls with exactly these, and print each `why` beside its control:');
+  for (const i of ROI_INPUT_DEFAULTS) {
+    lines.push(bullet(
+      `**${i.label}: ${i.value} ${i.unit}** - badge "${PROVENANCE_LABEL[i.provenance]}". ${i.why}`,
+    ));
+  }
+  const share = ourShareOfInputs();
+  lines.push(bullet(
+    `By that split, **${share.ours} of the ${share.judged} judgment inputs are ours rather than `
+    + 'theirs** on first load. Say that as a sentence on the page, above the result, in counts '
+    + 'rather than a share: a reader converts "4 of 5" into doubt faster than a percentage.',
+  ));
+  lines.push('');
+  lines.push('And these are counted from their own plan, so they are facts and badged "from your plan":');
+  for (const f of planFacts(plan)) {
+    lines.push(bullet(`**${f.label}: ${f.value}** - ${f.why}`));
+  }
 
   lines.push('');
   lines.push('What your own plan already says about where the time goes:');

@@ -52,6 +52,12 @@ interface ExplorerJourneyProfileAttributes {
   last_call_reached?: boolean | null;
   last_call_outcome?: string | null;
   last_call_caller?: string | null;
+  /**
+   * The newest call that PAUSES outreach: reached, by Rose or Taiwo (explorerHumanContactRule).
+   * Separate from `last_contacted_at` because that column moves on any call, Cora's included.
+   * This is what the seven-day suppression reads.
+   */
+  last_human_reached_at?: Date | null;
   scores_computed_at: Date;
   created_at?: Date;
   updated_at?: Date;
@@ -79,6 +85,7 @@ class ExplorerJourneyProfile
   declare last_call_reached: boolean | null;
   declare last_call_outcome: string | null;
   declare last_call_caller: string | null;
+  declare last_human_reached_at: Date | null;
   declare scores_computed_at: Date;
   declare created_at: Date;
   declare updated_at: Date;
@@ -137,6 +144,11 @@ ExplorerJourneyProfile.init(
       type: DataTypes.STRING(16),
       allowNull: true,
       comment: 'T207. Who placed it: rose, taiwo or cora_ai. This is what tells a human call from an automated one.',
+    },
+    last_human_reached_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+      comment: 'Newest reached call by Rose or Taiwo. The seven-day outreach pause reads this, not last_contacted_at.',
     },
     scores_computed_at: {
       type: DataTypes.DATE,

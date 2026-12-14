@@ -3,11 +3,14 @@
  * CC-20261206-ab28). Pure: no I/O, never throws on model garbage. The model writes; this module decides what survives.
  *
  * Rules (build spec section 8, Ali 2026-12-05/06):
- *   - Every number must be grounded: in the job text, in the service catalog (price, weeks), or in a citation whose
- *     quote verifyQuotes finds VERBATIM in our approved sources. Bare counts 1 to 10 are exempt (logged assumption:
- *     "three steps" is not a claim). An ungrounded number is an invented number.
+ *   - Every number must be grounded: in the job text, in the offer catalog (price), in the service catalog (weeks),
+ *     or in a citation whose quote verifyQuotes finds VERBATIM in our approved sources. Bare counts 1 to 10 are
+ *     exempt (logged assumption: "three steps" is not a claim). An ungrounded number is an invented number.
  *   - Prices only from the catalog. A milestone price not in the catalog becomes [PRICE: Ali to set]; a dollar amount
  *     in the cover letter that is not a catalog price is a violation.
+ *     C0.7 phase 3: "the catalog" now means the OFFER catalog (`commercial_offers`), not the capability rows. A
+ *     capability answers "can we do this" and holds one price; an offer is the thing with a price. See
+ *     offerPriceGrounding for why that had to move and why it changes nothing until an offer is published.
  *   - Cover letter at most 250 words; no em or en dashes (fixed); American spelling (fixed); only allowed links.
  *   - No copied job text: Upwork job text may not outlive 24 hours (Ali 2026-12-06) and this draft goes to Basecamp,
  *     so the letter paraphrases the client's problem. Any 8-word run copied from the job is a violation.
@@ -16,6 +19,7 @@
  * is returned with each offending sentence marked "[CHECK: ...]" so it cannot be pasted unread.
  */
 import { verifyQuotes } from '../factory/proposal/verifyQuotes';
+import { offerPrices, type GroundedOffer } from '../offerCatalog/offerPriceGrounding';
 import type { GroundingCaseStudy } from '../factory/proposal/proposalGrounding';
 import type { BriefService } from './marketplaceBrief';
 
@@ -28,7 +32,14 @@ export const SOURCE_NAMES = ['services', 'case studies', 'company facts', 'team'
 export interface Person { name: string; role: string | null; summary: string | null }
 export interface DraftGrounding {
   job: { platform: string; title: string; description: string };
+  /** What we can do, and how long it takes. Prices are NOT read from here any more — see `offers`. */
   services: BriefService[];
+  /**
+   * What it costs: the active offers a person has confirmed against the matched capabilities. Required, not
+   * optional, so a caller that forgets to load them fails the build rather than silently grounding no price
+   * and turning every milestone into the placeholder.
+   */
+  offers: GroundedOffer[];
   caseStudies: GroundingCaseStudy[];
   facts: string[];
   personnel: Person[];
@@ -140,8 +151,22 @@ export function numbersIn(text: string): NumToken[] {
 
 const valuesOf = (texts: string[]): Set<number> => new Set(texts.flatMap((t) => numbersIn(t).map((n) => n.value)));
 
-export function catalogPrices(services: readonly BriefService[]): Set<number> {
-  return new Set(services.flatMap((s) => [s.priceMin, s.priceMax]).filter((n): n is number => typeof n === 'number'));
+/**
+ * Every amount a proposal is allowed to state, now read from the offers matched to the brief rather than from the
+ * capability rows (C0.7 phase 3). The deposit belongs in the set: leaving it out meant a draft that correctly
+ * quoted "$7,777 down" had that figure stripped and replaced with the placeholder - punishing the only correct
+ * way to describe the offer.
+ *
+ * NOTE this set is global across the offers on one brief, not scoped to the offer a milestone belongs to. It is a
+ * permission list, not a per-line price: once a figure is on any matched offer it may appear on any line. That
+ * was equally true of the capability set it replaces, and narrowing it is a separate change.
+ *
+ * Kept as a thin pass-through rather than inlined at the call site: this is the name the drafter's own tests and
+ * the build spec use for "the amounts a proposal may state", and the indirection is where the next narrowing
+ * will land.
+ */
+export function catalogPrices(offers: readonly GroundedOffer[]): Set<number> {
+  return offerPrices(offers);
 }
 
 const money = (n: number): string => `$${n.toLocaleString('en-US')}`;
@@ -182,7 +207,7 @@ export function checkDraft(raw: RawDraft, g: DraftGrounding, opts: { regenerated
   const { kept, dropped } = verifyQuotes(citeIn, sourceTexts(g));
   const citations: Citation[] = kept.map((c) => ({ claim: fix(c.statement), quote: c.quote, source: c.document }));
 
-  const prices = catalogPrices(g.services);
+  const prices = catalogPrices(g.offers);
   const grounded = new Set<number>([
     ...valuesOf([g.job.title, g.job.description]), ...prices,
     ...g.services.map((s) => s.typicalWeeks).filter((n): n is number => typeof n === 'number'),

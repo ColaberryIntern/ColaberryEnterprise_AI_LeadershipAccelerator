@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brand engine: R0 mock (SAMPLE content)</title>
+<style>
+:root{--navy:#1a365d;--ink:#1a2433;--muted:#5b6575;--line:#e2e8f0;--human:#d98a1e;--agent:#1f8fc9;--ok:#16794a;--warn:#b45309;--bg:#f4f6f9}
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--navy);color:#fff;padding:18px 24px}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.85;font-size:13px}
+.sample{display:inline-block;background:#fde68a;color:#7c4a03;font:700 11px Consolas,monospace;padding:2px 6px;border-radius:4px;margin-left:8px;vertical-align:middle}
+.stage{display:flex;gap:28px;padding:24px;flex-wrap:wrap;align-items:flex-start}.stage>div{min-width:0;max-width:100%;flex:0 1 auto}@media (max-width:480px){.stage{padding:10px;gap:18px}nav button{font-size:11px}}
+.phone{width:390px;max-width:100%;min-width:0;background:#fff;border:1px solid var(--line);border-radius:28px;box-shadow:0 8px 24px rgba(0,0,0,.08);overflow:hidden}
+.phone .top{background:var(--navy);color:#fff;padding:14px 16px}.phone .top b{font-size:15px}.phone .top div{font-size:12px;opacity:.8}
+nav{display:flex;border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0}
+nav button{flex:1;min-width:0;border:0;background:none;padding:11px 2px;font:600 12.5px "Segoe UI";color:var(--muted);cursor:pointer;border-bottom:3px solid transparent}
+nav button[aria-selected=true]{color:var(--navy);border-bottom-color:var(--navy)}
+.view{display:none;padding:14px}.view.on{display:block}
+.post{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.meta{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:6px}
+.pill{font:600 11px "Segoe UI";padding:2px 8px;border-radius:999px;background:#eef2f7;color:var(--navy)}
+.pill.ok{background:#dcfce7;color:var(--ok)}.pill.warn{background:#fef3c7;color:var(--warn)}
+.body{font-size:13.5px;line-height:1.45;white-space:pre-line}.ph{background:#fef3c7;border-radius:3px;padding:0 3px}
+.acts{display:flex;gap:6px;margin-top:10px}.acts button{flex:1;padding:9px 0;border-radius:8px;border:1px solid var(--line);background:#fff;font:600 13px "Segoe UI";cursor:pointer}
+.acts .ap{background:var(--navy);color:#fff;border-color:var(--navy)}.acts button:disabled{opacity:.45;cursor:not-allowed}
+.note{font-size:12px;color:var(--warn);margin-top:6px}
+.week .day{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:stretch;margin-bottom:6px;font-size:12px}
+.week .d{font-weight:700;color:var(--navy);padding-top:6px}.week .s{border:1px solid var(--line);border-radius:8px;padding:6px}
+.week .s small{display:block;color:var(--muted)}.week .open{border-style:dashed;color:var(--warn)}
+.mix{font-size:12px;background:#eef2f7;border-radius:8px;padding:8px;margin-bottom:10px}
+.row{display:flex;min-width:0;overflow-wrap:anywhere;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:9px 0;font-size:13px}
+input,textarea{width:100%;font:13px "Segoe UI";padding:8px;border:1px solid var(--line);border-radius:8px}
+.big{font-size:24px;font-weight:700;color:var(--navy)}.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:10px}.kpi small{color:var(--muted)}
+.mail{width:560px;max-width:100%;background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;font-size:14px;line-height:1.5}
+.mail h2{font-size:16px;margin:0 0 4px}.mail .hdr{color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:12px}
+.mail .p{border-left:3px solid var(--navy);padding-left:12px;margin:14px 0}.mail a{color:var(--agent);font-weight:600;margin-right:14px}
+.split{display:flex;gap:4px;margin-top:6px}.split span{flex:1;font-size:11px;padding:3px;border-radius:4px;color:#fff;text-align:center}
+.h{background:var(--human)}.a{background:var(--agent)}
+.confirm{width:390px;max-width:100%;background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}
+.confirm button{width:100%;padding:12px;border:0;border-radius:8px;background:var(--navy);color:#fff;font:600 15px "Segoe UI";margin-top:10px}
+h3.cap{font-size:13px;color:var(--muted);margin:0 0 8px;text-transform:uppercase;letter-spacing:.06em}
+</style></head><body>
+<header><h1>Brand engine: R0 clickable mock <span class="sample">SAMPLE CONTENT</span></h1>
+<p>Phone page on the Enterprise admin site (SYNAPSE shows the same queue). Evening email and its confirm page on the right. Every post, number and name here is sample data.</p></header>
+<div class="stage">
+<div>
+<h3 class="cap">Phone page (390 px)</h3>
+<div class="phone">
+<div class="top"><b>The Workflow Architect</b><div>Autonomy level 2: you approve every post · Times in Central Time (CT)</div></div>
+<nav role="tablist">
+<button role="tab" aria-selected="true" data-v="today">Today</button><button role="tab" aria-selected="false" data-v="week">This week</button><button role="tab" aria-selected="false" data-v="ideas">Ideas</button><button role="tab" aria-selected="false" data-v="videos">Videos</button><button role="tab" aria-selected="false" data-v="results">Results</button>
+</nav>
+<section class="view on" id="today">
+<div class="post" id="p1"><div class="meta"><span>Thu 7:45 AM CT · Build log · Multi-image</span><span class="pill" data-s>Needs approval</span></div>
+<div class="body">Our intake team used to re-key every form by hand.
+This week an agent reads each form and files it. A person approves anything over the limit.
+3 screens below: before, the split, after.</div>
+<div class="acts"><button class="ap" data-a="approve">Approve</button><button data-a="edit">Edit</button><button data-a="move">Move</button><button data-a="skip">Skip</button></div></div>
+<div class="post" id="p2"><div class="meta"><span>Thu 12:15 PM CT · This Week in AI · Video</span><span class="pill warn">Placeholder to fill</span></div>
+<div class="body">Presented by my AI avatar.
+Four AI stories this week, and the one that matters for operations teams is <span class="ph">[story 2 source]</span>.
+Still doing it by hand?</div>
+<div class="acts"><button class="ap" disabled>Approve</button><button data-a="edit">Edit</button><button data-a="move">Move</button><button data-a="skip">Skip</button></div>
+<div class="note">Fill the placeholder before you can approve.</div></div>
+</section>
+<section class="view week" id="week">
+<div class="mix">Mix check: 2 of 3 offer posts used · Build 6 (5 to 7) · Teardown 2 · No pillar over its cap</div>
+<div class="day"><div class="d">Mon</div><div class="s">Teardown<small>Carousel · approved</small></div><div class="s">Tonight's build<small>Video · drafted</small></div></div>
+<div class="day"><div class="d">Tue</div><div class="s">Last night's build<small>Multi-image · drafted</small></div><div class="s">Clip 1: the hook<small>Video · needs media</small></div></div>
+<div class="day"><div class="d">Wed</div><div class="s">Point of view<small>Text · drafted</small></div><div class="s">Clip 2: person in control<small>Video · needs media</small></div></div>
+<div class="day"><div class="d">Thu</div><div class="s">Build log<small>Multi-image · today</small></div><div class="s">This Week in AI<small>Video · today</small></div></div>
+<div class="day"><div class="d">Fri</div><div class="s">Ask the room<small>Poll · planned</small></div><div class="s open">Open: no idea fits<small>Add an idea</small></div></div>
+<div class="day"><div class="d">Sat</div><div class="s">Road notes<small>Photo · planned</small></div><div class="s">The Split<small>Video · planned</small></div></div>
+<div class="day"><div class="d">Sun</div><div class="s">The Weekly Split<small>Long text · planned</small></div><div class="s">Next Monday's build<small>Text · planned</small></div></div>
+</section>
+<section class="view" id="ideas">
+<textarea rows="3" placeholder="Type an idea. One line is enough."></textarea>
+<div class="acts"><button class="ap">Add idea</button><button>Record voice note</button></div>
+<div class="row"><span>Monday session: the intake agent demo</span><span class="pill">planned</span></div>
+<div class="row"><span>Shipped: approvals now go to the right manager</span><span class="pill">new</span></div>
+<div class="row"><span>Road note: COO said audits are the bottleneck</span><span class="pill">new</span></div>
+</section>
+<section class="view" id="videos">
+<div class="row"><span>Monday Build 12-07 recording<br><small>48 min · transcript ready</small></span><span class="pill">3 clips</span></div>
+<div class="row"><span>Clip: the agent files the form<br><small>0:42 · 12:10 to 12:52 · hook line ready</small></span><span class="pill ok">accepted</span></div>
+<div class="row"><span>Promo: Build an AI approver<br><small>1:10 · tagged: approvals, operations</small></span><span class="pill">backlog</span></div>
+</section>
+<section class="view" id="results">
+<div class="kpis"><div class="kpi"><div class="big">13 / 14</div><small>published this week</small></div><div class="kpi"><div class="big">42</div><small>tracked clicks</small></div><div class="kpi"><div class="big">3</div><small>leads</small></div><div class="kpi"><div class="big">1</div><small>booked Split</small></div></div>
+<div class="row"><span>Tue carousel: intake teardown</span><span>18 clicks · 2 leads</span></div>
+<div class="row"><span>YouTube: The Monday Build ep 4</span><span>15 clicks · 1 lead</span></div>
+<div class="row"><span>Direct or unknown</span><span>0 clicks · 0 leads</span></div>
+</section>
+</div></div>
+<div>
+<h3 class="cap">Evening email, 6:00 PM CT</h3>
+<div class="mail">
+<div class="hdr">To: Ali · Subject: Tomorrow's 2 posts (Thu Dec 17)</div>
+<h2>Tomorrow, Thursday</h2>
+<div class="p"><b>7:45 AM CT · Build log · 3 images</b><br>Our intake team used to re-key every form by hand. This week an agent reads each form and files it...
+<div class="split"><span class="a">Agent: read and file</span><span class="h">Person: approve over limit</span></div>
+<div style="margin-top:8px"><a href="#c">Approve</a><a href="#c">Edit</a><a href="#c">Skip</a></div></div>
+<div class="p"><b>12:15 PM CT · This Week in AI · Video</b><br>Has 1 placeholder. Open it to fill it in before approving.
+<div style="margin-top:8px"><a href="#c">Edit</a><a href="#c">Skip</a></div></div>
+<p style="color:var(--muted);font-size:12px">Each link opens a confirm page. Opening a link changes nothing until you press the button. Links expire after the slot time.</p>
+</div>
+<h3 class="cap" style="margin-top:20px" id="c">Confirm page (after a link)</h3>
+<div class="confirm"><b>Approve the 7:45 AM CT post for Thu Dec 17?</b><p style="font-size:13px;color:var(--muted)">Revision 3. If the post changed after this email, this link stops working and sends you to the page instead.</p><button>Approve this post</button></div>
+</div>
+</div>
+<script>
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===b.dataset.v));}));
+document.querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>{const p=b.closest('.post');const s=p.querySelector('.pill');const a=b.dataset.a;s.className='pill'+(a==='approve'?' ok':a==='skip'?' warn':'');s.textContent=a==='approve'?'Approved, scheduled':a==='skip'?'Skipped, slot freed':a==='edit'?'Editing (approval cleared)':'Moved';}));
+</script>
+</body></html>

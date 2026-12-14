@@ -52,6 +52,7 @@ const NOTABLE_SKIPS: Partial<Record<SkipReason, string>> = {
   unusable_email: 'UNUSABLE EMAIL',
   no_period_end: 'NO PERIOD END ON THE ROW',
   zero_amount: 'ZERO AMOUNT',
+  annual_offer_open: 'ANNUAL OFFER OPEN (offered the yearly plan, so no $199 monthly reminder)',
 };
 
 function report(summary: RenewalRunSummary): void {

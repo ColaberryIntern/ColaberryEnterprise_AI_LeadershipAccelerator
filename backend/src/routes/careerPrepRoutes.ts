@@ -57,7 +57,8 @@ export const InterviewBody = z.discriminatedUnion('mode', [
     // At most two years ahead: a typo like year 9999 must never reach planDates.
     startsAt: z.string().datetime().nullable().refine((v) => v === null || Date.parse(v) < Date.now() + 2 * 366 * 86_400_000, { message: 'too far ahead' }),
     jdText: z.string().max(20_000).optional() }).strict(),
-  z.object({ mode: z.literal('practice'), role: z.string().trim().min(1).max(120), type: TYPE }).strict(),
+  z.object({ mode: z.literal('practice'), role: z.string().trim().min(1).max(120), type: TYPE,
+    company: z.string().trim().min(1).max(120).optional(), jdText: z.string().max(20_000).optional() }).strict(),
 ]);
 
 /** Real interviews from Hire and from CCPP are linked before every read; idempotent, and a failure never blocks the read. */
@@ -98,8 +99,8 @@ export async function postInterview(req: Request, res: Response): Promise<void> 
   try {
     const me = req.participant!.sub;
     if (b.data.mode === 'practice') {
-      const r = await createPractice(me, { role: b.data.role, type: b.data.type });
-      res.status(r.duplicate ? 200 : 201).json({ id: r.id, source: 'practice', practiceUntil: r.practiceUntil });
+      const r = await createPractice(me, { role: b.data.role, type: b.data.type, company: b.data.company, jdText: b.data.jdText });
+      res.status(r.duplicate ? 200 : 201).json({ id: r.id, source: 'practice', practiceUntil: r.practiceUntil, questions: r.questions ?? null });
       return;
     }
     const r = await addInterview(me, { company: b.data.company, role: b.data.role, type: b.data.type, startsAt: b.data.startsAt, jdText: b.data.jdText });

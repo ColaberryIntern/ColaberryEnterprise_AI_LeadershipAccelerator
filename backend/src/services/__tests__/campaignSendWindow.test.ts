@@ -12,6 +12,7 @@ import {
   isWithinSendWindow,
   isCampaignWithinSendWindow,
   getCampaignSettingsFromRecord,
+  isNoSendDate,
 } from '../campaignSendWindow';
 
 /** Freeze the clock at a specific UTC instant so timezone maths is deterministic. */
@@ -120,5 +121,47 @@ describe('isCampaignWithinSendWindow', () => {
     const merged = getCampaignSettingsFromRecord({ settings: { send_time_end: '21:00' } });
     expect(merged.send_time_end).toBe('21:00');
     expect(merged.call_timezone).toBe('America/Chicago'); // default survives
+  });
+});
+
+describe('no_send_dates (2026-12-09: no campaign email on Christmas or New Year)', () => {
+  const RC = { send_timezone: CT, send_time_start: '09:00', send_time_end: '16:00', send_active_days: WEEKDAYS,
+    no_send_dates: ['2026-12-24', '2026-12-25', '2026-12-31', '2027-01-01'] };
+
+  it('a listed date is outside the window all day, in the campaign time zone', () => {
+    // Fri Dec 25 2026, 10:00 AM CT = 16:00 UTC: a weekday, inside the hours, but a no-send date.
+    atUtc('2026-12-25T16:00:00Z', () => expect(isWithinSendWindow(RC)).toBe(false));
+    // Thu Dec 24, 9:30 AM CT.
+    atUtc('2026-12-24T15:30:00Z', () => expect(isWithinSendWindow(RC)).toBe(false));
+  });
+
+  it('the next weekday sends normally (the deferred emails go out then)', () => {
+    // Mon Dec 28 2026, 10:00 AM CT.
+    atUtc('2026-12-28T16:00:00Z', () => expect(isWithinSendWindow(RC)).toBe(true));
+    // Wed Dec 23, 3:00 PM CT: the day before is not blocked.
+    atUtc('2026-12-23T21:00:00Z', () => expect(isWithinSendWindow(RC)).toBe(true));
+  });
+
+  it('uses the campaign day, not the UTC day', () => {
+    // Thu Dec 31 2026 at 11:30 PM CT is already Jan 1 in UTC; the CT date (Dec 31) decides.
+    expect(isNoSendDate(RC, new Date('2027-01-01T05:30:00Z'))).toBe(true);
+    // Wed Dec 23 at 7 PM CT is Dec 24 in UTC, but Dec 23 in CT: not a no-send date.
+    expect(isNoSendDate(RC, new Date('2026-12-24T01:00:00Z'))).toBe(false);
+  });
+
+  it('missing, empty or malformed lists change nothing', () => {
+    const at = new Date('2026-12-25T16:00:00Z');
+    expect(isNoSendDate({}, at)).toBe(false);
+    expect(isNoSendDate({ no_send_dates: [] }, at)).toBe(false);
+    expect(isNoSendDate({ no_send_dates: 'x' }, at)).toBe(false);
+    expect(isNoSendDate({ no_send_dates: [42, null, '12/25/2026'] }, at)).toBe(false);
+    expect(isNoSendDate({ send_timezone: 'Not/AZone', no_send_dates: ['2026-12-25'] }, at)).toBe(false);
+    // A campaign without the setting still sends on Dec 25 if it is in its window (unchanged behavior).
+    atUtc('2026-12-25T16:00:00Z', () => expect(isWithinSendWindow({ ...RC, no_send_dates: undefined })).toBe(true));
+  });
+
+  it('idempotent: asking twice gives the same answer', () => {
+    const at = new Date('2026-12-25T16:00:00Z');
+    expect(isNoSendDate(RC, at)).toBe(isNoSendDate(RC, at));
   });
 });

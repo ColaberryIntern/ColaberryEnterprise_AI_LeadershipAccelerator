@@ -41,6 +41,16 @@ export const WEEKLY_LIVE_RECAP_DDL: readonly string[] = [
      source VARCHAR(32) NOT NULL DEFAULT 'recap_link',
      created_at TIMESTAMPTZ DEFAULT NOW()
    )`,
+  // weekly_live_recap_nudges (WL1.4, Ali 2026-12-10): one row per class per day the nightly nudge
+  // chased it. That row is both the history the chase rules read and the idempotency key, so a
+  // restart, a double cron tick or a manual rerun on the same day sends nothing further. See
+  // services/weeklyLive/recap/recapNudgeRules.ts.
+  `CREATE TABLE IF NOT EXISTS weekly_live_recap_nudges (
+     session_id UUID NOT NULL REFERENCES live_sessions(id),
+     nudge_date DATE NOT NULL,
+     created_at TIMESTAMPTZ DEFAULT NOW(),
+     PRIMARY KEY (session_id, nudge_date)
+   )`,
 ];
 
 export async function ensureWeeklyLiveRecapSchema(): Promise<void> {

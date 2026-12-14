@@ -113,6 +113,7 @@ describeIfDb('recordContactActivity against real Postgres', () => {
          last_call_reached BOOLEAN,
          last_call_outcome VARCHAR(32),
          last_call_caller VARCHAR(16),
+         last_human_reached_at TIMESTAMPTZ,
          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
        )`,
     ));
@@ -126,19 +127,38 @@ describeIfDb('recordContactActivity against real Postgres', () => {
     await sequelize.query('TRUNCATE explorer_journey_profiles, leads RESTART IDENTITY');
   });
 
-  /** Seed one lead and the profile attached to it. Returns the profile's enrollment id. */
-  async function seed(ghlContactId: string | null, lastContactedAt: string | null): Promise<string> {
+  /**
+   * Seed one lead and the profile attached to it. Returns the profile's enrollment id.
+   *
+   * `last_human_reached_at` defaults to the seeded timestamp because that is the state
+   * production is in after the boot backfill: a stored call with no fields is a legacy human
+   * call, so its pause column equals its timestamp. Seeding it NULL would describe a profile
+   * that cannot exist and make every replay look like a write.
+   */
+  async function seed(
+    ghlContactId: string | null,
+    lastContactedAt: string | null,
+    lastHumanReachedAt: string | null = lastContactedAt,
+  ): Promise<string> {
     const [lead] = await sequelize.query<{ id: number }>(
       'INSERT INTO leads (ghl_contact_id) VALUES (:g) RETURNING id',
       { type: QueryTypes.SELECT, replacements: { g: ghlContactId } },
     );
     const [profile] = await sequelize.query<{ enrollment_id: string }>(
-      `INSERT INTO explorer_journey_profiles (enrollment_id, lead_id, last_contacted_at)
-       VALUES (gen_random_uuid(), :leadId, :ts) RETURNING enrollment_id`,
-      { type: QueryTypes.SELECT, replacements: { leadId: lead.id, ts: lastContactedAt } },
+      `INSERT INTO explorer_journey_profiles (enrollment_id, lead_id, last_contacted_at, last_human_reached_at)
+       VALUES (gen_random_uuid(), :leadId, :ts, :human) RETURNING enrollment_id`,
+      { type: QueryTypes.SELECT, replacements: { leadId: lead.id, ts: lastContactedAt, human: lastHumanReachedAt } },
     );
     return profile.enrollment_id;
   }
+
+  const humanReachedAt = async (enrollmentId: string): Promise<string | null> => {
+    const [r] = await sequelize.query<{ t: Date | null }>(
+      'SELECT last_human_reached_at AS t FROM explorer_journey_profiles WHERE enrollment_id = :id',
+      { type: QueryTypes.SELECT, replacements: { id: enrollmentId } },
+    );
+    return r.t ? r.t.toISOString() : null;
+  };
 
   const readProfile = async (enrollmentId: string) => (await sequelize.query<{
     last_contacted_at: Date | null;
@@ -555,6 +575,147 @@ describeIfDb('recordContactActivity against real Postgres', () => {
       expect(after.last_call_outcome).toBe(first.last_call_outcome);
       expect(after.last_call_caller).toBe(first.last_call_caller);
       expect(after.last_call_reached).toBe(first.last_call_reached);
+    });
+  });
+
+  /**
+   * The pause rule (Kes, 2026-11-29): "pause your email only when reached is true and the
+   * caller is rose or taiwo. No-answers, voicemails and Cora's calls should not pause it."
+   * The seven-day suppression reads `last_human_reached_at`, so that column is the rule.
+   */
+  describe('the pause rule: only a reached call by Rose or Taiwo pauses outreach', () => {
+    const T = '2026-11-17T21:04:00Z';
+    const push = (extra: Record<string, unknown>, ts = T) =>
+      recordContactActivity([{ ghl_contact_id: 'C1', last_connected_call_at: ts, ...extra }], NOW);
+
+    it.each([
+      ['rose', true],
+      ['taiwo', true],
+    ])('a reached call by %s pauses', async (caller) => {
+      const e = await seed('C1', null);
+      await push({ reached: true, call_outcome: 'reached', caller });
+      expect(await humanReachedAt(e)).toBe(iso(T));
+    });
+
+    it("a reached call by Cora does NOT pause, though last_contacted_at still moves", async () => {
+      const e = await seed('C1', null);
+      const r = await push({ reached: true, call_outcome: 'reached', caller: 'cora_ai' });
+      expect(r.written).toBe(1);
+      expect((await readProfile(e)).last_contacted_at?.toISOString()).toBe(iso(T));
+      expect(await humanReachedAt(e)).toBeNull();
+    });
+
+    it('a no-answer by Rose does NOT pause', async () => {
+      const e = await seed('C1', null);
+      await push({ reached: false, call_outcome: 'no_answer', caller: 'rose' });
+      expect(await humanReachedAt(e)).toBeNull();
+    });
+
+    it('a call that names Rose but does not say it connected does NOT pause', async () => {
+      // Kes's rule needs reached to be TRUE. Only an all-silent legacy row gets the benefit.
+      const e = await seed('C1', null);
+      await push({ caller: 'rose' });
+      expect(await humanReachedAt(e)).toBeNull();
+    });
+
+    it('a legacy row with no fields at all still pauses, as every pre-T207 row did', async () => {
+      const e = await seed('C1', null);
+      await push({});
+      expect(await humanReachedAt(e)).toBe(iso(T));
+    });
+
+    it('a LATER Cora call does not erase an earlier human pause', async () => {
+      // The reason the pause has its own column: the call fields are latest-value only.
+      const e = await seed('C1', null);
+      await push({ reached: true, call_outcome: 'reached', caller: 'rose' }, '2026-11-15T15:00:00Z');
+      await push({ reached: true, call_outcome: 'reached', caller: 'cora_ai' }, '2026-11-17T15:00:00Z');
+      const p = await readProfile(e);
+      expect(p.last_call_caller).toBe('cora_ai');
+      expect(await humanReachedAt(e)).toBe(iso('2026-11-15T15:00:00Z'));
+    });
+
+    it('an OLDER human call cannot drag the pause backwards', async () => {
+      const e = await seed('C1', null);
+      await push({ reached: true, caller: 'taiwo' }, '2026-11-17T15:00:00Z');
+      await push({ reached: true, caller: 'rose' }, '2026-11-10T15:00:00Z');
+      expect(await humanReachedAt(e)).toBe(iso('2026-11-17T15:00:00Z'));
+    });
+
+    it('takes the newest PAUSING row in a batch, even when a newer Cora row wins the call fields', async () => {
+      const e = await seed('C1', null);
+      await recordContactActivity([
+        { ghl_contact_id: 'C1', last_connected_call_at: '2026-11-16T15:00:00Z', reached: true, caller: 'rose' },
+        { ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T15:00:00Z', reached: true, caller: 'cora_ai' },
+      ], NOW);
+      expect((await readProfile(e)).last_call_caller).toBe('cora_ai');
+      expect(await humanReachedAt(e)).toBe(iso('2026-11-16T15:00:00Z'));
+    });
+
+    it('a re-push that adds the caller to a stored reached call pauses it (the enrichment path)', async () => {
+      // Kes rolled the fields out one at a time: `reached` stored first, `caller` not yet, so the
+      // stored call does not pause. The re-push naming Rose is what completes the rule.
+      const e = await seed('C1', T, null);
+      await sequelize.query(
+        'UPDATE explorer_journey_profiles SET last_call_reached = true WHERE enrollment_id = :id',
+        { replacements: { id: e } },
+      );
+      const r = await push({ reached: true, caller: 'rose' });
+      expect(r.enriched).toBe(1);
+      expect(await humanReachedAt(e)).toBe(iso(T));
+    });
+
+    it('a replay writes nothing: same pause, untouched updated_at', async () => {
+      const e = await seed('C1', null);
+      await push({ reached: true, caller: 'rose' });
+      const before = (await readProfile(e)).updated_at.toISOString();
+      await push({ reached: true, caller: 'rose' });
+      expect(await humanReachedAt(e)).toBe(iso(T));
+      expect((await readProfile(e)).updated_at.toISOString()).toBe(before);
+    });
+
+    describe('the boot backfill (BACKFILL_LAST_HUMAN_REACHED_SQL)', () => {
+      let backfill: string;
+      beforeAll(async () => {
+        ({ BACKFILL_LAST_HUMAN_REACHED_SQL: backfill } = await import('../explorerHumanContactRule'));
+      });
+
+      const storeCall = async (fields: { reached: boolean | null; outcome: string | null; caller: string | null }) => {
+        const e = await seed('C1', T, null);
+        await sequelize.query(
+          `UPDATE explorer_journey_profiles
+              SET last_call_reached = :reached, last_call_outcome = :outcome, last_call_caller = :caller
+            WHERE enrollment_id = :id`,
+          { replacements: { id: e, ...fields } },
+        );
+        return e;
+      };
+
+      it('fills a stored reached Rose call and a stored legacy call', async () => {
+        const rose = await storeCall({ reached: true, outcome: 'reached', caller: 'rose' });
+        const legacy = await storeCall({ reached: null, outcome: null, caller: null });
+        await explain('backfill', () => sequelize.query(backfill));
+        expect(await humanReachedAt(rose)).toBe(iso(T));
+        expect(await humanReachedAt(legacy)).toBe(iso(T));
+      });
+
+      it('leaves a stored Cora call and a stored no-answer empty', async () => {
+        const cora = await storeCall({ reached: true, outcome: 'reached', caller: 'cora_ai' });
+        const noAnswer = await storeCall({ reached: false, outcome: 'no_answer', caller: 'rose' });
+        await explain('backfill', () => sequelize.query(backfill));
+        expect(await humanReachedAt(cora)).toBeNull();
+        expect(await humanReachedAt(noAnswer)).toBeNull();
+      });
+
+      it('is idempotent and never overwrites a value already set', async () => {
+        const e = await storeCall({ reached: true, outcome: 'reached', caller: 'rose' });
+        await sequelize.query(
+          "UPDATE explorer_journey_profiles SET last_human_reached_at = '2026-11-01T00:00:00Z' WHERE enrollment_id = :id",
+          { replacements: { id: e } },
+        );
+        await explain('backfill', () => sequelize.query(backfill));
+        await explain('backfill again', () => sequelize.query(backfill));
+        expect(await humanReachedAt(e)).toBe(iso('2026-11-01T00:00:00Z'));
+      });
     });
   });
 });

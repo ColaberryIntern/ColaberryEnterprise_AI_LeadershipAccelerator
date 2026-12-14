@@ -5,7 +5,7 @@ import { TYPE_CARDS } from './logic/anchorOptions';
 
 /**
  * Career Prep v27 (CP3.3): "Add an interview" (company, role, type, date and time in Central, job
- * description) and "Create one for me" (the role; the type was picked from Cora's cards). The date is
+ * description) and "Practice now" (the role, optionally the company and a pasted job posting; no date; the type was picked from Cora's cards). The date is
  * entered in Central and sent as UTC ISO. The server validates everything again.
  */
 /** "2026-11-19T14:00" typed in Central -> the UTC ISO instant. Handles CST and CDT. */
@@ -31,17 +31,26 @@ export function InterviewForm({ form, busy, onSubmit, onCancel }: { form: Exclud
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!role.trim() || (form.mode === 'add' && !company.trim())) { setProblem('Fill in the company and the role.'); return; }
-    if (form.mode === 'practice') { onSubmit({ mode: 'practice', role: role.trim(), type: form.type }); return; }
+    if (!role.trim() || (form.mode === 'add' && !company.trim())) { setProblem(form.mode === 'add' ? 'Fill in the company and the role.' : 'Fill in the role.'); return; }
+    if (form.mode === 'practice') {
+      onSubmit({ mode: 'practice', role: role.trim(), type: form.type, ...(company.trim() ? { company: company.trim() } : {}), ...(jd.trim() ? { jdText: jd.trim() } : {}) });
+      return;
+    }
     const startsAt = when ? centralLocalToIso(when) : null;
     if (when && !startsAt) { setProblem('That date and time does not exist in Central time.'); return; }
     onSubmit({ mode: 'add', company: company.trim(), role: role.trim(), type, startsAt, ...(jd.trim() ? { jdText: jd.trim() } : {}) });
   };
 
   return (
-    <form className="cp-form" onSubmit={submit} aria-label={form.mode === 'add' ? 'Add an interview' : 'Create a practice interview'} data-testid="cp-form">
+    <form className="cp-form" onSubmit={submit} aria-label={form.mode === 'add' ? 'Add an interview' : 'Practice now'} data-testid="cp-form">
       {form.mode === 'add' && <label>Company<input value={company} onChange={(e) => setCompany(e.target.value)} maxLength={120} required /></label>}
       <label>Role<input value={role} onChange={(e) => setRole(e.target.value)} maxLength={120} required /></label>
+      {form.mode === 'practice' && (
+        <>
+          <label>Company (optional)<input value={company} onChange={(e) => setCompany(e.target.value)} maxLength={120} /></label>
+          <label>Job posting (optional)<textarea rows={6} maxLength={20000} value={jd} onChange={(e) => setJd(e.target.value)} placeholder="Paste the job posting. Your practice questions will come from it." /></label>
+        </>
+      )}
       {form.mode === 'add' && (
         <>
           <label>Interview type
@@ -55,7 +64,7 @@ export function InterviewForm({ form, busy, onSubmit, onCancel }: { form: Exclud
       )}
       {problem && <p role="alert" className="cp-form-problem">{problem}</p>}
       <div className="cp-form-actions">
-        <button type="submit" className="cp-send" disabled={busy}>{form.mode === 'add' ? 'Save interview' : 'Create practice interview'}</button>
+        <button type="submit" className="cp-send" disabled={busy}>{form.mode === 'add' ? 'Save interview' : 'Start practicing'}</button>
         <button type="button" className="cp-chip" onClick={onCancel} disabled={busy}>Cancel</button>
       </div>
     </form>

@@ -50,3 +50,18 @@ it('idempotent: the same cards and rows give the same answer twice, and the inpu
   expect(two).toEqual(one);
   expect(cards).toEqual([card(A), card(B)]);
 });
+
+// CC-20261211-7558: the card's "No update" also sees Basecamp (the feed's cached copy, never a Basecamp call on the poll).
+it('a contract with a Basecamp comment since the platform went quiet is not flagged; others still are', async () => {
+  const read = async () => [row(A, { lastActivityAt: '2026-12-04T20:00:00.000Z' }), row(B, { lastActivityAt: '2026-12-04T20:00:00.000Z' })];
+  const bcAt = jest.fn((id: string) => (id === A ? '2026-12-08T15:00:00.000Z' : null));
+  const out = await withProgressFlags([card(A), card(B)], TUE, read, () => undefined, bcAt);
+  expect(out.map((c) => c.progress?.noUpdateSince)).toEqual([null, '2026-12-04T20:00:00.000Z']);
+});
+
+it('a Basecamp peek that throws is ignored and warned once per card; the platform flags stand', async () => {
+  const warn = jest.fn();
+  const out = await withProgressFlags([card(A)], TUE, async () => [row(A, { lastActivityAt: '2026-12-04T20:00:00.000Z' })], warn, () => { throw new Error('cache'); });
+  expect(out[0].progress?.noUpdateSince).toBe('2026-12-04T20:00:00.000Z');
+  expect(warn).toHaveBeenCalledWith('gov_bc_activity_peek_failed', expect.any(Error));
+});

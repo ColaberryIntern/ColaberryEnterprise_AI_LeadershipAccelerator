@@ -21,6 +21,7 @@ import contentMediaRoutes from './admin/contentMediaRoutes';
 import contentLibraryRoutes from './admin/contentLibraryRoutes';
 import linkedInConnectRoutes from './admin/linkedInConnectRoutes';
 import marketingConnectRoutes from './admin/marketingConnectRoutes';
+import { mountBrandContent } from './admin/brandContentMount';
 import caseStudyAdminRoutes from './admin/caseStudyAdminRoutes';
 import caseStudyStudioRoutes from './admin/caseStudyStudioRoutes';
 import caseStudyMetricRoutes from './admin/caseStudyMetricRoutes';
@@ -146,6 +147,9 @@ import serviceProposalRoutes from './admin/serviceProposalRoutes';
 import serviceGapRoutes from './admin/serviceGapRoutes';
 import caseStudyFinderRoutes from './admin/caseStudyFinderRoutes';
 import serviceEvidenceSummaryRoutes from './admin/serviceEvidenceSummaryRoutes';
+// What Colaberry SELLS, as opposed to what it CAN DO. Its own router for the same reason as the two above:
+// factoryRoutes.ts is past the 500-line ceiling. Route prefixes stay under /api/admin/factory/.
+import commercialOfferRoutes from './admin/commercialOfferRoutes';
 // The flow diagram and the delivery stories: the two stages built on a settled decomposition that
 // nothing called until L10.9. Its own router for the same reason as the line above.
 import factoryDownstreamRoutes from './admin/factoryDownstreamRoutes';
@@ -196,6 +200,10 @@ router.use(contentMediaRoutes);
 router.use(contentLibraryRoutes);
 router.use(linkedInConnectRoutes);
 router.use(marketingConnectRoutes);
+// Brand Content Engine (BE1.4): mounted only while BRAND_CONTENT_ENGINE_ENABLED is on. Must stay ABOVE the
+// routers with a bare router.use(requireAdmin) (adminIntelligenceMounts, ticket, preview, alert routes), so an
+// unmounted path answers 404 with a session and 401 without. Pinned by brandContentProgramRoutes.test.ts.
+mountBrandContent(router);
 // Case Study OS admin surface. Every path is fully qualified
 // (/api/admin/case-studies/...) and carries requireAdmin per route, so its
 // position among the sibling sub-routers is not load-bearing — but it MUST stay
@@ -454,6 +462,11 @@ router.use(caseStudyFinderRoutes);
 // Read-only evidence summary feed for Our Services (Services Upgrade SV2). Under /api/admin/factory -> 'program';
 // the route also carries requireSection('program').
 router.use(serviceEvidenceSummaryRoutes);
+// The commercial offer catalog (/api/admin/factory/offers*). Under /api/admin/factory, so mgmtSectionGate's
+// existing prefix row maps it to 'program'; every route also carries requireSection('program') itself.
+// This mount is what makes a price enterable at all: the offers table was created empty in the previous
+// change and nothing could fill it, so every agreed figure lived in a local document.
+router.use(commercialOfferRoutes);
 // Nested under /api/admin/factory/contract/:id/, so mgmtSectionGate's existing
 // '/api/admin/factory' -> 'program' PREFIX row already covers these too.
 router.use(factoryDownstreamRoutes);

@@ -7,7 +7,7 @@ import type { ServicePage } from '../../config/v2ServicePages';
  *
  *   Build  a mock custom application (an operations hub triaging exceptions),
  *   Guide  a workflow running across the systems a company already has, plus the
- *          twelve-month strip (training up front, guided building throughout),
+ *          six-month strip (was twelve until 2026-12-13) (training up front, guided building throughout),
  *   Train  the assigned Forward Deployed Engineer.
  *
  * All three are labelled illustrative in their own copy and carry no figures. They are
@@ -77,9 +77,9 @@ function GuideFlow(): React.ReactElement {
           have.
         </p>
       </div>
-      <div className="cbv2-months5" aria-label="Twelve-month cohort: training up front, guided building throughout">
-        {Array.from({ length: 12 }, (_, i) => (
-          <i key={i} className={i < 3 ? 'is-t' : 'is-b'}>
+      <div className="cbv2-months5" aria-label="Six-month cohort: training up front, guided building throughout" style={{ gridTemplateColumns: 'repeat(6, 1fr)' }}>
+        {Array.from({ length: 6 }, (_, i) => (
+          <i key={i} className={i < 2 ? 'is-t' : 'is-b'}>
             M{i + 1}
           </i>
         ))}

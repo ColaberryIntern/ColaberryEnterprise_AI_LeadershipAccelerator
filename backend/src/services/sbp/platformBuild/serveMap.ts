@@ -11,6 +11,7 @@
  *                                     so progress the portal shows and the page shows never differ
  *   <base>/demo/                      the Connected Demo engine (shipped with the platform)
  *   <base>/demo/demo-spec.json        the demo's spec (stored artifact)
+ *   <base>/product-demo/              the product demo, one self-contained page (stored artifact)
  *   <base>/__platform/storage-shim.js an in-memory storage fallback, see below
  *
  * ## Why everything is served sandboxed
@@ -33,6 +34,7 @@ export type ServeTarget =
   | { kind: 'live'; path: string }
   | { kind: 'demo_engine' }
   | { kind: 'demo_spec' }
+  | { kind: 'product_demo' }
   | { kind: 'shim' }
   | { kind: 'redirect'; to: string };
 
@@ -55,6 +57,8 @@ export function resolveServePath(rest: string): ServeTarget | null {
   if (rest === 'demo') return { kind: 'redirect', to: 'demo/' };
   if (rest === 'demo/' || rest === 'demo/index.html') return { kind: 'demo_engine' };
   if (rest === 'demo/demo-spec.json') return { kind: 'demo_spec' };
+  if (rest === 'product-demo') return { kind: 'redirect', to: 'product-demo/' };
+  if (rest === 'product-demo/' || rest === 'product-demo/index.html') return { kind: 'product_demo' };
   if (rest === SHIM_PATH) return { kind: 'shim' };
   if (LIVE_FILES.has(rest) || LIVE_ENRICHMENT.test(rest)) return { kind: 'live', path: rest };
   if (CC_FILE.test(rest) && !rest.split('/').some((s) => s.startsWith('.'))) return { kind: 'cc_file', path: rest };

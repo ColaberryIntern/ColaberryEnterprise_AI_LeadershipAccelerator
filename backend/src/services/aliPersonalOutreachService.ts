@@ -10,6 +10,7 @@ import { env } from '../config/env';
 import { Campaign } from '../models';
 import { enrollLeadsInCampaign } from './campaignService';
 import { redactForLogs } from '../utils/piiRedaction';
+import { ALI_IDENTITY } from '../config/aliSignature';
 
 const MAX_ENROLL_PER_DAY = 50;
 /** Exported (Phase 5 T505) so the journey's setup script finds the SAME row this cron does, by the same name and type. */
@@ -23,14 +24,26 @@ export const CAMPAIGN_TYPE = 'executive_outreach';
  * extra buttons hurt inbox placement, draw security-scanner clicks and compete with the one ask.
  * The site and address are deliberately NOT <a> links (no extra tracked links). The postal address
  * must stay: this is the only place these emails carry it (CAN-SPAM).
+ *
+ * The name, title, company, email and site are READ from config/aliSignature.ts rather than
+ * typed here. Until 2026-12-11 this block wrote its own title, and it read "Managing Director
+ * | Forward Deployed Engineer" with no AI in it, against the program rename of 2026-11-17. It
+ * was the last surface still carrying that wording, and it survived two passes of the ratchet
+ * because the ratchet's matcher only knew the two titles that contain "AI". Reading the title
+ * instead of repeating it is what stops it drifting again.
+ *
+ * The tagline line and the postal address stay local, deliberately. The canonical variants
+ * carry three tagline lines and no address, which is right for a letter and wrong here: this
+ * is commercial mail, so it needs the address (CAN-SPAM), and cold email needs one short line
+ * of positioning rather than three of marketing.
  */
 export const ALI_SIGNATURE = `
 <br><br>
 --<br>
-Ali Muwwakkil<br>
-Managing Director | Forward Deployed Engineer<br>
-Colaberry Inc. &middot; We Build AI Systems. We Build AI Talent.<br>
-ali@colaberry.com &middot; enterprise.colaberry.ai<br>
+${ALI_IDENTITY.name}<br>
+${ALI_IDENTITY.title}<br>
+${ALI_IDENTITY.company} &middot; We Build AI Systems. We Build AI Talent.<br>
+${ALI_IDENTITY.email} &middot; ${ALI_IDENTITY.site}<br>
 200 Chisholm Place, Suite 200, Plano, TX 75075`;
 
 /**

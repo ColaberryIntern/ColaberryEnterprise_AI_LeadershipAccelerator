@@ -27,25 +27,11 @@ import { Schedule } from './buildSchedule';
 import { COMMAND_CENTER_STORY_ID } from './commandCenterStory';
 import { commandCenterTaskColumns } from './commandCenterTaskColumns';
 import { CONNECTED_DEMO_STORY_ID, connectedDemoTaskColumns } from './connectedDemoStory';
+import { PRODUCT_DEMO_STORY_ID, productDemoTaskColumns } from './productDemoStory';
 import { proposalReadinessTaskColumns, proposalChainHeadBlockedBy } from './proposalReadinessStories';
+import { nextWorkingDay } from './nextWorkingDay';
+import { materializeLegacySurfaceRows } from './legacySurfaceRows';
 
-/**
- * One working day after `from`, skipping Saturday and Sunday.
- *
- * STORY-900 is due the day after STORY-000, which is due on `buildStart`. Sliding over a weekend
- * matters: a demo that falls due on a Saturday reads as already late by Monday morning, and the
- * overdue count on a student's board is the first thing they see.
- *
- * UTC throughout, like every other date computation in this pipeline, so the result does not
- * depend on the timezone of the machine that materialized the board.
- */
-function nextWorkingDay(from: Date): Date {
-  const d = new Date(from.getTime() + 86_400_000);
-  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) {
-    d.setUTCDate(d.getUTCDate() + 1);
-  }
-  return d;
-}
 
 export interface MaterializeResult {
   lists: number;
@@ -153,6 +139,18 @@ export async function materializePlanAsTasks(
      * OMITTED MEANS OFF, so every existing caller creates exactly the rows it creates today.
      */
     connectedDemo?: boolean;
+    /** Whether STORY-950, the product demo, goes on the board. Omitted means no. */
+    productDemo?: boolean;
+    /**
+     * ONE STORY-000 row covering all three surfaces, instead of three rows.
+     *
+     * When true, the STORY-900 and STORY-950 blocks below create nothing. Rows
+     * that ALREADY exist for those stories are not touched, not updated and not
+     * deleted - 10 projects carry a STORY-900 row today and 4 of them are
+     * complete, and a student does not lose finished work because the shape of
+     * new builds changed. They simply stop being revisited.
+     */
+    threeSurfaces?: boolean;
     /**
      * Materialize the P1-P8 proposal ladder into the R1 (Proposal) release. Gov-only.
      *
@@ -210,7 +208,10 @@ export async function materializePlanAsTasks(
         // into exactly that state — see commandCenterTaskColumns.ts. Keeping
         // both writers constructing from this object is what makes the two
         // columns physically inseparable.
-        const cc = commandCenterTaskColumns(plan, ctx.schedule ?? null, { projectId });
+        const cc = commandCenterTaskColumns(plan, ctx.schedule ?? null, {
+          projectId,
+          threeSurfaces: ctx.threeSurfaces === true,
+        });
         const ccAttrs = {
           project_id: projectId, task_list_id: list.id, story_id: cc.story_id,
           title: cc.title, description: cc.title,
@@ -239,50 +240,18 @@ export async function materializePlanAsTasks(
         result.tasks += 1;
       }
 
-      /*
-       * STORY-900, the Connected Demo. Same release, immediately after STORY-000.
-       *
-       * `blocked_by: [COMMAND_CENTER_STORY_ID]` is the dependency made visible on the board,
-       * not just described in a prompt. The demo's sample data takes its shape from
-       * `command-center/data-model.json`, which STORY-000 authors; a student who starts here
-       * first has nothing to build against and the platform-side generator refuses for the
-       * same reason.
-       *
-       * `build` and `acceptance` come from ONE call, for the reason spelled out above the
-       * Command Center row: splitting them is what put 19 of 20 live builds three versions
-       * behind on their criteria.
-       */
-      if (rel.key === ordered[0].key && ctx.connectedDemo === true) {
-        const demo = connectedDemoTaskColumns(plan);
-        const demoAttrs = {
-          project_id: projectId, task_list_id: list.id, story_id: demo.story_id,
-          title: demo.title, description: demo.title,
-          narrative: demo.narrative,
-          status: 'not_started', position: taskPos, release_key: rel.key,
-          acceptance: demo.acceptance, fulfills: [],
-          build: demo.build,
-          blocked_by: ctx.setupRetired === true ? null : [COMMAND_CENTER_STORY_ID],
-          // One working day after the Command Center, which is due on buildStart. Null when
-          // there is no schedule, exactly as every other row behaves without one.
-          due_on: ctx.schedule?.buildStart ? nextWorkingDay(ctx.schedule.buildStart) : null,
-        };
-        taskPos += 1;
-        const [demoRow, demoCreated] = await StudentTask.findOrCreate({
-          where: { project_id: projectId, story_id: CONNECTED_DEMO_STORY_ID },
-          defaults: { ...demoAttrs, due_baseline_on: demoAttrs.due_on } as any,
-          transaction: t,
+      // STORY-900 and STORY-950 as their own board rows. Extracted to
+      // legacySurfaceRows.ts: this file sat at 530 lines against a 500-line
+      // hard ceiling, and these are the rows a three-surface build no longer
+      // creates, so they are the coherent piece to lift.
+      {
+        const legacy = await materializeLegacySurfaceRows({
+          plan, ctx, projectId, listId: list.id, transaction: t, startPos: taskPos,
+          isFirstRelease: rel.key === ordered[0].key, releaseKey: rel.key,
         });
-        if (!demoCreated) {
-          // The same keep-complete rule. A re-materialize must never un-finish work somebody
-          // has already done and been credited for.
-          const keepComplete = demoRow.status === 'complete';
-          if (keepComplete) result.preservedComplete += 1;
-          await demoRow.update(
-            { ...demoAttrs, status: keepComplete ? 'complete' : demoRow.status } as any,
-            { transaction: t },
-          );
-        }
-        result.tasks += 1;
+        taskPos = legacy.nextPos;
+        result.tasks += legacy.tasks;
+        result.preservedComplete += legacy.preservedComplete;
       }
 
       // M3: the P1-P8 proposal ladder fills R1 (the Proposal release, the second release of the gov

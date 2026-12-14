@@ -13,13 +13,23 @@
  * before the ticket's creation are skipped, and the first gov sync records the current stage silently (`html: null`).
  */
 import { isPriority } from './boardGovBrief';
+import { dayLabel, needsOwner, ownerDueOn } from './requestOwner';
 
 export interface SyncEvent {
   key: string;
   /** Null: record the key without posting (a baseline). */
   html: string | null;
+  /** Record this key (with no post) only once the ticket's to-do is completed; until then it is checked every run. */
+  whenCompleted?: boolean;
   /** Complete the ticket's to-do after the post (a declined request). */
   complete?: boolean;
+  /**
+   * Make this person the ticket's one owner, due on this day, BEFORE the post (an approved change request,
+   * CC-20261212-knae). A completed to-do is left alone and the post is skipped.
+   */
+  assign?: { email: string; dueOn: string; followerEmail: string | null;
+    /** Posted INSTEAD (key kept, no retry loop) when the owner is not a person in the Basecamp project. */
+    unassignableHtml: string };
   at: string;
 }
 
@@ -38,6 +48,8 @@ export interface RequestSnapshot {
   messages: MessageLike[];
   /** Approved tools only: the scaffold + Claude Code prompt (toolBuildHandoff), whatever screen approved it. */
   scaffoldHtml: string | null;
+  /** The requester, kept as a follower when the approver becomes the ticket's owner. Optional for older callers. */
+  requestedBy?: string | null;
 }
 
 /** `ask`: the need's own ask when the gap carries one (stricter pricing check than the gap's question alone). */
@@ -58,8 +70,22 @@ function decisionHtml(d: DecisionLike, who: string): string | null {
   }
 }
 
-/** Pure. The events for one intern request, for a ticket created at `ticketCreatedAt`. */
-export function requestEvents(s: RequestSnapshot, ticketCreatedAt: string, nameOf: (id: string) => string): SyncEvent[] {
+/** Pure. The owner comment: who does it, by when, and who is following. */
+function ownerHtml(owner: string, dueOn: string, requester: string): string {
+  const who = esc(owner);
+  return `<p><strong>Owner: ${who}</strong>, due ${esc(dayLabel(dueOn))}. ${who} does this change from the Tab Board and posts progress here.`
+    + `${requester ? ` ${esc(requester)} follows this ticket and will see each update.` : ''}</p>`;
+}
+
+/**
+ * Pure. The events for one intern request, for a ticket created at `ticketCreatedAt`. `now` dates a new owner's due day.
+ *
+ * `owner` (CC-20261212-knae) is emitted for every approved CHANGE request, INCLUDING one approved before its ticket opened
+ * and one approved before this rule shipped: an approved request with nobody named is exactly the gap being closed, so the
+ * backlog gets owners too. Its due date counts from `now`, never from an old approval (a due date in the past helps
+ * nobody). The key is claimed once, so a later run never re-dates it.
+ */
+export function requestEvents(s: RequestSnapshot, ticketCreatedAt: string, nameOf: (id: string) => string, now: Date = new Date()): SyncEvent[] {
   const after = (at: string) => Date.parse(at) > Date.parse(ticketCreatedAt);
   const out: SyncEvent[] = [];
   for (const d of s.decisions) {
@@ -73,6 +99,16 @@ export function requestEvents(s: RequestSnapshot, ticketCreatedAt: string, nameO
     out.push({ key: 'approved', html: `<p><strong>Approved</strong> by ${esc(nameOf(s.decidedBy ?? ''))}. Work it on this ticket.</p>`, at: s.decidedAt });
   }
   if (s.kind === 'tool' && s.status === 'approved' && s.scaffoldHtml) out.push({ key: 'scaffold', html: s.scaffoldHtml, at: '9999-01-01T00:00:00Z' });
+  if (needsOwner(s.kind, s.status, s.decidedBy)) {
+    const dueOn = ownerDueOn(now);
+    const requester = s.requestedBy ? nameOf(s.requestedBy) : '';
+    // Same instant as the `approved` note and a later key ('owner' > 'approved'), so the ticket reads in that order.
+    out.push({ key: 'owner', html: ownerHtml(nameOf(s.decidedBy ?? ''), dueOn, requester),
+      assign: { email: s.decidedBy ?? '', dueOn, followerEmail: s.requestedBy ?? null,
+        unassignableHtml: `<p><strong>No owner assigned:</strong> ${esc(nameOf(s.decidedBy ?? ''))} approved this but is not a person in this Basecamp project, so the ticket could not be assigned to them. Assign it by hand.</p>` }, at: s.decidedAt ?? '9999-01-01T00:00:00Z' });
+    // Recorded silently once the to-do is finished, so the board stops showing an owner and a due date for done work.
+    out.push({ key: 'owner:closed', html: null, whenCompleted: true, at: s.decidedAt ?? '9999-01-01T00:00:00Z' });
+  }
   out.sort((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key));
   if (s.status === 'declined') {
     const deny = [...s.decisions].reverse().find((d) => d.verb === 'deny');

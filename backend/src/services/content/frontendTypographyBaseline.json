@@ -714,6 +714,7 @@
     "frontend/src/components/portal/lesson/ReflectionQuestions.tsx": 1,
     "frontend/src/components/portal/livePulse.ts": 4,
     "frontend/src/components/publicV2/Claim.tsx": 1,
+    "frontend/src/components/publicV2/DepartmentMap.tsx": 32,
     "frontend/src/components/timeline/BuildArtifactsRender.tsx": 3,
     "frontend/src/components/timeline/ClassroomNextStepHero.tsx": 2,
     "frontend/src/components/timeline/CommunityThreadPanel.tsx": 5,
@@ -724,6 +725,7 @@
     "frontend/src/components/timeline/SkillsJarPanel.tsx": 5,
     "frontend/src/components/timeline/cardDocs.ts": 1,
     "frontend/src/config/caseStudySurfaces.ts": 1,
+    "frontend/src/config/v2Pricing.ts": 10,
     "frontend/src/pages/AIArchitectLandingPage.tsx": 7,
     "frontend/src/pages/AIPilotLandingPage.tsx": 2,
     "frontend/src/pages/AIPilotVerticalPage.tsx": 2,
@@ -786,6 +788,13 @@
     "frontend/src/pages/portal/today/PortalShell.tsx": 1,
     "frontend/src/pages/portal/today/TodayCommandBand.tsx": 3,
     "frontend/src/pages/portal/today/TodayNextStepBanner.tsx": 1,
-    "frontend/src/pages/portal/today/TodayNextStepCondensed.tsx": 1
+    "frontend/src/pages/portal/today/TodayNextStepCondensed.tsx": 1,
+    "frontend/src/pages/publicV2/BuildLadder.tsx": 4,
+    "frontend/src/pages/publicV2/FundingPicture.tsx": 9,
+    "frontend/src/pages/publicV2/GrowthSections.tsx": 8,
+    "frontend/src/pages/publicV2/HowItWorksV2.tsx": 2,
+    "frontend/src/pages/publicV2/TwoWaysToGrow.tsx": 10,
+    "frontend/src/pages/publicV2/demoPilotModel.ts": 5,
+    "frontend/src/pages/publicV2/fundingModel.ts": 11
   }
 }

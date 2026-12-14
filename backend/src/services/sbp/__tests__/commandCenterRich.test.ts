@@ -14,7 +14,8 @@
  *   - `.nojekyll` ships, so a Pages-hosted Command Center can read its data;
  *   - the smaller contradictions the run found are gone.
  */
-import { commandCenterPrompt, commandCenterStoryDoc } from '../commandCenterStory';
+import { commandCenterPrompt } from '../commandCenterStory';
+import { commandCenterStoryDoc } from '../story000Document';
 import { commandCenterTabSections } from '../commandCenterTabs';
 import { understandingFor, handoffsFor, artifactsFor } from '../planDocumentInsights';
 import { renderDocs, isAllowedPath, manifestPaths } from '../renderDocs';

@@ -113,3 +113,57 @@ export async function brandForLead(leadId: number): Promise<BrandForLead> {
 
   return { status: 'brand', slug: first.slug, brandId: first.brand_id, multiBrand };
 }
+
+/**
+ * The first-touch brand for MANY leads in one query.
+ *
+ * WHY. `brandForLead` is one query per lead. The contact-link resolver answers a whole page of
+ * leads at once, so per-lead brand reads would make a 500-row admin list 500 queries the moment
+ * `ghl_brand_routes` stops being empty - a performance cliff that would arrive with a settings
+ * change rather than a deploy, which is the worst kind to debug.
+ *
+ * THE ORDERING IS THE SAME ORDERING, deliberately duplicated rather than approximated:
+ * `first_touch_at ASC NULLS LAST, created_at ASC, brand_id ASC`, taking row 1 per lead. If these
+ * two functions ever disagreed about which brand a lead belongs to, a link and a write would
+ * target different sub-accounts.
+ *
+ * FAILS THE SAME WAY TOO. A failed read returns `unreadable` for every id asked about, never an
+ * empty result, because "we could not read" must not be allowed to look like "has no brand".
+ *
+ * A lead with no context row is simply absent from the returned map, which the caller reads as
+ * `no_context`.
+ */
+export async function brandsForLeads(
+  leadIds: readonly number[],
+): Promise<{ status: 'ok'; brands: Map<number, string> } | { status: 'unreadable'; error: string }> {
+  const ids = [...new Set(leadIds.filter((n) => Number.isInteger(n) && n > 0))];
+  if (ids.length === 0) return { status: 'ok', brands: new Map() };
+
+  try {
+    const rows = await sequelize.query<{ lead_id: number; slug: string }>(
+      `SELECT lead_id, slug FROM (
+         SELECT c.lead_id AS lead_id, b.slug AS slug,
+                ROW_NUMBER() OVER (
+                  PARTITION BY c.lead_id
+                  ORDER BY c.first_touch_at ASC NULLS LAST, c.created_at ASC, c.brand_id ASC
+                ) AS rn
+           FROM lead_tenant_contexts c
+           JOIN brands b ON b.id = c.brand_id
+          WHERE c.lead_id IN (:ids)
+       ) ranked
+       WHERE rn = 1`,
+      { replacements: { ids }, type: QueryTypes.SELECT }
+    );
+    const brands = new Map<number, string>();
+    for (const r of rows) if (r.slug) brands.set(Number(r.lead_id), r.slug);
+    return { status: 'ok', brands };
+  } catch (error: any) {
+    const message = String(error?.message || 'brand context batch lookup failed');
+    console.error(JSON.stringify({
+      level: 'error', service: 'backend', event: 'brands_for_leads_failed',
+      outcome: 'failure', error_class: error?.constructor?.name ?? 'Error',
+      context: { lead_count: ids.length, message: message.slice(0, 200) },
+    }));
+    return { status: 'unreadable', error: message };
+  }
+}

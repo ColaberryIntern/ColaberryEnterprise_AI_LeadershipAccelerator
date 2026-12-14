@@ -692,10 +692,12 @@ describe('Service catalog routes — /api/admin/factory/services (program-gated,
   it('POST passes the five pricing fields through to the service', async () => {
     createServiceOffering.mockResolvedValue({ id: 's1', name: 'X', status: 'active', priceMin: 111, priceMax: 222 });
     const res = await request(app).post('/api/admin/factory/services').send({
-      name: 'X', priceMin: 111, priceMax: 222, priceUnit: 'project', typicalWeeks: 3, demoUrl: 'https://example.test/demo',
+      name: 'X', priceMin: 111, priceMax: 222, priceUnit: 'project', typicalWeeks: 3, demoUrl: 'https://example.test/demo', deposit: 444,
     });
     expect(res.status).toBe(201);
-    expect(createServiceOffering.mock.calls[0][0]).toMatchObject({ priceMin: 111, priceMax: 222, priceUnit: 'project', typicalWeeks: 3, demoUrl: 'https://example.test/demo' });
+    // C0.7: create lists the pricing fields one by one while patch spreads the body, so a field added to the
+    // Zod schema reaches patch and is dropped by create. `deposit` is asserted here for exactly that reason.
+    expect(createServiceOffering.mock.calls[0][0]).toMatchObject({ priceMin: 111, priceMax: 222, priceUnit: 'project', typicalWeeks: 3, demoUrl: 'https://example.test/demo', deposit: 444 });
   });
 
   it.each([
@@ -722,9 +724,9 @@ describe('Service catalog routes — /api/admin/factory/services (program-gated,
   it('PATCH accepts null to clear a pricing field (boundary: all null)', async () => {
     updateServiceOffering.mockResolvedValueOnce({ id: 's1', priceMin: null });
     const res = await request(app).patch(`/api/admin/factory/services/${UUIDV4}`)
-      .send({ priceMin: null, priceMax: null, priceUnit: null, typicalWeeks: null, demoUrl: null });
+      .send({ priceMin: null, priceMax: null, priceUnit: null, typicalWeeks: null, demoUrl: null, deposit: null });
     expect(res.status).toBe(200);
-    expect(updateServiceOffering.mock.calls[0][0].patch).toMatchObject({ priceMin: null, priceMax: null, priceUnit: null, typicalWeeks: null, demoUrl: null });
+    expect(updateServiceOffering.mock.calls[0][0].patch).toMatchObject({ priceMin: null, priceMax: null, priceUnit: null, typicalWeeks: null, demoUrl: null, deposit: null });
   });
 
   it('PATCH accepts a price of 0 (boundary)', async () => {

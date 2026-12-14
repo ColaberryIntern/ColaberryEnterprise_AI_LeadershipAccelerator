@@ -13,6 +13,8 @@ import {
   SERVICE_SHAPES,
   COMPARE_ROWS,
 } from '../../config/v2Pricing';
+import BuildLadder from './BuildLadder';
+import FundingPicture from './FundingPicture';
 import './pricingV2.css';
 
 /**
@@ -85,6 +87,7 @@ function PricingV2(): React.ReactElement {
                 <h3>{s.termsLabel}</h3>
                 {/* The shape of the deal, never a figure. Figures live in the ladder below. */}
                 <p className="cbv2-pr5__model">{s.terms}</p>
+                {s.pilotPrice && <p className="cbv2-pr5__price">Pilot: {s.pilotPrice}</p>}
                 <p className="cbv2-pr5__p">
                   <b>{s.promise}</b> {s.blurb}
                 </p>
@@ -126,6 +129,8 @@ function PricingV2(): React.ReactElement {
           </div>
         </div>
       </section>
+
+      <BuildLadder />
 
       {/* ======================== SIDE BY SIDE ======================== */}
       <section className="cbv2-section cbv2-section--soft" aria-labelledby="cbv2-compare-title">
@@ -172,6 +177,8 @@ function PricingV2(): React.ReactElement {
           </div>
         </div>
       </section>
+
+      <FundingPicture />
 
       {/* ============ THE LADDER: FIGURES, GOVERNED BY THE REGISTRY ============ */}
       <section className="cbv2-section cbv2-tiers5" aria-labelledby="cbv2-tiers-title">

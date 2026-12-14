@@ -14,6 +14,7 @@ import AiAgent from '../../models/AiAgent';
 import CronScheduleConfig from '../../models/CronScheduleConfig';
 import DeadLetterJob from '../../models/DeadLetterJob';
 import { TIMER_SCAN } from '../../data/platformOperations/timerScan';
+import { overridesByRegistryName } from './cronOverrideNames';
 import { AgentActivity, DeadLetter, FleetReadings, LatestRun, RegistryAgent, buildFleet } from './buildFleet';
 import { FleetPanels } from './fleetTypes';
 
@@ -64,10 +65,10 @@ async function readRegistry(): Promise<RegistryAgent[]> {
     CronScheduleConfig.findAll({ attributes: ['agent_name', 'active_schedule', 'enabled'] }),
   ]);
 
-  const override = new Map<string, string>();
-  for (const o of overrides) {
-    if (o.enabled && o.active_schedule) override.set(o.agent_name, o.active_schedule);
-  }
+  // Keyed by REGISTRY name: 19 overrides are filed under the scheduler's shorter name
+  // (AdmissionsAssistant for AdmissionsAssistantAgent), and before cronOverrideNames this page
+  // showed the registry schedule for them while the override was what ran (BC 10598552130).
+  const override = overridesByRegistryName(overrides);
 
   return agents
     .filter((a) => Boolean(a.schedule) || override.has(a.agent_name))

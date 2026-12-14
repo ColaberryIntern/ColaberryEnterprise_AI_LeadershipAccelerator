@@ -92,11 +92,22 @@ describe('who may run it', () => {
 });
 
 describe('inputs and refusals', () => {
+  it('a timer name is passed through to the tool, trimmed (CC-20261210-b9e0)', async () => {
+    const r = await request(app()).post(`${BASE}/read_timer_registry_entry/runs`).send({ args: { timer: ' WeeklyStrategicBriefing ' } });
+    expect(r.status).toBe(201);
+    expect(mockRun).toHaveBeenCalledWith(expect.objectContaining({ toolName: 'read_timer_registry_entry', args: { timer: 'WeeklyStrategicBriefing' } }));
+  });
+
   it.each([
     ['a bad agent id', `/api/admin/agents/not-a-uuid/domain-tools/read_curriculum_health_snapshots/runs`, {}],
     ['a bad tool name', `${BASE}/Robert'); DROP/runs`, {}],
     ['a limit out of range', `${BASE}/read_curriculum_health_snapshots/runs`, { args: { limit: 1000 } }],
     ['an unknown arg', `${BASE}/read_curriculum_health_snapshots/runs`, { args: { sql: 'x' } }],
+    // read_timer_registry_entry's timer (CC-20261210-b9e0): same shape the tool itself accepts.
+    ['an empty timer', `${BASE}/read_timer_registry_entry/runs`, { args: { timer: '  ' } }],
+    ['a timer with SQL in it', `${BASE}/read_timer_registry_entry/runs`, { args: { timer: "x'; DROP TABLE ai_agents;--" } }],
+    ['a timer over 100 characters', `${BASE}/read_timer_registry_entry/runs`, { args: { timer: 'x'.repeat(101) } }],
+    ['a timer that is not a string', `${BASE}/read_timer_registry_entry/runs`, { args: { timer: 7 } }],
   ])('%s is a 400', async (_l, url, body) => {
     mockWho = { email: 'ali@example.com', role: 'super_admin' };
     expect((await request(app()).post(url).send(body)).status).toBe(400);

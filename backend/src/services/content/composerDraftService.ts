@@ -25,6 +25,9 @@ import { describeItemMedia, type DescriptionBasis } from './mediaDescriptionServ
 
 const MODEL = 'gpt-4o-mini';
 const TIMEOUT_MS = 30_000;
+/** The composer's draft model, shared with the brand drafter (BE3.4) so the model class stays one decision. */
+export const COMPOSER_DRAFT_MODEL = MODEL;
+export const COMPOSER_DRAFT_TIMEOUT_MS = TIMEOUT_MS;
 
 export interface DraftRequest {
   /** What the post is about, in the operator's own words. */
@@ -65,7 +68,7 @@ export interface DraftResult {
 }
 
 /** `[like this]` - the visible hole the prompt asks for instead of an invented fact. */
-function findPlaceholders(text: string): string[] {
+export function findPlaceholders(text: string): string[] {
   return Array.from(new Set((text.match(/\[[^\]\n]{2,60}\]/g) ?? []).map((s) => s.trim())));
 }
 

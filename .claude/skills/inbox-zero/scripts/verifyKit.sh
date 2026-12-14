@@ -14,7 +14,7 @@
 # because nothing on the host knows what the repo says. This script is that half: it compares from
 # the repo side, so "the host is simply behind" becomes a loud answer instead of a silent one.
 #
-# READ ONLY. It runs sha256sum over three files and changes nothing. Exit 0 = in sync, 1 = drift,
+# READ ONLY. It runs sha256sum over four files and changes nothing. Exit 0 = in sync, 1 = drift,
 # 2 = could not tell (host unreachable, kit missing). Never exits 0 on a question it could not answer.
 set -eu
 
@@ -30,7 +30,7 @@ local_sha() { tr -d '\r' < "$1" | sha256sum | cut -d' ' -f1; }
 printf '%s\n' "Comparing $KIT on $HOST against this checkout."
 
 REMOTE=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" \
-  "for f in ali_signature.html sendAsAli.js; do if [ -f $KIT/\$f ]; then printf '%s %s\n' \"\$f\" \"\$(tr -d '\r' < $KIT/\$f | sha256sum | cut -d' ' -f1)\"; else printf '%s MISSING\n' \"\$f\"; fi; done; if [ -f $KIT/ali_signature_logo.png ]; then printf 'ali_signature_logo.png %s\n' \"\$(sha256sum $KIT/ali_signature_logo.png | cut -d' ' -f1)\"; else printf 'ali_signature_logo.png MISSING\n'; fi" 2>/dev/null) || {
+  "for f in ali_signature.html sendAsAli.js send.sh; do if [ -f $KIT/\$f ]; then printf '%s %s\n' \"\$f\" \"\$(tr -d '\r' < $KIT/\$f | sha256sum | cut -d' ' -f1)\"; else printf '%s MISSING\n' \"\$f\"; fi; done; if [ -f $KIT/ali_signature_logo.png ]; then printf 'ali_signature_logo.png %s\n' \"\$(sha256sum $KIT/ali_signature_logo.png | cut -d' ' -f1)\"; else printf 'ali_signature_logo.png MISSING\n'; fi" 2>/dev/null) || {
   printf '%s\n' "CANNOT TELL: $HOST did not answer. The signature in production is unverified." >&2
   exit 2
 }
@@ -55,6 +55,13 @@ check() {
 
 check ali_signature.html      "$(local_sha "$SKILL/assets/ali_signature.html")"
 check sendAsAli.js            "$(local_sha "$HERE/sendAsAli.js")"
+# send.sh is load bearing and was NOT checked here until 2026-12-10. It is the wrapper that
+# stages the kit into the container and pipes sendAsAli.js into node, so a drifted copy can
+# stage the wrong assets, or stage none, while all three files it used to check match the
+# repo exactly. sendAsAli.js cannot catch that: the fingerprint it holds is of the signature,
+# not of the wrapper that put it there. Found by refreshing the host and noticing the guard
+# reported "in sync" over a file it had never looked at.
+check send.sh                 "$(local_sha "$HERE/send.sh")"
 check ali_signature_logo.png  "$(sha256sum "$SKILL/assets/ali_signature_logo.png" | cut -d' ' -f1)"
 
 if [ "$drift" -eq 0 ]; then
@@ -72,6 +79,7 @@ and will refuse to send on a half-updated kit:
   scp .claude/skills/inbox-zero/assets/ali_signature.html \
       .claude/skills/inbox-zero/assets/ali_signature_logo.png \
       .claude/skills/inbox-zero/scripts/sendAsAli.js \
+      .claude/skills/inbox-zero/scripts/send.sh \
       root@95.216.199.47:/root/ali-signature/
 
 Back up what is there first, and strip CRLF from anything that went through a Windows checkout

@@ -1,5 +1,5 @@
 /** AB3.1-AB3.4 (CC-20261205-sch1): the three work tabs, their gates, the L0-L4 tracker and the capability prompt. Pure. */
-import { buildWorkTabs, capabilityPrompt, commandCenterLink, l4Verified, stageOf, trackerFor, type CapabilityLike } from '../workTabs';
+import { buildWorkTabs, capabilityPrompt, commandCenterLink, gateOnRepo, l4Verified, NO_REPO_WHY, REPO_UNKNOWN_WHY, stageOf, trackerFor, type CapabilityLike } from '../workTabs';
 import type { BoardStory } from '../boardStories';
 
 const D = 'marketing';
@@ -119,5 +119,22 @@ describe('STORY-000 card: the Command Center link', () => {
     expect(commandCenterLink(true, 'http://cc.example.com/x')).toBeNull();
     expect(commandCenterLink(true, 'javascript:alert(1)')).toBeNull();
     expect(commandCenterLink(true, null)).toBeNull();
+  });
+});
+
+describe('agent projects need their own git repo (Ali, 2026-12-13)', () => {
+  const all = () => tabs([story(`${D}.STORY-000`, true), ...research(false)], [cap({})]);
+  it('no repo: every unfinished tab is closed with the reason; a finished one is left as it was', () => {
+    const t = gateOnRepo(all(), 'none');
+    expect(t.find((x) => x.kind === 'story000')).toMatchObject({ open: true, finished: true }); // done already, nothing to start
+    for (const x of t.filter((y) => !y.finished)) expect(x).toMatchObject({ open: false, why: NO_REPO_WHY });
+    expect(gateOnRepo(tabs([story(`${D}.STORY-000`)]), 'none')[0]).toMatchObject({ kind: 'story000', open: false, why: NO_REPO_WHY });
+  });
+  it('the repo read failed: closed too (fail closed), with a refresh reason', () => {
+    expect(gateOnRepo(tabs([story(`${D}.STORY-000`)]), 'unknown')[0]).toMatchObject({ open: false, why: REPO_UNKNOWN_WHY });
+  });
+  it('a linked repo changes nothing', () => {
+    const t = all();
+    expect(gateOnRepo(t, { name: 'x/r', url: 'https://github.com/x/r.git' })).toEqual(t);
   });
 });

@@ -2,7 +2,7 @@
 
 **Intensive:** 4 — Design AI That Scales  
 **Theme:** Systems Architecture + Solution Architecture Package  
-**Type:** Colaberry-original (no dedicated Anthropic Skilljar course)  
+**Type:** Colaberry-original (no dedicated Anthropic Claude Academy course)  
 **Background course:** none — this week is documentation-and-synthesis, not new Anthropic API surface  
 **Architecture Day:** Monday 2026-10-05  
 **Build Day:** Thursday 2026-10-08  
@@ -17,7 +17,7 @@ Week 11 is the synthesis week. By now the student has built ten weeks of compone
 
 This week's deliverable is the Solution Architecture Package, locked by the TWC-filed Seminar 4 outcome (`docs/training-program-2026-q3/TWC_INTENSIVE_OUTCOMES.md`): "system diagram, data flow, security model, integration model." It also directly produces the evidence for the LOCKED Capstone Evaluation Rubric's "Architecture clarity (system diagram, data flow, security)" dimension (A12, `docs/training-program-2026-q3/launch-briefs/11-swati-curriculum-twc.md`).
 
-There is no Anthropic Skilljar course for this week because the content is not Claude-specific — it is the general discipline of documenting a system so someone who did not build it can understand, evaluate, and extend it.
+There is no Anthropic Claude Academy course for this week because the content is not Claude-specific — it is the general discipline of documenting a system so someone who did not build it can understand, evaluate, and extend it.
 
 ---
 

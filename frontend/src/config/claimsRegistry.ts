@@ -516,13 +516,51 @@ export const CLAIMS: readonly Claim[] = [
     requiresSampleLabel: false,
   },
   {
+    key: 'pricing.aiPilot',
+    publicWording: '$2,500',
+    verification: 'VERIFIED',
+    capability: 'live',
+    evidenceSource:
+      'Live probe 2026-12-11: /ai-pilot and /ai-pilot/manufacturing both return 200 and the ' +
+      'deployed bundle quotes $2,500 for the 6-week pilot. Price of record for this offer.',
+    owner: 'Ali',
+    lastVerifiedAt: '2026-12-11',
+    approvedRoutes: [
+      '/ai-pilot',
+      '/ai-pilot/transport',
+      '/ai-pilot/construction',
+      '/ai-pilot/care',
+    ],
+    requiresSampleLabel: false,
+    note:
+      'Routed from App.tsx. Read it through AI_PILOT_PRICE below rather than retyping the ' +
+      'figure: the SEO descriptions are plain strings and cannot render a <Claim>.',
+  },
+  {
+    key: 'pricing.enterprisePilot',
+    publicWording: 'From $499/mo',
+    verification: 'VERIFIED',
+    capability: 'live',
+    evidenceSource:
+      'Ali approved 2026-12-13: the website shows the Pilot price only. Every other step ' +
+      'of the Build ladder reads "Priced from your business case".',
+    owner: 'Ali',
+    lastVerifiedAt: '2026-12-13',
+    approvedRoutes: ['/', '/pricing', '/demo-pilot', '/how-it-works'],
+    requiresSampleLabel: false,
+    note: 'Read it through ENTERPRISE_PILOT_PRICE below rather than retyping the figure.',
+  },
+  {
     key: 'pricing.retired.4500',
     publicWording: '$4,500',
     verification: 'DO_NOT_PUBLISH',
     capability: 'n/a',
-    evidenceSource: 'Offer retired 2026-07-13. Still present at AlumniChampionPage.tsx:131.',
+    evidenceSource:
+      'Offer retired 2026-07-13. Re-checked 2026-12-11: no longer present on any rendered ' +
+      'page. AlumniChampionPage.tsx now links to /pricing instead of quoting a figure, so ' +
+      'the only live occurrence of $4,500 in the bundle is THIS do-not-publish record.',
     owner: 'Ali',
-    lastVerifiedAt: '2026-08-07',
+    lastVerifiedAt: '2026-12-11',
     approvedRoutes: [],
     requiresSampleLabel: false,
   },
@@ -542,6 +580,20 @@ export const CLAIMS: readonly Claim[] = [
   },
 
   /* ── product surfaces: capability gate does the work here ──────────────── */
+  {
+    key: 'surface.client.project',
+    publicWording: 'Each client has one AI project page: their demo, their meeting and where it stands.',
+    verification: 'VERIFIED',
+    capability: 'live',
+    evidenceSource:
+      'Live at /ai-project (frontend/src/pages/client/ClientPage.tsx, routes/clientRoutes.tsx); ' +
+      'checked 2026-12-13 on a real client account in read-only view. The public screenshot uses ' +
+      'a fictional company and sample data.',
+    owner: 'Ali',
+    lastVerifiedAt: '2026-12-13',
+    approvedRoutes: ['/'],
+    requiresSampleLabel: true,
+  },
   {
     key: 'surface.readiness.rollup',
     publicWording: 'One dashboard shows organization AI readiness, movement and the evidence behind it.',
@@ -790,3 +842,47 @@ export function blockedClaims(): readonly Claim[] {
 export function requiresSampleLabel(key: string): boolean {
   return BY_KEY.get(key)?.requiresSampleLabel ?? false;
 }
+
+/* ────────────────────────────────────────────────────────────────────────────
+   Named prices for surfaces that cannot render a <Claim> element
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * THE AI PILOT PRICE OF RECORD. One place; both pilot pages read it from here.
+ *
+ * WHY THIS EXPORT EXISTS RATHER THAN A <Claim> ON EACH SURFACE
+ * -----------------------------------------------------------
+ * The figure appears on four routed, live pages in two forms. Six of its ten occurrences
+ * are JSX and could use `<Claim>`; four cannot - they are `seoDesc` / `description` plain
+ * strings handed to `<SEOHead>` as meta content, and a React element cannot live inside a
+ * meta tag. Audited 2026-12-11, the offer was typed as a literal in all ten places with no
+ * constant, no registry key and no database row: nothing in the build would have noticed
+ * one page disagreeing with another. That is the exact failure the retired $4,500 offer
+ * caused, which is why `v2Pricing.ts` renders through the registry in the first place.
+ *
+ * WHY THE FALLBACK IS A PHRASE AND NOT A NUMBER
+ * ---------------------------------------------
+ * If the claim is ever retired, every surface should stop quoting a price - not keep
+ * rendering a stale one, and not crash the site at module load. So an unpublishable claim
+ * degrades to the same wording `pricing.services` already uses for unpriced work. The
+ * fallback must never be the live state, which is why `scripts/checkPriceAgreement.js`
+ * asserts the claim is publishable AND that no literal survives in either page.
+ *
+ * CHANGING the price is a business decision for Ali, not an implementation detail. This
+ * export is what makes such a change a one-line edit to the record above.
+ *
+ * @see scripts/checkPriceAgreement.js - the build guard over this and the membership price
+ */
+export const AI_PILOT_PRICE: string =
+  publicClaim('pricing.aiPilot', '/ai-pilot') ?? 'priced on a call';
+
+/**
+ * The Build Pilot's public price (Ali, 2026-12-13: "Pilot price only"). Same degrade rule
+ * as AI_PILOT_PRICE: if the claim is retired, every surface falls back to the unpriced
+ * wording instead of a stale figure.
+ */
+export const ENTERPRISE_PILOT_PRICE: string =
+  publicClaim('pricing.enterprisePilot', '/pricing') ?? 'Priced from your business case';
+
+/** What every ladder step above the Pilot says in place of a price. */
+export const LADDER_UNPRICED = 'Priced from your business case';

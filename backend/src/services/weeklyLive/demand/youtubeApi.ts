@@ -24,6 +24,8 @@ const VideoItem = z.object({
 });
 const SearchItem = z.object({ id: z.object({ videoId: z.string().optional() }) });
 const UploadItem = z.object({ contentDetails: z.object({ videoId: z.string() }) });
+/** Paging is optional in a reply, so an absent token means the last page and never a failure. */
+const NextPage = z.object({ nextPageToken: z.string().optional() });
 
 /** The validated list in a reply. A changed shape throws, so it is a failure and not "no videos". */
 function items<T extends z.ZodType>(body: unknown, item: T): z.infer<T>[] {
@@ -46,13 +48,22 @@ export function isEnglish(s: { defaultAudioLanguage?: string; defaultLanguage?: 
   return !OTHER_LANGUAGE.test(`${s.title} ${s.channelTitle}`);
 }
 
-/** Full-length videos among these ids. A hidden view count is null, never 0. */
-export async function videosById(ids: string[], get: ApiGet, now: number): Promise<Video[]> {
+/**
+ * Which lengths a read keeps. 'full' is the default because the demand job compares full-length
+ * lessons and a Short earns views on a different surface; 'short' is how our own Shorts are read.
+ */
+export type Length = 'full' | 'short' | 'any';
+
+const keepLength = (seconds: number, length: Length): boolean =>
+  length === 'any' ? true : length === 'short' ? seconds > 0 && seconds <= SHORT_MAX_SECONDS : seconds > SHORT_MAX_SECONDS;
+
+/** Videos among these ids, full-length unless asked otherwise. A hidden view count is null, never 0. */
+export async function videosById(ids: string[], get: ApiGet, now: number, length: Length = 'full'): Promise<Video[]> {
   const out: Video[] = [];
   for (let i = 0; i < ids.length; i += 50) {
     for (const v of items(await get('videos', { part: 'snippet,statistics,contentDetails', id: ids.slice(i, i + 50).join(','), maxResults: '50' }), VideoItem)) {
       const seconds = iso8601ToSeconds(v.contentDetails?.duration || '');
-      if (seconds <= SHORT_MAX_SECONDS) continue;
+      if (!keepLength(seconds, length)) continue;
       out.push({ id: v.id, title: v.snippet.title, channel: v.snippet.channelTitle, channelId: v.snippet.channelId, seconds, english: isEnglish(v.snippet),
         views: v.statistics?.viewCount === undefined ? null : Number(v.statistics.viewCount),
         ageDays: Math.floor((now - Date.parse(v.snippet.publishedAt)) / DAY_MS) });
@@ -72,9 +83,27 @@ export async function searchIds(queries: readonly string[], days: number, get: A
   return [...ids];
 }
 
+/**
+ * Every upload id on a channel, newest first, across up to `maxPages` pages of 50. One unit a page.
+ * Stops early at the last page, so a small channel costs one read rather than maxPages reads.
+ */
+export async function channelUploadIds(channelId: string, get: ApiGet, maxPages = 1): Promise<string[]> {
+  // A channel's uploads playlist is its id with UU in place of UC.
+  const playlistId = `UU${channelId.slice(2)}`;
+  const ids: string[] = [];
+  let pageToken = '';
+  for (let page = 0; page < Math.max(1, maxPages); page += 1) {
+    const body = await get('playlistItems', { part: 'contentDetails', playlistId, maxResults: '50', ...(pageToken ? { pageToken } : {}) });
+    for (const x of items(body, UploadItem)) ids.push(x.contentDetails.videoId);
+    const next = NextPage.safeParse(body);
+    pageToken = (next.success && next.data.nextPageToken) || '';
+    if (!pageToken) break;
+  }
+  return ids;
+}
+
 /** A channel's latest full-length uploads, newest first. */
 export async function channelUploads(channelId: string, get: ApiGet, now: number): Promise<Video[]> {
-  // A channel's uploads playlist is its id with UU in place of UC.
-  const list = items(await get('playlistItems', { part: 'contentDetails', playlistId: `UU${channelId.slice(2)}`, maxResults: '50' }), UploadItem);
-  return (await videosById(list.map((x) => x.contentDetails.videoId), get, now)).sort((a, b) => a.ageDays - b.ageDays);
+  const ids = await channelUploadIds(channelId, get);
+  return (await videosById(ids, get, now)).sort((a, b) => a.ageDays - b.ageDays);
 }

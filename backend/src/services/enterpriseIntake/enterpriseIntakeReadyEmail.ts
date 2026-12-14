@@ -1,5 +1,5 @@
 /**
- * enterpriseIntakeReadyEmail - tell the client once when their Command Center and demo are ready (W50.2).
+ * enterpriseIntakeReadyEmail - tell the client once when their demo is ready (W50.2).
  *
  * Until now the build finished silently: the client saw it only if they happened to open /ai-project.
  * The 5-minute sweep now checks each recent build and, the first time it reads `ready`, emails the
@@ -78,7 +78,8 @@ export async function notifyReadyOne(intake: EnterpriseIntake, now = new Date())
   if (!readyEmailDue(intake, now)) return 'not_due';
 
   const view = await clientDemoView(intake, now);
-  if (view.state !== 'ready') return 'not_ready';
+  // The email is about the demo only (Ali, 2026-12-10): a build with no demo yet keeps waiting.
+  if (view.state !== 'ready' || !view.demoUrl) return 'not_ready';
 
   // Stop guard stop A: before the claim, so a stop costs no attempt.
   const stop = await readAutomatedSendStop('enterprise_demo_ready');
@@ -100,8 +101,8 @@ export async function notifyReadyOne(intake: EnterpriseIntake, now = new Date())
       log('enterprise_intake_dead_letter', 'failure', { intake_id: intake.id, step: 'demo_ready_email', reason: 'no_owner_enrollment' }, 'ContractViolation');
       return 'no_sign_in';
     }
-    await sendDemoReady({ to: intake.email, fullName: intake.full_name, company: intake.company, signInLink: link, hasDemo: Boolean(view.demoUrl) });
-    log('enterprise_demo_ready_email_sent', 'success', { intake_id: intake.id, attempt: attempts + 1, has_demo: Boolean(view.demoUrl) });
+    await sendDemoReady({ to: intake.email, fullName: intake.full_name, company: intake.company, signInLink: link });
+    log('enterprise_demo_ready_email_sent', 'success', { intake_id: intake.id, attempt: attempts + 1 });
     return 'sent';
   } catch (err) {
     if (isAutomatedSendBlocked(err)) {

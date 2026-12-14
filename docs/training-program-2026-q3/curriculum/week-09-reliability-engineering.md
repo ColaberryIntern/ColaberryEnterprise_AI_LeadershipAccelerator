@@ -2,8 +2,8 @@
 
 **Intensive:** 3 — Connect AI To The Real World  
 **Theme:** Reliability Engineering + AI Quality Layer  
-**Type:** Colaberry-original (no dedicated Anthropic Skilljar course)  
-**Background course:** Claude with the Anthropic API (Week 3 Skilljar course — already completed)  
+**Type:** Colaberry-original (no dedicated Anthropic Claude Academy course)  
+**Background course:** Building with the Claude API (Week 3 Claude Academy course — already completed)  
 **Architecture Day:** Monday 2026-09-21  
 **Build Day:** Thursday 2026-09-24  
 **BC ticket:** https://app.basecamp.com/3945211/buckets/47502609/todos/9984356522  
@@ -17,7 +17,7 @@ Week 9 closes Intensive 3 (Connect AI To The Real World). Students arrive with a
 
 The question this week answers is: does your AI system survive real conditions? A system that works once in a demo is not production-ready. A system that validates its inputs, retries transient failures, scores its own confidence, and logs every exception with a stable error class is.
 
-Anthropic has no dedicated Skilljar course on AI reliability engineering. The read/watch layer is sourced from Anthropic's public API documentation and error-handling reference. The Week 3 Skilljar course (Claude with the Anthropic API) is pre-requisite background; students do not retake it this week.
+Anthropic has no dedicated Claude Academy course on AI reliability engineering. The read/watch layer is sourced from Anthropic's public API documentation and error-handling reference. The Week 3 Claude Academy course (Building with the Claude API) is pre-requisite background; students do not retake it this week.
 
 ---
 
@@ -44,7 +44,7 @@ Assign before Architecture Day. Estimated pre-class time: 45 min.
 | 3 | Tool Use Best Practices | https://docs.anthropic.com/en/docs/build-with-claude/tool-use | Section: "Error handling" and "Chaining tool calls" — reliability patterns for agentic calls |
 | 4 | Building Reliable Agentic Systems | https://docs.anthropic.com/en/docs/build-with-claude/agents-and-tools/build-agents | Sections on error handling, human-in-the-loop, and stopping conditions |
 
-**Background only (not re-assigned):** Claude with the Anthropic API — https://anthropic.skilljar.com/claude-with-the-anthropic-api (completed Week 3)
+**Background only (not re-assigned):** Building with the Claude API — https://academy.claude.com/courses/building-with-the-claude-api (completed Week 3)
 
 ---
 

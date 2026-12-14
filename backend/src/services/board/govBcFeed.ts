@@ -1,5 +1,6 @@
 import type { GovBcFeedOps } from '../factory/govBasecampClient';
 import { within, errorClassOf } from './bcTimeBudget';
+import { basecampActivityAt } from './govProgressFlags';
 
 /**
  * govBcFeed (GP2, CC-20261205-sch1): "From Basecamp" for one gov contract. The contract's gov ticket (board_tickets) names
@@ -101,6 +102,19 @@ export function createGovBcFeed(deps: FeedDeps) {
       const p = load(projectId).finally(() => inflight.delete(projectId));
       inflight.set(projectId, p);
       return p;
+    },
+    /**
+     * CC-20261211-7558: the newest Basecamp activity in the cached copy (any age), for the queue's cards, which must never
+     * wait on Basecamp. A copy older than the TTL (or none) starts one background read so the next poll has it. Never throws.
+     */
+    peekActivityAt(projectId: string): string | null {
+      const hit = cache.get(projectId);
+      if ((!hit || now() - hit.at >= ttl) && !inflight.has(projectId)) {
+        const p = load(projectId).finally(() => inflight.delete(projectId));
+        inflight.set(projectId, p);
+        p.catch(() => undefined); // load never rejects; this keeps an unexpected one from becoming unhandled
+      }
+      return hit ? basecampActivityAt(hit.items) : null;
     },
     clear(): void { cache.clear(); },
   };

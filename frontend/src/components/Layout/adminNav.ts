@@ -326,6 +326,10 @@ export const UNLISTED_PATH_SECTIONS: ReadonlyArray<readonly [string, string]> = 
   // would be duplication rather than belt and braces. Being a child of /admin/marketing does
   // not pull it back to 'campaigns' — the longer path wins.
   ['/admin/brands', 'brands'],
+  // Brand engine approval page (BE2.2): a brands surface, matching the backend's
+  // /api/admin/marketing/brand-content -> brands row in mgmtSectionPaths. Without it the longest
+  // prefix would be /admin/marketing and a brands-only identity would be bounced.
+  ['/admin/marketing/brand-engine', 'brands'],
   // Audit ledger. Classified from what it QUERIES (event_type, actor,
   // entity_type, entity_id, payload) rather than from its name — it is a
   // system audit trail, not a marketing events page.

@@ -15,8 +15,10 @@ import { GROWTH_JOURNEY_AGENT_ENTRIES } from './agentRegistry/growthJourneyAgent
 import { AGENT_DOMAIN_PLAN_SYNC_ENTRIES } from './agentRegistry/agentDomainPlanSyncAgents';
 import { BOARD_TICKET_SYNC_ENTRIES } from './agentRegistry/boardTicketSyncAgents';
 import { GOV_PROGRESS_ENTRIES } from './agentRegistry/govProgressAgents';
+import { BRAND_CONTENT_ENTRIES } from './agentRegistry/brandContentAgents';
 import { INTAKE_PROGRESS_ENTRIES } from './agentRegistry/intakeProgressAgents';
 import { WEEKLY_LIVE_BUZZ_WATCH_ENTRIES } from './agentRegistry/weeklyLiveBuzzWatchAgents';
+import { WEEKLY_LIVE_RECAP_NUDGE_ENTRIES } from './agentRegistry/weeklyLiveRecapNudgeAgents';
 import { MARKETPLACE_CONTENT_PURGE_ENTRIES } from './agentRegistry/marketplaceContentPurgeAgents';
 import { DOMAIN_AGENT_ENTRIES } from './agentRegistry/domainAgents';
 import { mergePreservedTools, readToolsGranted } from './agentDomain/seedToolPreservation';
@@ -279,7 +281,7 @@ const AGENT_REGISTRY: AgentSeedEntry[] = [
     schedule: '*/15 * * * *',
     category: 'governance_ops',
     description:
-      'Real-enforcement scoping, Phase 1 (2026-09-20). Auto-approves any ApprovalRequest still pending past its real review window, so a held agent action is never stuck indefinitely with nobody reviewing it. Calls the same approveApprovalRequest() the admin UI uses, inheriting its replay + idempotency guard.',
+      'Decides ApprovalRequest rows still pending past their review window. Outbound contact (outreach, welcomes, follow-ups, DM replies) is REJECTED as expired_not_reviewed and never sent (board request 970c63e6, 2026-12-13); a timeout never counts as a yes. Other types (internal escalations, ticket dispatch) are still approved through approveApprovalRequest().',
   },
   {
     agent_name: 'NoShowDetector',
@@ -3105,8 +3107,10 @@ const AGENT_REGISTRY: AgentSeedEntry[] = [
   ...AGENT_DOMAIN_PLAN_SYNC_ENTRIES,
   ...BOARD_TICKET_SYNC_ENTRIES,
   ...WEEKLY_LIVE_BUZZ_WATCH_ENTRIES,
+  ...WEEKLY_LIVE_RECAP_NUDGE_ENTRIES,
   ...MARKETPLACE_CONTENT_PURGE_ENTRIES,
   ...GOV_PROGRESS_ENTRIES,
+  ...BRAND_CONTENT_ENTRIES,
   ...INTAKE_PROGRESS_ENTRIES,
   {
     agent_name: 'workforce_intelligence_engine',

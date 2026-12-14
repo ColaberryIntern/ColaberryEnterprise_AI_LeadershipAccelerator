@@ -8,7 +8,7 @@ import { buildSystemPrompt, buildUserPromptForTests } from '../../aiMessageServi
 import { validateGeneratedMessage } from '../../messageValidatorService';
 import { readOnComplete } from '../../campaignMembership';
 import {
-  isEnterpriseCold, profileAllowedLinks, screenEnterpriseColdDraft, wordCount, MAIN_SITE,
+  isEnterpriseCold, profileAllowedLinks, screenEnterpriseColdDraft, wordCount, MAIN_SITE, companySubjectWord,
 } from '../enterpriseColdProfile';
 import { draftEnterpriseCold } from '../enterpriseColdDraft';
 import {
@@ -119,8 +119,45 @@ describe('screen', () => {
   });
 });
 
+describe('subject names their company (2026-12-11: 8 of 15 held on shared "automation for <topic>" subjects)', () => {
+  const links = [MAIN_SITE, DEMO];
+  const screen = (subject: string, company: string | null | undefined, othersSubjects: string[] = []) =>
+    screenEnterpriseColdDraft({ subject, body: goodBody, links, company, othersSubjects });
+
+  it('the real collisions: a topic-only subject is rewritten with the company word named', () => {
+    for (const [company, word] of [['Coupa', 'coupa'], ['EOS IT Solutions', 'eos'], ['Alteryx', 'alteryx']]) {
+      const p = screen('automation for proposal drafting', company);
+      expect(p.join(' ')).toContain(`does not name their company (put "${word}" in it`);
+    }
+  });
+  it('the same topic with the company named passes, and no longer collides across people', () => {
+    expect(screen('proposal drafting at coupa', 'Coupa', ['proposal drafting at alteryx'])).toEqual([]);
+    expect(screen('Elastic renewal quotes', 'Elastic')).toEqual([]);
+    expect(screen('people inc onboarding', 'People Inc.')).toEqual([]);
+  });
+  it('whole word only: "pros" is not found inside "prospects"', () => {
+    expect(screen('prospects lists', 'PROS').join(' ')).toContain('does not name their company');
+    expect(screen('pros quote reviews', 'PROS')).toEqual([]);
+  });
+  it('unknown company: nothing to check', () => {
+    expect(screen('one process', null)).toEqual([]);
+    expect(screen('one process', '')).toEqual([]);
+    expect(screen('one process', 'Inc.')).toEqual([]);
+  });
+  it('companySubjectWord drops "The" and legal suffixes', () => {
+    expect(companySubjectWord('The Vertex Group, Inc.')).toBe('vertex');
+    expect(companySubjectWord('Microsoft AI')).toBe('microsoft');
+    expect(companySubjectWord('Tungsten')).toBe('tungsten');
+    expect(companySubjectWord(undefined)).toBeNull();
+    expect(companySubjectWord('X')).toBeNull();
+  });
+  it('the prompt asks for it', () => {
+    expect(buildSystemPrompt('email', params())).toContain('The subject names their company');
+  });
+});
+
 describe('draft: one rewrite, then hold', () => {
-  const ok = { subject: 'one process', body: goodBody, tokens_used: 10, model: 'm', copy_flags: [] } as any;
+  const ok = { subject: 'one process at northwind', body: goodBody, tokens_used: 10, model: 'm', copy_flags: [] } as any;
   const bad = { subject: 'x', body: '<p>too short</p>', tokens_used: 10, model: 'm', copy_flags: [] } as any;
   it('a clean first draft is used with no extra call', async () => {
     const gen = jest.fn();

@@ -109,7 +109,7 @@ describe('wired through the draft and the prompt', () => {
 
   it('a repeated subject is rewritten once with the reason stated', async () => {
     const first = { subject: 'automation process', body: body('Should I send it?'), tokens_used: 5, model: 'm', copy_flags: [] } as any;
-    const fixed = { ...first, subject: 'leasing paperwork' };
+    const fixed = { ...first, subject: 'winncompanies leasing paperwork' };
     const gen = jest.fn().mockResolvedValue(fixed);
     const r = await draftEnterpriseCold(params(['Automation process']), first, gen);
     expect(r.ok).toBe(true);

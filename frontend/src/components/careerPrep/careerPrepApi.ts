@@ -46,9 +46,9 @@ export async function fetchPrepDashboard(interviewId?: string): Promise<PrepDash
 
 export type NewInterview =
   | { mode: 'add'; company: string; role: string; type: InterviewType; startsAt: string | null; jdText?: string }
-  | { mode: 'practice'; role: string; type: InterviewType };
+  | { mode: 'practice'; role: string; type: InterviewType; company?: string; jdText?: string };
 
-export async function postInterview(body: NewInterview): Promise<{ id: string; source: 'added' | 'practice' }> {
+export async function postInterview(body: NewInterview): Promise<{ id: string; source: 'added' | 'practice'; questions?: string[] | null }> {
   return (await portalApi.post(`${BASE}/interviews`, body)).data;
 }
 

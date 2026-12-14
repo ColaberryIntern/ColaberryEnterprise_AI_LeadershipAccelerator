@@ -39,7 +39,8 @@ import {
 /** Unspent credits of these reasons already give 50% off the year: never stack. */
 export const HALF_YEAR_CREDIT_REASONS: readonly string[] = ['open_house_scholarship_annual', FLASH_REASON, ALUMNI_REASON];
 
-export type AlumniEvidence = 'lead_label' | 'ccpp_placement';
+/** transition_list: on the Dec 2026 transition-offer list (billing/transitionOffer), passed in by checkout. */
+export type AlumniEvidence = 'lead_label' | 'ccpp_placement' | 'transition_list';
 
 export interface AlumniDiscountDeps {
   findEmail(enrollmentId: string): Promise<string | null>;
@@ -75,13 +76,19 @@ export async function alumniEvidenceFor(email: string, deps: Pick<AlumniDiscount
  * Grant the alumni credit to this enrollment if they qualify and the offer is
  * open. Best-effort: callers wrap it so a failure never blocks a checkout.
  */
-export async function ensureAlumniCredit(enrollmentId: string, nowMs: number = Date.now(), deps: AlumniDiscountDeps = defaultDeps): Promise<AlumniCheckResult> {
+export async function ensureAlumniCredit(
+  enrollmentId: string,
+  nowMs: number = Date.now(),
+  deps: AlumniDiscountDeps = defaultDeps,
+  opts: { evidence?: AlumniEvidence } = {},
+): Promise<AlumniCheckResult> {
   if (!isAlumniOfferOpen(nowMs)) return { granted: false, reason: 'offer_closed' };
   const email = String((await deps.findEmail(enrollmentId)) || '').trim().toLowerCase();
   if (!email) return { granted: false, reason: 'no_email' };
   if ((await deps.countBlockers(enrollmentId)) > 0) return { granted: false, reason: 'blocked' };
 
-  const evidence = await alumniEvidenceFor(email, deps);
+  // A caller that already established eligibility (the transition-offer checkout) passes it.
+  const evidence = opts.evidence ?? await alumniEvidenceFor(email, deps);
   if (!evidence) return { granted: false, reason: 'not_alumni' };
 
   const { granted } = await deps.grant({
@@ -90,9 +97,17 @@ export async function ensureAlumniCredit(enrollmentId: string, nowMs: number = D
     reason: ALUMNI_REASON,
     sourceEventId: alumniSourceId(enrollmentId),
     grantedBy: 'alumni-offer-2026',
-    note: `Alumni offer: 50% off the annual membership through 31 Dec 2026 (evidence: ${evidence})`,
+    note: evidence === 'transition_list'
+      ? 'Transition offer: 50% off the annual membership through 31 Dec 2026 (with the $105 contract release)'
+      : `Alumni offer: 50% off the annual membership through 31 Dec 2026 (evidence: ${evidence})`,
   });
   return { granted, reason: granted ? 'granted' : 'already_granted', evidence };
+}
+
+/** Whether this email is a real alumnus (lead label or CCPP placement), ignoring the
+ *  transition list. Used so a genuine alumnus never owes the transition surcharge. */
+export async function isGenuineAlumni(email: string): Promise<boolean> {
+  return (await alumniEvidenceFor(String(email || '').trim().toLowerCase(), defaultDeps)) !== null;
 }
 
 const defaultDeps: AlumniDiscountDeps = {

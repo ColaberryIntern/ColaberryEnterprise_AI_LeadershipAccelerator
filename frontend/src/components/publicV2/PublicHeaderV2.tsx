@@ -134,7 +134,7 @@ function PublicHeaderV2({ navItems = V2_NAV }: PublicHeaderV2Props): React.React
 
   return (
     <header className="cbv2-header" ref={headerRef}>
-      <div className="cbv2-wrap cbv2-nav">
+      <div className="cbv2-wrap cbv2-nav cbv2-nav--full">
         <Link className="cbv2-brand" to="/" aria-label="Colaberry Enterprise, home">
           <EnterpriseLockup />
         </Link>

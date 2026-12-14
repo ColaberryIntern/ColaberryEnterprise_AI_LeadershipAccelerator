@@ -27,13 +27,52 @@ describe('EnterpriseClientDemoCard', () => {
     expect(h).toContain('href="https://x.test/cc/"');
     expect(h).toContain('href="https://x.test/cc/demo/"');
     expect(h).toContain('Open Command Center');
-    expect(h).toContain('Open demo');
+    expect(h).toContain('Mgmt Demo');
     expect(h).toContain('rel="noopener noreferrer"');
     expect(h).toContain('Nov 25, 8:00 PM CT');
   });
 
   it('a Command Center without a demo shows one button', () => {
-    expect(html({ state: 'ready', commandCenterUrl: 'https://x.test/cc/' })).not.toContain('Open demo');
+    const h = html({ state: 'ready', commandCenterUrl: 'https://x.test/cc/' });
+    expect(h).not.toContain('Mgmt Demo');
+    expect(h).not.toContain('Open product demo');
+  });
+
+  /*
+   * Ali, 2026-12-13: "Instead of 'Open demo' it should be Mgmt Demo."
+   *
+   * The three buttons name three different surfaces, and the old labels made two of them read
+   * as the same kind of thing: "Open demo" and "Open product demo" differ by one word, and the
+   * one a client sees was the longer of the two. Each label is pinned here BY NAME rather than
+   * by count, because a rename that collapses two of them into one string is exactly the defect
+   * a count-based test waves through.
+   */
+  it('each surface carries its own name, and no label is a prefix of another', () => {
+    const h = html({
+      state: 'ready', commandCenterUrl: 'https://x.test/cc/', demoUrl: 'https://x.test/cc/demo/',
+      productDemoUrl: 'https://x.test/cc/product-demo/',
+    });
+    expect(h).toContain('Open Command Center');
+    expect(h).toContain('Mgmt Demo');
+    expect(h).toContain('Open product demo');
+    expect(h).not.toContain('Open demo');
+    const labels = ['Open Command Center', 'Mgmt Demo', 'Open product demo'];
+    for (const a of labels) {
+      for (const b of labels) {
+        if (a !== b) expect(b.startsWith(a)).toBe(false);
+      }
+    }
+  });
+
+  it('2026-12-11: a build that made the product demo shows all three', () => {
+    const h = html({
+      state: 'ready', commandCenterUrl: 'https://x.test/cc/', demoUrl: 'https://x.test/cc/demo/',
+      productDemoUrl: 'https://x.test/cc/product-demo/', linkExpiresAt: '2026-11-26T02:00:00Z',
+    });
+    expect(h).toContain('Open Command Center');
+    expect(h).toContain('href="https://x.test/cc/demo/"');
+    expect(h).toContain('href="https://x.test/cc/product-demo/"');
+    expect(h).toContain('Open product demo');
   });
 
   it('W41: a linked business account shows its link, name, people and status', () => {

@@ -1,3 +1,8 @@
+> **HISTORICAL RECORD: written before Anthropic retired Skilljar. Noted 2026-12-10.**
+> Skilljar course names and links below are kept exactly as written, because this file
+> records what was decided at the time rather than where the courses live now.
+> The current course home is Claude Academy: https://academy.claude.com
+
 # Locked Decisions
 
 **17 working assumptions locked 2026-05-30. Every downstream brief, todo, and Stripe SKU proceeds on these defaults. Override any of them by replying on the tracking todo (`https://3.basecamp.com/3945211/buckets/7463955/todos/9945833396`) with the assumption ID and the new value.**

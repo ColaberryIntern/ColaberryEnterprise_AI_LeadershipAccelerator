@@ -11,7 +11,7 @@
  * function rather than something inferred by looking at four screens.
  */
 
-export type BrandTabKey = 'channels' | 'domains' | 'approvals' | 'campaigns' | 'details';
+export type BrandTabKey = 'channels' | 'domains' | 'approvals' | 'campaigns' | 'details' | 'program';
 
 export interface BrandTab {
   key: BrandTabKey;
@@ -26,6 +26,8 @@ export const BRAND_TABS: readonly BrandTab[] = [
   { key: 'approvals', label: 'Approvals', hint: 'Posts for this brand waiting for someone to approve them.' },
   { key: 'campaigns', label: 'Campaigns', hint: 'The campaigns and tracked-link slugs posts can be attributed to.' },
   { key: 'details', label: 'Details', hint: 'The brand itself: its name, timezone and public address.' },
+  // Last, and shown only for a brand that has a content program (BE1.4): the page passes it as hidden otherwise.
+  { key: 'program', label: 'Content program', hint: 'What this brand posts each week, when, and who approves it, with every change recorded.' },
 ];
 
 export function isBrandTab(value: string | null | undefined): value is BrandTabKey {

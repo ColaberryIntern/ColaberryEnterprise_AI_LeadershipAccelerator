@@ -9,6 +9,7 @@ import ClosingCtaV5 from '../../components/publicV2/ClosingCtaV5';
 import { JOURNEY } from '../../config/v2Journey';
 import { trackEvent } from '../../utils/tracker';
 import { DemoPilotSection } from './homeV2Sections';
+import { FundItself, ValueKinds } from './GrowthSections';
 import './journeyV2.css';
 import './howItWorksV2.css';
 
@@ -65,7 +66,7 @@ const PATHS: readonly Path[] = [
     title: 'Department by department',
     body:
       'Start where the ROI is clearest. Prove it, then take the result to the next leader. ' +
-      'Each win funds the case for the next.',
+      'Each win funds the case for the next 🌱, and if you choose, part of its value too.',
     lanes: [
       { name: 'Finance', bars: [[0, 34, true]] },
       { name: 'Operations', bars: [[22, 34, true]] },
@@ -81,7 +82,7 @@ const PATHS: readonly Path[] = [
     title: 'Company-wide',
     body:
       'One demo pilot to prove the approach, then every leader starts together, each with ' +
-      'their own shortlist and their own processes.',
+      'their own shortlist and their own processes 🚀. Usually funded from a budget.',
     lanes: [
       { name: 'Finance', bars: [[0, 24, true], [26, 74, false]] },
       { name: 'Operations', bars: [[26, 74, false]] },
@@ -94,7 +95,7 @@ const PATHS: readonly Path[] = [
 ];
 
 const GROWTH: readonly { n: string; title: string; body: string }[] = [
-  { n: '1', title: 'Demo pilot', body: 'One process, automated and running, with the ROI beside it.' },
+  { n: '1', title: 'Demo pilot', body: 'One process, shown as the finished product, from a short AI interview.' },
   { n: '2', title: 'First department', body: 'The pilot’s leader gets the rest of their shortlist.' },
   { n: '3', title: 'Next leaders', body: 'We work with each leader in turn, or all at once.' },
   { n: '4', title: 'Company-wide', body: 'AI is how the work gets done, and your people can extend it.' },
@@ -104,15 +105,27 @@ const FAQS: readonly { q: string; a: string }[] = [
   {
     q: 'What exactly is a demo pilot?',
     a:
-      'One of your real processes, automated with Claude Code and running, with the ROI ' +
-      'case written beside it. It is how you decide whether to go further, on evidence, not ' +
-      'on a deck.',
+      'A presentation of how your finished application will look and work, made from a ' +
+      'short AI interview about one of your processes. You see it before you commit to ' +
+      'the full build.',
   },
   {
     q: 'Department by department, or company-wide?',
     a:
       'Either. You can start with the department where the ROI is clearest. If leadership ' +
       'is aligned, every leader can start after the pilot. The method is the same.',
+  },
+  {
+    q: 'Do we have to wait for ROI before going bigger?',
+    a:
+      'No. If you like how we work after the Pilot, you can start a larger partnership right ' +
+      'away. Proving ROI first is an option, not a requirement.',
+  },
+  {
+    q: 'Can the savings pay for the next build?',
+    a:
+      'They can, if you want them to. We measure what each workflow returns, and you decide ' +
+      'how much of it, if any, goes toward the next one.',
   },
   {
     q: 'Who owns the data?',
@@ -149,7 +162,8 @@ export default function HowItWorksV2(): React.ReactElement {
           </h1>
           <p className="cbv2-lede">
             The same three steps whether you choose Build, Guide or Train, and whether you go
-            department by department or company-wide.
+            department by department or company-wide. Fund the next step from your budget,
+            from the value the last one returned, or both.
           </p>
           <div className="cbv2-btns5">
             <Link
@@ -237,6 +251,8 @@ export default function HowItWorksV2(): React.ReactElement {
         </div>
       </section>
 
+      <FundItself />
+
       <section className="cbv2-section" aria-labelledby="cbv2-growth-title">
         <div className="cbv2-wrap">
           <div className="cbv2-section__head">
@@ -289,7 +305,9 @@ export default function HowItWorksV2(): React.ReactElement {
         </div>
       </section>
 
-      <section className="cbv2-section cbv2-section--soft" aria-labelledby="cbv2-hiw-faq">
+      <ValueKinds />
+
+      <section className="cbv2-section" aria-labelledby="cbv2-hiw-faq">
         <div className="cbv2-wrap">
           <div className="cbv2-section__head">
             <p className="cbv2-eyebrow">Questions</p>

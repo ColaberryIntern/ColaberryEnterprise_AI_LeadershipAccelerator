@@ -5,6 +5,7 @@ import path from 'path';
 import {
   DOCUMENT_MIMES,
   DOCUMENT_ACCEPTED_LABEL,
+  isAcceptedDocument,
   BUILD_ARTIFACT_MIMES,
   BUILD_ARTIFACT_ACCEPTED_LABEL,
   isAcceptedBuildArtifact,
@@ -26,12 +27,23 @@ const storage = multer.diskStorage({
   },
 });
 
-function fileFilter(
+/**
+ * Exported so a test can call the gate itself rather than only the predicate
+ * behind it. Found the hard way on 2026-12-10: reverting this filter to the old
+ * mime-only check left every behavioral test green, because they all asked
+ * `isAcceptedDocument` directly and it was still correct. Only a source-text
+ * guard noticed. A filter nothing can invoke is a filter nothing can test.
+ */
+export function documentFileFilter(
   _req: Express.Request,
   file: Express.Multer.File,
   cb: multer.FileFilterCallback
 ): void {
-  if (ALLOWED_MIMES[file.mimetype]) {
+  // The extension decides, same as the build-artifact gate below. This filter
+  // used to read `ALLOWED_MIMES[file.mimetype]` alone, so a .png announced as
+  // application/octet-stream was refused here and accepted there - two halves of
+  // one file disagreeing about the same upload. isAcceptedDocument holds the rule.
+  if (isAcceptedDocument(file.mimetype, file.originalname)) {
     cb(null, true);
   } else {
     cb(new Error(`Accepted file types: ${DOCUMENT_ACCEPTED_LABEL}`));
@@ -40,7 +52,7 @@ function fileFilter(
 
 export const strategyPrepUpload = multer({
   storage,
-  fileFilter,
+  fileFilter: documentFileFilter,
   limits: { fileSize: MAX_FILE_SIZE },
 });
 

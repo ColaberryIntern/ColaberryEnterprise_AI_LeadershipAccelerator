@@ -91,7 +91,38 @@ export const REMINDER_KINDS: ReminderKind[] = ['advance_7d', 'final_1d', 'after_
  */
 export const LAPSE_FOLLOWUP_DAYS = [1, 7] as const;
 
+/**
+ * How long a staff-made "switch to annual" offer silences the monthly reminders.
+ *
+ * Added 2026-12-10. Staff offer some monthly members a discounted year (the
+ * half-price alumni annual). That offer is a pending annual subscription with
+ * its own PaySimple link, plus an `account_credits` row of reason
+ * `monthly_payment_toward_annual` saying the monthly payment already made counts
+ * toward the year. Until this existed, the monthly reminders kept asking those
+ * same people for $199 the whole time they were deciding on the $695 year: one
+ * member got two "$199 is due" emails on Dec 8 and Dec 10 after accepting the
+ * annual offer, and wrote back twice to ask what to do.
+ *
+ * Thirty days, because the offer is a decision with a deadline, not a pause.
+ * If they have not paid by then, the monthly reminders resume on their own and
+ * nobody has to remember to switch them back on.
+ *
+ * The loader only returns offers backed by that credit (see
+ * renewalReminderLoaders.loadPendingAnnualOffers). A bare pending annual row is
+ * NOT an offer: prod had 25 of them on 2026-12-10, almost all abandoned
+ * self-checkouts, and treating those as offers would have silenced a real
+ * member's real renewal notice.
+ */
+export const ANNUAL_OFFER_WINDOW_DAYS = 30;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A pending annual subscription that staff offered a monthly member. */
+export interface PendingAnnualOfferRow {
+  id: string;
+  enrollment_id: string;
+  created_at: Date | string | null;
+}
 
 /** A subscription joined to the person it belongs to. Shaped as the loader
  *  returns it, with dates left loose because Sequelize and raw pg disagree. */
@@ -139,7 +170,8 @@ export type SkipReason =
   | 'not_yet_due'
   | 'enrollment_not_active'
   | 'notifications_paused'
-  | 'access_not_started';
+  | 'access_not_started'
+  | 'annual_offer_open';
 
 export interface DueReminder {
   subscription_id: string;
@@ -213,6 +245,31 @@ export function latestActiveByEnrollment(rows: RenewalSubscriptionRow[]): Map<st
 }
 
 /**
+ * The open annual offer per enrollment: made within the last
+ * ANNUAL_OFFER_WINDOW_DAYS (exactly 30 days old still counts), newest first.
+ * Offers with no usable date, or dated in the future, are ignored rather than
+ * trusted: a bad timestamp must not silence anyone indefinitely.
+ */
+export function openAnnualOfferEnrollments(
+  offers: PendingAnnualOfferRow[],
+  nowMs: number,
+): Map<string, PendingAnnualOfferRow> {
+  const open = new Map<string, PendingAnnualOfferRow>();
+  const newest = new Map<string, number>();
+  for (const offer of offers) {
+    const madeMs = toMs(offer.created_at);
+    if (madeMs === null || madeMs > nowMs) continue;
+    if (nowMs - madeMs > ANNUAL_OFFER_WINDOW_DAYS * DAY_MS) continue;
+    const seen = newest.get(offer.enrollment_id);
+    if (seen === undefined || madeMs > seen) {
+      newest.set(offer.enrollment_id, madeMs);
+      open.set(offer.enrollment_id, offer);
+    }
+  }
+  return open;
+}
+
+/**
  * Which reminder a subscription is due for. Most urgent wins: a subscription
  * whose period ends today or tomorrow gets the final notice, not the advance
  * one, even though it satisfies both windows. The two are separate ledger keys,
@@ -268,7 +325,11 @@ export function lapseFollowupKindFor(dayDeltaSinceEnd: number): ReminderKind | n
 export function selectRenewalReminders(
   rows: RenewalSubscriptionRow[],
   nowMs: number,
-  opts: { onlyEmail?: string | null } = {},
+  opts: {
+    onlyEmail?: string | null;
+    /** From openAnnualOfferEnrollments. Absent means no member has an offer. */
+    annualOffers?: ReadonlyMap<string, PendingAnnualOfferRow>;
+  } = {},
 ): SelectionResult {
   const onlyEmail = opts.onlyEmail ? opts.onlyEmail.toLowerCase().trim() : null;
   const latest = latestActiveByEnrollment(rows);
@@ -338,6 +399,16 @@ export function selectRenewalReminders(
 
     if (latest.get(row.enrollment_id) !== row.id) {
       skip(row, 'superseded', 'a later active subscription exists for this enrollment');
+      continue;
+    }
+
+    // Staff offered this monthly member the annual year and they have not
+    // answered yet. Asking them for $199 meanwhile contradicts the offer. This
+    // sits above the date maths so a live run never mints a $199 checkout for
+    // them either. See ANNUAL_OFFER_WINDOW_DAYS.
+    const offer = row.plan === 'monthly' ? opts.annualOffers?.get(row.enrollment_id) : undefined;
+    if (offer) {
+      skip(row, 'annual_offer_open', `pending annual ${offer.id} offered ${String(offer.created_at)}`);
       continue;
     }
 

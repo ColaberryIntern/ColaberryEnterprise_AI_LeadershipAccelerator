@@ -1,0 +1,294 @@
+{
+  "_note": "Starting values. Items marked DECIDE are open decisions in docs/07_OPEN_DECISIONS.md. Confirm with Ali before seeding.",
+  "brand": {
+    "slug": "split-the-work",
+    "name": "Split the Work",
+    "owner": "Ali",
+    "timezone": "America/Chicago",
+    "decide": []
+  },
+  "positioning": {
+    "one_line": "I redesign how work gets done so AI agents do most of it and people stay in control.",
+    "method_name": "Human / Agent Split",
+    "method_steps": [
+      {
+        "key": "map",
+        "label": "Map",
+        "text": "List every task in one workflow, start to finish."
+      },
+      {
+        "key": "split",
+        "label": "Split",
+        "text": "Mark each task: an agent can do it, or it needs a person."
+      },
+      {
+        "key": "rebuild",
+        "label": "Rebuild",
+        "text": "Redesign the process so agents do the volume and people hold the approvals."
+      },
+      {
+        "key": "redeploy",
+        "label": "Redeploy",
+        "text": "Move the freed-up hours to work with more human impact."
+      }
+    ],
+    "topics": [
+      "workflow redesign",
+      "human control of agents",
+      "what freed-up people do next"
+    ],
+    "diagram_colors": {
+      "human": "#FFB65C",
+      "agent": "#5FCBFF"
+    }
+  },
+  "voice": {
+    "summary": "A builder showing his work. First person, short sentences, plain words, specific numbers and real screens. No hype.",
+    "do": [
+      "Open with the most concrete line available",
+      "One idea per post",
+      "Make the post readable with no context",
+      "Admit what went wrong when it did",
+      "End with nothing, a real question, or one call to action"
+    ],
+    "do_not": [
+      "Em-dashes",
+      "Emojis",
+      "The word free",
+      "Placement or employment rate claims",
+      "Implied partnerships or endorsements",
+      "More than three hashtags",
+      "Any fact not in the source material",
+      "Two calls to action in one post",
+      "Presenting Colaberry Training as talent or staffing for businesses"
+    ]
+  },
+  "pillars": [
+    {
+      "key": "teardown",
+      "label": "Workflow teardown",
+      "min_per_week": 2,
+      "max_per_week": 3
+    },
+    {
+      "key": "build",
+      "label": "Build",
+      "min_per_week": 5,
+      "max_per_week": 7
+    },
+    {
+      "key": "pov",
+      "label": "Point of view",
+      "min_per_week": 2,
+      "max_per_week": 2
+    },
+    {
+      "key": "conversation",
+      "label": "Conversation",
+      "min_per_week": 2,
+      "max_per_week": 2
+    },
+    {
+      "key": "proof_offer",
+      "label": "Proof and offer",
+      "min_per_week": 0,
+      "max_per_week": 3
+    },
+    {
+      "key": "news",
+      "label": "News (This Week in AI)",
+      "min_per_week": 0,
+      "max_per_week": 1
+    }
+  ],
+  "calls_to_action": {
+    "learner": {
+      "text": "We build one of these live every Monday. Join the next one.",
+      "destination": "DECIDE: Monday session registration URL"
+    },
+    "business": {
+      "text": "Want this mapped for your own workflow? Book a 15 minute Split.",
+      "destination": "DECIDE: landing page URL"
+    },
+    "none": {
+      "text": "",
+      "destination": null
+    }
+  },
+  "video": {
+    "clip_seconds": {
+      "min": 30,
+      "max": 90
+    },
+    "captions": "burned_in",
+    "required_framing": [
+      "business_problem",
+      "who_has_it",
+      "agent_does_and_person_keeps",
+      "one_next_step"
+    ],
+    "reuse_window_days": 90,
+    "cleared_clients": []
+  },
+  "approval": {
+    "approver": "Ali",
+    "backup_approver": "DECIDE",
+    "autonomy_level": 2,
+    "digest_time_local": "18:00",
+    "unapproved_cutoff_minutes": 30
+  },
+  "publishing": {
+    "provider": "linkedin_member",
+    "link_placement": "offer_posts_only",
+    "first_comment_test": false,
+    "hashtags_max": 3,
+    "never_link_youtube_in_linkedin_body": true
+  },
+  "limits": {
+    "offer_posts_max_per_week": 3,
+    "daily_ai_cap": "DECIDE"
+  },
+  "offers": {
+    "colaberry_training": {
+      "market": "B2C",
+      "buyer": "individuals",
+      "one_line": "Learn to build with AI.",
+      "description": "We train people to build with AI. Learners build something real, as in the Monday session.",
+      "never_say": [
+        "talent for businesses",
+        "staffing",
+        "we train the people who run your workflow",
+        "we supply people"
+      ]
+    },
+    "colaberry_enterprise": {
+      "market": "B2B",
+      "buyer": "companies",
+      "one_line": "We build it with you, your people run it.",
+      "description": "Custom AI software and workflow redesign for companies. The client's own people run the redesigned workflow and Colaberry shows them how."
+    }
+  },
+  "youtube": {
+    "channel_name": "DECIDE",
+    "channel_url": "DECIDE",
+    "promise": "Real business workflows rebuilt with AI agents. A new build every week.",
+    "publish_mode": "handoff",
+    "uploader": "video producer",
+    "playlists": [
+      "The Monday Build",
+      "This Week in AI",
+      "The Split",
+      "Still Doing It By Hand?",
+      "On the Road"
+    ],
+    "weekly_capacity": {
+      "long_form": 1,
+      "shorts": 5
+    }
+  },
+  "avatar": {
+    "disclosure_line": "Presented by my AI avatar.",
+    "youtube_altered_content_flag": true,
+    "script_approval_required": true,
+    "max_share_of_weekly_videos": 0.5,
+    "min_real_host_videos_per_week": 1,
+    "blocked_topics": [
+      "health",
+      "medical",
+      "legal",
+      "personal finance",
+      "testimonials",
+      "client meetings",
+      "live events"
+    ]
+  },
+  "catchphrase": "Still doing it by hand?",
+  "series": [
+    {
+      "key": "monday_build",
+      "name": "The Monday Build",
+      "host": "real",
+      "format": "long_form",
+      "minutes": [
+        8,
+        15
+      ],
+      "cadence": "weekly",
+      "youtube_day": "wed",
+      "cta": "business"
+    },
+    {
+      "key": "build_clips",
+      "name": "Build clips",
+      "host": "real",
+      "format": "short",
+      "seconds": [
+        30,
+        90
+      ],
+      "cadence": "3_per_week",
+      "youtube_days": [
+        "mon",
+        "tue",
+        "fri"
+      ],
+      "cta": "by_clip"
+    },
+    {
+      "key": "this_week_in_ai",
+      "name": "This Week in AI",
+      "host": "avatar",
+      "format": "short",
+      "seconds": [
+        60,
+        90
+      ],
+      "cadence": "weekly",
+      "youtube_day": "thu",
+      "structure": [
+        "story 1",
+        "story 2",
+        "story 3",
+        "story 4",
+        "the turn: still doing it by hand",
+        "invite to the Monday build"
+      ],
+      "cta": "learner",
+      "existing_plan": "backend/src/services/weeklyLive/shorts (AI news slot)"
+    },
+    {
+      "key": "the_split",
+      "name": "The Split",
+      "host": "avatar_or_real",
+      "format": "short",
+      "seconds": [
+        45,
+        60
+      ],
+      "cadence": "every_other_week",
+      "youtube_day": "sat",
+      "cta": "business"
+    },
+    {
+      "key": "still_by_hand",
+      "name": "Still Doing It By Hand?",
+      "host": "avatar",
+      "format": "short",
+      "seconds": [
+        30,
+        60
+      ],
+      "cadence": "every_other_week",
+      "youtube_day": "sat",
+      "cta": "either"
+    },
+    {
+      "key": "on_the_road",
+      "name": "On the Road",
+      "host": "real",
+      "format": "short_or_mid",
+      "cadence": "around_events",
+      "cta": "business"
+    }
+  ]
+}
