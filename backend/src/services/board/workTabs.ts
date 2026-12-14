@@ -158,6 +158,21 @@ export function buildWorkTabs(domainKey: string, stories: readonly BoardStory[],
   return out;
 }
 
+/**
+ * The project's own git repo, or why there is none. 'none': no github_connections row for the project; 'unknown': the read
+ * failed. Agent projects only (Ali, 2026-12-13): no agent work starts without its own repo.
+ */
+export type ProjectRepo = { name: string; url: string } | 'none' | 'unknown';
+export const NO_REPO_WHY = 'This project has no git repo yet. Every agent project needs its own GitHub repo before any work starts (STORY-000 included). Ask Ali or Kes to create it and link it to this project.';
+export const REPO_UNKNOWN_WHY = 'Could not check this project\'s git repo just now. Refresh in a minute.';
+
+/** Pure: close every unfinished tab of a project without its own repo. Finished tabs stay as they were (nothing to start). */
+export function gateOnRepo(tabs: readonly WorkTab[], repo: ProjectRepo): WorkTab[] {
+  if (typeof repo === 'object') return [...tabs];
+  const why = repo === 'none' ? NO_REPO_WHY : REPO_UNKNOWN_WHY;
+  return tabs.map((t) => (t.finished ? t : { ...t, open: false, why }));
+}
+
 /** Is L4 of this capability verified (the hand-over may happen)? False when it has no ladder. */
 export function l4Verified(domainKey: string, capabilityKey: string, stories: readonly BoardStory[]): boolean {
   const t = trackerFor(domainKey, capabilityKey, stories);

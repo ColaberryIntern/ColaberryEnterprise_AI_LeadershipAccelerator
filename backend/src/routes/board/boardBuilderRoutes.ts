@@ -12,7 +12,7 @@ import { loadMyDomains, resolveOwnerIdentityIds } from '../../services/agentDoma
 import { listCandidates } from '../../services/agentDomain/candidateService';
 import { resolveRecordedHumans } from '../../services/agentDomain/recordedHumans';
 import { foldReadySteps, loadStories, myRepos, storyPrompt } from '../../services/board/boardStories';
-import { buildWorkTabs, commandCenterLink, type CapabilityLike } from '../../services/board/workTabs';
+import { buildWorkTabs, commandCenterLink, gateOnRepo, type CapabilityLike, type ProjectRepo } from '../../services/board/workTabs';
 import { ToolRequestPayloadSchema } from '../../schemas/agentToolRequestSchema';
 import { sendValidated } from '../campusRoutes';
 import { asBoardPerson, fail, requireBuilder } from './boardRouteKit';
@@ -55,7 +55,9 @@ const WorkTabOut = z.object({ id: z.string(), kind: z.enum(['story000', 'researc
 const BuilderOut = z.object({
   domains: z.array(z.object({ key: z.string(), stage: z.string().nullable(), projectId: z.string(), stories: z.array(Story),
     // AB3.1-AB3.3 (1.71.0): the three kinds of work tab with their gates, and STORY-000's Command Center link once verified.
-    workTabs: z.array(WorkTabOut), commandCenterUrl: z.string().nullable() }).strict()),
+    workTabs: z.array(WorkTabOut), commandCenterUrl: z.string().nullable(),
+    // 2026-12-13: the project's own GitHub repo; null = none linked (or the read failed), and every unfinished work tab is closed.
+    repo: z.object({ name: z.string(), url: z.string() }).nullable() }).strict()),
   candidates: z.array(z.unknown()),
   reason: z.string(),
 }).strict();
@@ -64,22 +66,26 @@ router.get('/api/board/builder', requireBuilder, async (req, res) => {
   try {
     const email = req.board!.email;
     const rows = await loadMyDomains(sequelize, email, await resolveOwnerIdentityIds(sequelize, email));
-    const [stories, cands, repos, caps, ccUrls] = await Promise.all([
+    const [stories, cands, repos, caps, ccUrls, projectRepos] = await Promise.all([
       loadStories(rows.map((r) => String(r.student_project_id))),
       listCandidates(rows.map((r) => String(r.domain_key))),
       myRepos(email),
       capabilitiesOrNone(rows.map((r) => String(r.domain_key))),
       commandCentersOrNone(rows.map((r) => String(r.student_project_id))),
+      projectReposOrUnknown(rows.map((r) => String(r.student_project_id))),
     ]);
     // IC1.4: the prompt names the builder's repo; IC1.5: the L0 getting-ready steps of a capability show as one row.
     const domains = rows.map((r) => {
       const key = String(r.domain_key), list = stories.get(String(r.student_project_id)) ?? [];
-      const workTabs = buildWorkTabs(key, list, caps.filter((c) => c.domainKey === key), repos, (s) => storyPrompt(s, { program: 'agent', projectLabel: key, repos }));
+      const repo: ProjectRepo = projectRepos === 'unknown' ? 'unknown' : projectRepos.get(String(r.student_project_id)) ?? 'none';
+      const own = typeof repo === 'object' ? [repo] : repos; // the prompt names the project's own repo when it has one
+      const workTabs = gateOnRepo(buildWorkTabs(key, list, caps.filter((c) => c.domainKey === key), own, (s) => storyPrompt(s, { program: 'agent', projectLabel: key, repos: own })), repo);
       const s000 = workTabs.find((t) => t.kind === 'story000');
       return {
         key, stage: r.stage, projectId: String(r.student_project_id),
-        stories: foldReadySteps(list.map((s) => ({ ...s, prompt: storyPrompt(s, { program: 'agent', projectLabel: key, repos }) }))),
+        stories: foldReadySteps(list.map((s) => ({ ...s, prompt: storyPrompt(s, { program: 'agent', projectLabel: key, repos: own }) }))),
         workTabs, commandCenterUrl: commandCenterLink(!!s000?.finished, ccUrls.get(String(r.student_project_id))),
+        repo: typeof repo === 'object' ? repo : null,
       };
     });
     sendValidated(res, BuilderOut, { domains, candidates: cands.candidates as unknown[], reason: cands.reason }, 'board_builder');
@@ -96,6 +102,22 @@ async function capabilitiesOrNone(domains: string[]): Promise<Array<CapabilityLi
   } catch (err) {
     console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_builder_capabilities_failed', outcome: 'failure', error_class: (err as Error)?.constructor?.name ?? 'UnknownError' }));
     return [];
+  }
+}
+
+/**
+ * Each project's own GitHub repo (github_connections.project_id, one repo per project). A failed read is 'unknown', which
+ * closes the work tabs too (fail closed: no agent work starts unless its repo is confirmed), and is logged.
+ */
+async function projectReposOrUnknown(projectIds: string[]): Promise<Map<string, { name: string; url: string }> | 'unknown'> {
+  if (!projectIds.length) return new Map();
+  try {
+    const { reposForProjects } = await import('../../services/board/boardPresence');
+    const found = await reposForProjects(projectIds);
+    return found instanceof Map ? found : 'unknown';
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_builder_project_repo_failed', outcome: 'failure', error_class: (err as Error)?.constructor?.name ?? 'UnknownError' }));
+    return 'unknown';
   }
 }
 
