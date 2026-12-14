@@ -41,7 +41,14 @@ describe('EP1.3 ProjectScreen', () => {
     expect(items[1].textContent).toContain('In progress');
     expect(items[1].textContent).toContain('By Sat, Dec 5 · You will see: Estimating assistant');
     expect(items[2].textContent).toContain('Date to be set');
-    expect(q('card-demo')!.querySelectorAll('a')).toHaveLength(1);
+    // 2026-12-14: the card used to be one large <a>, so counting anchors stood in for "the
+    // whole card is one link". It is now a picture link plus an Open button, because a second
+    // link inside an anchor is an anchor inside an anchor. Pin the behavior instead: this
+    // build has no walkthrough, so there must be no Watch button on it.
+    const demoCard = q('card-demo')!;
+    expect(demoCard.querySelector('[data-testid="demo-preview-picture"]')).not.toBeNull();
+    expect(demoCard.querySelector('[data-testid="demo-open"]')).not.toBeNull();
+    expect(demoCard.querySelector('[data-testid="demo-watch"]')).toBeNull();
   });
 
   it('no milestones yet: a calm note, not an empty table', async () => {
