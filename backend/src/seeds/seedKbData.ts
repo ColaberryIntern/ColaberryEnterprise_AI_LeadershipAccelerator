@@ -232,7 +232,7 @@ async function seed() {
       main_category: 'Pricing & Enrollment',
       sub_category: 'Enrollment',
       question_pattern: 'How do I enroll or sign up?',
-      answer_template: 'Go to {{cohort.enrollment_url}}, select your membership plan (Annual at ${{cohort.price_annual}}/mo or Month-to-Month at ${{cohort.price_monthly}}/mo), and complete checkout. The Founding Cohort is limited to {{cohort.seats_total}} seats — enroll early to secure your spot and lock the founding rate.',
+      answer_template: 'Go to {{cohort.enrollment_url}}, select your membership plan (Annual at ${{cohort.price_annual}}/mo or Month-to-Month at ${{cohort.price_monthly}}/mo), and complete checkout. Enrollment is open year-round, so there is no cohort start date to wait for. You join the batch for the month you enroll in, and your batch is oriented together on the first Monday of the following month.',
       primary_person_id: P['Roselen'],
       team_person_ids: [P['Roselen']],
       priority: 'High',
