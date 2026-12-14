@@ -130,19 +130,69 @@ describe('roiTab', () => {
     expect(text).not.toMatch(/\broi of\b/i);
   });
 
-  it('names the heading and the two intake dimensions the model rests on', () => {
+  /*
+   * REWRITTEN 2026-12-13. This test used to REQUIRE `plan.derived.understanding.entries`,
+   * `current_workflow` and `pain_points` - the tab's original seed source. Measured that day,
+   * 0 of 101 published plans carry a `derived` key at all, so the tab was pinned to a path that
+   * has never once been populated and the page rendered blank every time it was ever built.
+   *
+   * The assertion is inverted rather than deleted: naming the dead path is now a failure, so
+   * nobody restores it by copying an older version of this file.
+   */
+  it('sources what the plan actually has, and never the key no plan has ever carried', () => {
     const text = roiTab(withPlan([story('1')])).join('\n');
     expect(text).toContain('### 10. Potential ROI and time savings');
-    expect(text).toContain('current_workflow');
-    expect(text).toContain('pain_points');
-    expect(text).toContain('plan.derived.understanding.entries');
+    expect(text).toContain('plan.stories[].workspace.kind');
+    expect(text).toContain('plan.agents[].autonomy_level');
+    expect(text).toContain('plan.releases[].starts_on');
+    expect(text).toContain('Do NOT read `plan.derived.understanding`');
+    // named exactly once, inside that prohibition, and nowhere as an instruction to read it
+    expect(text.split('plan.derived.understanding').length - 1).toBe(1);
   });
 
-  it('forbids pre-filling an assumption the student never stated', () => {
+  /*
+   * REVERSED 2026-12-13 on Ali's instruction: "we should try to fill out the defaults so we can
+   * at least discuss a baseline." The old rule left every control empty. That is not the honest
+   * option it was taken for - a client cannot disagree with a blank, so a blank is never
+   * corrected - and it was moot anyway, because the seeds it protected never existed.
+   *
+   * The honesty property it was protecting did not go away; it moved from ABSENCE to LABELLING,
+   * and this test now pins the labelling instead. "modelled, not measured" survives untouched.
+   */
+  it('opens filled in, with every number badged by where it came from', () => {
     const text = roiTab(withPlan([story('1')])).join('\n');
-    expect(text).toContain('Never pre-fill a rate, a volume or a duration the student did not state');
-    expect(text).toContain('set an assumption to see this');
+    expect(text).toContain('Open with every control already filled in');
+    expect(text).toContain('our starting point, not your number');
+    expect(text).toContain('from your plan');
+    expect(text).toContain('your assumption');
     expect(text).toContain('modelled, not measured');
+    // the old doctrine must not survive anywhere in the brief
+    expect(text).not.toContain('Never pre-fill');
+    expect(text).not.toContain('set an assumption to see this');
+  });
+
+  it('seeds concrete starting values and prints the reason beside each', () => {
+    const text = roiTab(withPlan([story('1')])).join('\n');
+    expect(text).toContain('**Items a week: 50 items**');
+    expect(text).toContain('**Minutes each takes today: 10 minutes**');
+    expect(text).toContain('**Weeks a year: 52 weeks** - badge "fixed"');
+    // every seeded input carries its own why, so none can ship as a bare number
+    for (const why of ['A round placeholder', 'Deliberately not zero', 'Arithmetic, not an assumption']) {
+      expect(text).toContain(why);
+    }
+  });
+
+  it('states how many inputs are ours as a COUNT, because a percent is banned here', () => {
+    const text = roiTab(withPlan([story('1')])).join('\n');
+    expect(text).toContain('judgment inputs are ours rather than');
+    expect(text).not.toMatch(/\b\d+(\.\d+)?\s*%/);
+  });
+
+  it('keeps our internal return estimate off the client page', () => {
+    const text = roiTab(withPlan([story('1')])).join('\n');
+    expect(text).toContain('Our own return estimate stays out of this page');
+    expect(text).toContain('enterpriseIntakeRoi.ts');
+    expect(text).toContain('Seed INPUTS, never an outcome');
   });
 
   it('carries a what-good-looks-like paragraph with the waterfall and the sliders', () => {
