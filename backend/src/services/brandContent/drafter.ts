@@ -21,6 +21,7 @@
  * Not handled here: media (BE3.5 renders carousels; clip media is clipProduce.ts).
  */
 import { randomUUID } from 'crypto';
+import { blockedSendResult } from '../email/emailPurpose';
 import { centralDateKey } from '../centralDate';
 import { getInstrumentedOpenAI } from '../openaiInstrumented';
 import { computeCostUsd } from '../../utils/aiCost';
@@ -178,7 +179,13 @@ async function emailCap(program: ProgramView, waiting: number, d: DrafterDeps, c
   const text = `Drafting stopped for today because the brand's daily AI limit of $${Number(program.fields.daily_ai_cap_usd ?? 5).toFixed(2)} was reached.\n\n`
     + `${waiting} planned post${waiting === 1 ? '' : 's'} will be drafted tomorrow at 5:30 AM Central, or raise the limit in the content program to continue today.`;
   const r = await d.notify.sendOnce({ recipient: to, subject, businessEventId: `brand-draft-cap:${program.brand_id}:${day}`, correlationId: cid }, async () => {
-    try { const info = await d.notify.sendMail({ to, subject, text }); return { ok: true, messageId: info?.messageId }; } catch (err) {
+    try {
+      const info = await d.notify.sendMail({ to, subject, text });
+      // Stop guard R5: a kill-switch block (flag on, or unreadable) is a hold, never a send.
+      const blocked = blockedSendResult(info);
+      if (blocked) return { ok: false, error: blocked.error, errorClass: blocked.errorClass };
+      return { ok: true, messageId: info?.messageId };
+    } catch (err) {
       return { ok: false, error: String((err as Error)?.message ?? err).slice(0, 200), errorClass: (err as Error)?.name ?? 'SendError' };
     }
   });

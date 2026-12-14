@@ -65,6 +65,16 @@ function setup(slots: QueueSlot[], over: Partial<DigestDeps> = {}) {
   return { deps, rows, minted, mails, logs, ledger };
 }
 
+describe('stop guard R5: a kill-switch block is a hold, never a send', () => {
+  it.each(['blocked_by_kill_switch_unreadable', 'blocked_by_kill_switch'])('%s stub: the ledger records failed (AutomatedSendBlocked) and no digest row is written', async (response) => {
+    const { deps, rows, ledger } = setup([slot('am', 'ready_for_review')], { sendMail: jest.fn(async () => ({ response }) as never) });
+    const [r] = await runApprovalDigest(deps);
+    expect(r).toMatchObject({ outcome: 'failed', error_class: 'AutomatedSendBlocked' });
+    expect([...ledger.values()]).toEqual(['failed']);
+    expect(rows).toHaveLength(0);
+  });
+});
+
 describe('the evening email', () => {
   it('normal: both posts in full, three links each bound to the shown revision, one row with the item ids', async () => {
     const { deps, rows, minted, mails } = setup([slot('am', 'ready_for_review'), slot('pm', 'drafted')]);
