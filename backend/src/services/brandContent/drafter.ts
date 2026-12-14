@@ -15,7 +15,10 @@
  *     row the brand stops for this run (circuit). The OpenAI client retries once (maxRetries 1), no more.
  *   - malformed reply twice: logged as MalformedDraft, slot stays planned.
  *   - slot or idea changed under us: the save rolls back, nothing is half-written.
- * Not handled here: media (BE3.5 renders carousels; video framing is Release 3).
+ * VIDEO SLOTS (BE5.4, BCE-14): the prompt adds the business-framing template, the reply must carry the four framing
+ * fields, the slot always gets exactly one call to action (videoCta), and businessFraming.checkFraming runs on the final
+ * body. The result is stored in metadata.draft.framing; approval re-checks the current body (contentApprovalService).
+ * Not handled here: media (BE3.5 renders carousels; clip media is clipProduce.ts).
  */
 import { randomUUID } from 'crypto';
 import { centralDateKey } from '../centralDate';
@@ -25,7 +28,8 @@ import { COMPOSER_DRAFT_MODEL, COMPOSER_DRAFT_TIMEOUT_MS, findPlaceholders } fro
 import { listPrograms, type ProgramView } from './programStore';
 import { capStatus, recordUsage, sequelizeUsageStore, type UsageStore } from './aiUsage';
 import { defaultHealthDeps, type HealthJobDeps } from './linkedInHealthJob';
-import { DRAFT_PROMPT_VERSION, draftMessages, parseDraft, type DraftOut, type VoiceFields } from './draftPrompt';
+import { DRAFT_PROMPT_VERSION, VIDEO_DRAFT_PROMPT_VERSION, draftMessages, parseDraft, type DraftOut, type VoiceFields } from './draftPrompt';
+import { checkFraming } from './businessFraming';
 import { checkSources } from './sourceCheck';
 import { sequelizeDrafterStore, type DraftableSlot, type DrafterStore } from './drafterStore';
 
@@ -61,6 +65,20 @@ const CONTENT_TYPE: Record<string, string> = { image: 'image', multi_image: 'car
 export const DRAFT_HORIZON_DAYS = 14;
 export const CIRCUIT_AFTER = 2;
 
+/** A video slot: its grid format is video, or it is a video slot posting as its fallback format until the media is ready. */
+export const isVideoSlot = (slot: Pick<DraftableSlot, 'format' | 'fallback_format' | 'state'>): boolean =>
+  slot.format === 'video' || slot.fallback_format != null || slot.state === 'needs_media';
+
+/**
+ * The one call to action a video post carries (BCE-14: exactly one next step, by audience). A slot that names learner or
+ * business keeps it; any other value (none, by_clip, either) resolves by pillar: a build slot speaks to learners
+ * ("Join the next one"), every other pillar to businesses ("Book a 15 minute Split").
+ */
+export function videoCta(slot: Pick<DraftableSlot, 'cta_audience' | 'pillar'>): 'learner' | 'business' {
+  if (slot.cta_audience === 'learner' || slot.cta_audience === 'business') return slot.cta_audience;
+  return slot.pillar === 'build' ? 'learner' : 'business';
+}
+
 export type SlotOutcome =
   | { outcome: 'drafted'; item_id: string; placeholders: number; unsupported: number; valid: boolean }
   | { outcome: 'cap' }
@@ -89,21 +107,22 @@ export async function draftSlot(program: ProgramView, slot: DraftableSlot, d: Dr
 
   const labels = (program.fields.slot_grid as { slots?: Array<{ day: string; slot_key: string; label?: string }> } | undefined)?.slots ?? [];
   const day = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][(new Date(`${slot.local_date}T12:00:00Z`).getUTCDay() + 6) % 7];
+  const video = isVideoSlot(slot);
   const messages: Message[] = draftMessages({
     voice: (program.fields.voice ?? {}) as VoiceFields, slotLabel: labels.find((s) => s.day === day && s.slot_key === slot.slot_key)?.label ?? null,
-    pillar: slot.pillar, format: slot.format, needsMedia: slot.state === 'needs_media', ideaTitle: idea.title, ideaText: idea.body,
+    pillar: slot.pillar, format: slot.format, needsMedia: slot.state === 'needs_media', ideaTitle: idea.title, ideaText: idea.body, video,
   });
 
   let out: Completion;
   let draft: DraftOut | null = null;
   try {
     out = await call(program, messages, d);
-    let parsed = parseDraft(out.text);
+    let parsed = parseDraft(out.text, { video });
     if (!parsed.ok) {
       log('warn', 'brand_draft_repair', { slot_id: slot.id, problems: parsed.problems });
       if ((await capStatus(d.usage, program.brand_id, capUsd, d.now())).reached) return { outcome: 'cap' };
       out = await call(program, [...messages, { role: 'assistant', content: out.text }, { role: 'user', content: `Fix these problems and return the JSON only:\n${parsed.problems.join('\n')}` }], d);
-      parsed = parseDraft(out.text);
+      parsed = parseDraft(out.text, { video });
     }
     if (!parsed.ok) return { outcome: 'failed', error_class: 'MalformedDraft', upstream: false };
     draft = parsed.draft;
@@ -113,10 +132,13 @@ export async function draftSlot(program: ProgramView, slot: DraftableSlot, d: Dr
 
   const check = checkSources(draft.body, draft.sources, `${idea.title}\n${idea.body}`);
   const ctas = (program.fields.ctas ?? {}) as Record<string, { text?: string; destination?: string } | undefined>;
-  const cta = slot.cta_audience && slot.cta_audience !== 'none' ? ctas[slot.cta_audience] : undefined;
+  const ctaKey = video ? videoCta(slot) : slot.cta_audience;
+  const cta = ctaKey && ctaKey !== 'none' ? ctas[ctaKey] : undefined;
   const tags = draft.hashtags.slice(0, 3).map((t) => (t.startsWith('#') ? t : `#${t}`));
   const body = [check.body, tags.join(' '), cta?.text ?? ''].filter((s) => s.trim()).join('\n\n');
   const placeholders = findPlaceholders(check.body);
+  const ctaTexts = Object.values(ctas).map((c) => c?.text ?? '').filter((t) => t.trim());
+  const framing = video ? { fields: draft.framing ?? {}, cta_texts: ctaTexts, check: checkFraming(body, draft.framing ?? null, ctaTexts) } : null;
 
   const res = await d.store.save({
     tenant_id: program.tenant_id, brand_id: program.brand_id, slot_id: slot.id, idea_id: slot.idea_item_id, title: draft.title, body,
@@ -124,9 +146,10 @@ export async function draftSlot(program: ProgramView, slot: DraftableSlot, d: Dr
     metadata: {
       isPaid: false, hasOffer: slot.pillar === 'proof_offer', kinds: [],
       draft: {
-        model: out.model, prompt_version: DRAFT_PROMPT_VERSION, idea_id: slot.idea_item_id, slot_id: slot.id, cta_key: slot.cta_audience,
+        model: out.model, prompt_version: video ? VIDEO_DRAFT_PROMPT_VERSION : DRAFT_PROMPT_VERSION, idea_id: slot.idea_item_id, slot_id: slot.id, cta_key: ctaKey,
         sources: draft.sources, placeholders, source_check: { ok: check.ok, problems: check.problems }, media_plan: draft.media_plan,
         needs_media: slot.state === 'needs_media',
+        ...(framing ? { video: true, framing } : {}),
       },
     },
   });
@@ -139,7 +162,8 @@ export async function draftSlot(program: ProgramView, slot: DraftableSlot, d: Dr
   } catch (err) {
     log('error', 'brand_draft_finish_failed', { slot_id: slot.id, item_id: res.item_id, message: String((err as Error)?.message ?? '').slice(0, 200) }, (err as Error)?.name || 'UnknownError');
   }
-  return { outcome: 'drafted', item_id: res.item_id, placeholders: placeholders.length, unsupported: check.problems.length, valid };
+  if (framing && !framing.check.ok) log('warn', 'brand_draft_framing_incomplete', { slot_id: slot.id, item_id: res.item_id, missing: framing.check.missing, next_steps: framing.check.next_steps });
+  return { outcome: 'drafted', item_id: res.item_id, placeholders: placeholders.length, unsupported: check.problems.length, valid: valid && (framing?.check.ok ?? true) };
 }
 
 export type Logger = (level: 'info' | 'warn' | 'error', event: string, context: Record<string, unknown>, errorClass?: string) => void;

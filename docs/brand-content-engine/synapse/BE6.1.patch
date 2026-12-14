@@ -1,0 +1,460 @@
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be55/brandbriefstest.js tb-be61/brandbriefstest.js
+--- tb-be55/brandbriefstest.js	1969-12-31 18:00:00.000000000 -0600
++++ tb-be61/brandbriefstest.js	2026-12-12 11:32:34.388427300 -0600
+@@ -0,0 +1,135 @@
++'use strict';
++// Brand engine video briefs and avatar script approval in the Briefs view (BE6.1, CC-20261210-86k5). Run: node --test brandbriefstest.js.
++// Enterprise is a fake here.
++const test = require('node:test'), assert = require('assert');
++const { createBrand } = require('./extension/brandwire');
++const { cleanBrief, SEP } = require('./extension/brandbriefs');
++
++const BRAND = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
++const AV = 'b1111111-1111-4111-8111-111111111111', RL = 'b2222222-2222-4222-8222-222222222222';
++const H1 = 'a'.repeat(64), H2 = 'b'.repeat(64), H3 = 'c'.repeat(64);
++const brief = (id, o) => ({
++  id, brand_id: BRAND, slot_id: null, local_date: '2026-12-17', slot_key: 'pm', series_key: 'this_week_in_ai', series_name: 'This Week in AI',
++  host: 'avatar', format: 'short', script_kind: 'script', script: 'This Week in AI.\nNext step: Join the Monday build.', script_hash: H1,
++  hook: 'Agents booked the meeting', on_screen_text: ['Agents booked the meeting', 'Presented by my AI avatar.'], length_s_min: 60, length_s_max: 90,
++  aspect_ratio: '9:16', next_step: 'Join the Monday build.', source_links: ['https://www.youtube.com/watch?v=1'], due_date: '2026-12-16',
++  disclosure_line: 'Presented by my AI avatar.', blocked_topics: [], status: 'waiting_on_ali', script_approved: false, script_approved_at: null, ...o,
++});
++class Err extends Error { constructor(msg, cls) { super(msg); this.errorClass = 'Http'; this.status = 409; this.serverClass = cls; } }
++
++function rig({ briefs = [brief(AV), brief(RL, { host: 'real', series_name: 'Build clips', script_kind: 'outline', status: 'ready', disclosure_line: null, script_hash: H2, local_date: '2026-12-15' })], post = () => ({}), confirm = async () => true, askScript = async () => null } = {}) {
++  const calls = [];
++  let current = briefs;
++  const ent = {
++    signedIn: async () => true, baseUrl: () => 'https://enterprise.colaberry.ai',
++    get: async (p) => {
++      calls.push(['GET', p]);
++      if (p.endsWith('/brands')) return { brands: [{ brand_id: BRAND, name: 'Split the Work' }] };
++      if (p.includes('/briefs')) { if (current instanceof Error) throw current; return { week_start: '2026-12-14', briefs: current }; }
++      if (p.includes('/videos/transcripts')) return { transcripts: [] };
++      if (p.includes('/videos')) return { videos: [] };
++      if (p.includes('/ideas')) return { ideas: [] };
++      return { week_start: '2026-12-14', today: '2026-12-14', week: [] };
++    },
++    post: async (p, body) => { calls.push(['POST', p, body]); const r = post(p, body); if (r instanceof Error) throw r; return r; },
++  };
++  const asked = [];
++  const brand = createBrand({ ent, openExternal: () => {}, confirm: async (a, d) => { asked.push([a, d]); return confirm(a, d); }, askMove: async () => null,
++    askScript: async (x) => { asked.push(['script', x]); return askScript(x); }, onChange: () => {}, timers: { setInterval: () => 1, clearInterval: () => {} } });
++  return { brand, calls, asked, set: (b) => { current = b; } };
++}
++
++test('cleaning: malformed briefs are dropped; links show as hosts only; approve only for a waiting avatar script with no blocked topic', () => {
++  assert.equal(cleanBrief({ id: 'x' }), null);
++  assert.equal(cleanBrief(brief(AV, { script_hash: 'short' })), null);
++  assert.equal(cleanBrief(brief(AV, { status: 'exploded' })), null);
++  assert.equal(cleanBrief(brief(AV, { host: 'robot' })), null);
++  const b = cleanBrief(brief(AV));
++  assert.deepEqual({ pill: b.pill, when: b.when, due: b.due, host: b.host, links: b.links, length: b.length, canApprove: b.canApprove, canEdit: b.canEdit },
++    { pill: 'Waiting on you', when: 'Thu, Dec 17', due: 'Wed, Dec 16', host: 'AI avatar', links: ['www.youtube.com'], length: '60 to 90 s · 9:16', canApprove: true, canEdit: true });
++  assert.equal(cleanBrief(brief(AV, { blocked_topics: ['health'] })).canApprove, false);
++  assert.equal(cleanBrief(brief(AV, { status: 'ready' })).canApprove, false);
++  assert.equal(cleanBrief(brief(RL, { host: 'real' })).canApprove, false);
++  assert.equal(cleanBrief(brief(AV, { status: 'delivered' })).canEdit, false);
++});
++
++test('reading the week also reads its briefs; the count is the avatar scripts waiting on Ali', async () => {
++  const r = rig();
++  await r.brand.handle({ type: 'bqlist' });
++  const v = r.brand.view();
++  assert.equal(v.briefsLoaded, true);
++  assert.deepEqual(v.briefs.map((b) => b.id), [AV, RL]);
++  assert.equal(v.scriptsWaiting, 1);
++  assert.ok(r.calls.some(([m, p]) => m === 'GET' && p === `/api/board/brand-engine/briefs?brandId=${BRAND}&week=2026-12-14`));
++});
++
++test('approve shows the script first, sends the hash on screen once, and shows the answer', async () => {
++  const r = rig({ post: () => ({ brief: brief(AV, { status: 'ready', script_approved: true }), already: false }) });
++  await r.brand.handle({ type: 'bqlist' });
++  await Promise.all([r.brand.handle({ type: 'bqbapprove', id: AV }), r.brand.handle({ type: 'bqbapprove', id: AV })]);
++  const posts = r.calls.filter((c) => c[0] === 'POST');
++  assert.equal(posts.length, 1);
++  assert.deepEqual(posts[0], ['POST', `/api/board/brand-engine/briefs/${AV}/approve-script?brandId=${BRAND}`, { script_hash: H1 }]);
++  assert.match(r.asked[0][1], /This Week in AI\.\nNext step: Join the Monday build\./);
++  assert.match(r.asked[0][1], /Presented by my AI avatar\./);
++  assert.equal(r.brand.view().briefs[0].pill, 'With the producers');
++});
++
++test('approve: a no at the confirm sends nothing; a real-host brief and a blocked topic never send', async () => {
++  const r = rig({ confirm: async () => false, briefs: [brief(AV), brief(RL, { host: 'real', status: 'ready', script_hash: H2 }), brief('b3333333-3333-4333-8333-333333333333', { blocked_topics: ['legal'], script_hash: H3 })] });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqbapprove', id: AV });
++  await r.brand.handle({ type: 'bqbapprove', id: RL });
++  await r.brand.handle({ type: 'bqbapprove', id: 'b3333333-3333-4333-8333-333333333333' });
++  await r.brand.handle({ type: 'bqbapprove', id: 'not-a-uuid' });
++  assert.equal(r.calls.filter((c) => c[0] === 'POST').length, 0);
++});
++
++test('a stale script shows the server message and reads the briefs again', async () => {
++  const r = rig({ post: () => new Err('The script changed since you read it. Reload and read it again.', 'StaleScript') });
++  await r.brand.handle({ type: 'bqlist' });
++  const reads = r.calls.filter(([m, p]) => m === 'GET' && p.includes('/briefs')).length;
++  await r.brand.handle({ type: 'bqbapprove', id: AV });
++  assert.equal(r.brand.view().briefs[0].note, 'The script changed since you read it. Reload and read it again.');
++  assert.equal(r.calls.filter(([m, p]) => m === 'GET' && p.includes('/briefs')).length, reads + 1);
++});
++
++test('edit: lines go out joined by " / " and come back as lines; an edit after approval says it waits again; cancel sends nothing', async () => {
++  let answer = null;
++  const r = rig({ askScript: async () => answer, post: (p, body) => ({ brief: brief(AV, { script: body.script, script_hash: H3 }), invalidated: true }) });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqbedit', id: AV });
++  assert.equal(r.calls.filter((c) => c[0] === 'POST').length, 0);
++  assert.equal(r.asked[0][1].value, `This Week in AI.${SEP}Next step: Join the Monday build.`);
++  answer = `Line one.${SEP}  Line two.  ${SEP}`;
++  await r.brand.handle({ type: 'bqbedit', id: AV });
++  const [, path, body] = r.calls.filter((c) => c[0] === 'POST')[0];
++  assert.equal(path, `/api/board/brand-engine/briefs/${AV}/script?brandId=${BRAND}`);
++  assert.deepEqual(body, { script_hash: H1, script: 'Line one.\nLine two.' });
++  const b = r.brand.view().briefs[0];
++  assert.equal(b.script, 'Line one.\nLine two.');
++  assert.equal(b.note, 'Edited after approval: the script waits on you again.');
++});
++
++test('Enterprise down: the last briefs stay and the reason shows; switching brand forgets them', async () => {
++  const r = rig();
++  await r.brand.handle({ type: 'bqlist' });
++  r.set(Object.assign(new Error('socket hang up'), { errorClass: 'TimeoutError' }));
++  await r.brand.handle({ type: 'bqlist' });
++  const v = r.brand.view();
++  assert.equal(v.briefs.length, 2);
++  assert.match(v.briefError, /took too long/);
++});
++
++test('every message the Brand page sends is routed to the controller by extension.js (a new button that is not routed does nothing)', () => {
++  const fs = require('fs'), path = require('path');
++  const ext = fs.readFileSync(path.join(__dirname, 'extension', 'extension.js'), 'utf8');
++  const m = /\/\^bq\(([a-z|]+)\)\$\/\.test\(m\.type\)\) await brand\.handle\(m\)/.exec(ext);
++  assert.ok(m, 'the Brand route in extension.js');
++  const routed = new Set(m[1].split('|').map((t) => 'bq' + t));
++  const page = fs.readFileSync(path.join(__dirname, 'extension', 'brandview.js'), 'utf8');
++  const sent = new Set([...page.matchAll(/type:'(bq[a-z]+)'/g)].map((x) => x[1]));
++  for (const t of ['bqbapprove', 'bqbedit']) assert.ok(sent.has(t), t + ' is sent by the page');
++  const missing = [...sent].filter((t) => !routed.has(t));
++  assert.deepEqual(missing, []);
++});
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be55/brandenginetest.js tb-be61/brandenginetest.js
+--- tb-be55/brandenginetest.js	2026-12-12 10:46:18.137242700 -0600
++++ tb-be61/brandenginetest.js	2026-12-12 11:30:20.684339900 -0600
+@@ -71,7 +71,7 @@
+   assert.deepEqual(v.todaySlots.map((s) => s.id), [S1, S2]);
+   assert.equal(v.count, 1);
+   assert.equal(v.week.find((s) => s.id === S2).pill, 'Approved and queued');
+-  assert.deepEqual(r.calls.map((c) => c[1]), ['/api/board/brand-engine/brands', `/api/board/brand-engine/queue?brandId=${BRAND}`, `/api/board/brand-engine/ideas?brandId=${BRAND}`, `/api/board/brand-engine/videos?brandId=${BRAND}`, `/api/board/brand-engine/videos/transcripts?brandId=${BRAND}`]); // ideas BE3.1, videos BE5.1, transcripts BE5.2
++  assert.deepEqual(r.calls.map((c) => c[1]), ['/api/board/brand-engine/brands', `/api/board/brand-engine/queue?brandId=${BRAND}`, `/api/board/brand-engine/ideas?brandId=${BRAND}`, `/api/board/brand-engine/videos?brandId=${BRAND}`, `/api/board/brand-engine/videos/transcripts?brandId=${BRAND}`, `/api/board/brand-engine/briefs?brandId=${BRAND}&week=${WEEK.week_start}`]); // ideas BE3.1, videos BE5.1, transcripts BE5.2, briefs BE6.1
+ });
+ 
+ test('engine off (404), not theirs (403), signed out: no tab and no week read', async () => {
+@@ -192,5 +192,5 @@
+   assert.equal(r.calls.length, before);
+   await r.brand.handle({ type: 'bqbrand', id: BRAND2 });
+   assert.equal(r.brand.view().brandId, BRAND2);
+-  assert.ok(r.calls.at(-1)[1].endsWith(`brandId=${BRAND2}`));
++  assert.ok(r.calls.some(([m, p]) => m === 'GET' && p === `/api/board/brand-engine/queue?brandId=${BRAND2}`)); // the new brand's week is read
+ });
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be55/brandpagetest.js tb-be61/brandpagetest.js
+--- tb-be55/brandpagetest.js	2026-12-12 10:46:18.186615200 -0600
++++ tb-be61/brandpagetest.js	2026-12-12 11:31:41.672060100 -0600
+@@ -8,6 +8,9 @@
+ const BRAND = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', BRAND2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ const id = (n) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`;
+ const evil = '<img src=x onerror="window.pwned=1">';
++const BRIEF_AV = {"id":"b1111111-1111-4111-8111-111111111111","status":"waiting_on_ali","pill":"Waiting on you","avatar":true,"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","when":"Thu, Dec 17","due":"Wed, Dec 16","series":"This Week in AI","host":"AI avatar","hook":"Agents booked the meeting","script":"SCRIPT","kind":"Script","screen":["Agents booked the meeting","Presented by my AI avatar."],"length":"60 to 90 s · 9:16","next":"Join the Monday build.","links":["www.youtube.com"],"disclosure":"Presented by my AI avatar.","blocked":[],"canApprove":true,"canEdit":true}; // BE6.1, as brandbriefs.js cleanBrief returns it
++BRIEF_AV.script = evil + 'script line\nThe turn: still doing it by hand?';
++const BRIEF_RL = {"id":"b2222222-2222-4222-8222-222222222222","status":"ready","pill":"With the producers","avatar":false,"hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","when":"Tue, Dec 15","due":"Mon, Dec 14","series":"Build clips","host":"Real host","hook":"Invoices pile up before month end","script":"Problem: Invoices pile up before month end\nThe agent does: Reads every invoice\nA person keeps: The call on what gets paid","kind":"Outline","screen":[],"length":"30 to 90 s · 9:16","next":"Book a working session.","links":[],"disclosure":"","blocked":[],"canApprove":false,"canEdit":true};
+ const long = 'Most AI pilots fail at the hand-off, not the model: the workflow nobody drew before the build started. Here is the three-box sketch I make every team draw first, and why it saves a quarter of rework '.repeat(3);
+ const slot = (n, o) => ({ id: id(n), local_date: '2026-12-14', slot_key: 'am', scheduled_for: '2026-12-14T13:45:00.000Z', pillar: 'workflow_teardown', format: 'text', state: 'drafted',
+   item: { id: id(n + 4), status: 'drafted', revision: 1, title: null, body: 'Body', media: [] }, ...o });
+@@ -145,6 +148,31 @@
+     assert.ok((await p.textContent('#board')).includes('Adding...'));
+     await send(data({ ...VV, videos: [], videoNote: '' }));
+     assert.ok((await p.textContent('#board')).includes('No videos yet.'));
++
++    // Briefs (BE6.1): the avatar script waits on Ali with Approve script; a real-host outline is Edit only; script text is text.
++    const BV = { ...VV, videos: [], videoNote: '', briefsLoaded: true, briefError: '', scriptsWaiting: 1, briefs: [
++      { ...BRIEF_AV, busy: '', note: '' }, { ...BRIEF_RL, busy: '', note: '' }] };
++    await send(data(BV));
++    await p.click('[data-k="bqtab:briefs"]');
++    t = await p.textContent('#board');
++    assert.ok(t.includes('Briefs (1 to approve)') && t.includes('Thu, Dec 17 · This Week in AI · AI avatar') && t.includes('Waiting on you') && t.includes('With the producers')
++      && t.includes('On screen: Agents booked the meeting · Presented by my AI avatar.') && t.includes('60 to 90 s · 9:16 · Due Wed, Dec 16 · Sources: www.youtube.com'), t.slice(0, 900));
++    assert.ok(t.includes(evil + 'script line'), 'a script with markup is text');
++    assert.equal(await p.evaluate(() => window.pwned), undefined);
++    assert.equal(await p.$$eval(`[data-k="bqbapprove:${BRIEF_RL.id}"]`, (e) => e.length), 0, 'a real-host brief has no Approve script');
++    await p.click(`[data-k="bqbapprove:${BRIEF_AV.id}"]`); await p.click(`[data-k="bqbedit:${BRIEF_RL.id}"]`);
++    assert.deepEqual(await sent(), [{ type: 'bqbapprove', id: BRIEF_AV.id }, { type: 'bqbedit', id: BRIEF_RL.id }]);
++    const bb = await p.$$eval('.bqpost .bqbtns button', (e) => e.map((x) => { const r = x.getBoundingClientRect(); return { w: x.scrollWidth, c: x.clientWidth, r: r.right }; }));
++    for (const x of bb) assert.ok(x.w <= x.c + 1 && x.r <= width, `${width}px: a brief button is cut off`);
++    await narrow('briefs'); await shot('briefs');
++    await send(data({ ...BV, briefs: [{ ...BRIEF_AV, busy: 'approve', note: '' }] }));
++    assert.equal(await p.isDisabled(`[data-k="bqbapprove:${BRIEF_AV.id}"]`), true);
++    assert.ok((await p.textContent('#board')).includes('Approving...'));
++    await send(data({ ...BV, briefs: [{ ...BRIEF_AV, blocked: ['health'], canApprove: false, busy: '', note: '' }] }));
++    assert.equal(await p.isDisabled(`[data-k="bqbapprove:${BRIEF_AV.id}"]`), true);
++    assert.ok((await p.textContent('#board')).includes('Names a topic the avatar never covers: health.'));
++    await send(data({ ...BV, briefs: [], scriptsWaiting: 0 }));
++    assert.ok((await p.textContent('#board')).includes('No briefs this week yet.'));
+     await p.click('[data-k="bqtab:week"]');
+ 
+     // Two brands: a picker; Refresh; a read error keeps the week and says why.
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be55/extension/brandbriefs.js tb-be61/extension/brandbriefs.js
+--- tb-be55/extension/brandbriefs.js	1969-12-31 18:00:00.000000000 -0600
++++ tb-be61/extension/brandbriefs.js	2026-12-12 11:29:06.738023100 -0600
+@@ -0,0 +1,103 @@
++'use strict';
++// Brand engine video briefs and avatar script approval (BE6.1, CC-20261210-86k5), kept out of brandwire.js (near the size
++// ceiling). Reads and writes Enterprise's /api/board/brand-engine/briefs (backend routes/brandContentBriefsRouter.ts).
++//
++//   Read: GET /briefs?brandId=&week= for the week on screen, with the queue, every 5 minutes and on Refresh.
++//   Approve script: an avatar brief waiting on Ali. A modal shows the script first; POST /approve-script carries the hash
++//     of the script on screen, so a script changed since is refused (409 StaleScript) and the briefs are read again.
++//   Edit script: a VS Code input box with the script's lines joined by " / " (the board redraws on every change, so a text
++//     box here would lose typing); " / " splits back into lines. An approved avatar script goes back to waiting on Ali.
++//   Real-host briefs go to the producers at once: no script approval, Edit only.
++//
++// Failure modes handled: Enterprise down or slow (the last briefs stay shown), a refusal with the server's own message
++// (shown as said), a double press (one request per brief at a time). Not handled: two windows editing one script at once
++// (the server's hash check refuses the second).
++
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
++const HASH = /^[0-9a-f]{64}$/;
++const STATUS = { waiting_on_ali: 'Waiting on you', ready: 'With the producers', delivered: 'Delivered', cancelled: 'Cancelled' };
++const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
++const strs = (v, n, max) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, n).map((x) => x.slice(0, max)) : []);
++const SEP = ' / ';
++
++function dayName(date) {
++  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
++  const [y, m, d] = date.split('-').map(Number);
++  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
++}
++
++/** A brief as the tab shows it, or null for anything malformed. Script text is untrusted: drawn with textContent only. */
++function cleanBrief(b) {
++  if (!b || !UUID.test(String(b.id || '')) || !HASH.test(String(b.script_hash || '')) || !STATUS[b.status]) return null;
++  if (b.host !== 'avatar' && b.host !== 'real') return null;
++  const avatar = b.host === 'avatar';
++  const blocked = strs(b.blocked_topics, 10, 60);
++  return {
++    id: b.id, status: b.status, pill: STATUS[b.status], avatar, hash: b.script_hash,
++    when: dayName(str(b.local_date, 10)), due: dayName(str(b.due_date, 10)), series: str(b.series_name, 120) || 'Video',
++    host: avatar ? 'AI avatar' : 'Real host', hook: str(b.hook, 400), script: str(b.script, 6000),
++    kind: b.script_kind === 'script' ? 'Script' : 'Outline', screen: strs(b.on_screen_text, 6, 200),
++    length: `${Number(b.length_s_min) || 0} to ${Number(b.length_s_max) || 0} s · ${str(b.aspect_ratio, 8)}`,
++    next: str(b.next_step, 300), links: strs(b.source_links, 10, 300).map((u) => { try { return new URL(u).host; } catch { return ''; } }).filter(Boolean),
++    disclosure: str(b.disclosure_line, 120), blocked,
++    canApprove: avatar && b.status === 'waiting_on_ali' && blocked.length === 0,
++    canEdit: b.status === 'waiting_on_ali' || b.status === 'ready',
++  };
++}
++const cleanBriefs = (r) => (Array.isArray(r && r.briefs) ? r.briefs : []).slice(0, 30).map(cleanBrief).filter(Boolean);
++
++/** ctx: { ent, q(): '?brandId=...', week(): 'YYYY-MM-DD' | '', confirm, askScript, why, onChange }. */
++function createBriefs(ctx) {
++  let briefs = null, error = '';
++  const busy = new Map(), rowNote = new Map();
++  const base = '/api/board/brand-engine/briefs';
++  const of = (id) => (briefs && briefs.find((b) => b.id === id)) || null;
++  const put = (raw) => { const b = cleanBrief(raw); if (b && briefs) briefs = briefs.map((x) => (x.id === b.id ? b : x)); };
++
++  async function load() {
++    const w = ctx.week();
++    try { briefs = cleanBriefs(await ctx.ent.get(base + ctx.q() + (w ? '&week=' + encodeURIComponent(w) : ''))); error = ''; }
++    catch (e) { error = ctx.why(e); }
++  }
++  function reset() { briefs = null; error = ''; busy.clear(); rowNote.clear(); }
++
++  async function once(id, action, fn) {
++    if (!UUID.test(String(id || '')) || busy.has(id) || !of(id)) return;
++    busy.set(id, action); rowNote.delete(id); ctx.onChange();
++    try { await fn(of(id)); }
++    catch (e) { rowNote.set(id, ctx.why(e)); if (e && e.serverClass === 'StaleScript') await load(); }
++    finally { busy.delete(id); ctx.onChange(); }
++  }
++  const approve = (id) => once(id, 'approve', async (b) => {
++    if (!b.canApprove) return;
++    if (!(await ctx.confirm(`Approve the ${b.series} script for ${b.when}?`, `${b.script}\n\nThe producers make the avatar video from exactly this script. It will open with: ${b.disclosure}`))) return;
++    const r = await ctx.ent.post(`${base}/${b.id}/approve-script` + ctx.q(), { script_hash: b.hash });
++    put(r && r.brief);
++  });
++  const edit = (id) => once(id, 'edit', async (b) => {
++    if (!b.canEdit) return;
++    const text = await ctx.askScript({
++      series: b.series, when: b.when, value: b.script.split('\n').join(SEP), avatar: b.avatar,
++      validate: (v) => (String(v || '').trim() ? (String(v).length > 6000 ? 'Up to 6000 characters.' : null) : 'Type the script, or press Escape.'),
++    });
++    if (text == null || !String(text).trim()) return;
++    const script = String(text).split(SEP).map((l) => l.trim()).filter(Boolean).join('\n');
++    const r = await ctx.ent.post(`${base}/${b.id}/script` + ctx.q(), { script_hash: b.hash, script });
++    put(r && r.brief);
++    if (r && r.invalidated) rowNote.set(id, 'Edited after approval: the script waits on you again.');
++  });
++
++  async function handle(m) {
++    const id = String(m.id || '');
++    if (m.type === 'bqbapprove') { await approve(id); return true; }
++    if (m.type === 'bqbedit') { await edit(id); return true; }
++    return false;
++  }
++  function view() {
++    const list = (briefs || []).map((b) => ({ ...b, busy: busy.get(b.id) || '', note: rowNote.get(b.id) || '' }));
++    return { briefs: list, briefsLoaded: !!briefs, briefError: error, scriptsWaiting: list.filter((b) => b.avatar && b.status === 'waiting_on_ali').length };
++  }
++  return { load, reset, handle, view };
++}
++
++module.exports = { createBriefs, cleanBrief, cleanBriefs, SEP };
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be55/extension/brandsetup.js tb-be61/extension/brandsetup.js
+--- tb-be55/extension/brandsetup.js	2026-12-12 10:46:18.097552100 -0600
++++ tb-be61/extension/brandsetup.js	2026-12-12 11:29:33.191920400 -0600
+@@ -19,7 +19,12 @@
+     title: 'Add videos to the brand library', prompt: 'Paste one or more video links, separated by spaces or commas. A link already in the library adds nothing.',
+     ignoreFocusOut: true, validateInput: validate,
+   }); // BE5.1
+-  const brand = createBrand({ ent: entr.ent, openExternal, confirm, askMove, askIdea, askLinks, onChange: () => post(brand.view()) });
++  const askScript = ({ series, when, value, avatar, validate }) => vscode.window.showInputBox({
++    title: `Edit the ${series} script for ${when}`,
++    prompt: `Lines are separated by " / ".${avatar ? ' An approved avatar script waits on your approval again.' : ''}`,
++    value, ignoreFocusOut: true, validateInput: validate,
++  }); // BE6.1
++  const brand = createBrand({ ent: entr.ent, openExternal, confirm, askMove, askIdea, askLinks, askScript, onChange: () => post(brand.view()) });
+   context.subscriptions.push({ dispose: () => brand.dispose() });
+   setTimeout(() => brand.poll(), 25000); // soon after start (after the board's own sign-in check), then every 5 minutes
+   return brand;
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be55/extension/brandview.js tb-be61/extension/brandview.js
+--- tb-be55/extension/brandview.js	2026-12-12 10:46:18.188614800 -0600
++++ tb-be61/extension/brandview.js	2026-12-12 11:29:33.192921100 -0600
+@@ -25,6 +25,7 @@
+ .bqempty{font-size:12px;color:var(--vscode-descriptionForeground);padding:4px 0}
+ .bqidea{font-size:12px;margin:4px 0 0;color:var(--vscode-descriptionForeground)}
+ .bqclips{margin-top:6px;padding-top:6px;border-top:1px solid var(--vscode-panel-border,#8884)}.bqclip{margin-top:6px;font-size:12px}.bqclip .bqh{font-weight:600}.bqclip q{display:block;font-style:italic;color:var(--vscode-descriptionForeground);margin:2px 0}
++.bqscript{white-space:pre-wrap;margin:6px 0 0;font-size:12px;padding:6px;border-left:3px solid var(--vscode-charts-blue,#3794ff)}
+ .bqtx{font-size:12px;flex:1 1 auto;min-width:0}.bqtx.ok{color:var(--vscode-charts-green,#2ea043)}.bqtx.bad{color:var(--vscode-errorForeground,#c74e39)}.bqtx.wait,.bqtx.muted{color:var(--vscode-descriptionForeground)}
+ `;
+ 
+@@ -108,6 +109,25 @@
+   box.append(el('p','bqsub','Adjust a clip window on the phone page.'));
+   return box;
+ }
++function bqbriefs(d,w,out){
++  w.append(el('p','bqsub','One brief per video the producers make this week (4 Shorts at most). An avatar video is made only from a script you approve.'));
++  if(d.briefError)w.append(el('div','bqnote',d.briefError));
++  if(d.briefsLoaded&&!d.briefs.length)w.append(el('p','msg','No briefs this week yet. They are written on Friday at 3:00 PM CT.'));
++  for(const b of d.briefs||[]){
++    const c=el('div','bqpost');c.dataset.id=b.id;
++    const meta=el('div','bqmeta');meta.append(el('span','',b.when+' · '+b.series+' · '+b.host),el('span','bqpill'+(b.status==='waiting_on_ali'?' again':b.status==='ready'?' ok':''),b.pill));c.append(meta);
++    c.append(el('div','bqh',b.hook));
++    if(b.blocked.length)c.append(el('div','bqnote','Names a topic the avatar never covers: '+b.blocked.join(', ')+'. Edit the script before approving.'));
++    c.append(el('div','bqidea',b.kind+':'),el('div','bqscript',b.script));
++    if(b.screen.length)c.append(el('div','bqidea','On screen: '+b.screen.join(' · ')));
++    c.append(el('div','bqidea',b.length+' · Due '+b.due+(b.links.length?' · Sources: '+b.links.join(', '):'')));
++    const bar=el('div','bqbtns');
++    if(b.avatar){const y=el('button','main',b.busy==='approve'?'Approving...':'Approve script');y.dataset.k='bqbapprove:'+b.id;y.disabled=!!b.busy||!b.canApprove;y.onclick=()=>api.postMessage({type:'bqbapprove',id:b.id});bar.append(y)}
++    const e=el('button','',b.busy==='edit'?'Saving...':'Edit script');e.dataset.k='bqbedit:'+b.id;e.disabled=!!b.busy||!b.canEdit;e.onclick=()=>api.postMessage({type:'bqbedit',id:b.id});bar.append(e);
++    c.append(bar);if(b.note)c.append(el('div','bqnote',b.note));w.append(c);
++  }
++  return out;
++}
+ function drawBrand(d){
+   const out=[],w=el('div','bqin');out.push(w);
+   if(!d||!d.visible){w.append(el('p','msg','The Brand engine is for the brand\'s approver.'));return out}
+@@ -121,10 +141,11 @@
+   if(d.listError)w.append(el('div','bqnote',d.listError));
+   if(!d.loaded){w.append(el('p','msg',d.loading?'Reading the week...':'Press Refresh to read the week.'));return out}
+   const tabs=el('div','bqtabs');
+-  for(const [k,l] of [['today','Today ('+d.todaySlots.length+')'],['week','This week'],['ideas','Ideas'+(d.ideasLoaded?' ('+d.ideas.length+')':'')],['videos','Videos'+(d.videosLoaded?' ('+d.videos.length+')':'')]]){const b=el('button','',l);b.dataset.k='bqtab:'+k;b.setAttribute('aria-pressed',String(BQTAB===k));b.onclick=()=>{BQTAB=k;bqredraw()};tabs.append(b)}
++  for(const [k,l] of [['today','Today ('+d.todaySlots.length+')'],['week','This week'],['ideas','Ideas'+(d.ideasLoaded?' ('+d.ideas.length+')':'')],['videos','Videos'+(d.videosLoaded?' ('+d.videos.length+')':'')],['briefs','Briefs'+(d.scriptsWaiting?' ('+d.scriptsWaiting+' to approve)':'')]]){const b=el('button','',l);b.dataset.k='bqtab:'+k;b.setAttribute('aria-pressed',String(BQTAB===k));b.onclick=()=>{BQTAB=k;bqredraw()};tabs.append(b)}
+   w.append(tabs);
+   if(BQTAB==='ideas')return bqideas(d,w,out);
+   if(BQTAB==='videos')return bqvideos(d,w,out);
++  if(BQTAB==='briefs')return bqbriefs(d,w,out);
+   if(BQTAB==='today'){
+     if(!d.todaySlots.length)w.append(el('p','msg','Nothing is planned for today.'));
+     for(const s of d.todaySlots)w.append(bqcard(s));
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be55/extension/brandwire.js tb-be61/extension/brandwire.js
+--- tb-be55/extension/brandwire.js	2026-12-12 10:46:18.221537200 -0600
++++ tb-be61/extension/brandwire.js	2026-12-12 11:29:33.191920400 -0600
+@@ -20,6 +20,7 @@
+ //     tags). Add links asks in a VS Code input box and POSTs /videos/bulk (a link already there adds nothing); Monday
+ //     recordings POSTs /videos/recordings. Uploads and tagging are on the phone page. A video's own link is shown as its
+ //     host only, never opened from here: links leave the board only for our own https host.
++//   Briefs (BE6.1): the week's producer briefs and avatar script approval, in brandbriefs.js (read with the week).
+ //
+ // Nothing here keeps a media link: the board's page cannot load images (its CSP has no img-src), so a post shows how many
+ // attachments it has and the phone page shows them.
+@@ -30,6 +31,7 @@
+ //   (refused). Not handled: two VS Code windows pressing at once (the server's revision check makes that safe).
+ const crypto = require('crypto');
+ const { checkBase } = require('./enterprise');
++const { createBriefs } = require('./brandbriefs');
+ 
+ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+ const POLL_MS = 5 * 60 * 1000;
+@@ -207,7 +209,7 @@
+   return { approve: has && live && slot.state !== 'scheduled', edit: has && live, move: live || slot.state === 'open' || slot.state === 'planned', skip: slot.state !== 'skipped' && slot.state !== 'published' };
+ }
+ 
+-function createBrand({ ent, openExternal, confirm, askMove, askIdea = async () => null, askLinks = async () => null, onChange, timers = { setInterval, clearInterval } }) {
++function createBrand({ ent, openExternal, confirm, askMove, askIdea = async () => null, askLinks = async () => null, askScript = async () => null, onChange, timers = { setInterval, clearInterval } }) {
+   let brands = null, brandId = null, week = null, listError = '', loading = false, note = '';
+   let ideas = null, ideaError = '', adding = false;
+   let videos = null, videoError = '', videoBusy = '', videoNote = ''; // BE5.1
+@@ -228,6 +230,7 @@
+     return 'Enterprise did not answer: ' + String((e && e.message) || e || 'unknown').slice(0, 140);
+   };
+   const q = () => `?brandId=${encodeURIComponent(brandId)}`;
++  const briefs = createBriefs({ ent, q, week: () => (week ? week.weekStart : ''), confirm, askScript, why, onChange: () => onChange() }); // BE6.1
+ 
+   async function loadBrands() {
+     try {
+@@ -317,7 +320,7 @@
+   async function load() {
+     if (loading) return;
+     loading = true; onChange();
+-    try { await loadBrands(); await loadWeek(); await loadIdeas(); await loadVideos(); await loadClips(); }
++    try { await loadBrands(); await loadWeek(); await loadIdeas(); await loadVideos(); await loadClips(); if (brandId) await briefs.load(); }
+     finally { loading = false; onChange(); }
+   }
+   async function poll() {
+@@ -406,7 +409,7 @@
+     const id = String(m.id || '');
+     switch (m.type) {
+       case 'bqlist': return load();
+-      case 'bqbrand': if (brands && brands.some((b) => b.id === id)) { brandId = id; week = null; ideas = null; videos = null; transcripts = new Map(); videoNote = ''; clipsFor = ''; clips = null; clipError = ''; sentBack.clear(); await load(); } return undefined;
++      case 'bqbrand': if (brands && brands.some((b) => b.id === id)) { brandId = id; week = null; ideas = null; videos = null; transcripts = new Map(); videoNote = ''; clipsFor = ''; clips = null; clipError = ''; sentBack.clear(); briefs.reset(); await load(); } return undefined;
+       case 'bqapprove': return approve(id);
+       case 'bqmove': return move(id);
+       case 'bqskip': return skip(id);
+@@ -421,7 +424,7 @@
+       case 'bqcsuggest': return suggestClips();
+       case 'bqcaccept': return decideClip(id, 'accept');
+       case 'bqcdismiss': return decideClip(id, 'dismiss');
+-      default: return undefined;
++      default: await briefs.handle(m); return undefined; // BE6.1: bqbapprove, bqbedit
+     }
+   }
+ 
+@@ -440,6 +443,7 @@
+       videos: (videos || []).map((v) => ({ ...v, transcript: transcriptLine(transcripts.get(v.id), v), canClip: (transcripts.get(v.id) || {}).status === 'done' })), videosLoaded: !!videos, videoError, videoBusy, videoNote,
+       clipsFor, clips: (clips || []).filter((c) => c.status !== 'dismissed'), clipsLoaded: !!clips, clipsDismissed: !!clips && clips.length > 0 && clips.every((c) => c.status === 'dismissed'), clipError, clipBusy,
+       count: today.filter((s) => s.item && (s.state === 'drafted' || s.state === 'ready_for_review')).length,
++      ...briefs.view(), // BE6.1
+     };
+   }
+ 
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be55/extension/extension.js tb-be61/extension/extension.js
+--- tb-be55/extension/extension.js	2026-12-12 10:46:18.192477400 -0600
++++ tb-be61/extension/extension.js	2026-12-12 11:32:47.201629700 -0600
+@@ -478,7 +478,7 @@
+       else if (FULL && m.type === 'stab') await strat.openMove(m.id); // a Strategy move opens (or goes to) its own tab
+       else if (FULL && typeof m.type === 'string' && /^x(list|open|back|cc|demo|ent|bc|ask|tab|brief|all|ticket|l)$/.test(m.type)) await eintake.handle(m); // E-Intake (EI1.3; xl = the EI2 links drawer)
+       else if (FULL && typeof m.type === 'string' && /^mk(list|all|pull|paste|brief|open|link|post|draft|copy|status|sync|ladder)$/.test(m.type)) await market.handle(m); // Marketplace (MK2.5)
+-      else if (FULL && typeof m.type === 'string' && /^bq(list|brand|approve|move|skip|edit|idea|idismiss|iretry|vadd|vrec|vtrans|vclips|csuggest|caccept|cdismiss)$/.test(m.type)) await brand.handle(m); // Brand engine (BE2.3; ideas BE3.1; videos BE5.1; transcripts BE5.2; clips BE5.3)
++      else if (FULL && typeof m.type === 'string' && /^bq(list|brand|approve|move|skip|edit|idea|idismiss|iretry|vadd|vrec|vtrans|vclips|csuggest|caccept|cdismiss|bapprove|bedit)$/.test(m.type)) await brand.handle(m); // Brand engine (BE2.3; ideas BE3.1; videos BE5.1; transcripts BE5.2; clips BE5.3; briefs BE6.1)
+       else if (FULL && typeof m.type === 'string' && /^l(refresh|read|file|close|use|runon|new|edit|save|cancel|delete|undo|fromtab|s(hare|prev|edit|send|retry|cancel|look|forget|withdraw|fix|mine)|g(open|refresh|more|type|read|close|file|copy|add|addpick|addclose|addsettle|pull)|mremove|up(compare|do|keep|restore|close))$/.test(m.type)) await lib.handle(m); // gadd*, mremove: LB4.1 (were missing until 1.46.1); up*: LB4.2; gpull: LB4.4
+       else if (typeof m.type === 'string' && /^w(start|open|remind|cancel|refresh|all)$/.test(m.type)) await worker.handle(m);
+       else if (autopilot && typeof m.type === 'string' && /^ap(arm|digest|toggle|boost)$/.test(m.type)) { await autopilot.handle(m); await refresh(); } // Autopilot strip + row switch

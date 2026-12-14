@@ -1,7 +1,7 @@
 import { ContentApprovalRequest, ContentItem, ContentVariant, PublishingJob } from '../../models';
 import { transition } from './contentWorkflow';
 import { WorkflowError, type Actor } from './contentWorkflowService';
-import { assertBrandSlotOpen } from './brandSlotGuard';
+import { assertBrandSlotOpen, assertNotBrandProducer } from './brandSlotGuard';
 import { validateItem, type ItemValidation } from './composerService';
 import { reviewedAccountByVariant, saveAccountsForReview } from './reviewedAccounts';
 import { decidePublishMode, getProviderCapabilities, type ProviderKey } from '../publishing/providerCapabilities';
@@ -224,8 +224,11 @@ export async function runComposerAction(
     case 'send_for_approval': return sendForApproval(itemId, actor);
     case 'schedule':
       if (!scheduledFor) throw new WorkflowError('schedule requires scheduled_for.', 400, 'ValidationError');
+      await assertNotBrandProducer(itemId, actor.adminId); // BE6.2
       return schedule(itemId, scheduledFor);
-    case 'publish_now': return publishNow(itemId);
+    case 'publish_now':
+      await assertNotBrandProducer(itemId, actor.adminId); // BE6.2
+      return publishNow(itemId);
     default: throw new WorkflowError(`Unknown action ${String(action)}`, 400, 'ValidationError');
   }
 }

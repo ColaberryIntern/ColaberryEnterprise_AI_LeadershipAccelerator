@@ -1,0 +1,90 @@
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be61/brandbriefstest.js tb-be64/brandbriefstest.js
+--- tb-be61/brandbriefstest.js	2026-12-12 11:32:34.388427300 -0600
++++ tb-be64/brandbriefstest.js	2026-12-12 14:02:06.644056400 -0600
+@@ -3,7 +3,7 @@
+ // Enterprise is a fake here.
+ const test = require('node:test'), assert = require('assert');
+ const { createBrand } = require('./extension/brandwire');
+-const { cleanBrief, SEP } = require('./extension/brandbriefs');
++const { cleanBrief, cleanMix, SEP } = require('./extension/brandbriefs');
+ 
+ const BRAND = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ const AV = 'b1111111-1111-4111-8111-111111111111', RL = 'b2222222-2222-4222-8222-222222222222';
+@@ -53,6 +53,15 @@
+   assert.equal(cleanBrief(brief(AV, { status: 'delivered' })).canEdit, false);
+ });
+ 
++test('BE6.4: a published brief shows as On YouTube; the mix flags come through as text, malformed ones are dropped', async () => {
++  assert.equal(cleanBrief(brief(AV, { status: 'published', script_approved: true })).pill, 'On YouTube');
++  assert.equal(cleanBrief(brief(AV, { status: 'published' })).canEdit, false);
++  assert.deepEqual(cleanMix({ mix: { flags: [{ rule: 'no_real_host', message: 'This week has 0 videos with you on camera; the rule is at least 1.' }, { message: 7 }, null] } }),
++    ['This week has 0 videos with you on camera; the rule is at least 1.']);
++  assert.deepEqual(cleanMix({}), []);
++  assert.deepEqual(cleanMix(null), []);
++});
++
+ test('reading the week also reads its briefs; the count is the avatar scripts waiting on Ali', async () => {
+   const r = rig();
+   await r.brand.handle({ type: 'bqlist' });
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be61/extension/brandbriefs.js tb-be64/extension/brandbriefs.js
+--- tb-be61/extension/brandbriefs.js	2026-12-12 11:29:06.738023100 -0600
++++ tb-be64/extension/brandbriefs.js	2026-12-12 14:02:06.643055800 -0600
+@@ -15,7 +15,7 @@
+ 
+ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+ const HASH = /^[0-9a-f]{64}$/;
+-const STATUS = { waiting_on_ali: 'Waiting on you', ready: 'With the producers', delivered: 'Delivered', cancelled: 'Cancelled' };
++const STATUS = { waiting_on_ali: 'Waiting on you', ready: 'With the producers', delivered: 'Delivered', published: 'On YouTube', cancelled: 'Cancelled' };
+ const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+ const strs = (v, n, max) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, n).map((x) => x.slice(0, max)) : []);
+ const SEP = ' / ';
+@@ -45,10 +45,12 @@
+   };
+ }
+ const cleanBriefs = (r) => (Array.isArray(r && r.briefs) ? r.briefs : []).slice(0, 30).map(cleanBrief).filter(Boolean);
++/** BE6.4: the week's video mix flags (no real-host video, avatar share over the cap, an avatar on a blocked topic), as text. */
++const cleanMix = (r) => (r && r.mix && Array.isArray(r.mix.flags) ? r.mix.flags : []).slice(0, 5).map((f) => str(f && f.message, 300)).filter(Boolean);
+ 
+ /** ctx: { ent, q(): '?brandId=...', week(): 'YYYY-MM-DD' | '', confirm, askScript, why, onChange }. */
+ function createBriefs(ctx) {
+-  let briefs = null, error = '';
++  let briefs = null, error = '', mix = [];
+   const busy = new Map(), rowNote = new Map();
+   const base = '/api/board/brand-engine/briefs';
+   const of = (id) => (briefs && briefs.find((b) => b.id === id)) || null;
+@@ -56,10 +58,10 @@
+ 
+   async function load() {
+     const w = ctx.week();
+-    try { briefs = cleanBriefs(await ctx.ent.get(base + ctx.q() + (w ? '&week=' + encodeURIComponent(w) : ''))); error = ''; }
++    try { const r = await ctx.ent.get(base + ctx.q() + (w ? '&week=' + encodeURIComponent(w) : '')); briefs = cleanBriefs(r); mix = cleanMix(r); error = ''; }
+     catch (e) { error = ctx.why(e); }
+   }
+-  function reset() { briefs = null; error = ''; busy.clear(); rowNote.clear(); }
++  function reset() { briefs = null; error = ''; mix = []; busy.clear(); rowNote.clear(); }
+ 
+   async function once(id, action, fn) {
+     if (!UUID.test(String(id || '')) || busy.has(id) || !of(id)) return;
+@@ -95,9 +97,9 @@
+   }
+   function view() {
+     const list = (briefs || []).map((b) => ({ ...b, busy: busy.get(b.id) || '', note: rowNote.get(b.id) || '' }));
+-    return { briefs: list, briefsLoaded: !!briefs, briefError: error, scriptsWaiting: list.filter((b) => b.avatar && b.status === 'waiting_on_ali').length };
++    return { briefs: list, briefsLoaded: !!briefs, briefError: error, briefMix: mix, scriptsWaiting: list.filter((b) => b.avatar && b.status === 'waiting_on_ali').length };
+   }
+   return { load, reset, handle, view };
+ }
+ 
+-module.exports = { createBriefs, cleanBrief, cleanBriefs, SEP };
++module.exports = { createBriefs, cleanBrief, cleanBriefs, cleanMix, SEP };
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be61/extension/brandview.js tb-be64/extension/brandview.js
+--- tb-be61/extension/brandview.js	2026-12-12 11:29:33.192921100 -0600
++++ tb-be64/extension/brandview.js	2026-12-12 14:02:06.643055800 -0600
+@@ -112,6 +112,7 @@
+ function bqbriefs(d,w,out){
+   w.append(el('p','bqsub','One brief per video the producers make this week (4 Shorts at most). An avatar video is made only from a script you approve.'));
+   if(d.briefError)w.append(el('div','bqnote',d.briefError));
++  for(const m of d.briefMix||[])w.append(el('div','bqnote','Video mix: '+m));
+   if(d.briefsLoaded&&!d.briefs.length)w.append(el('p','msg','No briefs this week yet. They are written on Friday at 3:00 PM CT.'));
+   for(const b of d.briefs||[]){
+     const c=el('div','bqpost');c.dataset.id=b.id;

@@ -16,7 +16,10 @@ import ContentItem from '../../models/ContentItem';
 
 export type IdeaState = 'new' | 'planned' | 'used' | 'dismissed';
 export const IDEA_STATES: readonly IdeaState[] = ['new', 'planned', 'used', 'dismissed'];
-export type IdeaSource = 'typed' | 'voice' | 'monday_session' | 'shipped_work';
+export type IdeaSource = 'typed' | 'voice' | 'monday_session' | 'shipped_work' | 'backlog';
+/** Which of the Monday session's six posts an idea is for (BE5.4, mondaySixPack.ts). */
+export type SixRole = 'promo' | 'recap' | 'clip_hook' | 'clip_control' | 'clip_result' | 'teaser';
+export const SIX_ROLES: readonly SixRole[] = ['promo', 'recap', 'clip_hook', 'clip_control', 'clip_result', 'teaser'];
 export type TranscriptionStatus = 'pending' | 'done' | 'failed' | 'paused_cap';
 
 export interface Transcription { status: TranscriptionStatus; error_class: string | null; attempts: number; updated_at: string }
@@ -31,6 +34,8 @@ export interface IdeaMeta {
   transcription: Transcription | null;
   /** A note to Ali (e.g. which Monday-session inputs were missing), not an idea: listed, never planned (BE3.2). */
   note: boolean;
+  /** Set on the six Monday-session ideas (BE5.4): the planner puts each only into its own slot. */
+  six_role?: SixRole | null;
 }
 
 export interface IdeaRow { id: string; brand_id: string; title: string; body: string; meta: IdeaMeta; created_at: Date }
@@ -67,6 +72,7 @@ function toIdea(r: Row): IdeaRow {
       source: (m.source ?? 'typed') as IdeaSource, source_ref: m.source_ref ?? null, pillar: m.pillar ?? null,
       state: (IDEA_STATES as readonly string[]).includes(String(m.state)) ? (m.state as IdeaState) : 'new',
       capture_id: m.capture_id ?? null, audio_key: m.audio_key ?? null, transcription: m.transcription ?? null, note: m.note === true,
+      six_role: (SIX_ROLES as readonly string[]).includes(String(m.six_role)) ? (m.six_role as SixRole) : null,
     },
   };
 }

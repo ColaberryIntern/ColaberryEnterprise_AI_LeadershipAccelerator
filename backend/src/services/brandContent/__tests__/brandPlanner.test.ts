@@ -251,11 +251,16 @@ describe('job isolation and the switch', () => {
 
 describe('fits (pure matching)', () => {
   const idea = (over: Partial<PlanIdea>): PlanIdea => ({ id: 'i', source: 'typed', source_ref: null, pillar: null, created_at: FRI_3PM, ...over });
-  it('session slots take only their kind of session idea; promo and teaser take nothing yet', () => {
-    expect(fits('monday_session.recap', 'build', idea({ source: 'monday_session', source_ref: 's:quote' }))).toBe('exact');
+  it('session slots take only their kind of session idea; untagged ideas fit loosely, promo and teaser only from the six-pack', () => {
+    expect(fits('monday_session.recap', 'build', idea({ source: 'monday_session', source_ref: 's:quote' }))).toBe('loose');
     expect(fits('monday_session.recap', 'build', idea({ source: 'monday_session', source_ref: 's:moment:1' }))).toBe(false);
-    expect(fits('monday_session.clip_hook', 'build', idea({ source: 'monday_session', source_ref: 's:moment:1' }))).toBe('exact');
+    expect(fits('monday_session.clip_hook', 'build', idea({ source: 'monday_session', source_ref: 's:moment:1' }))).toBe('loose');
     expect(fits('monday_session.promo', 'build', idea({ source: 'monday_session', source_ref: 's:topic' }))).toBe(false);
+    // BE5.4: a six-pack idea fits exactly its own slot and no other
+    expect(fits('monday_session.clip_hook', 'build', idea({ source: 'monday_session', source_ref: 's:moment:1', six_role: 'clip_hook' }))).toBe('exact');
+    expect(fits('monday_session.clip_result', 'build', idea({ source: 'monday_session', source_ref: 's:moment:1', six_role: 'clip_hook' }))).toBe(false);
+    expect(fits('monday_session.promo', 'build', idea({ source: 'monday_session', source_ref: 'n:six:promo', six_role: 'promo' }))).toBe('exact');
+    expect(fits('monday_session.teaser', 'build', idea({ source: 'monday_session', source_ref: 'n:six:promo', six_role: 'promo' }))).toBe(false);
     expect(fits('monday_session.teaser', 'build', idea({ pillar: 'build' }))).toBe(false);
     expect(fits('monday_session.recap', 'build', idea({ pillar: 'build' }))).toBe(false);
   });

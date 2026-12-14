@@ -121,4 +121,17 @@ describe('ContentProgramPanel (BE1.4)', () => {
     await flush();
     expect(api.saveProgram).toHaveBeenCalledWith(BRAND, { daily_ai_cap_usd: 7.5 });
   });
+
+  it('BE6.2: the producer list keeps what is typed (commas and spaces) and sends the parsed ids alone', async () => {
+    api.getProgram.mockResolvedValue({ ...program(), fields: { ...program().fields, producer_admin_ids: [] } });
+    api.saveProgram.mockResolvedValue({ program: program(), changed: ['producer_admin_ids'] });
+    await mount();
+    const box = byTestId('cp-producers') as HTMLInputElement;
+    typeInto(box, 'p-1, ');
+    expect(box.value).toBe('p-1, ');
+    typeInto(box, 'p-1, p-2');
+    await act(async () => { byTestId('program-save')!.click(); });
+    await flush();
+    expect(api.saveProgram).toHaveBeenCalledWith(BRAND, { producer_admin_ids: ['p-1', 'p-2'] });
+  });
 });

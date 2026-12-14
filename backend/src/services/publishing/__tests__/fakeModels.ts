@@ -152,6 +152,7 @@ export function makeFakeModelSet() {
     ConnectorCredential: fakeModel('ConnectorCredential', 'cred'),
     // Brand slots (BE4.5): the composer's 30-minute guard reads them. Empty unless a test adds one.
     ContentPlanSlot: fakeModel('ContentPlanSlot', 'pslot', { state: 'open', content_item_id: null }),
+    BrandContentProducer: fakeModel('BrandContentProducer', 'bprod'), // BE6.2: the producer guard reads it. Empty unless a test adds one.
   };
   return set;
 }

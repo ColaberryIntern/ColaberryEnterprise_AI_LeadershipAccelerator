@@ -432,6 +432,12 @@ export async function attachExistingAsset(input: {
     throw new WorkflowError('That asset is archived. Restore it before attaching it.', 409, 'AssetArchived');
   }
 
+  // BE5.3: an accepted clip that has not been cut points at its WHOLE source file. Attaching it would publish the
+  // full video, so it is refused until the cut exists (metadata.clip.spec_only turns false when the cutter finishes).
+  if ((asset.metadata as { clip?: { spec_only?: unknown } } | null)?.clip?.spec_only === true) {
+    throw new WorkflowError('That clip has not been cut yet, so it needs media: cut it from the clip spec, then attach the cut.', 422, 'ClipNeedsMedia');
+  }
+
   // Idempotent by the same rule attachMedia uses, and backed by content_item_media_unique
   // (ensureContentOsSchema) so a double-click cannot create two rows even if both pass this read.
   const existing = await ContentItemMedia.findOne({

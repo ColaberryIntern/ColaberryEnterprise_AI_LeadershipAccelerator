@@ -9,7 +9,7 @@ import { centralWhen, errorText } from './queueView';
  * has Retry. Dismiss removes an idea for good (it is never suggested again).
  */
 
-const SOURCE_LABEL: Record<string, string> = { typed: 'Typed', voice: 'Voice note', monday_session: 'Monday session', shipped_work: 'Shipped work' };
+const SOURCE_LABEL: Record<string, string> = { typed: 'Typed', voice: 'Voice note', monday_session: 'Monday session', shipped_work: 'Shipped work', backlog: 'Backlog clip' };
 
 /** Plain words for a voice note's state; null when there is nothing to say. */
 export function transcriptionNote(idea: Idea): { text: string; retry: boolean } | null {

@@ -27,11 +27,14 @@ export default function ContentProgramPanel({ brandId }: { brandId: string }) {
   const [status, setStatus] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  // BE6.2: the producer list as typed, so a comma or a space can be typed; parsed into ids on every change.
+  const [producersText, setProducersText] = useState('');
 
   const load = useCallback(async () => {
     const p = await getProgram(brandId);
     setProgram(p);
     setDraft(p ? (JSON.parse(JSON.stringify(p.fields)) as ProgramFields) : null);
+    setProducersText((p?.fields.producer_admin_ids ?? []).join(', '));
     setHistory(p ? await getProgramHistory(brandId) : []);
   }, [brandId]);
 
@@ -57,8 +60,8 @@ export default function ContentProgramPanel({ brandId }: { brandId: string }) {
 
   const save = async () => {
     const edit: ProgramEdit = {};
-    for (const k of ['autonomy_level', 'link_placement', 'digest_time_local', 'daily_ai_cap_usd', 'approver_admin_id', 'pillars', 'ctas', 'slot_grid'] as const) {
-      if (JSON.stringify(draft[k]) !== JSON.stringify(program.fields[k])) (edit as Record<string, unknown>)[k] = draft[k];
+    for (const k of ['autonomy_level', 'link_placement', 'digest_time_local', 'daily_ai_cap_usd', 'approver_admin_id', 'producer_admin_ids', 'pillars', 'ctas', 'slot_grid'] as const) {
+      if (JSON.stringify(draft[k] ?? null) !== JSON.stringify(program.fields[k] ?? null)) (edit as Record<string, unknown>)[k] = draft[k];
     }
     const blank = [
       ...(Number.isFinite(draft.daily_ai_cap_usd) ? [] : ['Daily AI cap']),
@@ -123,6 +126,11 @@ export default function ContentProgramPanel({ brandId }: { brandId: string }) {
           <label className="form-label mb-1" htmlFor="cp-approver">Approver (admin id)</label>
           <input id="cp-approver" className="form-control form-control-sm mb-2" placeholder="none set" value={draft.approver_admin_id ?? ''}
             onChange={(e) => set('approver_admin_id', e.target.value.trim() || null)} />
+          <label className="form-label mb-1" htmlFor="cp-producers">Video producers (admin ids, comma separated)</label>
+          <input id="cp-producers" className="form-control form-control-sm mb-1" placeholder="none set" data-testid="cp-producers"
+            value={producersText}
+            onChange={(e) => { setProducersText(e.target.value); set('producer_admin_ids', e.target.value.split(/[\s,]+/).filter(Boolean)); }} />
+          <div className="form-text mb-2">Producers see this brand's video briefs and upload the masters. They can never approve or publish. Only you or the approver can change this list.</div>
         </div>
         <div className="col-md-6">
           <h6 className="mb-2">Pillars (posts per week)</h6>

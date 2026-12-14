@@ -6,11 +6,12 @@ import type { QueueSlot, QueueWeek } from '../../../../services/brandEngineApi';
 import QueuePostCard, { type QueueAction } from './QueuePostCard';
 import WeekGrid from './WeekGrid';
 import IdeasPanel from './IdeasPanel';
+import VideosPanel from './VideosPanel';
 import { errorClass, errorText, shiftWeek, statusOf } from './queueView';
 import './brandEngine.css';
 
 /**
- * Brand engine (BE2.2, BCE-19; Ideas tab BE3.1): the phone-first approval page at /admin/marketing/brand-engine?brand=<id>.
+ * Brand engine (BE2.2, BCE-19; Ideas tab BE3.1; Videos tab BE5.1): the phone-first approval page at /admin/marketing/brand-engine?brand=<id>.
  * Today = today's slots as full cards; This week = the Monday-to-Sunday grid, a tapped slot opens as a
  * card. Every action goes through the BE2.1 queue routes with the revision on screen, and the slot the
  * server answers with replaces the one shown. Nothing here decides anything the server does not.
@@ -31,7 +32,7 @@ export default function AdminBrandEnginePage() {
   const [brands, setBrands] = useState<Brand[] | null>(null);
   const [data, setData] = useState<QueueWeek | null>(null);
   const [load, setLoad] = useState<Load>('loading');
-  const [tab, setTab] = useState<'today' | 'week' | 'ideas'>('today');
+  const [tab, setTab] = useState<'today' | 'week' | 'ideas' | 'videos'>('today');
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -134,10 +135,10 @@ export default function AdminBrandEnginePage() {
       {load === 'ready' && data && (
         <>
           <ul className="nav nav-tabs be-tabs mb-3" role="tablist">
-            {(['today', 'week', 'ideas'] as const).map((t) => (
+            {(['today', 'week', 'ideas', 'videos'] as const).map((t) => (
               <li className="nav-item flex-fill text-center" role="presentation" key={t}>
                 <button type="button" role="tab" aria-selected={tab === t} className={`nav-link w-100${tab === t ? ' active' : ''}`} data-tab={t} onClick={() => setTab(t)}>
-                  {t === 'today' ? `Today (${data.today_slots.length})` : t === 'week' ? 'This week' : 'Ideas'}
+                  {t === 'today' ? `Today (${data.today_slots.length})` : t === 'week' ? 'This week' : t === 'ideas' ? 'Ideas' : 'Videos'}
                 </button>
               </li>
             ))}
@@ -163,6 +164,7 @@ export default function AdminBrandEnginePage() {
           )}
 
           {tab === 'ideas' && <IdeasPanel brandId={brandId} />}
+          {tab === 'videos' && <VideosPanel brandId={brandId} />}
         </>
       )}
     </div>

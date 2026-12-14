@@ -86,6 +86,7 @@ describe('BE1.4 content program routes (flag on)', () => {
     ['a slot whose key has no time', { slot_grid: { slot_times_local: { am: '07:45' }, slots: [{ day: 'mon', slot_key: 'pm', pillar: 'build', format: 'text' }] } }],
     ['a pillar whose minimum exceeds its maximum', { pillars: [{ key: 'pov', label: 'Point of view', min_per_week: 3, max_per_week: 2 }] }],
     ['a negative daily AI cap', { daily_ai_cap_usd: -1 }],
+    ['a clip cutter setting that is not true or false', { clip_cutter_enabled: 'yes' }],
     ['an unknown field', { enabled: true }],
     ['an empty edit', {}],
     ['an approver that is not a UUID', { approver_admin_id: 'ali' }],
@@ -112,6 +113,16 @@ describe('BE1.4 content program routes (flag on)', () => {
     expect(h.body.history).toHaveLength(1);
     expect(h.body.history[0]).toMatchObject({ actor_admin_id: ALI, diff: { autonomy_level: { before: 2, after: 1 }, digest_time_local: { before: '18:00', after: '17:30' } } });
     expect(Number.isNaN(Date.parse(h.body.history[0].created_at))).toBe(false);
+  });
+
+  it('BE5.3: Ali can turn the clip cutter on (M0 Q6 default off), and the change is in history', async () => {
+    const { store } = fakeStore();
+    const app = appWith(store);
+    const put = await request(app).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`).send({ clip_cutter_enabled: true });
+    expect(put.status).toBe(200);
+    expect(put.body.changed).toEqual(['clip_cutter_enabled']);
+    const h = await request(app).get(`${BASE}/history?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`);
+    expect(h.body.history[0]).toMatchObject({ diff: { clip_cutter_enabled: { before: null, after: true } } });
   });
 
   it('is idempotent: the same edit twice writes one history row', async () => {
@@ -172,6 +183,29 @@ describe('BE2.6 audit: who approves is not an ordinary edit', () => {
     expect((await request(appWith(store, everyone)).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${editor()}`).send({ approver_admin_id: NEXT })).status).toBe(200);
     expect(program.fields.approver_admin_id).toBe(NEXT);
     expect((await request(appWith(store, everyone)).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${editor()}`).send({ approver_admin_id: OTHER })).status).toBe(403);
+  });
+});
+
+describe('BE6.2 a producer sees only briefs, never the program', () => {
+  it('a producer who would pass brand.write is 403 on the program GET, PUT, history and LinkedIn status; nothing is written', async () => {
+    const { store, history } = fakeStore();
+    const PRODUCER = '9a8b7c6d-1111-4222-8333-444455556666';
+    const producerProgram: ProgramStore = {
+      ...store,
+      getByBrand: async (b) => { const p = await store.getByBrand(b); return p ? { ...p, fields: { ...p.fields, producer_admin_ids: [PRODUCER] } } : null; },
+    };
+    const app = appWith(producerProgram, async () => true);
+    const auth = `Bearer ${tokenFor(PRODUCER, 'producer@colaberry.com')}`;
+    for (const sub of ['', '/history']) {
+      const r = await request(app).get(`${BASE}${sub}?brandId=${BRAND}`).set('Authorization', auth);
+      expect([r.status, r.body.error_class]).toEqual([403, 'NotForProducers']);
+    }
+    expect((await request(app).get(`/api/admin/marketing/brand-content/linkedin?brandId=${BRAND}`).set('Authorization', auth)).status).toBe(403);
+    const put = await request(app).put(`${BASE}?brandId=${BRAND}`).set('Authorization', auth).send({ autonomy_level: 1 });
+    expect(put.status).toBe(403);
+    expect(history).toHaveLength(0);
+    const editor = await request(app).get(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${other()}`);
+    expect(editor.status).toBe(200); // same permission, not a producer: let in
   });
 });
 

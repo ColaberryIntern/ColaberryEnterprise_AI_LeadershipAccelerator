@@ -106,6 +106,7 @@ const AdminMarketingOverviewPage = lazy(() => import('../pages/admin/marketing/A
 const AdminMarketingPerformancePage = lazy(() => import('../pages/admin/marketing/AdminMarketingPerformancePage'));
 const AdminBrandsPage = lazy(() => import('../pages/admin/marketing/AdminBrandsPage'));
 const AdminBrandEnginePage = lazy(() => import('../pages/admin/marketing/brandEngine/AdminBrandEnginePage'));
+const AdminBrandProducerPage = lazy(() => import('../pages/admin/marketing/brandEngine/AdminBrandProducerPage'));
 const AdminMediaLibraryPage = lazy(() => import('../pages/admin/marketing/library/AdminMediaLibraryPage'));
 const AdminMarketingCalendarPage = lazy(() => import('../pages/admin/marketing/AdminMarketingCalendarPage'));
 const AdminContentComposerPage = lazy(() => import('../pages/admin/marketing/composer/AdminContentComposerPage'));
@@ -404,6 +405,8 @@ const adminRoutes = (
           <Route path="/admin/marketing/brands" element={<AdminBrandsPage />} />
           {/* Brand engine approval page (BE2.2): phone first, ?brand=<id>. Its API answers 404 until the engine is switched on. */}
           <Route path="/admin/marketing/brand-engine" element={<AdminBrandEnginePage />} />
+          {/* Producer page (BE6.2): the brand's released video briefs and master upload. Same brands section as above. */}
+          <Route path="/admin/marketing/brand-engine/producer" element={<AdminBrandProducerPage />} />
           {/* Campaign 360 (spec section 4). Deliberately the SAME component as /admin/campaigns/:id -
               the detail page already carries the tabs the spec describes, and a second page would
               be the duplicate destination the spec forbids. The marketing path exists so the IA

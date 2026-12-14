@@ -1,0 +1,12 @@
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be53/extension/brandwire.js tb-be54/extension/brandwire.js
+--- tb-be53/extension/brandwire.js	2026-12-12 09:48:52.558583600 -0600
++++ tb-be54/extension/brandwire.js	2026-12-12 10:24:49.767759600 -0600
+@@ -117,7 +117,7 @@
+   return { text: `Transcription failed (${str(t.error_class, 40) || 'unknown'}). The recording is kept.`, retry: true };
+ }
+ 
+-const SOURCE = { typed: 'Typed', voice: 'Voice note', monday_session: 'Monday session', shipped_work: 'Shipped work' };
++const SOURCE = { typed: 'Typed', voice: 'Voice note', monday_session: 'Monday session', shipped_work: 'Shipped work', backlog: 'Backlog clip' };
+ 
+ /** One idea from the server, as plain checked values. null for anything that is not an idea. */
+ function cleanIdea(i) {

@@ -15,8 +15,37 @@
  * FAILURE. A database error looking up the slot propagates to the caller (the action fails closed with a 500): it is
  * never swallowed into "no slot", because that would let a missed post through.
  */
-import { ContentPlanSlot } from '../../models';
+import { BrandContentProducer, ContentPlanSlot } from '../../models';
 import { WorkflowError } from './contentWorkflowService';
+
+/**
+ * The producer lists of every brand program whose slot holds this item (BE6.2). Usually zero or one list. Read through
+ * the models, never services/brandContent, so this module stays a leaf.
+ */
+export type ProducerLookup = (itemId: string) => Promise<string[][]>;
+
+export const defaultProducerLookup: ProducerLookup = async (itemId) => {
+  const slots = (await ContentPlanSlot.findAll({ where: { content_item_id: itemId } })) as unknown as Array<{ brand_id: string }>;
+  const lists: string[][] = [];
+  for (const brandId of new Set(slots.map((s) => s.brand_id))) {
+    const rows = (await BrandContentProducer.findAll({ where: { brand_id: brandId } })) as unknown as Array<{ admin_id: string }>;
+    lists.push(rows.map((r) => String(r.admin_id)));
+  }
+  return lists;
+};
+
+/**
+ * Producers never approve and never publish (BE6.2, BCE-40). Throws 403 ProducerCannotPublish when the acting admin is
+ * a producer of the brand that owns this item's slot. An item on no brand slot, or an actor with no admin id (a
+ * machine path), passes. A lookup failure propagates: the action fails closed.
+ */
+export async function assertNotBrandProducer(itemId: string, adminId: string | null | undefined, lookup: ProducerLookup = defaultProducerLookup): Promise<void> {
+  if (!adminId) return;
+  const lists = await lookup(itemId);
+  if (lists.some((ids) => ids.includes(adminId))) {
+    throw new WorkflowError('Producers deliver videos; they cannot approve, schedule or publish this brand\'s posts.', 403, 'ProducerCannotPublish');
+  }
+}
 
 /** No approval by this long before the post's time: the slot is missed (BCE-22). */
 export const BRAND_SLOT_APPROVAL_CUTOFF_MS = 30 * 60_000;

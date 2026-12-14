@@ -93,4 +93,19 @@ export const BRAND_CONTENT_ENTRIES: AgentSeedEntry[] = [
       + 'publishing is cancelled, the slot is marked missed and the approver gets one email. Never approves anything. '
       + 'Runs only while the Brand Content Engine is switched on.',
   },
+  {
+    agent_name: 'BrandTranscripts',
+    agent_type: 'scheduled_processor',
+    module: 'marketing',
+    source_file: 'backend/src/services/brandContent/mediaTranscripts.ts',
+    trigger_type: 'cron',
+    schedule: '*/10 * * * *',
+    category: 'maintenance',
+    description:
+      'Every 10 minutes: queues a transcript for each newly linked Monday session recording of an enabled brand, then '
+      + 'transcribes queued videos one at a time, at most 5 a run: Monday sessions from the Zoom transcript, uploaded MP4s '
+      + 'with OpenAI whisper-1 within the brand\'s daily AI limit. One transcript per video, stored once and reused. A '
+      + 'failure is shown with its reason and retried only by hand, at most 3 times. Runs only while the Brand Content '
+      + 'Engine is switched on.',
+  },
 ];
