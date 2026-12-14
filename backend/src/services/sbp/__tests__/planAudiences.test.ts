@@ -46,6 +46,22 @@ describe('"Who uses what?"', () => {
     expect(found.every((r) => typeof r.statement === 'string')).toBe(true);
   });
 
+  /*
+   * A MUTATION CAUGHT THIS GAP. Disabling the cluster branch entirely left every test
+   * above still green, because Kahn's REQ-014 says "user interface" in its STATEMENT too,
+   * so the keyword fallback covered for it. Two paths, one of them unproven: these two
+   * cases exercise each alone, so neither can rot behind the other.
+   */
+  it('finds it by CLUSTER even when the statement uses none of the keywords', () => {
+    const byCluster = req('REQ-900', 'User Interface', 'Everyone who touches a job can see where it stands.');
+    expect(idsOf(audienceRequirements(plan({ requirements: [byCluster] })))).toEqual(['REQ-900']);
+  });
+
+  it('finds it by STATEMENT even when the cluster says nothing about people', () => {
+    const byKeyword = req('REQ-901', 'Invoicing', 'The system must provide an interface for billing staff.');
+    expect(idsOf(audienceRequirements(plan({ requirements: [byKeyword] })))).toEqual(['REQ-901']);
+  });
+
   it('says nothing rather than something when no requirement names an audience', () => {
     expect(audienceRequirements(plan({ requirements: [KAHN[0]] }))).toEqual([]);
   });
