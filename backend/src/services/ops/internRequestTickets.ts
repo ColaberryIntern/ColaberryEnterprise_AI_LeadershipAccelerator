@@ -208,6 +208,34 @@ export async function openTicketIn(listId: number, input: TicketInput, now = new
   return { url: made.app_url, todoId: String(made.id), listId: String(listId), follower, missing };
 }
 
+interface AssignTodo { content?: string; description?: string | null; due_on?: string | null; starts_on?: string | null;
+  assignees?: Array<{ id: number }>; completion_subscribers?: Array<{ id: number }> }
+const BC_ID = /^\d{1,14}$/;
+
+/**
+ * Adds people (by email) as assignees of an existing to-do, keeping everyone already on it (2026-12-13). Basecamp's update
+ * replaces every field it is sent, so the to-do is read first and its content, description, dates and completion
+ * subscribers are sent back unchanged. No change needed: nothing is written. Emails that are not people in the project come
+ * back in `missing`. Idempotent: a second call finds them assigned and writes nothing. Errors propagate (the caller logs).
+ */
+export async function addAssignees(bucket: string, todoId: string, emails: string[]): Promise<{ added: number[]; missing: string[] }> {
+  if (!BC_ID.test(bucket) || !BC_ID.test(todoId)) throw new Error('Not a Basecamp id');
+  const wanted = [...new Set(emails.map(norm).filter(Boolean))];
+  if (!wanted.length) return { added: [], missing: [] };
+  const people = await bcGetAll<Person>(`/projects/${bucket}/people.json`);
+  const missing = wanted.filter((e) => idIn(people, e) === null);
+  const ids = [...new Set(wanted.map((e) => idIn(people, e)).filter((x): x is number => x !== null))];
+  const todo = await bcGet<AssignTodo>(`/buckets/${bucket}/todos/${todoId}.json`);
+  const have = (todo.assignees ?? []).map((a) => a.id);
+  const added = ids.filter((i) => !have.includes(i));
+  if (!added.length) return { added, missing };
+  await bcPut(`/buckets/${bucket}/todos/${todoId}.json`, {
+    content: todo.content ?? '', description: todo.description ?? '', assignee_ids: [...have, ...added],
+    completion_subscriber_ids: (todo.completion_subscribers ?? []).map((p) => p.id), due_on: todo.due_on ?? null, starts_on: todo.starts_on ?? null,
+  });
+  return { added, missing };
+}
+
 /** Opens one ticket in the kind's group of the Intern Requests list. */
 export async function openTicket(kind: TicketKind, input: TicketInput, now = new Date()): Promise<OpenedTicket> {
   const { groups } = await ensureList();
