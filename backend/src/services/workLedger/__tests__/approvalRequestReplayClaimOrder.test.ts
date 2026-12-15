@@ -32,6 +32,13 @@ jest.mock('../../reese/reeseInitiateDmService', () => ({
 jest.mock('../../reese/reeseOutreachTripwire', () => ({
   checkOutreachReplay: jest.fn(),
 }));
+// Stop-guard R1: the real shared reader runs; only the strict flag read is mocked.
+jest.mock('../../launchSafety', () => ({
+  isKillSwitchActive: jest.fn(),
+  isKillSwitchActiveStrict: jest.fn(),
+}));
+import { isKillSwitchActiveStrict } from '../../launchSafety';
+const strict = isKillSwitchActiveStrict as unknown as jest.Mock;
 
 const mockUpdate = ApprovalRequest.update as unknown as jest.Mock;
 const mockInitiateDm = initiateDm as unknown as jest.Mock;
@@ -71,6 +78,7 @@ beforeEach(() => {
     return [1];
   });
   (checkOutreachReplay as unknown as jest.Mock).mockResolvedValue({ allowed: true });
+  strict.mockResolvedValue(false);
   mockInitiateDm.mockImplementation(async () => {
     order.push('send');
     return { roomId: 'room-1', messageId: 'msg-1' };
@@ -88,7 +96,7 @@ describe('happy path — a replayable action still replays exactly as before', (
     expect(mockUpdate).toHaveBeenCalledTimes(1);
     expect(mockUpdate).toHaveBeenCalledWith(
       { replayed_at: expect.any(Date) },
-      { where: { id: 'approval-1', replayed_at: null } },
+      { where: { id: 'approval-1', replayed_at: null, status: 'approved' } },
     );
     expect(mockInitiateDm).toHaveBeenCalledWith('enrollment-1', 'Hi!');
     expect(result).toEqual({ replayed: true, reason: 'replayed' });
@@ -235,8 +243,59 @@ describe('a real send failure stays loud, and the claim stays claimed', () => {
     expect(mockUpdate).toHaveBeenCalledTimes(1);
     expect(mockUpdate).toHaveBeenCalledWith(
       { replayed_at: expect.any(Date) },
-      { where: { id: 'approval-1', replayed_at: null } },
+      { where: { id: 'approval-1', replayed_at: null, status: 'approved' } },
     );
+  });
+});
+
+describe('kill switch (stop-guard R1): read after the tripwire, immediately before the claim', () => {
+  beforeEach(() => {
+    (checkOutreachReplay as unknown as jest.Mock).mockImplementation(async () => {
+      order.push('tripwire');
+      return { allowed: true };
+    });
+  });
+
+  it('order is tripwire -> stop check -> claim -> send', async () => {
+    strict.mockImplementation(async () => { order.push('stop_check'); return false; });
+    await replayApprovedAction(row());
+    expect(order).toEqual(['tripwire', 'stop_check', 'claim', 'send']);
+  });
+
+  it.each([
+    ['ON', () => strict.mockImplementation(async () => { order.push('stop_check'); return true; }), 'blocked_by_kill_switch'],
+    ['UNREADABLE', () => strict.mockImplementation(async () => { order.push('stop_check'); throw new Error('db down'); }), 'kill_switch_unreadable'],
+  ])('flag %s: no claim, no send, replayed_at untouched, and it is a block not a failure', async (_l, set, stop) => {
+    set();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const result = await replayApprovedAction(row());
+
+    expect(result).toEqual({ replayed: false, reason: 'blocked_by_kill_switch', stop });
+    expect(order).toEqual(['tripwire', 'stop_check']);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockInitiateDm).not.toHaveBeenCalled();
+    expect(warn.mock.calls.map((c) => String(c[0])).some((l) => l.includes('replay_blocked_by_kill_switch'))).toBe(true);
+    // The only error-level line allowed is the shared reader's own `unreadable` line.
+    expect(errorLines.every((l) => l.includes('automated_send_stop.unreadable'))).toBe(true);
+  });
+
+  it('a row the tripwire blocks never reads the flag (the tripwire stays first)', async () => {
+    (checkOutreachReplay as unknown as jest.Mock).mockResolvedValue({ allowed: false, reason: 'sweep_disabled', tripped: false });
+    await replayApprovedAction(row());
+    expect(strict).not.toHaveBeenCalled();
+  });
+
+  it('the claim is conditional on status approved, so an expired row can never be claimed', async () => {
+    await replayApprovedAction(row());
+    expect(mockUpdate.mock.calls[0][1].where).toEqual({ id: 'approval-1', replayed_at: null, status: 'approved' });
+  });
+
+  it('claim lost (0 rows, e.g. the row was expired by the switch) -> no send', async () => {
+    mockUpdate.mockResolvedValue([0]);
+    const result = await replayApprovedAction(row());
+    expect(result.reason).toBe('already_replayed');
+    expect(mockInitiateDm).not.toHaveBeenCalled();
   });
 });
 

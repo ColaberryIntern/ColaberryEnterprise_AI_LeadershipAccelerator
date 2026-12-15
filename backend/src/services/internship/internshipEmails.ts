@@ -1,6 +1,7 @@
 import { guardedSendMail } from '../emailService';
 import { sendOnce, type SendOnceResult } from '../email/idempotentSend';
-import { isKillSwitchActive } from '../launchSafety';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { blockedSendResult } from '../email/emailPurpose';
 import { buildStudentFacingReason, type InternshipReasonCode } from './internshipReasonCodes';
 
 /**
@@ -221,7 +222,8 @@ export async function sendDecisionEmail(params: {
   const nowMs = params.nowMs ?? Date.now();
 
   // The global stop must actually stop outbound mail, not merely flip a flag.
-  if (await isKillSwitchActive()) {
+  // Stop guard R4: strict reader, so an unreadable switch counts as stopped (it used to read "off").
+  if ((await readAutomatedSendStop('internship_decision_email')).stopped) {
     return { outcome: 'skipped', reason: 'kill_switch_active', idempotencyKey: '' };
   }
 
@@ -238,7 +240,7 @@ export async function sendDecisionEmail(params: {
   // stops protecting anyone. One decision email of each template per application.
   const businessEventId = `internship-${params.template}-${params.applicationId}`;
 
-  return sendOnce(
+  const result = await sendOnce(
     {
       recipient: params.to,
       subject: rendered.subject,
@@ -253,7 +255,11 @@ export async function sendDecisionEmail(params: {
           subject: rendered.subject,
           html: rendered.html,
           text: rendered.text,
-        });
+        }, 'automated');
+        // Release 5 fix B2: a blocked stub (the switch turned on after the check above) is not a
+        // send. It used to return ok:true and the ledger recorded it as sent.
+        const blocked = blockedSendResult(info);
+        if (blocked) return { ok: false, error: blocked.error, errorClass: blocked.errorClass };
         return { ok: true, messageId: (info as any)?.messageId };
       } catch (err: any) {
         return {
@@ -264,4 +270,9 @@ export async function sendDecisionEmail(params: {
       }
     },
   );
+  // The same answer the check above gives, so a caller sees one shape for "held by the stop".
+  if (result.outcome === 'failed' && result.errorClass === 'AutomatedSendBlocked') {
+    return { outcome: 'skipped', reason: 'kill_switch_active', idempotencyKey: result.idempotencyKey };
+  }
+  return result;
 }

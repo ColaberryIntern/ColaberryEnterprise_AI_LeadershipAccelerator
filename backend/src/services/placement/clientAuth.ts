@@ -61,7 +61,7 @@ export function signinEmailText(link: string): string {
 async function deliver(to: string, token: string): Promise<ProviderResult> {
   const routed = await resolveEmailRecipient(to, SIGNIN_SUBJECT);
   const info = await guardedSendMail({ from: `"Refactored.ai" <${env.emailFrom}>`, to: routed.to, subject: routed.subject,
-    text: signinEmailText(signinLink(token)), headers: { 'X-MC-Tags': 'hire-client-signin', ...NO_CLICK_TRACKING } });
+    text: signinEmailText(signinLink(token)), headers: { 'X-MC-Tags': 'hire-client-signin', ...NO_CLICK_TRACKING } }, 'login');
   return info?.messageId ? { ok: true, messageId: String(info.messageId) } : { ok: false, errorClass: 'SendBlocked', error: 'blocked by kill switch or dev guard' };
 }
 

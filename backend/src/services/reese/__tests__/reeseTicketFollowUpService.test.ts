@@ -17,6 +17,8 @@ jest.mock('../reeseAutonomousOutreachService', () => ({ RISK_TIER: 'R3' }));
 jest.mock('../../workLedger/agentActionAuthorizationBridge', () => ({ authorizeTicketDispatch: jest.fn() }));
 jest.mock('../reeseWorkLedgerEvents', () => ({ emitReeseLedgerEvent: jest.fn() }));
 jest.mock('../reeseGovernedActionLog', () => ({ recordHeldAction: jest.fn(), recordSentAction: jest.fn() }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
+import { stopDouble, CLEAR, ON, UNREADABLE } from '../../__tests__/helpers/automatedSendStopDouble';
 
 import Ticket from '../../../models/Ticket';
 import RoomMessage from '../../../models/RoomMessage';
@@ -78,6 +80,7 @@ function makeFollowUpRow(overrides: Record<string, any> = {}) {
 beforeEach(() => {
   jest.useFakeTimers().setSystemTime(NOW);
   jest.clearAllMocks();
+  stopDouble.reset();
   mockGetReeseAdminUserId.mockResolvedValue(REESE_ADMIN_ID);
   mockGetReeseEnrollmentId.mockResolvedValue(REESE_ID);
   mockTicketFindAll.mockResolvedValue([makeTicket()]);
@@ -97,6 +100,34 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.useRealTimers();
+});
+
+describe('processDueReeseTicketFollowUps under the kill switch (stop guard R4)', () => {
+  it.each([['on', ON], ['unreadable', UNREADABLE]])('switch %s at stop A: no row created, no message, no DM', async (_l, v) => {
+    stopDouble.always(v);
+    const result = await processDueReeseTicketFollowUps(false);
+    expect(result.decisions).toEqual([{ ticketId: TICKET_ID, branch: 'kill_switch_stopped' }]);
+    expect(mockFollowUpFindOrCreate).not.toHaveBeenCalled();
+    expect(mockGenerateMessage).not.toHaveBeenCalled();
+    expect(mockAuthorizeTicketDispatch).not.toHaveBeenCalled();
+    expect(mockInitiateDm).not.toHaveBeenCalled();
+  });
+
+  it('switch turned on before stop B: no DM, no attempt counted, no ticket comment', async () => {
+    stopDouble.sequence(CLEAR, ON);
+    const row = makeFollowUpRow();
+    mockFollowUpFindOrCreate.mockResolvedValue([row, true]);
+    const result = await processDueReeseTicketFollowUps(false);
+    expect(result.decisions).toEqual([{ ticketId: TICKET_ID, branch: 'kill_switch_stopped' }]);
+    expect(mockInitiateDm).not.toHaveBeenCalled();
+    expect(row.update).not.toHaveBeenCalled();
+    expect(mockAddTicketComment).not.toHaveBeenCalled();
+  });
+
+  it('switch off: sends (control)', async () => {
+    const result = await processDueReeseTicketFollowUps(false);
+    expect(result.decisions).toEqual([{ ticketId: TICKET_ID, branch: 'sent' }]);
+  });
 });
 
 describe('processDueReeseTicketFollowUps — eligibility', () => {

@@ -32,6 +32,7 @@ jest.mock('../synthflowService', () => ({ triggerVoiceCall: jest.fn() }));
 // Must resolve a promise: the service calls `logCommunication(...).catch(...)`.
 jest.mock('../communicationLogService', () => ({ logCommunication: jest.fn(() => Promise.resolve()) }));
 jest.mock('../../models', () => ({ CommunicationLog: { findOne: jest.fn() } }));
+jest.mock('../automatedSendStop', () => require('./helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { ingestExternalLead } from '../externalLeadIngestService';
 import { evaluateSend } from '../communicationSafetyService';

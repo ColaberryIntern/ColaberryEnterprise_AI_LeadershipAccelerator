@@ -15,6 +15,7 @@ import { checkLeadSendable } from './communicationSafetyService';
 import { getSetting, setSetting } from './settingsService';
 import { enrollLeadInSequence } from './sequenceService';
 import { activateCampaign } from './campaignService';
+import { QUEUED_OR_HELD_WHERE } from './scheduling/killSwitchHeld';
 import { logAiEvent } from './aiEventService';
 import {
   auditCampaignState,
@@ -243,12 +244,14 @@ export async function rebuildCampaignQueue(
         continue;
       }
 
-      // Check if lead already has pending/processing actions for this campaign
+      // Check if lead already has pending/processing actions for this campaign. A row held by
+      // the kill switch counts as queued (stop-guard R2, trace 2.8): rebuilding next to it
+      // would send the lead a duplicate when a person restores the held row.
       const existingActions = await ScheduledEmail.count({
         where: {
           lead_id: cl.lead_id,
           campaign_id: campaignId,
-          status: { [Op.in]: ['pending', 'processing'] },
+          ...QUEUED_OR_HELD_WHERE,
         },
       });
 

@@ -4,6 +4,7 @@ import type { SequenceStep } from '../models/FollowUpSequence';
 import type { CampaignChannel } from '../models/ScheduledEmail';
 import { redactForLogs } from '../utils/piiRedaction';
 import { cancelScheduledMessagesWhere } from './scheduling/cancelScheduledMessage';
+import { HELD_ROW_WHERE, QUEUED_OR_HELD_WHERE } from './scheduling/killSwitchHeld';
 
 /* ------------------------------------------------------------------ */
 /*  Sequence Step Timing Validation                                    */
@@ -313,11 +314,12 @@ export async function enrollLeadInSequence(leadId: number, sequenceId: string, c
   // (e.g., by cron jobs, agents, or concurrent requests).
   // Use force=true for intentional re-enrollment (e.g., lifecycle re-entry after re-engagement).
   if (!force) {
+    // A row held by the kill switch counts as active (stop-guard R2, trace 2.8).
     const existingActive = await ScheduledEmail.count({
       where: {
         lead_id: leadId,
         sequence_id: sequenceId,
-        status: { [Op.in]: ['pending', 'processing'] },
+        ...QUEUED_OR_HELD_WHERE,
       },
     });
     if (existingActive > 0) {
@@ -382,6 +384,14 @@ export async function enrollLeadInSequence(leadId: number, sequenceId: string, c
     { lead_id: leadId, sequence_id: sequenceId },
     'sequence_reenrolled',
     { statuses: ['pending'] },
+  );
+  // Stop guard R2 (trace 2.8): a deliberate (re-)enrollment, forced or not, REPLACES a row held
+  // by the kill switch rather than sitting next to it, so a restore cannot send a duplicate.
+  // It cancels, never sends. A row a person paused (campaign_paused) is left alone, as before.
+  await cancelScheduledMessagesWhere(
+    { lead_id: leadId, sequence_id: sequenceId, ...HELD_ROW_WHERE },
+    'sequence_reenrolled',
+    { statuses: ['paused'] },
   );
 
   const now = new Date();

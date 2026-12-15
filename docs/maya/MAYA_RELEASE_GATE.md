@@ -236,9 +236,16 @@ flag itself unsets cleanly. **A message that has reached somebody does not.**
 - **Evidence:** `growth_journey_executions` gains rows that move past `approved`, and the people
   named in rung 5 can confirm receipt.
 - **Rollback:** unset the flag and redeploy **and**, for an immediate stop with no deploy,
-  `POST /api/admin/system/kill-switch {"activate": true, "reason": "..."}`. The kill switch stops
-  every outbound agent and campaign on the platform within one run, and `{"activate": false}`
-  restores exactly the promoted states.
+  the kill switch: a full admin sends `POST /api/admin/system/kill-switch` with the header
+  `Content-Type: application/json` and the JSON body `{"activate": true, "reason": "..."}`
+  (steps and responses: `docs/voice-studio/RUNBOOK.md`, "To activate it"). While it is on, or
+  cannot be read, Maya's capabilities resolve to off. While it is on and can be read, sends
+  through the send gate are refused (the gate lets sends through if it cannot read the flag).
+  It pauses active campaigns and disables agents only in the outbound categories, so it is not a
+  full stop. Turning it off (same header, body `{"activate": false}`) clears the flag only:
+  campaigns and agents stay paused or disabled until someone re-enables them, messages cancelled
+  during the stop are not restored, and each Maya capability uses its current saved state or
+  default. Promotions changed during the stop stay changed; an earlier state is not restored.
 
 ---
 
@@ -323,9 +330,13 @@ required; each is a fact.
    is not `sent`.
 6. Anything at all that you cannot explain within five minutes.
 
-**How to stop:** `POST /api/admin/system/kill-switch {"activate": true, "reason": "..."}`. It takes
-effect on the next run, needs no deploy, and loses nothing. Then un-flip the last rung properly
-before clearing the switch.
+**How to stop:** a full admin sends `POST /api/admin/system/kill-switch` with the header
+`Content-Type: application/json` and the JSON body `{"activate": true, "reason": "..."}`, and reads
+the response as `docs/voice-studio/RUNBOOK.md` ("To activate it") says. It needs no deploy, and
+Maya's capabilities resolve to off on their next check. It is not a full stop (see the rollback
+above), and it can lose work: a queued campaign message that comes due while its campaign is paused
+or the send gate refuses it is cancelled, not delayed. Then un-flip the last rung properly before
+clearing the switch.
 
 ---
 

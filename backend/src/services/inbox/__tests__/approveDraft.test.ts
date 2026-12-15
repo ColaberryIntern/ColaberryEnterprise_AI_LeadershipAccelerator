@@ -46,9 +46,12 @@ jest.mock('../inboxAuditService', () => ({
 }));
 jest.mock('openai', () => ({ __esModule: true, default: class {} }));
 jest.mock('../../openaiInstrumented', () => ({ getInstrumentedOpenAI: () => ({}) }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { approveDraft } = require('../replyDraftService');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { stopDouble, ON, UNREADABLE } = require('../../__tests__/helpers/automatedSendStopDouble');
 
 /** A draft instance shaped like the Sequelize one, with the methods the code calls. */
 function draftRow(over: Record<string, unknown> = {}) {
@@ -77,6 +80,7 @@ const emailRow = (over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  stopDouble.reset();
   mockDraftUpdate.mockResolvedValue([1]);
   mockDraftFindByPk.mockResolvedValue(draftRow());
   mockEmailFindByPk.mockResolvedValue(emailRow());
@@ -107,6 +111,21 @@ describe('the double click', () => {
     mockDraftFindByPk.mockResolvedValue(draftRow({ status: 'approved' }));
 
     await expect(approveDraft('d1')).rejects.toThrow();
+    expect(mockSendReplyAsAli).not.toHaveBeenCalled();
+  });
+});
+
+describe('stop guard R4: approval while automated sending is stopped', () => {
+  it('kill switch on -> AutomatedSendBlocked before the claim; draft untouched, nothing sent', async () => {
+    stopDouble.always(ON);
+    await expect(approveDraft('d1', undefined, 'kes@colaberry.com')).rejects.toMatchObject({ error_class: 'AutomatedSendBlocked' });
+    expect(mockDraftUpdate).not.toHaveBeenCalled();
+    expect(mockSendReplyAsAli).not.toHaveBeenCalled();
+  });
+
+  it('an unreadable switch is a stop too', async () => {
+    stopDouble.always(UNREADABLE);
+    await expect(approveDraft('d1')).rejects.toMatchObject({ error_class: 'AutomatedSendBlocked' });
     expect(mockSendReplyAsAli).not.toHaveBeenCalled();
   });
 });

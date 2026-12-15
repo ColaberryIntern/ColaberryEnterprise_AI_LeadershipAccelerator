@@ -13,6 +13,12 @@ const mockEnv: Record<string, any> = {
 };
 jest.mock('../../config/env', () => ({ env: mockEnv }));
 jest.mock('node-cron', () => ({ schedule: jest.fn() }));
+// Stop guard R2 (D25): the strict flag read behind automatedSendStop. Off unless a test sets it.
+const mockStrict = jest.fn().mockResolvedValue(false);
+jest.mock('../launchSafety', () => ({
+  ...jest.requireActual('../launchSafety'),
+  isKillSwitchActiveStrict: (...a: unknown[]) => mockStrict(...a),
+}));
 jest.mock('../../models', () => ({
   Lead: { findByPk: jest.fn().mockResolvedValue({ id: 7, name: 'Pat Doe', email: 'pat@example.com' }) },
   Cohort: { findOne: jest.fn().mockResolvedValue(null) },
@@ -36,6 +42,7 @@ jest.mock('../interactionService', () => ({ recordActionOutcome: jest.fn().mockR
 jest.mock('../pipelineService', () => ({ advancePipelineStage: jest.fn().mockResolvedValue(undefined) }));
 
 import { __processVoiceActionForTests as processVoiceAction } from '../schedulerService';
+import { isAutomatedSendBlocked } from '../automatedSendStop';
 import { triggerVoiceCall } from '../synthflowService';
 import { cancelScheduledMessage } from '../scheduling/cancelScheduledMessage';
 
@@ -104,5 +111,38 @@ describe('processVoiceAction: Open House countdown (OH1m)', () => {
     const action = makeAction({ event_countdown: true });
     await expect(processVoiceAction(action)).rejects.toThrow(/SYNTHFLOW_OPEN_HOUSE_AGENT_ID/);
     expect(action.metadata.last_dial_error).toEqual(expect.objectContaining({ status: null, body: null }));
+  });
+});
+
+// Stop guard R2 (D25): the switch is read BEFORE triggerVoiceCall, whose own lenient skip
+// returns success:true and would be recorded below as 'sent'.
+describe('processVoiceAction: kill switch checked before the provider (D25)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockEnv.enableVoiceCalls = true;
+    (triggerVoiceCall as jest.Mock).mockResolvedValue({ success: true, data: { skipped: true, reason: 'kill_switch' } });
+  });
+  afterEach(() => { mockStrict.mockResolvedValue(false); });
+
+  it.each<[string, () => void, string]>([
+    ['on', () => mockStrict.mockResolvedValue(true), 'flag_on'],
+    ['unreadable', () => mockStrict.mockRejectedValue(new Error('db down')), 'unreadable'],
+  ])('flag %s: no dial, nothing recorded as sent, AutomatedSendBlockedError thrown', async (_n, set, cause) => {
+    set();
+    const action = makeAction({});
+    const err = await processVoiceAction(action).catch((e: unknown) => e);
+    expect(isAutomatedSendBlocked(err)).toBe(true);
+    expect((err as { cause_code: string }).cause_code).toBe(cause);
+    expect(triggerVoiceCall).not.toHaveBeenCalled();
+    expect(action.update).not.toHaveBeenCalled();
+    expect(action.status).toBeUndefined();
+  });
+
+  it('flag off: the call proceeds (positive control)', async () => {
+    const action = makeAction({});
+    await processVoiceAction(action);
+    expect(triggerVoiceCall).toHaveBeenCalledTimes(1);
   });
 });

@@ -8,6 +8,7 @@ import { getUpcomingEvents, CalendarEvent } from './communityCalendarService';
 import { sendCommunityDigestEmail } from './emailService';
 import { loadDigestMentions } from './communityDigestMentions';
 import type { DigestMention } from './email/communityDigestEmail';
+import { readAutomatedSendStop } from './automatedSendStop';
 
 function log(level: 'info' | 'warn' | 'error', event: string, ctx: Record<string, unknown>): void {
   console[level](JSON.stringify({ timestamp: new Date().toISOString(), level, service: 'community-digest', event, ...ctx }));
@@ -120,6 +121,16 @@ export async function runDailyDigest(now: Date = new Date()): Promise<{ sent: nu
       // digest for someone who should never have been in the batch.
       skipped++;
       continue;
+    }
+
+    // Stop guard (R4): checked per member and BEFORE the claim, so a stop
+    // that lands mid-batch claims nothing. Stateless (X5): no digest-log row
+    // is written, and a held day's digest is not sent later (the next run is
+    // a new day with its own 24-hour window).
+    const stop = await readAutomatedSendStop('community_digest');
+    if (stop.stopped) {
+      log('warn', 'digest_held_kill_switch', { digest_date: digestDate, cause: stop.cause, remaining: members.length - sent - skipped - errors });
+      break;
     }
 
     try {

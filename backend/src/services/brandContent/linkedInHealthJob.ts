@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { blockedSendResult } from '../email/emailPurpose';
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database';
 import { env } from '../../config/env';
@@ -78,6 +79,9 @@ export async function runBrandLinkedInHealth(deps: HealthJobDeps): Promise<Healt
       async () => {
         try {
           const info = await deps.sendMail({ to: recipient, subject: mail.subject, text: mail.text });
+          // Stop guard R5: a kill-switch block (flag on, or unreadable) is a hold, never a send.
+          const blocked = blockedSendResult(info);
+          if (blocked) return { ok: false, error: blocked.error, errorClass: blocked.errorClass };
           return { ok: true, messageId: info?.messageId };
         } catch (err: unknown) {
           const e = err as Error;
@@ -122,7 +126,7 @@ export function defaultHealthDeps(): HealthJobDeps {
     },
     killSwitch: async () => (await import('../launchSafety')).isKillSwitchActive(),
     sendOnce: async (id, send) => (await import('../email/idempotentSend')).sendOnce(id, send),
-    sendMail: async (opts) => (await import('../emailService')).guardedSendMail(opts) as Promise<{ messageId?: string }>,
+    sendMail: async (opts) => (await import('../emailService')).guardedSendMail(opts, 'automated') as Promise<{ messageId?: string }>,
     reconnectUrl: (brandId) => `${env.frontendUrl}/admin/marketing/brands?brand=${brandId}&tab=channels`,
     log: (l) => (l.includes('"level":"error"') ? console.error(l) : console.log(l)),
   };

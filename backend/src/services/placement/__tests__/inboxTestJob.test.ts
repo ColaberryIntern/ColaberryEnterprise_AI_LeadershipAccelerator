@@ -73,7 +73,9 @@ const mockMail = jest.fn();
 jest.mock('../../emailService', () => ({ guardedSendMail: (m: unknown) => mockMail(m), resolveEmailRecipient: async (to: string, subject: string) => ({ to, subject }) }));
 jest.mock('../../settingsService', () => ({ getSetting: async () => null }));
 jest.mock('../../careerPrep/careerPrepFlag', () => ({ careerPrepEnabled: async () => true, careerPrepEnrollmentIds: async () => ['enr-1'] }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
+import { stopDouble, ON as STOP_ON } from '../../__tests__/helpers/automatedSendStopDouble';
 import { inboxHealth } from '../inboxHealth';
 import { recordArrival } from '../inboxArrival';
 import { ALERT_SUBJECT, alertText, centralDay, runDailyTests, sendBrokenAlerts, sendTest, testDecision, testsEnabled, type TestDeps } from '../inboxTestJob';
@@ -91,12 +93,25 @@ const sentTo = (to: string) => mockMail.mock.calls.filter((c) => (c[0] as { to: 
 const arriveLatest = (at: Date) => recordArrival({ toAddress: 'ann.lee.careers@gmail.com', subject: `Forwarding test [test:${db.inboxes[0].last_test_token}]`, receivedAt: at, messageId: `<${at.toISOString()}@x>` });
 
 beforeEach(() => {
+  stopDouble.reset();
   db.inboxes = [row()]; db.received = new Set(); db.people = new Map([['enr-1', { email: 'ann.personal@example.com', full_name: 'Ann Lee' }]]);
   ledger.clear(); mockLedgerNext.length = 0; mockQuery.mockClear();
   mockMail.mockReset().mockResolvedValue({ messageId: 'mc-1' });
   for (const k of ['log', 'warn', 'error'] as const) jest.spyOn(console, k).mockImplementation(() => undefined);
 });
 afterEach(() => jest.restoreAllMocks());
+
+describe('stop guard R4: the system-wide automated-send stop', () => {
+  it('daily tests and broken alerts: nothing sent, nothing written; flag off later sends only newly due work', async () => {
+    stopDouble.always(STOP_ON);
+    expect(await runDailyTests(day(21), ON)).toBe(0);
+    expect(await sendBrokenAlerts(day(22), ON)).toBe(0);
+    expect(mockMail).not.toHaveBeenCalled();
+    expect(mockQuery).not.toHaveBeenCalled();
+    stopDouble.reset();
+    expect(await runDailyTests(day(23), ON)).toBe(1); // the next day's test, not a replay
+  });
+});
 
 describe('the switch (career_prep_inbox_tests_enabled), absent = OFF', () => {
   it('off, absent, "false" or unreadable: no test, no alert, no database work, health stays Not tested', async () => {

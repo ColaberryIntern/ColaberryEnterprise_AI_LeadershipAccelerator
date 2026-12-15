@@ -293,6 +293,11 @@ export async function maybeDraftMayaReply(
     }
 
     const delivered = await deps.autoDeliver(queued.id);
+    if (delivered.status === 'held_kill_switch') {
+      // Stop guard R4: held, not failed. The row is `withdrawn` (kill_switch); nothing releases it.
+      deps.log('maya_reply_auto_send_held', 'partial', { ...ctx, queue_id: queued.id, reason: 'kill_switch' });
+      return { outcome: 'kill_switch', handled: true, queueId: queued.id, idempotencyKey, draft, wouldSend: true };
+    }
     deps.log(delivered.ok ? 'maya_reply_auto_sent' : 'maya_reply_auto_send_failed', delivered.ok ? 'success' : 'failure',
       { ...ctx, queue_id: queued.id, status: delivered.status });
     return { outcome: delivered.ok ? 'sent' : 'send_failed', handled: true, queueId: queued.id, idempotencyKey, draft, wouldSend: true };
@@ -315,6 +320,12 @@ export function draftMayaReplyDryRun(input: InboundReplyInput, deps?: MayaReplyD
 function settingIsOn(v: unknown): boolean {
   return v === true || v === 'true';
 }
+
+/**
+ * Test-only: the real dependency set, so the real `autoDeliver` (claim, stop guard, delivery) has
+ * coverage. Same convention as `__mayaEmailDepsForTests` in mayaEmailService.
+ */
+export function __mayaReplyDraftDepsForTests(): MayaReplyDraftDeps { return defaultDeps(); }
 
 function defaultDeps(): MayaReplyDraftDeps {
   return {
@@ -376,6 +387,13 @@ function defaultDeps(): MayaReplyDraftDeps {
       // function; a failure is recorded on the row and never retried.
       const { default: MayaOutboundApproval } = await import('../../models/MayaOutboundApproval');
       const { deliverOutboundRow } = await import('./mayaOutboundDelivery');
+      const { readAutomatedSendStop, isAutomatedSendBlocked } = await import('../automatedSendStop');
+      // Stop guard (R4 stop A, plan X5): before the claim. A held auto-reply takes the queue's terminal
+      // not-sent state `withdrawn` with reason kill_switch (never `failed`, never `sent`); nothing releases it.
+      if ((await readAutomatedSendStop('maya_auto_reply')).stopped) {
+        await MayaOutboundApproval.update({ status: 'withdrawn', failure_reason: 'kill_switch', updated_at: new Date() }, { where: { id: queueId, status: 'pending_approval' } });
+        return { ok: false, status: 'held_kill_switch' };
+      }
       const at = new Date();
       const [claimed] = await MayaOutboundApproval.update(
         { status: 'sending', decided_by: AUTO_REPLY_DECIDER, decided_at: at, decision_note: `${AUTO_REPLY_SETTING} was on`, updated_at: at },
@@ -389,6 +407,11 @@ function defaultDeps(): MayaReplyDraftDeps {
         await MayaOutboundApproval.update({ status: 'sent', delivered_at: new Date(), updated_at: new Date() }, { where: { id: queueId, status: 'sending' } });
         return { ok: true, status: 'sent' };
       } catch (err: unknown) {
+        if (isAutomatedSendBlocked(err)) {
+          // Stop B fired inside deliverOutboundRow: same terminal not-sent state as stop A.
+          await MayaOutboundApproval.update({ status: 'withdrawn', failure_reason: 'kill_switch', updated_at: new Date() }, { where: { id: queueId, status: 'sending' } });
+          return { ok: false, status: 'held_kill_switch' };
+        }
         const { classifyError } = await import('../../utils/errorClassifier');
         await MayaOutboundApproval.update({ status: 'failed', failure_reason: classifyError(err), updated_at: new Date() }, { where: { id: queueId, status: 'sending' } });
         return { ok: false, status: 'failed' };

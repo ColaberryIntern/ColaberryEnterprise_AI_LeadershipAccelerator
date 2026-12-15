@@ -77,8 +77,11 @@ jest.mock('../../emailService', () => ({
   resolveEmailRecipient: async (to: string, subject: string) => (mockRedirect ? { to: mockRedirect, subject: `[TEST] ${subject}` } : { to, subject }),
 }));
 
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
+
 import { MAX_ATTEMPTS, sendBookingLink } from '../bookingReply';
 import { sweepBookingLinks } from '../bookingLinkSweep';
+import { stopDouble, ON as STOP_ON, CLEAR as STOP_CLEAR } from '../../__tests__/helpers/automatedSendStopDouble';
 import { hashBookingToken } from '../bookingToken';
 
 const ON = async () => true;
@@ -93,11 +96,30 @@ const sent = () => mockMail.mock.calls.map((c) => c[0] as Sent);
 const failedRows = () => db.events.filter((e) => e.event === 'booking_link_failed');
 
 beforeEach(() => {
+  stopDouble.reset();
   db.iv = [iv()]; db.events = []; db.cancelBeforeDeliver = false; mockLedger.clear(); mockRedirect = null; mockLedgerThrows = false;
   mockQuery.mockClear(); mockMail.mockReset().mockResolvedValue({ messageId: 'mc-1' });
   for (const k of ['log', 'warn'] as const) jest.spyOn(console, k).mockImplementation(() => undefined);
 });
 afterEach(() => jest.restoreAllMocks());
+
+describe('stop guard R4: the system-wide automated-send stop', () => {
+  it('stop A: held with reason kill_switch, no try counted, nothing sent; the sweep never resends it after the stop', async () => {
+    stopDouble.always(STOP_ON);
+    expect(await sendBookingLink('iv-1', { read: ON, now: T0 })).toEqual({ status: 'held' });
+    expect(db.iv[0].booking_link_attempts).toBe(0);
+    expect(JSON.parse(db.events[0].payload)).toEqual({ reason: 'kill_switch' });
+    stopDouble.reset();
+    await sweepBookingLinks(min(60), ON);
+    expect(mockMail).not.toHaveBeenCalled();
+  });
+  it('stop B: clear at A, stopped before the send -> held row, nothing sent', async () => {
+    stopDouble.sequence(STOP_CLEAR, STOP_ON);
+    expect(await sendBookingLink('iv-1', { read: ON, now: T0 })).toEqual({ status: 'held' });
+    expect(mockMail).not.toHaveBeenCalled();
+    expect(db.events.map((e) => e.event)).toEqual(['booking_link_held']);
+  });
+});
 
 describe('sendBookingLink', () => {
   it('switch OFF (false, absent or unreadable): held, recorded once, nothing sent, no token, no try counted', async () => {

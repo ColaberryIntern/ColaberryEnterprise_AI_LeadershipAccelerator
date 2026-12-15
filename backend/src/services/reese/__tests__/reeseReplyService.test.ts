@@ -32,6 +32,8 @@ jest.mock('../resolveStudentDisplayName', () => ({ resolveStudentDisplayName: je
 jest.mock('../../workGraph/workGraphService', () => ({ createWorkUnit: jest.fn(), updateWorkUnitStatus: jest.fn() }));
 jest.mock('../../../models/ReeseTicketFollowUp', () => ({ update: jest.fn() }));
 jest.mock('../reeseGovernedActionLog', () => ({ recordHeldAction: jest.fn() }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
+import { stopDouble, CLEAR, ON, UNREADABLE } from '../../__tests__/helpers/automatedSendStopDouble';
 
 import RoomMembership from '../../../models/RoomMembership';
 import RoomMessage from '../../../models/RoomMessage';
@@ -89,6 +91,7 @@ const mockCreateCompletion = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
+  stopDouble.reset();
   mockIsReeseEnabled.mockResolvedValue(true);
   mockGetReeseEnrollmentId.mockResolvedValue(REESE_ID);
   mockGetReeseAdminUserId.mockResolvedValue(REESE_ADMIN_ID);
@@ -561,5 +564,35 @@ describe('maybeTriggerReeseReply', () => {
         expect.objectContaining({ action: 'reese_dm_reply', result: 'failed', reason: 'OpenAI is down' }),
       );
     });
+  });
+});
+
+describe('maybeTriggerReeseReply under the kill switch (stop guard R4)', () => {
+  beforeEach(() => mockMembershipFindOne.mockResolvedValue({ id: 'membership-1' }));
+
+  it.each([['on', ON], ['unreadable', UNREADABLE]])('switch %s at stop A: no ticket, no work unit, no model, no authorization request, no send', async (_l, v) => {
+    stopDouble.always(v);
+    await maybeTriggerReeseReply(ROOM_ID, STUDENT_ID);
+    expect(mockEnsureTicket).not.toHaveBeenCalled();
+    expect(mockCreateWorkUnit).not.toHaveBeenCalled();
+    expect(mockCreateCompletion).not.toHaveBeenCalled();
+    expect(mockAuthorizeTicketDispatch).not.toHaveBeenCalled();
+    expect(mockSendDmMessage).not.toHaveBeenCalled();
+  });
+
+  it('switch turned on before stop B: nothing sent, work unit "blocked" (never "failed"), no failure logged', async () => {
+    stopDouble.sequence(CLEAR, ON);
+    await maybeTriggerReeseReply(ROOM_ID, STUDENT_ID);
+    expect(mockCreateCompletion).toHaveBeenCalledTimes(1);
+    expect(mockSendDmMessage).not.toHaveBeenCalled();
+    expect(mockUpdateWorkUnitStatus).toHaveBeenCalledWith('wu-1', 'blocked');
+    expect(mockUpdateWorkUnitStatus).not.toHaveBeenCalledWith('wu-1', 'failed');
+    expect(mockLogAgentActivity).not.toHaveBeenCalledWith(expect.objectContaining({ result: 'failed' }));
+  });
+
+  it('switch off: one reply (control)', async () => {
+    await maybeTriggerReeseReply(ROOM_ID, STUDENT_ID);
+    expect(mockSendDmMessage).toHaveBeenCalledTimes(1);
+    expect(stopDouble.calls).toEqual(['reese_reply', 'reese_reply']);
   });
 });

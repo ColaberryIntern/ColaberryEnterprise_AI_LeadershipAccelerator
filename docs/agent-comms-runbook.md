@@ -68,7 +68,9 @@ Back up `/opt/colaberry-accelerator/.env` first (`cp .env .env.bak-$(date +%Y%m%
 Any of these can be undone on its own.
 
 - **Stop all calls now:** set `ENABLE_VOICE_CALLS=false` (or `VOICE_CALL_PATHS=` empty) and
-  recreate the backend. Nothing dials. The platform kill switch also stops every call and send.
+  recreate the backend. Nothing dials. The platform kill switch blocks many calls and sends while
+  its flag is on, but it does not stop every call or send: some senders do not check it, and some
+  still send if they cannot read it (see `docs/voice-studio/RUNBOOK.md`).
 - **Stop one agent's calls:** remove `place_ai_call` from that agent's `tools_granted`.
 - **Stop Maya's calls:** set `placeVoiceCall` back to `shadow` or `off` in the Maya console.
 - **Stop agent email:** remove the Google Workspace routing rule. Mail to `maya@colaberry.com`

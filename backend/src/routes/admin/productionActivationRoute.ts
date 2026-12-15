@@ -5,12 +5,20 @@
 //  1. System state validation
 //  2. Payment system validation
 //  3. Campaign activation
-//  4. Clear system modes (test, sandbox, kill switch)
+//  4. Clear system modes (test, sandbox). NEVER the kill switch (stop-guard rule 8).
 //  5. Enable campaign agents
 //  6. Trigger & safety validation
 //  7. Final report
 //
 // SAFETY: Dry-run is default. Kill switch available for emergency rollback.
+//
+// STOP GUARD (rule 8, plan D16). Only POST /api/admin/system/kill-switch may turn
+// the switch off. While the switch is on, or cannot be read, execute is refused
+// with 409 before anything is read or written: phases 3 and 5 would otherwise
+// re-activate the campaigns and re-enable the agents the stop just paused. This
+// route never writes `system_kill_switch`, and it needs a FULL administrator
+// (the same bar as the kill-switch route itself). Dry-run stays available and
+// writes nothing; it reports the stop as a warning.
 
 import { Router, Request, Response } from 'express';
 import { Op } from 'sequelize';
@@ -20,14 +28,14 @@ import {
 } from '../../models';
 import { activateCampaign } from '../../services/campaignService';
 import { getSetting, setSetting } from '../../services/settingsService';
-import { isKillSwitchActive } from '../../services/launchSafety';
+import { readAutomatedSendStop } from '../../services/automatedSendStop';
 import { isRegisteredJourneyCampaignKey } from '../../services/growthJourney/execution/campaignKeys';
 
-import { requireAdmin } from '../../middlewares/authMiddleware';
+import { requireAdmin, requireFullAdmin } from '../../middlewares/authMiddleware';
 
 const router = Router();
 
-// SECURITY (TBI audit P0-1, CRITICAL): production-activate clears the kill switch and
+// SECURITY (TBI audit P0-1, CRITICAL): production-activate activates campaigns and
 // enables agents — it shipped with NO auth. Require an authenticated admin for every route.
 router.use(requireAdmin);
 
@@ -44,9 +52,22 @@ function envExact(key: string): string {
 
 // ─── Main Endpoint ──────────────────────────────────────────────────────────
 
-router.post('/api/admin/production-activate', async (req: Request, res: Response) => {
+router.post('/api/admin/production-activate', requireFullAdmin, async (req: Request, res: Response) => {
   const mode = (req.query.mode as string) || 'dry-run';
   const isExecute = mode === 'execute';
+
+  // Rule 8: refuse execute while the switch is on or unreadable, before any read or write.
+  const stop = await readAutomatedSendStop('production_activate');
+  if (isExecute && stop.stopped) {
+    res.status(409).json({
+      error: 'kill_switch_active',
+      cause: stop.cause,
+      detail: 'production-activate cannot run while the kill switch is on or cannot be read. '
+        + 'Only POST /api/admin/system/kill-switch can turn it off.',
+    });
+    return;
+  }
+
   const report: Record<string, any> = {
     mode,
     timestamp: new Date().toISOString(),
@@ -78,11 +99,10 @@ router.post('/api/admin/production-activate', async (req: Request, res: Response
     const totalEnrollments = await Enrollment.count();
     systemState.enrollments = totalEnrollments;
 
-    // 1c. Kill switch status
-    const killSwitchActive = await isKillSwitchActive();
-    systemState.kill_switch = killSwitchActive;
-    if (killSwitchActive && !isExecute) {
-      report.warnings.push('Kill switch is active — execute mode will clear it');
+    // 1c. Kill switch status (strict: unreadable counts as on). Execute never gets here while stopped.
+    systemState.kill_switch = stop.stopped ? stop.cause : 'off';
+    if (stop.stopped) {
+      report.warnings.push('Kill switch is active or unreadable: execute will be refused until it is turned off at POST /api/admin/system/kill-switch');
     }
 
     // 1d. Test mode / sandbox mode
@@ -271,10 +291,6 @@ router.post('/api/admin/production-activate', async (req: Request, res: Response
         await setSetting('sandbox_mode', false);
         modesCleared.sandbox_mode = true;
       }
-      if (killSwitchActive) {
-        await setSetting('system_kill_switch', false);
-        modesCleared.system_kill_switch = true;
-      }
 
       report.phase_4_modes_cleared = Object.keys(modesCleared).length > 0
         ? modesCleared
@@ -285,7 +301,6 @@ router.post('/api/admin/production-activate', async (req: Request, res: Response
         would_clear: {
           test_mode_enabled: testModeEnabled,
           sandbox_mode: sandboxMode,
-          system_kill_switch: killSwitchActive,
         },
       };
     }

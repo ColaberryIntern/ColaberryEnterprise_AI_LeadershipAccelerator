@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 332,
+ "total": 333,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -9,7 +9,7 @@
   "CONFIG": 20,
   "UI": 38,
   "CONSUMER": 95,
-  "MENTION": 155
+  "MENTION": 156
  },
  "rows": [
   {
@@ -2011,6 +2011,12 @@
    "envVars": [
     "VOICE_WEBHOOK_ALLOWED_HOSTS"
    ]
+  },
+  {
+   "path": "backend/src/services/voiceCallBlockLog.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
   },
   {
    "path": "backend/src/services/voiceCallPrompt.ts",

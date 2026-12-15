@@ -61,6 +61,17 @@ function setup(item: CutoffItem | null, over: Partial<MissedDeps> = {}, at = AT)
 const draft: CutoffItem = { id: 'item-1', status: 'ready_for_review', human_approved: false };
 const approved: CutoffItem = { id: 'item-1', status: 'scheduled', human_approved: true };
 
+describe('stop guard R5: a kill-switch block is a hold, never a send', () => {
+  it.each(['blocked_by_kill_switch_unreadable', 'blocked_by_kill_switch'])('%s stub: the slot is still missed, the reminder is recorded failed, never sent', async (response) => {
+    const { deps, slot } = setup(draft, { sendMail: jest.fn(async () => ({ response }) as never) });
+    const [r] = await runMissedSlots(deps);
+    expect(r).toMatchObject({ outcome: 'missed', reminder: 'failed' });
+    expect(slot.state).toBe('missed');
+    const send = (deps.sendOnce as jest.Mock).mock.results[0].value as Promise<{ outcome: string; errorClass?: string }>;
+    await expect(send).resolves.toMatchObject({ outcome: 'failed', errorClass: 'AutomatedSendBlocked' });
+  });
+});
+
 describe('the 30-minute rule', () => {
   it('at 31 minutes nothing happens', async () => {
     const { deps, slot, mails, jobs } = setup(draft);

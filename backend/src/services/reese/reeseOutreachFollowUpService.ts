@@ -14,6 +14,17 @@ import { createClosureChecklistInstance } from './closureChecklist';
 import { emitReeseLedgerEvent } from './reeseWorkLedgerEvents';
 import { authorizeTicketDispatch } from '../workLedger/agentActionAuthorizationBridge';
 import { recordHeldAction, recordSentAction } from './reeseGovernedActionLog';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { logAutomatedSendHeld } from '../automatedSendHeldLog';
+
+// Stop guard (R4). While the kill switch is on or unreadable, no follow-up is
+// generated or sent: stop A is read once per sweep, before any model call or
+// authorization request; stop B is re-read immediately before initiateDm. A
+// stopped row is left exactly as it was (no attempt counted, nothing stamped),
+// the same as an ABAC hold, so after the stop Reese's normal checks (signal
+// still present? student replied? cap?) decide again with a freshly generated
+// message (plan X5, R1 row: nothing held is replayed). Closures and staff
+// escalations still run during a stop: they contact no student.
 
 // Reese Phase 2 (Autonomous Outreach) — the follow-up + closure loop. Mirrors
 // M5's outcomeMeasurementService.ts structurally (a `status`/due-timestamp
@@ -27,7 +38,8 @@ const MAX_ATTEMPTS = 3;
 export interface FollowUpDecision {
   outreachId: string;
   enrollmentId: string;
-  branch: 'signal_cleared' | 'goal_met' | 'follow_up_sent' | 'escalated' | 'daily_cap_deferred' | 'held_for_approval';
+  branch: 'signal_cleared' | 'goal_met' | 'follow_up_sent' | 'escalated' | 'daily_cap_deferred' | 'held_for_approval'
+    | 'kill_switch_stopped';
 }
 
 export interface FollowUpResult {
@@ -248,7 +260,7 @@ async function escalate(row: ReeseOutreach): Promise<{ escalated: boolean }> {
  * that never happened would incorrectly suppress a legitimate future
  * attempt). Returns whether the follow-up actually sent, so the caller
  * never records 'follow_up_sent' for a held action. */
-async function sendFollowUp(row: ReeseOutreach, currentSnapshot: Record<string, any>): Promise<{ sent: boolean }> {
+async function sendFollowUp(row: ReeseOutreach, currentSnapshot: Record<string, any>): Promise<{ sent: boolean; stopped?: boolean }> {
   // Read ONCE, before any update below: `row.attempt_count` is a live Sequelize
   // instance field that `row.update()` mutates in place, so reading it after
   // the update would make the number this function reports depend on call
@@ -298,6 +310,12 @@ async function sendFollowUp(row: ReeseOutreach, currentSnapshot: Record<string, 
       details: { ticket_id: row.ticket_id, outreach_id: row.id, enrollment_id: row.enrollment_id },
     });
     return { sent: false };
+  }
+
+  const stopB = await readAutomatedSendStop('reese_outreach_followup');
+  if (stopB.stopped) {
+    logAutomatedSendHeld('reese_outreach_followup', 'B', stopB.cause, { outreach_id: row.id, ticket_id: row.ticket_id });
+    return { sent: false, stopped: true };
   }
 
   const dm = await initiateDm(row.enrollment_id, message);
@@ -362,6 +380,8 @@ export async function processDueReeseOutreachFollowUps(dryRun = false): Promise<
   });
 
   const decisions: FollowUpDecision[] = [];
+  // Stop A, once per sweep (dry-run never sends, so it never asks).
+  const stopA = dryRun ? null : await readAutomatedSendStop('reese_outreach_followup');
 
   for (const row of due) {
     const currentSignal = await evaluateCurrentSignal(row);
@@ -406,6 +426,12 @@ export async function processDueReeseOutreachFollowUps(dryRun = false): Promise<
       continue;
     }
 
+    if (stopA?.stopped) {
+      logAutomatedSendHeld('reese_outreach_followup', 'A', stopA.cause, { outreach_id: row.id });
+      decisions.push({ outreachId: row.id, enrollmentId: row.enrollment_id, branch: 'kill_switch_stopped' });
+      continue;
+    }
+
     // Checked in BOTH real and dry-run mode (unlike the writes below) so a
     // dry-run report is honest about what the daily cap would actually do —
     // otherwise every under-cap-attempt row would be reported as
@@ -422,11 +448,11 @@ export async function processDueReeseOutreachFollowUps(dryRun = false): Promise<
       continue;
     }
 
-    const sendResult = dryRun ? { sent: true } : await sendFollowUp(row, currentSignal);
+    const sendResult: { sent: boolean; stopped?: boolean } = dryRun ? { sent: true } : await sendFollowUp(row, currentSignal);
     decisions.push({
       outreachId: row.id,
       enrollmentId: row.enrollment_id,
-      branch: sendResult.sent ? 'follow_up_sent' : 'held_for_approval',
+      branch: sendResult.sent ? 'follow_up_sent' : sendResult.stopped ? 'kill_switch_stopped' : 'held_for_approval',
     });
   }
 

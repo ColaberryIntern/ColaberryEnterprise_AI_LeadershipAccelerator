@@ -154,6 +154,12 @@ export interface SendPortalWelcomeInput {
    * rather than rejected: the link still works and lands on the default page.
    */
   next?: string | null;
+  /**
+   * Release 5 (stop guard). `login` for a person who just signed up or enrolled: the
+   * email carries their sign-in link, so it keeps working during an emergency stop.
+   * `automated` for a sweep or recovery batch: a stop holds it. Required.
+   */
+  purpose: 'login' | 'automated';
 }
 
 export interface SendPortalWelcomeResult {
@@ -239,7 +245,7 @@ export async function sendPortalWelcome(
   input: SendPortalWelcomeInput,
 ): Promise<SendPortalWelcomeResult> {
   const {
-    enrollment, leadId = null, subjectOverride, intro, hideHighlights, closing, template,
+    enrollment, leadId = null, subjectOverride, intro, hideHighlights, closing, template, purpose,
     event = PORTAL_WELCOME_EVENT,
     // `undefined` means "use the default"; an explicit `null` means "the
     // dashboard, on purpose". `?? FIRST_ASSIGNMENT_PATH` would conflate them.
@@ -338,6 +344,7 @@ export async function sendPortalWelcome(
       hideHighlights,
       closing,
       template,
+      purpose,
     });
     sent = result.sent;
     messageId = result.messageId || null;

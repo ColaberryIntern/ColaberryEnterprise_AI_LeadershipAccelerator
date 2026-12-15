@@ -7,6 +7,7 @@ jest.mock('../../connectors', () => {
   const types = jest.requireActual('../../connectors/types');
   return { ...types, connectorFor: jest.fn() };
 });
+jest.mock('../../../automatedSendStop', () => require('../../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { ConnectorHoldError, type Connector, type ConnectorDelivery } from '../../connectors/types';
 import { runDeliveryTick, type WorkerDeps } from '../deliveryWorker';

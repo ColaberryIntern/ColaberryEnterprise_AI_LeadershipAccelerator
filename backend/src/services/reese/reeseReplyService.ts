@@ -17,6 +17,8 @@ import { maybeRefreshStudentAssessment } from '../studentHealthAssessment';
 import { executeReeseTool, REESE_TOOLS } from './reeseTools';
 import { authorizeTicketDispatch } from '../workLedger/agentActionAuthorizationBridge';
 import { createWorkUnit, updateWorkUnitStatus } from '../workGraph/workGraphService';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { logAutomatedSendHeld } from '../automatedSendHeldLog';
 
 // Real-enforcement scoping, Phase 2 (2026-09-20) — a DM reply reaching a real
 // student is the same kind of real, external side effect as her autonomous
@@ -115,6 +117,15 @@ export async function maybeTriggerReeseReply(roomId: string, senderEnrollmentId:
       where: { room_id: roomId, enrollment_id: reeseEnrollmentId, access_state: 'active' },
     });
     if (!reeseMembership) return; // not a conversation with Reese — no-op
+
+    // Stop guard (X2 stop A): before the ticket, work unit, model call and the
+    // authorization call, so a stop never creates an approval request (R1 owns
+    // rows that were already held). Nothing answers this message after the stop.
+    const stopA = await readAutomatedSendStop('reese_reply');
+    if (stopA.stopped) {
+      logAutomatedSendHeld('reese_reply', 'A', stopA.cause, { room_id: roomId });
+      return;
+    }
 
     const recent = await RoomMessage.findAll({
       where: { room_id: roomId, deleted_at: null },
@@ -337,6 +348,16 @@ export async function maybeTriggerReeseReply(roomId: string, senderEnrollmentId:
         if (workUnitId) await updateWorkUnitStatus(workUnitId, 'blocked');
         return;
       }
+    }
+
+    // Stop guard (X2 stop B): immediately before the send. The work unit gets the
+    // existing 'blocked' status (the same one the held-for-approval branch uses);
+    // never 'failed', and no failure is logged against Reese.
+    const stopB = await readAutomatedSendStop('reese_reply');
+    if (stopB.stopped) {
+      logAutomatedSendHeld('reese_reply', 'B', stopB.cause, { room_id: roomId, ticket_id: ticketId });
+      if (workUnitId) await updateWorkUnitStatus(workUnitId, 'blocked');
+      return;
     }
 
     // Dynamic import breaks the dmService.ts <-> reeseReplyService.ts circular

@@ -73,6 +73,8 @@ export type WelcomeOutcome =
   | 'not-in-a-batch'
   | 'no-email'
   | 'disabled'
+  /** Stop guard R4: automated contact is stopped. Nothing sent, nothing recorded (stateless, X5). */
+  | 'held'
   | 'failed';
 
 export interface PaidWelcomeRow {
@@ -207,6 +209,11 @@ export async function welcomeOnePaidMember(enrollment: any, execute: boolean): P
   };
   if (!execute) return { ...row, outcome: 'would-send' };
 
+  // Stop guard (R4 stop B): immediately before the transport. No record() is written, so this is
+  // neither "sent" nor "failed"; the next sweep after the stop decides afresh (stateless, X5).
+  const { readAutomatedSendStop } = await import('../automatedSendStop');
+  if ((await readAutomatedSendStop('paid_member_welcome')).stopped) return { ...row, outcome: 'held', error: 'kill_switch' };
+
   try {
     const { guardedSendMail, resolveEmailRecipient } = await import('../emailService');
     // NO `neverRedirect` here, and that is deliberate. `sendTrainingWelcome` passes it because its
@@ -224,7 +231,7 @@ export async function welcomeOnePaidMember(enrollment: any, execute: boolean): P
       // No List-Unsubscribe: this is transactional, and that header trips inbox-manager rules
       // that archive the mail out of the recipient's inbox. Same reasoning as the training welcome.
       headers: { 'X-MC-Tags': 'paid-member-welcome' },
-    });
+    }, 'automated');
     const messageId = info?.messageId ? String(info.messageId) : null;
     // The kill switch in guardedSendMail returns a stub with an empty messageId, so this is also
     // how "the switch was on and nothing went out" is detected.
@@ -272,6 +279,14 @@ export async function runPaidMemberWelcomeSweep(
   };
 
   if (execute && !env.paidMemberWelcomeEnabled) return disabled('PAID_MEMBER_WELCOME_ENABLED is not true');
+  // Stop guard (R4 stop A): while automated contact is stopped an executing sweep reads and writes nothing.
+  if (execute) {
+    const { readAutomatedSendStop } = await import('../automatedSendStop');
+    if ((await readAutomatedSendStop('paid_member_welcome')).stopped) {
+      log('warn', 'sweep_held', { reason: 'kill_switch' });
+      return { executed: false, rows: [] };
+    }
+  }
   const since = parseWelcomeSince(opts.since ?? env.paidMemberWelcomeSince);
   if (execute && !since) return disabled('PAID_MEMBER_WELCOME_SINCE is missing or not an ISO timestamp with a zone');
 

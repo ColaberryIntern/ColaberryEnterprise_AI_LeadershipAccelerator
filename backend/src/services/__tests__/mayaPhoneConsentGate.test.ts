@@ -37,6 +37,8 @@ const mockTriggerVoiceCall = jest.fn(async (..._a: unknown[]) => ({ success: tru
 const mockActionLogCreate = jest.fn(async (..._a: unknown[]) => ({ id: 'aal-1' }));
 const mockCallLogCreate = jest.fn(async (..._a: unknown[]) => ({ id: 'ccl-1' }));
 
+// Stop guard R4: the shared call tool now asks the automated-send stop; clear unless a test says otherwise.
+jest.mock('../automatedSendStop', () => require('./helpers/automatedSendStopDouble').automatedSendStopModule());
 jest.mock('../../models', () => ({
   Lead: { findByPk: jest.fn(), findOne: jest.fn() },
   Visitor: { findByPk: jest.fn() },

@@ -17,6 +17,8 @@
 import { env } from '../../config/env';
 import { emailHeaders, guardedSendMail, htmlToPlainText, resolveEmailRecipient } from '../emailService';
 import { redactForLogs } from '../../utils/piiRedaction';
+import { AutomatedSendBlockedError, assertAutomatedSendAllowed } from '../automatedSendStop';
+import { killSwitchBlockCause, type EmailPurpose } from '../email/emailPurpose';
 import { ENTERPRISE_DEMO_READY_SUBJECT, buildEnterpriseDemoReadyHtml, buildEnterpriseInterviewReminderHtml } from '../email/enterpriseClientEmails';
 
 export const ALI_INBOX = 'ali@colaberry.com';
@@ -29,7 +31,7 @@ export class EmailNotSent extends Error {
   }
 }
 
-async function send(tag: string, options: { to: string; subject: string; html: string; neverRedirect: boolean }): Promise<void> {
+async function send(tag: string, purpose: EmailPurpose, options: { to: string; subject: string; html: string; neverRedirect: boolean }): Promise<void> {
   if (!env.mandrillApiKey) throw new EmailNotSent('SMTP not configured');
   const r = await resolveEmailRecipient(options.to, options.subject, { neverRedirect: options.neverRedirect });
   const info = await guardedSendMail({
@@ -40,7 +42,11 @@ async function send(tag: string, options: { to: string; subject: string; html: s
     html: options.html,
     text: htmlToPlainText(options.html),
     headers: emailHeaders(tag),
-  });
+  }, purpose);
+  // Release 5: a kill-switch block at the transport (the switch turned on after stop B) is the
+  // same hold as stop B, so it throws the same class and the caller restores claim and attempt.
+  const blockCause = killSwitchBlockCause(info);
+  if (blockCause) throw new AutomatedSendBlockedError(tag, blockCause);
   const response = String((info as { response?: string })?.response || '');
   if (response.startsWith('blocked_')) throw new EmailNotSent(response);
   console.log(JSON.stringify({ level: 'info', service: 'enterprise-intake-email', event: `${tag}_sent`, outcome: 'success',
@@ -66,13 +72,17 @@ export function buildReminderHtml(d: ReminderData): string {
 }
 
 export async function sendInterviewReminder(d: ReminderData): Promise<void> {
-  await send('enterprise-interview-reminder', { to: d.to, subject: REMINDER_SUBJECT, html: buildReminderHtml(d), neverRedirect: true });
+  // Stop guard R4 stop B: the client-facing reminder throws AutomatedSendBlockedError while automated
+  // contact is stopped (or the switch is unreadable). The caller maps that to "claim released, attempt
+  // not counted". Ali's brief below goes to staff and is exempt.
+  await assertAutomatedSendAllowed('enterprise_interview_reminder');
+  await send('enterprise-interview-reminder', 'automated', { to: d.to, subject: REMINDER_SUBJECT, html: buildReminderHtml(d), neverRedirect: true });
 }
 
 // --- 2. Ali's meeting brief (the HTML is built by enterpriseIntakeAliBrief) ---
 
 export async function sendAliBrief(subject: string, html: string): Promise<void> {
-  await send('enterprise-ali-brief', { to: ALI_INBOX, subject, html, neverRedirect: false });
+  await send('enterprise-ali-brief', 'staff', { to: ALI_INBOX, subject, html, neverRedirect: false });
 }
 
 // --- 3. "Your demo is ready" (W50.2; sent by enterpriseIntakeReadyEmail) ---
@@ -98,5 +108,7 @@ export function buildDemoReadyHtml(d: DemoReadyData): string {
 }
 
 export async function sendDemoReady(d: DemoReadyData): Promise<void> {
-  await send('enterprise-demo-ready', { to: d.to, subject: DEMO_READY_SUBJECT, html: buildDemoReadyHtml(d), neverRedirect: true });
+  // Stop guard stop B: sent by the 5-minute sweep, so it is automated mail (release 5 purpose).
+  await assertAutomatedSendAllowed('enterprise_demo_ready');
+  await send('enterprise-demo-ready', 'automated', { to: d.to, subject: DEMO_READY_SUBJECT, html: buildDemoReadyHtml(d), neverRedirect: true });
 }

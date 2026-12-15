@@ -207,6 +207,31 @@ describe('the daily cap', () => {
   });
 });
 
+describe('stop guard R5: the cap email', () => {
+  it.each(['blocked_by_kill_switch_unreadable', 'blocked_by_kill_switch'])('%s stub: the send callback reports ok:false (AutomatedSendBlocked), so the ledger never records it as sent', async (response) => {
+    const w = world([slot('s1'), slot('s2')], [good()]);
+    const results: Array<{ ok: boolean; errorClass?: string }> = [];
+    const base = w.deps([program({ daily_ai_cap_usd: 0.0005 })]);
+    const deps: DrafterDeps = {
+      ...base,
+      notify: {
+        ...base.notify,
+        sendMail: async () => ({ response }) as never,
+        sendOnce: async (id, send) => {
+          const r = (await send()) as { ok: boolean; errorClass?: string };
+          results.push(r);
+          return (r.ok
+            ? { outcome: 'sent', ledgerId: 'l', idempotencyKey: id.businessEventId }
+            : { outcome: 'failed', ledgerId: 'l', idempotencyKey: id.businessEventId, errorClass: r.errorClass ?? 'X', error: '' }) as never;
+        },
+      },
+    };
+    const res = await runBrandDrafter(deps);
+    expect(results).toEqual([expect.objectContaining({ ok: false, errorClass: 'AutomatedSendBlocked' })]);
+    expect(res.reports[0]).toMatchObject({ stopped: 'cap', cap_email: 'failed' });
+  });
+});
+
 describe('idempotency and scope', () => {
   it('running twice drafts each slot once', async () => {
     const w = world([slot('s1'), slot('s2')], [good()]);

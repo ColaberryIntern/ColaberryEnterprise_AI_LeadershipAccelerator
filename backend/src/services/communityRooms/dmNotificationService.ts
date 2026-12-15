@@ -277,7 +277,7 @@ export async function notifyDmByEmail(input: DmNotifyInput): Promise<DmNotifyRes
             'X-MC-Tags': 'dm-notification',
             'X-MC-Metadata': JSON.stringify({ business_event_id: businessEventId }),
           },
-        });
+        }, 'automated');
         // `guardedSendMail` returns without a messageId when the kill switch or the dev guard
         // blocked it. That is a refusal, not a delivery, and must not be recorded as sent.
         return info.messageId

@@ -20,6 +20,7 @@
  * NOT HANDLED: a backend that is down all evening sends nothing that day; the queue page still shows every post.
  */
 import { randomUUID } from 'crypto';
+import { blockedSendResult } from '../email/emailPurpose';
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database';
 import { env } from '../../config/env';
@@ -166,6 +167,9 @@ async function digestFor(program: ProgramView, d: DigestDeps, now: Date, cid: st
     async () => {
       try {
         const info = await d.sendMail({ to: who.email, subject: mail.subject, text: mail.text });
+        // Stop guard R5: a kill-switch block (flag on, or unreadable) is a hold, never a send.
+        const blocked = blockedSendResult(info);
+        if (blocked) return { ok: false, error: blocked.error, errorClass: blocked.errorClass };
         return { ok: true, messageId: info?.messageId };
       } catch (err: unknown) {
         const e = err as Error;
@@ -229,7 +233,7 @@ export function defaultApprovalDigestDeps(): DigestDeps {
     mint: (input, now) => mintActionToken(input, sequelizeTokenStore, now),
     killSwitch: async () => (await import('../launchSafety')).isKillSwitchActive(),
     sendOnce: async (id, send) => (await import('../email/idempotentSend')).sendOnce(id, send),
-    sendMail: async (opts) => (await import('../emailService')).guardedSendMail(opts) as Promise<{ messageId?: string }>,
+    sendMail: async (opts) => (await import('../emailService')).guardedSendMail(opts, 'automated') as Promise<{ messageId?: string }>,
     appUrl: () => env.frontendUrl.replace(/\/+$/, ''),
     log: (l) => (l.includes('"level":"error"') ? console.error(l) : console.log(l)),
     scriptsWaiting: async (brandId, from) => (await (await import('./videoBriefStore')).sqlBriefStore.waitingScripts(brandId, from))

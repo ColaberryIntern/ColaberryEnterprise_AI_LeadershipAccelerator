@@ -418,6 +418,13 @@ export interface PublishingJob {
   last_error_class: string | null;
   dead_lettered_at: string | null;
   dead_letter_reason: string | null;
+  /** Queue policy; carries `kill_switch_hold: true` when the kill switch held this job for a person. */
+  policy_snapshot?: Record<string, unknown> | null;
+}
+
+/** True for a job the kill switch held (stop-guard X5). Only a person's Retry releases it. */
+export function isKillSwitchHeld(job: Pick<PublishingJob, 'state' | 'policy_snapshot'>): boolean {
+  return job.policy_snapshot?.kill_switch_hold === true && (job.state === 'pending' || job.state === 'retrying');
 }
 
 export interface HandoffPackage {

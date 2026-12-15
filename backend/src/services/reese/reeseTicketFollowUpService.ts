@@ -11,6 +11,14 @@ import { RISK_TIER } from './reeseAutonomousOutreachService';
 import { authorizeTicketDispatch } from '../workLedger/agentActionAuthorizationBridge';
 import { recordHeldAction, recordSentAction } from './reeseGovernedActionLog';
 import { emitReeseLedgerEvent } from './reeseWorkLedgerEvents';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { logAutomatedSendHeld } from '../automatedSendHeldLog';
+
+// Stop guard (R4): same rule as reeseOutreachFollowUpService.ts. Stop A once per
+// sweep, before the follow-up row is created, the model call and authorization;
+// stop B immediately before initiateDm. A stopped ticket is left as it was (no
+// attempt counted), so after the stop the normal eligibility checks decide again.
+// Staff escalations still run.
 
 // Reese ticket follow-up (2026-10-02) — closes the real gap this session's own
 // discovery confirmed: reeseOutreachFollowUpService.ts only ever covers
@@ -33,7 +41,8 @@ export const DAILY_SEND_CAP = 10;
 
 export interface TicketFollowUpDecision {
   ticketId: string;
-  branch: 'sent' | 'escalated' | 'already_escalated' | 'not_eligible' | 'too_recent' | 'daily_cap_deferred' | 'held_for_approval';
+  branch: 'sent' | 'escalated' | 'already_escalated' | 'not_eligible' | 'too_recent' | 'daily_cap_deferred' | 'held_for_approval'
+    | 'kill_switch_stopped';
 }
 
 export interface TicketFollowUpResult {
@@ -62,7 +71,7 @@ async function sendTicketFollowUp(
   ticket: InstanceType<typeof Ticket>,
   row: InstanceType<typeof ReeseTicketFollowUp>,
   quietDays: number,
-): Promise<{ sent: boolean }> {
+): Promise<{ sent: boolean; stopped?: boolean }> {
   // Read ONCE, before any update below: `row.attempt_count` is a live
   // Sequelize instance field that `row.update()` mutates in place, so reading
   // it after the update would make the number this function reports depend on
@@ -110,6 +119,12 @@ async function sendTicketFollowUp(
       details: { ticket_id: ticket.id, follow_up_id: row.id, student_enrollment_id: row.student_enrollment_id },
     });
     return { sent: false };
+  }
+
+  const stopB = await readAutomatedSendStop('reese_ticket_followup');
+  if (stopB.stopped) {
+    logAutomatedSendHeld('reese_ticket_followup', 'B', stopB.cause, { ticket_id: ticket.id, follow_up_id: row.id });
+    return { sent: false, stopped: true };
   }
 
   const dm = await initiateDm(row.student_enrollment_id, message);
@@ -259,6 +274,9 @@ export async function processDueReeseTicketFollowUps(dryRun = false): Promise<Ti
     return { dryRun, evaluated: 0, sent: 0, escalated: 0, dailyCapDeferred: 0, heldForApproval: 0, decisions };
   }
 
+  // Stop A, once per sweep (dry-run never sends, so it never asks).
+  const stopA = dryRun ? null : await readAutomatedSendStop('reese_ticket_followup');
+
   const tickets = await Ticket.findAll({
     where: {
       type: 'student_support',
@@ -310,6 +328,12 @@ export async function processDueReeseTicketFollowUps(dryRun = false): Promise<Ti
       continue;
     }
 
+    if (stopA?.stopped) {
+      logAutomatedSendHeld('reese_ticket_followup', 'A', stopA.cause, { ticket_id: ticket.id });
+      decisions.push({ ticketId: ticket.id, branch: 'kill_switch_stopped' });
+      continue;
+    }
+
     // Checked in BOTH real and dry-run mode so a dry-run report is honest
     // about what the real cap would do.
     const sentToday = await countTicketFollowUpsSentToday();
@@ -330,7 +354,7 @@ export async function processDueReeseTicketFollowUps(dryRun = false): Promise<Ti
       }))[0];
 
     const sendResult = await sendTicketFollowUp(ticket, row, Math.floor(quietDays));
-    decisions.push({ ticketId: ticket.id, branch: sendResult.sent ? 'sent' : 'held_for_approval' });
+    decisions.push({ ticketId: ticket.id, branch: sendResult.sent ? 'sent' : sendResult.stopped ? 'kill_switch_stopped' : 'held_for_approval' });
   }
 
   return {

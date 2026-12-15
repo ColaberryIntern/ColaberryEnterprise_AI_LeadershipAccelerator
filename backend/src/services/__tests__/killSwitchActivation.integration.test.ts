@@ -65,7 +65,7 @@ describeIfDb('activateKillSwitch against Postgres', () => {
   it('sets the flag, disables every listed category, pauses active campaigns, and leaves the rest alone', async () => {
     expect(await activate()).toEqual({ active: true, campaigns_paused: 2, agents_disabled: categories.length, failed_steps: [] });
     expect([await enabled(), await statuses(), await flag()]).toEqual([['reports'], ['paused', 'draft', 'paused'], true]);
-    expect(await rows("SELECT event_type, entity_id, payload->>'old_value' AS old FROM event_ledger")).toEqual([{ event_type: 'setting_changed', entity_id: 'system_kill_switch', old: 'false' }]);
+    expect(await rows("SELECT event_type, entity_id, payload->>'old_value' AS old FROM event_ledger WHERE event_type LIKE 'setting_%'")).toEqual([{ event_type: 'setting_changed', entity_id: 'system_kill_switch', old: 'false' }]);
     expect(await rows("SELECT details->>'reason' AS reason, details->>'active' AS active FROM ai_system_events")).toEqual([{ reason: 'drill', active: 'true' }]);
   });
 
@@ -104,9 +104,37 @@ describeIfDb('activateKillSwitch against Postgres', () => {
     expect(await activate()).toEqual({ active: null, campaigns_paused: 2, agents_disabled: categories.length, failed_steps: ['set_flag'] });
   });
 
-  it.each([['event_ledger', 'record_flag_change'], ['ai_system_events', 'record_event']])('a locked %s table only costs %s', async (table, name) => {
-    await hold(`LOCK TABLE ${table} IN ACCESS EXCLUSIVE MODE`);
-    expect(await activate()).toEqual({ active: true, campaigns_paused: 2, agents_disabled: categories.length, failed_steps: [name] });
+  it('a locked ai_system_events table only costs record_event', async () => {
+    await hold('LOCK TABLE ai_system_events IN ACCESS EXCLUSIVE MODE');
+    expect(await activate()).toEqual({ active: true, campaigns_paused: 2, agents_disabled: categories.length, failed_steps: ['record_event'] });
+  });
+
+  // Stop guard R2 (D21): the snapshot shares the pause's transaction, so a locked ledger means
+  // NO pause rather than a pause with no record of which campaigns it paused.
+  it('a locked event_ledger fails pause_campaigns as a whole: no campaign paused without a snapshot', async () => {
+    await hold('LOCK TABLE event_ledger IN ACCESS EXCLUSIVE MODE');
+    const r = await activate();
+    expect(r).toMatchObject({ active: true, campaigns_paused: 0, agents_disabled: categories.length });
+    expect([...r.failed_steps].sort()).toEqual(['pause_campaigns', 'record_flag_change']);
+    await release();
+    expect(await statuses()).toEqual(['active', 'draft', 'active']);
+    expect(await rows("SELECT 1 FROM event_ledger WHERE event_type = 'kill_switch_campaign_snapshot'")).toEqual([]);
+  });
+
+  it('the snapshot names exactly the campaigns paused; activating again adds an empty one and keeps the first', async () => {
+    await activate();
+    const snaps = async () => rows("SELECT entity_id, payload FROM event_ledger WHERE event_type = 'kill_switch_campaign_snapshot' ORDER BY created_at");
+    const [first] = await snaps();
+    const ids = (first.payload as { campaigns: Array<{ id: string }> }).campaigns.map((c) => c.id).sort();
+    expect(ids).toEqual(['1', '3']);
+    expect((first.payload as { activation_id: string }).activation_id).toBe(first.entity_id);
+    const [{ aid }] = await rows("SELECT details->>'activation_id' AS aid FROM ai_system_events");
+    expect(aid).toBe(first.entity_id);
+    await activate();
+    const both = await snaps();
+    expect(both).toHaveLength(2);
+    expect(both[0]).toEqual(first);
+    expect((both[1].payload as { campaigns: unknown[] }).campaigns).toEqual([]);
   });
 
   it('with every connection busy it still answers, and nothing is applied late', async () => {

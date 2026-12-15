@@ -6,6 +6,8 @@ import { postSystemMessage } from './roomMessageService';
 import { getOrCreateMember } from '../communityService';
 import { ROOM_EVENTS } from './roomEvents';
 import { log } from './roomShared';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { logAutomatedSendHeld } from '../automatedSendHeldLog';
 
 // Phase B #5 — RSVP reminders + waitlist promotion.
 //   • sweepReminders(): a cron enqueues a "starting soon" reminder into the
@@ -46,12 +48,19 @@ export async function promoteWaitlist(bookingId: string): Promise<number> {
       payload: { booking_id: bookingId, state: 'going', promoted: true },
     });
     try {
-      const member = await getOrCreateMember(next.enrollment_id);
-      await postSystemMessage(
-        booking.room_id,
-        `🎟️ ${member.display_name} — a spot opened up, you're in for "${booking.title}"!`,
-        { marker: `promotion:${next.id}`, bookingId },
-      );
+      // Stop guard: the promotion itself (a record) still happens; only the automated
+      // room notice is dropped while stopped, and it is not posted later.
+      const stop = await readAutomatedSendStop('room_waitlist_notice');
+      if (stop.stopped) {
+        logAutomatedSendHeld('room_waitlist_notice', 'B', stop.cause, { booking_id: bookingId, attendee_id: next.id });
+      } else {
+        const member = await getOrCreateMember(next.enrollment_id);
+        await postSystemMessage(
+          booking.room_id,
+          `🎟️ ${member.display_name} — a spot opened up, you're in for "${booking.title}"!`,
+          { marker: `promotion:${next.id}`, bookingId },
+        );
+      }
     } catch (e) {
       log('warn', 'waitlist_promote_notify_failed', { booking_id: bookingId, attendee_id: next.id, message: (e as Error)?.message });
     }

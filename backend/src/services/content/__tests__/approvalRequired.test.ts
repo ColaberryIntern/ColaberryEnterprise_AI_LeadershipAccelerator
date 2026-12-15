@@ -12,7 +12,7 @@ jest.mock('../../../models/BrandGovernanceRule', () => {
   const models = require('../../../models');
   return { __esModule: true, default: models.BrandGovernanceRule };
 });
-jest.mock('../../launchSafety', () => ({ isKillSwitchActive: jest.fn(async () => false) }));
+jest.mock('../../launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn(async () => false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 
 import * as mockedModels from '../../../models';
 import { type FakeModelSet, resetAll } from '../../publishing/__tests__/fakeModels';

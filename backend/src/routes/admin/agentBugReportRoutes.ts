@@ -112,7 +112,7 @@ router.post('/api/admin/agent-domain/bug-report', requireAdmin, async (req: Requ
       text: buildPlainTextBody(input),
       html: buildHtmlBody(input),
       attachments: shot ? [{ filename: shot.filename, content: shot.buffer }] : undefined,
-    });
+    }, 'staff');
 
     const outcome = readSendOutcome(info);
     if (!outcome.delivered) {

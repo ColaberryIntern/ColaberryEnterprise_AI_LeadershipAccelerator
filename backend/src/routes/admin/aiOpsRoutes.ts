@@ -61,14 +61,13 @@ import {
 } from '../../controllers/aiOpsController';
 import { emergencyStopAllAgents, resumeAgentsAfterStop } from '../../services/agentPermissionService';
 import {
-  deactivateKillSwitch,
   isKillSwitchActive,
   activateWarRoom,
   deactivateWarRoom,
   getWarRoomStatus,
   getThrottleMetrics,
 } from '../../services/launchSafety';
-import { activateKillSwitch, killSwitchResponse } from '../../services/killSwitchActivation';
+import { handleKillSwitchRequest } from '../../controllers/killSwitchController';
 import { collectTelemetry, markLaunchTime } from '../../services/launchTelemetry';
 import { getSystemHealthMetrics } from '../../services/systemHealthService';
 import { enableSafeMode, disableSafeMode, isSafeModeActive } from '../../services/systemControlService';
@@ -156,27 +155,11 @@ router.post('/api/admin/ai-ops/emergency-resume', requireAdmin, requireFullAdmin
 
 // --- Launch Safety Controls ---
 
-/** POST /api/admin/system/kill-switch — Activate or deactivate the global kill switch */
-router.post('/api/admin/system/kill-switch', requireAdmin, requireFullAdmin, async (req, res) => {
-  try {
-    const { activate, reason } = req.body;
-    const adminEmail = (req as any).admin?.email || 'unknown_admin';
-
-    if (activate) {
-      if (!reason) {
-        res.status(400).json({ error: 'reason is required to activate kill switch' });
-        return;
-      }
-      const { status, body } = killSwitchResponse(await activateKillSwitch(reason, adminEmail));
-      res.status(status).json(body);
-    } else {
-      await deactivateKillSwitch(adminEmail);
-      res.json({ success: true, active: false });
-    }
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
-});
+/**
+ * POST /api/admin/system/kill-switch — Activate or deactivate the global kill switch.
+ * Only a clear JSON request changes it; anything else is a 400 that changes nothing (killSwitchController.ts).
+ */
+router.post('/api/admin/system/kill-switch', requireAdmin, requireFullAdmin, handleKillSwitchRequest);
 
 /** GET /api/admin/system/kill-switch — Check kill switch status */
 router.get('/api/admin/system/kill-switch', requireAdmin, async (_req, res) => {

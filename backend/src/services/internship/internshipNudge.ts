@@ -1,6 +1,7 @@
 import { guardedSendMail } from '../emailService';
 import { sendOnce, type SendOnceResult } from '../email/idempotentSend';
-import { isKillSwitchActive } from '../launchSafety';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { blockedSendResult } from '../email/emailPurpose';
 
 /**
  * internshipNudge — the one message a manager can send an intern from the console.
@@ -133,7 +134,8 @@ export async function sendNudge(input: NudgeInput): Promise<NudgeResult> {
 
   // Checked BEFORE the dry-run branch so a dry run reports the stop too, rather than cheerfully
   // previewing a message the system would refuse to send.
-  if (await isKillSwitchActive()) {
+  // Stop guard R4: strict reader, so an unreadable switch counts as stopped (it used to read "off").
+  if ((await readAutomatedSendStop('internship_nudge')).stopped) {
     return { outcome: 'skipped', reason: 'kill_switch_active', idempotencyKey: '' };
   }
 
@@ -141,7 +143,7 @@ export async function sendNudge(input: NudgeInput): Promise<NudgeResult> {
     return { outcome: 'dry_run', subject: rendered.subject, to: input.to, businessEventId };
   }
 
-  return sendOnce(
+  const result = await sendOnce(
     {
       recipient: input.to,
       subject: rendered.subject,
@@ -157,11 +159,20 @@ export async function sendNudge(input: NudgeInput): Promise<NudgeResult> {
           text: rendered.text,
           // Ali gets a copy of everything that goes out, per the standing rule.
           bcc: 'ali@colaberry.com',
-        } as any);
+        } as any, 'automated');
+        // Release 5 fix B4: a blocked stub (the switch turned on after the check above) is not a
+        // send. It used to return ok:true and the ledger recorded it as sent.
+        const blocked = blockedSendResult(info);
+        if (blocked) return { ok: false, error: blocked.error, errorClass: blocked.errorClass };
         return { ok: true, messageId: (info as any)?.messageId };
       } catch (err: any) {
         return { ok: false, error: String(err?.message ?? err), errorClass: err?.name || 'MailTransportError' };
       }
     },
   );
+  // Held, not failed: the same answer as the check above.
+  if (result.outcome === 'failed' && result.errorClass === 'AutomatedSendBlocked') {
+    return { outcome: 'skipped', reason: 'kill_switch_active', idempotencyKey: result.idempotencyKey };
+  }
+  return result;
 }

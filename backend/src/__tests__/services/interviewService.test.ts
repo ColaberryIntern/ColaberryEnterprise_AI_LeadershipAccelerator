@@ -61,8 +61,12 @@ jest.mock('@anthropic-ai/sdk', () => ({
 jest.mock('../../services/emailService', () => ({
   sendInterviewResult: jest.fn().mockResolvedValue(undefined),
 }));
+jest.mock('../../services/automatedSendStop', () =>
+  require('../../services/__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { scoreAnswer, computeInterviewScore, startInterview, submitInterview, _resetClientForTesting } from '../../services/interviewService';
+import { sendInterviewResult } from '../../services/emailService';
+import { stopDouble, ON, UNREADABLE } from '../../services/__tests__/helpers/automatedSendStopDouble';
 import type { RubricQuestion } from '../../models/InterviewRubric';
 
 beforeEach(() => {
@@ -229,6 +233,30 @@ describe('submitInterview', () => {
     expect(result.total_score).toBe(85);
     expect(result.feedback).toBe('Great work.');
     expect(mockSessionUpdate).not.toHaveBeenCalled(); // no re-scoring
+  });
+
+  it.each([['flag on', ON], ['unreadable', UNREADABLE]])('stop guard R4 (%s): score saved, result email held with reason paused', async (_l, v) => {
+    stopDouble.always(v);
+    try {
+      const session = {
+        id: 'session-1', enrollment_id: 'enrollment-1', week_number: 1, status: 'in_progress',
+        total_score: null, feedback: null, emailed_at: null,
+        get: (key: string) => (key === 'rubric' ? rubric : undefined),
+        update: mockSessionUpdate,
+      };
+      mockFindOne.mockResolvedValue(session);
+      mockEnrollmentFindByPk.mockResolvedValue({ email: 'a@b.com', full_name: 'Alice' });
+      mockSessionUpdate.mockResolvedValue(undefined);
+
+      const result = await submitInterview('session-1', 'enrollment-1', [{ question_id: 'q1', answer: 'I used claude and init' }]);
+
+      expect(result).toMatchObject({ total_score: 100, emailed: false, email_reason: 'paused' });
+      expect(sendInterviewResult).not.toHaveBeenCalled();
+      expect(mockSessionUpdate).toHaveBeenCalledTimes(1); // the score, never emailed_at
+      expect(mockSessionUpdate.mock.calls[0][0]).toMatchObject({ status: 'completed' });
+    } finally {
+      stopDouble.reset();
+    }
   });
 
   it('throws ValidationError when session is not found', async () => {

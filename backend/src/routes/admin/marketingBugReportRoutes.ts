@@ -218,7 +218,7 @@ router.post('/api/admin/marketing/bug-report', requireAdmin, async (req: Request
       text: buildPlainTextBody(input),
       html: buildHtmlBody(input),
       attachments: shot ? [{ filename: shot.filename, content: shot.buffer }] : undefined,
-    });
+    }, 'staff');
 
     // AND THE RESULT IS READ. A reporter told "thanks, sent" for a report that reached
     // nobody is the worst of the three outcomes: the problem stays broken AND nobody is

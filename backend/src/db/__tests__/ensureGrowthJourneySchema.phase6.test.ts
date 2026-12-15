@@ -4,7 +4,7 @@ import { createHash } from 'crypto';
 
 const m = { query: jest.fn(), killSwitchRow: jest.fn() };
 jest.mock('../../config/database', () => ({ sequelize: { query: (...a: unknown[]) => m.query(...a) } }));
-jest.mock('../../services/launchSafety', () => ({ ensureKillSwitchRow: (...a: unknown[]) => m.killSwitchRow(...a) }));
+jest.mock('../../services/launchSafety', () => { const __m = ({ ensureKillSwitchRow: (...a: unknown[]) => m.killSwitchRow(...a) }); return { ...__m, isKillSwitchActiveStrict: async () => false }; });
 
 import { ensureGrowthJourneySchema, GROWTH_JOURNEY_STATEMENTS } from '../ensureGrowthJourneySchema';
 import { MULTI_TENANT_SCHEMA_STATEMENTS } from '../ensureMultiTenantSchema';

@@ -17,8 +17,55 @@ jest.mock('../enterpriseIntakeService', () => ({
 }));
 jest.mock('../enterpriseIntakeTime', () => ({ meetingWhen: () => 'Monday, November 23 at 9:00 AM Central' }));
 jest.mock('../enterpriseIntakeEmails', () => ({ sendInterviewReminder: (d: any) => mockSend(d) }));
+jest.mock('../../automatedSendStop', () =>
+  require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { MAX_REMINDER_ATTEMPTS, interviewLink, remindOne, syncInterviewReminders } from '../enterpriseIntakeReminders';
+import { stopDouble, CLEAR, ON, UNREADABLE, AutomatedSendBlockedErrorDouble } from '../../__tests__/helpers/automatedSendStopDouble';
+
+describe('stop guard R4', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    stopDouble.reset();
+    mockUpdate.mockResolvedValue([1]);
+    mockSend.mockResolvedValue(undefined);
+    mockVoice.mockReturnValue(false);
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => stopDouble.reset());
+
+  it.each([['flag on', ON], ['unreadable', UNREADABLE]])('stop A (%s): held before the claim, no attempt used, nothing sent', async (_l, v) => {
+    stopDouble.always(v);
+    expect(await remindOne(intake(), NOW)).toBe('held');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+
+  it('stop B after the claim: claim released AND the attempt given back', async () => {
+    stopDouble.always(CLEAR);
+    mockSend.mockRejectedValueOnce(new AutomatedSendBlockedErrorDouble('enterprise_interview_reminder', 'flag_on'));
+    expect(await remindOne(intake({ interview_reminder_attempts: 1 }), NOW)).toBe('held');
+    expect(mockUpdate).toHaveBeenLastCalledWith(
+      { interview_reminder_sent_at: null, interview_reminder_attempts: 1 },
+      { where: { id: ID } },
+    );
+  });
+
+  it('a held reminder counts as neither sent nor failed in the sweep', async () => {
+    stopDouble.always(ON);
+    mockFindAll.mockResolvedValue([intake()]);
+    expect(await syncInterviewReminders(20, NOW)).toEqual({ sent: 0, failed: 0 });
+  });
+
+  it('flag off releases nothing that stopped being due: an intake interviewed meanwhile is not reminded', async () => {
+    stopDouble.always(ON);
+    expect(await remindOne(intake(), NOW)).toBe('held');
+    stopDouble.always(CLEAR);
+    expect(await remindOne(intake({ interviewed_at: NOW }), NOW)).toBe('not_due');
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+});
 
 const NOW = new Date('2026-11-24T15:00:00Z');
 const ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';

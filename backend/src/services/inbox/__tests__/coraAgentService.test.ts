@@ -14,6 +14,8 @@ jest.mock('../inboxAuditService', () => ({ logAuditEvent: jest.fn() }));
 jest.mock('../../alertService', () => ({ emitAlert: jest.fn().mockResolvedValue({ id: 'alert-1' }) }));
 jest.mock('../../../models/CoraReplyLog', () => ({ findOrCreate: jest.fn() }));
 jest.mock('../../../models/InboxAuditLog', () => ({ count: jest.fn() }));
+// Every read answers "clear" here; the stop itself is tested in coraAgentService.stopGuard.test.ts.
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 const mockCreate = jest.fn();
 jest.mock('openai', () => {

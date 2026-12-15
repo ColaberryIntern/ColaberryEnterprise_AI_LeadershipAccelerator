@@ -7,6 +7,8 @@ import { resolveAgentId, triggerVoiceCall } from '../synthflowService';
 import { getIntake } from './planStore';
 import { loadIntakeTruth } from './intakeTruthStore';
 import { decideProjectDiscoveryCall, remainingAngles, type CallRefusal } from './projectDiscoveryCall';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { logAutomatedSendHeld } from '../automatedSendHeldLog';
 
 /**
  * projectDiscoveryCallRequest - "have an AI call me about what is still
@@ -190,6 +192,16 @@ export async function requestProjectDiscoveryCall(input: CallRequestInput): Prom
   // Reachable only with the agent configured. Every guard inside
   // triggerVoiceCall (kill switch, ENABLE_VOICE_CALLS, API key, test-mode
   // redirect) still applies; a skip there is recorded as one, not as a call.
+  // Stop guard (R4 stop B): immediately before the dial. The request row is already
+  // written (with the consent record); its decision becomes the terminal
+  // 'held:kill_switch' (VARCHAR(40), no CHECK), never placed and never re-dialled.
+  const stop = await readAutomatedSendStop('project_discovery_call');
+  if (stop.stopped) {
+    logAutomatedSendHeld('project_discovery_call', 'B', stop.cause, { project_id: input.projectId, request_id: row.id });
+    await row.update({ decision: 'held:kill_switch' });
+    return { placed: false, reason: 'dial_skipped', requestId: row.id };
+  }
+
   try {
     const dialled = await triggerVoiceCall({
       name: (input.name ?? '').trim() || 'there',

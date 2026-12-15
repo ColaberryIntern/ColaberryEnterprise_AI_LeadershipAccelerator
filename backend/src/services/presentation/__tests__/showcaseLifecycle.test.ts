@@ -1,5 +1,6 @@
 jest.mock('../../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('../../../models/CommunityMember', () => ({ __esModule: true, default: { findOne: jest.fn() } }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 const mockPublish = jest.fn();
 jest.mock('../showcaseService', () => ({
   ...jest.requireActual('../showcaseService'),
@@ -202,6 +203,20 @@ describe('approve, publish and announce as one decision', () => {
 
     expect(await approveAndPublish(SHOWCASE, 'staff@colaberry.com'))
       .toMatchObject({ ok: true, postId: null });
+  });
+
+  it('stop guard R4: while automated contact is stopped it publishes with NO post (nothing posts it later)', async () => {
+    const { stopDouble, ON } = require('../../__tests__/helpers/automatedSendStopDouble');
+    stopDouble.always(ON);
+    try {
+      q.mockResolvedValueOnce([[{ id: SHOWCASE }], {}]);
+      q.mockResolvedValueOnce([[row()], {}]);
+      mockPublish.mockResolvedValue({ ok: true, showcaseId: SHOWCASE, alreadyPublished: false, publicationRef: 'x' });
+      findMember.mockResolvedValue({ id: 'm1' });
+      expect(await approveAndPublish(SHOWCASE, 'staff@colaberry.com'))
+        .toEqual({ ok: true, showcaseId: SHOWCASE, postId: null, alreadyPublished: false });
+      expect(q).toHaveBeenCalledTimes(2); // approve + re-read; no announce SELECT or INSERT
+    } finally { stopDouble.reset(); }
   });
 
   it('says so when the showcase does not exist', async () => {

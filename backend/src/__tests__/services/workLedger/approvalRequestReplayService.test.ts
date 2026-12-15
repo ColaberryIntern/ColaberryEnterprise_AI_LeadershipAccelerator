@@ -22,6 +22,13 @@ jest.mock('../../../services/reese/reeseInitiateDmService', () => ({
 jest.mock('../../../services/reese/reeseOutreachTripwire', () => ({
   checkOutreachReplay: jest.fn(),
 }));
+// Stop-guard R1: the replay reads the kill switch before the claim. Set to OFF
+// here; the blocked cases live in approvalRequestReplayClaimOrder.test.ts.
+jest.mock('../../../services/launchSafety', () => ({
+  isKillSwitchActive: jest.fn(),
+  isKillSwitchActiveStrict: jest.fn(),
+}));
+import { isKillSwitchActiveStrict } from '../../../services/launchSafety';
 
 const mockUpdate = ApprovalRequest.update as unknown as jest.Mock;
 const mockInitiateDm = initiateDm as unknown as jest.Mock;
@@ -40,6 +47,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockInitiateDm.mockResolvedValue({ roomId: 'room-1', messageId: 'msg-1' });
   mockTripwire.mockResolvedValue({ allowed: true });
+  (isKillSwitchActiveStrict as unknown as jest.Mock).mockResolvedValue(false);
 });
 
 describe('replayApprovedAction — the tripwire (2026-11-14)', () => {
@@ -87,7 +95,7 @@ describe('replayApprovedAction — happy path', () => {
 
     expect(mockUpdate).toHaveBeenCalledWith(
       { replayed_at: expect.any(Date) },
-      { where: { id: 'approval-1', replayed_at: null } },
+      { where: { id: 'approval-1', replayed_at: null, status: 'approved' } },
     );
     expect(mockInitiateDm).toHaveBeenCalledWith('enrollment-1', 'Hi!');
     expect(result).toEqual({ replayed: true, reason: 'replayed' });

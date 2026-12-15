@@ -78,7 +78,7 @@ jest.mock('../../../../models', () => ({
 jest.mock('../../decision/lifecycleInputs', () => ({ loadLifecycleSourceCounts: (...a: unknown[]) => m.loadCounts(...a) }));
 jest.mock('../../../ledgerService', () => ({ logEvent: (...a: unknown[]) => m.logEvent(...a) }));
 jest.mock('../../../ticketService', () => ({ createTicket: jest.fn() }));
-jest.mock('../../../launchSafety', () => ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }));
+jest.mock('../../../launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../../../agentBlueprint/agentIdentitySeed', () => ({ seedAgentIdentity: jest.fn(), getAgentAdminUserId: jest.fn() }));
 jest.mock('../../../agentBlueprint/ticketCreatorIdentitySeed', () => ({
   ...jest.requireActual('../../../agentBlueprint/ticketCreatorIdentitySeed'),

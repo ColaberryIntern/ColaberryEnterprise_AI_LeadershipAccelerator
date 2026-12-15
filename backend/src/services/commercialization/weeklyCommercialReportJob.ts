@@ -130,6 +130,6 @@ async function defaultDeliver(
       subject,
       text: body,
       headers: emailHeaders('commercialization-weekly-report'),
-    });
+    }, 'staff');
   }
 }
