@@ -38,11 +38,12 @@ export const sequelizeAttributionStore: AttributionStore = {
   // on a shared computer, the earlier person's views stay theirs.
   async visits(leadId) {
     const rows = await (await db()).query<{ code: string; first: string | Date; last: string | Date }>(
-      `SELECT substring(pe.page_url from '[?&]tl=([2-9A-HJKMNP-TV-Z]{4,32})(?:[&#]|$)') AS code, MIN(pe.timestamp) AS first, MAX(pe.timestamp) AS last
-         FROM page_events pe
-        WHERE (pe.lead_id = :leadId
-               OR (pe.lead_id IS NULL AND pe.visitor_id IN (SELECT v.id FROM visitors v WHERE v.lead_id = :leadId)))
-          AND pe.page_url LIKE '%tl=%'
+      // Two halves, not one OR: each uses its own index, and the OR read every page view there is (about a million).
+      `SELECT substring(x.page_url from '[?&]tl=([2-9A-HJKMNP-TV-Z]{4,32})(?:[&#]|$)') AS code, MIN(x.timestamp) AS first, MAX(x.timestamp) AS last
+         FROM (SELECT pe.page_url, pe.timestamp FROM page_events pe WHERE pe.lead_id = :leadId AND pe.page_url LIKE '%tl=%'
+               UNION ALL
+               SELECT pe.page_url, pe.timestamp FROM visitors v JOIN page_events pe ON pe.visitor_id = v.id
+                WHERE v.lead_id = :leadId AND pe.lead_id IS NULL AND pe.page_url LIKE '%tl=%') x
         GROUP BY 1`,
       { replacements: { leadId }, type: QueryTypes.SELECT },
     );
