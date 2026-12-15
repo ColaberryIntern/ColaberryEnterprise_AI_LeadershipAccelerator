@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { locations, proxiesToBackend, winner } from './helpers/nginxLocations';
 
 /**
  * A backend route that serves a FILENAME must have a `^~` location, or nginx answers it
@@ -58,11 +59,34 @@ const GUARDED_NON_STREAMING: Record<string, string> = {
  * need a location so they reach the backend at all, but `^~` is not load-bearing for them.
  */
 const EXTENSIONLESS: Record<string, string> = {
-  '/api/': 'the whole JSON API',
+  // NOT "the whole JSON API", which is what this said until 2026-12-14 and was the reason
+  // the walkthrough's 404 got past this suite. The /api namespace does serve files; the
+  // sub-prefixes that do are in FILENAME_BEARING_API below, and each needs its own `^~`.
+  // `/api/` itself must stay an unguarded prefix - see the assertion at the bottom.
+  '/api/': 'the JSON API, minus the file-serving sub-prefixes listed in FILENAME_BEARING_API',
   '/health/': 'healthRoutes - /health/full',
   '/i/': 'openclawShortLinkRoutes - /i/:tag',
   '/qr/': 'qrRedirectRoutes - /qr/:slug',
   '/r/': 'trackedLinkRedirectRoutes - /r/:shortCode',
+};
+
+/**
+ * Sub-prefixes INSIDE /api that serve filenames, each of which needs its own `^~`.
+ *
+ * This bucket exists because the discovery below reads only non-/api prefixes, so an /api
+ * route that serves a file was invisible to this suite. That blind spot cost the platform
+ * walkthrough its video on 2026-12-14: `GET /api/platform-view/<token>/walkthrough/video.mp4`
+ * was answered out of the static root, the Watch button opened a player that could not load,
+ * and nothing here failed. Listing these by hand is the honest fix, because a path like
+ * `<token>/walkthrough/video.mp4` is assembled by a serve map rather than written as a route
+ * literal, so no regex over `routes/` can find it.
+ *
+ * The value is an example request path. It is not decoration: the assertions below run
+ * nginx's selection order against it, which is the claim that matters.
+ */
+const FILENAME_BEARING_API: Record<string, string> = {
+  '/api/platform-view/':
+    '/api/platform-view/<token>/walkthrough/video.mp4 and /captions.vtt, served by platformBuildRoutes',
 };
 
 /** Every `/<prefix>/` a router registers outside the /api namespace. */
@@ -174,4 +198,103 @@ describe('extensionless prefixes still reach the backend', () => {
       expect(hasAnyLocation(prefix)).toBe(true);
     });
   }
+});
+
+/**
+ * The /api sub-prefixes, checked by running nginx's selection order rather than by asking
+ * whether a `^~` block exists somewhere. For a TOP-LEVEL prefix those two questions have
+ * the same answer, which is why the suites above get away with the cheaper one. For a
+ * sub-prefix they do not: `/api/platform-view/` has to beat both the extension regexes AND
+ * the shorter `/api/` prefix, and only the selection order answers that.
+ */
+describe('file-serving /api sub-prefixes win their own paths', () => {
+  const LOCS = locations(nginxConf);
+
+  // A green run over an empty parse proves nothing.
+  it('parsed the config at all', () => {
+    expect(LOCS.length).toBeGreaterThan(20);
+    expect(LOCS.some((l) => l.op === '~*' && /mp4/.test(l.pattern))).toBe(true);
+  });
+
+  /**
+   * The helper's quoted-pattern branch, which nothing above exercises: a `^~` prefix wins
+   * before any regex is evaluated, so these assertions stay green even when quoted patterns
+   * are parsed as `undefined`. That matters because `new RegExp(undefined)` is `/(?:)/`,
+   * which matches EVERY path, so a silent failure here does not degrade the model, it
+   * inverts it. nginx needs the quotes precisely because these patterns contain braces.
+   */
+  it('reads quoted regex patterns whole, braces included', () => {
+    const quoted = LOCS.filter((l) => l.op === '~' && l.pattern.startsWith('^/api/'));
+    expect(quoted.length).toBeGreaterThan(5);
+    expect(quoted.every((l) => typeof l.pattern === 'string' && l.pattern.endsWith('$'))).toBe(true);
+    expect(quoted.some((l) => l.pattern.includes('{36}'))).toBe(true);
+  });
+
+  // Deliberately NOT shaped like a real signed token. Location matching cares only that
+  // this is one path segment, so realism buys nothing here, while a base64 `eyJ...` string
+  // is flagged as a possible leaked JWT by the secret scanner on every commit that touches
+  // this file. The dot is kept because the real token carries one.
+  const TOKEN = 'view-token-placeholder.not-a-real-signature';
+
+  for (const [prefix, why] of Object.entries(FILENAME_BEARING_API)) {
+    const paths = [
+      `${prefix}${TOKEN}/`,
+      `${prefix}${TOKEN}/demo/`,
+      `${prefix}${TOKEN}/product-demo/`,
+      `${prefix}${TOKEN}/walkthrough/`,
+      `${prefix}${TOKEN}/walkthrough/video.mp4`,
+      `${prefix}${TOKEN}/walkthrough/captions.vtt`,
+      `${prefix}${TOKEN}/__platform/storage-shim.js`,
+    ];
+
+    it.each(paths)(`%s is served by ${prefix} and reaches the backend`, (p) => {
+      const w = winner(p, LOCS);
+      expect(w?.pattern).toBe(prefix);
+      expect(w?.op).toBe('^~');
+      expect(proxiesToBackend(w)).toBe(true);
+    });
+
+    it(`${prefix} streams instead of spooling - ${why}`, () => {
+      const w = winner(`${prefix}${TOKEN}/walkthrough/video.mp4`, LOCS);
+      expect(w!.body).toMatch(/proxy_buffering\s+off\s*;/);
+      expect(w!.body).toMatch(/proxy_max_temp_file_size\s+0\s*;/);
+    });
+  }
+
+  /**
+   * The tempting wrong fix. Putting `^~` on `/api/` itself would also stop the extension
+   * regexes stealing the media, and would simultaneously outrank the ~30 regex locations
+   * that raise client_max_body_size per upload, silently restoring nginx's 1 MB default for
+   * every one of them. nginxUploadLimits.contract.test.ts would catch the consequence; this
+   * catches the cause, which is the cheaper place to find it.
+   */
+  it('/api/ itself stays an unguarded prefix, or every raised upload limit dies with it', () => {
+    const api = LOCS.filter((l) => l.pattern === '/api/');
+    expect(api).toHaveLength(1);
+    expect(api[0].op).toBe('prefix');
+  });
+
+  /**
+   * A positive control for the MODEL, not for the config: a check that only ever reports
+   * success cannot be trusted to report failure. On a config shaped like this one but with
+   * the guard downgraded to a plain prefix, the extension regex must win.
+   */
+  it('the model reports the hijack when the guard is absent', () => {
+    const unguarded = `
+      http { server {
+        location /api/ { proxy_pass http://accelerator-backend:3001; }
+        location /api/platform-view/ { proxy_pass http://accelerator-backend:3001; }
+        location ~* \\.(mp4|webm|m4a)$ { try_files $uri =404; }
+      } }`;
+    const locs = locations(unguarded);
+    const stolen = winner(`/api/platform-view/${TOKEN}/walkthrough/video.mp4`, locs);
+    expect(stolen?.op).toBe('~*');
+    expect(proxiesToBackend(stolen)).toBe(false);
+
+    // and with `^~` restored, the same path goes back to the application
+    const guarded = unguarded.replace('location /api/platform-view/', 'location ^~ /api/platform-view/');
+    const kept = winner(`/api/platform-view/${TOKEN}/walkthrough/video.mp4`, locations(guarded));
+    expect(kept?.op).toBe('^~');
+    expect(proxiesToBackend(kept)).toBe(true);
+  });
 });
