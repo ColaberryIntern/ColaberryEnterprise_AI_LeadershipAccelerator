@@ -18,7 +18,8 @@
  *
  * Failure: Basecamp errors propagate to the caller (logged there, reported to the board). Following is best effort: an
  * intern who is not a person in the project is reported as `follower: false` and the ticket still stands, because a ticket
- * without a follower is recoverable and a missing ticket is not. No retries here: the board button is the retry.
+ * without a follower is recoverable and a missing ticket is not. No retries here: the board button is the retry, and the
+ * sync job recovers a missing follower (followTodo, services/board/ticketFollower.ts).
  *
  * This file lives in services/ops because services/agentDomain may not reach an outbound client (see toolBuildHandoffTicket).
  */
@@ -127,15 +128,15 @@ export async function findTicket(kind: TicketKind, requestId: string): Promise<s
   return findTodoIn(groups[kind], requestId);
 }
 
-type Person = { id: number; email_address?: string };
+export type Person = { id: number; email_address?: string };
 const norm = (e: string): string => e.trim().toLowerCase();
 const warn = (event: string, err: unknown, context: Record<string, unknown>): void => {
   console.warn(JSON.stringify({ level: 'warn', service: 'backend', event,
     error_class: (err as Error)?.constructor?.name ?? 'UnknownError', context }));
 };
 
-/** The internship project's people, read once per ticket. */
-async function projectPeople(): Promise<Person[]> {
+/** The internship project's people, read once per ticket (once per run by the sync job). */
+export async function projectPeople(): Promise<Person[]> {
   return bcGetAll<Person>(`/projects/${BUCKET()}/people.json`);
 }
 
@@ -150,6 +151,19 @@ export function idIn(people: Person[], email: string): number | null {
 export async function personIdFor(email: string): Promise<number | null> {
   if (!norm(email)) return null;
   return idIn(await projectPeople(), email);
+}
+
+/**
+ * Subscribes one person (by email) to a ticket, keeping everyone already following it (CC-20261215-f7qn). Basecamp answers
+ * with the resulting followers; when it does, the person must be among them, so a subscribe that did nothing is an error
+ * and not a success. Idempotent. Basecamp errors propagate (the sync logs them and tries again next run).
+ */
+export async function followTodo(todoId: string, email: string, people: Person[]): Promise<'following' | 'not_in_project'> {
+  const id = idIn(people, email);
+  if (id === null) return 'not_in_project';
+  const res = await bcPut<{ subscribers?: Array<{ id: number }> }>(`/buckets/${BUCKET()}/recordings/${todoId}/subscription.json`, { subscriptions: [id] });
+  if (res?.subscribers && !res.subscribers.some((s) => s.id === id)) throw new Error('Basecamp did not add the follower.');
+  return 'following';
 }
 
 /** The project every intern-request and gov ticket lives in (stored on board_tickets.bucket). */

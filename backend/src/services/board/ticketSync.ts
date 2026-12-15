@@ -21,6 +21,9 @@
  * Once the to-do is completed (then, or any later run), `owner:closed` is recorded silently, so the Tab Board stops showing
  * an owner and a due date for finished work (CC-20261212-knae follow-up). Until then it costs one to-do read per run.
  *
+ * Follower (CC-20261215-f7qn): before its events, a request ticket makes sure its requester really follows it, including one
+ * who joined the Basecamp project after the ticket opened (ticketFollower.ts). A follower failure never stops the events.
+ *
  * Not handled (known, accepted): a Basecamp POST that times out AFTER Basecamp created the comment is released and posted
  * again next run (one duplicate comment, never a lost one); a process killed between claim and post loses that one event
  * (the key stays claimed); a stage that returns to an earlier value is not announced again (key `stage:<stage>`); a to-do
@@ -28,6 +31,7 @@
  * comments are never edited or deleted once posted.
  */
 import type { StoredTicket } from './ticketStore';
+import { ensureRequesterFollows, type FollowerDeps } from './ticketFollower';
 import { govEvents, requestEvents, type GovSnapshot, type RequestSnapshot, type SyncEvent } from './ticketSyncEvents';
 
 export const MAX_POSTS_PER_TICKET = 10;
@@ -52,6 +56,8 @@ export interface SyncDeps {
   isCompleted?: (todoId: string) => Promise<boolean>;
   /** MK3.1: a marketplace ticket's status sync (marketplaceSyncIo.syncTicketForJob). Returns how many writes it made. */
   marketplace?: (t: StoredTicket) => Promise<number>;
+  /** CC-20261215-f7qn: the requester and how to make them a follower (ticketFollower.ts). Absent: followers are not checked. */
+  follower?: Pick<FollowerDeps, 'requesterOf' | 'follow'>;
 }
 
 export interface SyncResult { tickets: number; posted: number; skipped: number; failed: number }
@@ -76,7 +82,9 @@ export async function syncTicket(t: StoredTicket, deps: SyncDeps): Promise<numbe
   const done = await deps.posted(t.id);
   const events = await eventsFor(t, deps, done);
   if (!events) return null;
-  let posted = 0;
+  let posted = t.subjectType === 'request' && deps.follower
+    ? await ensureRequesterFollows(t, done, { ...deps.follower, nameOf: deps.nameOf, claim: deps.claim, release: deps.release, post: deps.post })
+    : 0;
   for (const e of events) {
     const keys = e.complete ? [e.key, `${e.key}:complete`] : [e.key];
     for (const key of keys) {
