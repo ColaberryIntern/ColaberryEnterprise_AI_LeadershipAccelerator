@@ -143,8 +143,8 @@ describe('link placement', () => {
   });
 
   it('an offer post carries its own link, once, last', () => {
-    expect(linkPlacementRefusal(`Book a 15 minute Split.\n\n${URL1}`, offerMeta)).toBeNull();
-    expect(linkPlacementRefusal(`Book a 15 minute Split.\n${URL1}\n\n#AIagents #Ops`, offerMeta)).toBeNull();
+    expect(linkPlacementRefusal(`Start with our AI interview.\n\n${URL1}`, offerMeta)).toBeNull();
+    expect(linkPlacementRefusal(`Start with our AI interview.\n${URL1}\n\n#AIagents #Ops`, offerMeta)).toBeNull();
     expect(linkPlacementRefusal(`Go to ${URL1} and then tell me what you think.`, offerMeta)).toMatch(/last line/);
     expect(linkPlacementRefusal(`Book it.\n${URL1}\n${URL1}`, offerMeta)).toMatch(/has 2/);
     expect(linkPlacementRefusal('Book it.\nhttps://colaberry.ai/pilot', offerMeta)).toContain(`its own tracked link, ${URL1}`);

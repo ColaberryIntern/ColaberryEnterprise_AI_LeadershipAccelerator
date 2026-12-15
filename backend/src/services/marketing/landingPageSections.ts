@@ -1,6 +1,6 @@
 import { esc } from '../classKit/kitRenderUtils';
 import { safeHttpUrl } from '../caseStudy/caseStudyPublicSections';
-import type { LandingPageSection } from '../../schemas/landingPageContentSchema';
+import { isWatchUrl, type LandingPageSection } from '../../schemas/landingPageContentSchema';
 import { iconFor, tileTone } from './landingPageIcons';
 
 /**
@@ -34,6 +34,13 @@ export function renderCta(cta: Cta, extraClass = ''): string {
   const kind = cta.style === 'secondary' ? 'cta cta-secondary' : 'cta';
   return `<a class="${kind}${extraClass}" href="${esc(href)}" data-track-cta="${esc(cta.label)}">`
     + `${esc(cta.label)}<span class="cta-arrow" aria-hidden="true">&rarr;</span></a>`;
+}
+
+/** A play link to a recording. Checked again here: a row can be written by a path that skipped the schema. */
+function renderWatch(watch: { label: string; href?: string } | undefined): string {
+  if (!watch?.href || !isWatchUrl(watch.href)) return '';
+  return `<a class="watch" href="${esc(watch.href)}" target="_blank" rel="noopener" data-track-cta="${esc(watch.label)}">`
+    + `<span class="watch-play" aria-hidden="true"></span><span>${esc(watch.label)}<span class="vh"> (opens in a new tab)</span></span></a>`;
 }
 
 function renderImage(image: { src: string; alt: string }): string {
@@ -270,6 +277,7 @@ ${section.panel ? renderPanel(section.panel) : ''}${!section.panel && section.im
       const prose = `<div class="prose">${section.paragraphs
         .map((para) => `<p>${paintMany(para, section.emphasis)}</p>`).join('')}</div>`
         + `${section.kicker ? `<p class="kicker">${esc(section.kicker)}</p>` : ''}`
+        + renderWatch(section.watch)
         + `${section.cta ? `<div class="cta-row">${renderCta(section.cta)}</div>` : ''}`;
       // Heading left, body right. A heading stacked on top of a 42rem column leaves half the
       // page empty at desktop width, which is most of what makes a page read as a document
@@ -340,6 +348,14 @@ ${section.body ? `<p class="lede">${esc(section.body)}</p>` : ''}
 <div class="cta-row">${renderCta(section.cta)}</div>
 ${section.ctaNote ? `<p class="cta-note">${esc(section.ctaNote)}</p>` : ''}
 </div>`;
+
+    case 'doors':
+      return `${renderEyebrow(section.eyebrow)}
+${heading(section.heading)}
+${section.intro ? `<p class="intro">${esc(section.intro)}</p>` : ''}
+<div class="doors">${section.doors.map((d, n) => `<div class="door door--${tileTone(n)}">`
+        + `<p class="door-who">${esc(d.who)}</p><h3 class="door-title">${esc(d.title)}</h3><p class="door-body">${esc(d.body)}</p>`
+        + `<div class="cta-row">${renderCta(d.cta)}</div></div>`).join('')}</div>`;
 
     default: {
       // Exhaustiveness guard: a new section type must be handled above or this fails to compile.

@@ -24,7 +24,7 @@ function program(over: Record<string, unknown> = {}): ProgramView {
       enabled: true, daily_ai_cap_usd: 5, approver_admin_id: null, pillars: profile.pillars,
       voice: { summary: 'A builder showing his work.', do: ['Short sentences'], do_not: ['Hype'] },
       slot_grid: { slot_times_local: weeklySlots.slot_times_local, slots: weeklySlots.slots },
-      ctas: { learner: { text: 'Join the Monday build session.', destination: 'https://example.com/monday' }, business: { text: 'Book a 15 minute Split.', destination: 'https://example.com/split' } },
+      ctas: { learner: { text: 'Join the Monday build session.', destination: 'https://example.com/monday' }, business: { text: 'Start with our AI interview.', destination: 'https://example.com/split' } },
       ...over,
     },
   };
@@ -100,7 +100,7 @@ describe('drafting a planned slot', () => {
     const res = await runBrandDrafter(w.deps());
     expect(res.reports[0]).toMatchObject({ drafted: 1, failed: [], stopped: null });
     const d = w.saved[0];
-    expect(d.body).toBe('We rebuilt the intake review. The review used to take 5 days. Now the agent drafts and a person approves.\n\n#AIagents #Operations\n\nBook a 15 minute Split.');
+    expect(d.body).toBe('We rebuilt the intake review. The review used to take 5 days. Now the agent drafts and a person approves.\n\n#AIagents #Operations\n\nStart with our AI interview.');
     expect(d).toMatchObject({ content_type: 'text', destination_url: 'https://example.com/split', idea_id: 'idea-s1', slot_id: 's1' });
     expect(d.metadata).toMatchObject({ hasOffer: false, draft: { model: 'gpt-4o-mini', prompt_version: 'brand-draft-v1', idea_id: 'idea-s1', placeholders: [], source_check: { ok: true } } });
     expect(w.finished).toEqual(['item-s1']);
@@ -114,7 +114,7 @@ describe('drafting a planned slot', () => {
     const w = world([slot('s1', { pillar: 'proof_offer' })], [good()]);
     await runBrandDrafter(w.deps());
     const d = w.saved[0];
-    expect(d.body.endsWith(`Book a 15 minute Split.\n\n${LINK}`)).toBe(true);
+    expect(d.body.endsWith(`Start with our AI interview.\n\n${LINK}`)).toBe(true);
     expect(d.metadata).toMatchObject({ hasOffer: true, draft: { link: { tracked_link_id: 'link-1', url: LINK } } });
     expect(w.minted).toEqual([expect.objectContaining({ itemId: d.id, destination: 'https://example.com/split' })]);
     expect(w.tied).toEqual(['link-1']);

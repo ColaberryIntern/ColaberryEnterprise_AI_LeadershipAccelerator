@@ -170,7 +170,7 @@ describe('BE2.1 approve', () => {
     });
 
     it('an offer post with its own link last is approved with no override', async () => {
-      const { p, s } = await engineDraft(`Want this mapped for your own workflow? Book a 15 minute Split.\n\n${LINK}`, { hasOffer: true, draft: { link: { tracked_link_id: 'l', url: LINK } } });
+      const { p, s } = await engineDraft(`Want this mapped for your own workflow? Start with our AI interview.\n\n${LINK}`, { hasOffer: true, draft: { link: { tracked_link_id: 'l', url: LINK } } });
       expect((await approveSlot(brandId, s, await rev(p), ALI, NOW)).slot.state).toBe('scheduled');
       expect((await item(p)).metadata.link_override).toBeUndefined();
     });

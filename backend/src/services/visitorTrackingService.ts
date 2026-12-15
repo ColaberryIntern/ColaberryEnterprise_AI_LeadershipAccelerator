@@ -96,6 +96,8 @@ export function categorizePagePath(path: string, brandSlug?: string | null): str
   // had been tracked in the window, but it was one visit away from quietly corrupting the
   // campaign funnel with somebody's CV page.
   if (cleaned.startsWith('/lp/')) return 'landing_page';
+  // The brand's page is a hosted landing page at its own address (BE7.2).
+  if (cleaned === '/split-the-work') return 'landing_page';
 
   return categoryMap[cleaned] || 'other';
 }

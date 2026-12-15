@@ -114,7 +114,7 @@ export function brandContentRuleSet(ctas: { learner: string; business: string })
     },
     approvedOffers: [
       { id: 'bce-cta-learner', label: 'Monday session (learners)', cta: ctas.learner },
-      { id: 'bce-cta-business', label: '15 minute Split (businesses)', cta: ctas.business },
+      { id: 'bce-cta-business', label: 'AI interview (businesses)', cta: ctas.business },
     ],
     prohibitedClaims: [...BRAND_CONTENT_PROHIBITED],
     linkPolicy: { bodyLinks: 'offer_only' },

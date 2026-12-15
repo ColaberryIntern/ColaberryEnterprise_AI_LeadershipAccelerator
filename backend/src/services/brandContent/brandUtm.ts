@@ -1,5 +1,5 @@
 import { addDays, isoWeekday } from './zonedTime';
-import { ENGINE_BRAND } from './brandContentSeedPlan';
+import { ENGINE_BRAND } from './engineBrand';
 
 /**
  * The UTM values of the brand's tracked links (BE7.1, BCE-27; the table in 06_TRACKING_AND_LANDING_PAGE.md). Pure.

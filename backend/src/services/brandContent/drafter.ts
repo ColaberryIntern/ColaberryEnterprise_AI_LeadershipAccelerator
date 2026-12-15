@@ -84,7 +84,7 @@ export const isVideoSlot = (slot: Pick<DraftableSlot, 'format' | 'fallback_forma
 /**
  * The one call to action a video post carries (BCE-14: exactly one next step, by audience). A slot that names learner or
  * business keeps it; any other value (none, by_clip, either) resolves by pillar: a build slot speaks to learners
- * ("Join the next one"), every other pillar to businesses ("Book a 15 minute Split").
+ * ("Join the next one"), every other pillar to businesses ("Start with our AI interview").
  */
 export function videoCta(slot: Pick<DraftableSlot, 'cta_audience' | 'pillar'>): 'learner' | 'business' {
   if (slot.cta_audience === 'learner' || slot.cta_audience === 'business') return slot.cta_audience;

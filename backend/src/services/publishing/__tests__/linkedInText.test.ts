@@ -32,10 +32,27 @@ describe('escapeLittleText', () => {
     const copy = 'Join our free AI class (limited seats) #AI #Colaberry — register @ the link';
     const escaped = escapeLittleText(copy);
     expect(escaped).toContain('\\(limited seats\\)');
-    expect(escaped).toContain('\\#AI');
+    // A hashtag goes out bare, or LinkedIn shows it as text nobody can click.
+    expect(escaped).toContain(' #AI #Colaberry ');
     expect(escaped).toContain('\\@');
     // Nothing a reader sees has changed.
     expect(unescapeLittleText(escaped)).toBe(copy);
+  });
+
+  it.each([
+    ['#AIAgents #WorkflowDesign #HumanInTheLoop', '#AIAgents #WorkflowDesign #HumanInTheLoop'],
+    ['One line.\n\n#AI2027\n#Ops.', 'One line.\n\n#AI2027\n#Ops.'],
+    ['(#AI)', '\\(#AI\\)'],
+    ['#Diseño', '#Diseño'],
+  ])('a hashtag stays a hashtag: %j', (copy, wire) => {
+    expect(escapeLittleText(copy)).toBe(wire);
+    expect(unescapeLittleText(wire)).toBe(copy);
+  });
+
+  it.each([['a#b'], ['#1 on the list'], ['C# and F#'], ['# heading'], ['##AI'], ['#AI_x'], ['https://x.co/p#part'], ['\\#AI']])('any other # stays escaped: %j', (copy) => {
+    const wire = escapeLittleText(copy);
+    expect(wire.replace(/\\\\/g, '').replace(/\\#/g, '')).not.toContain('#');
+    expect(unescapeLittleText(wire)).toBe(copy);
   });
 
   it('leaves ordinary prose completely untouched', () => {

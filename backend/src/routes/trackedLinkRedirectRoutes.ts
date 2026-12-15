@@ -10,6 +10,7 @@ import {
 } from '../services/marketing/clickClassification';
 import { getLinkableHostnames } from '../services/journeyLinkRewriter';
 import { sequelize } from '../config/database';
+import { LINK_CODE_PARAM } from '../services/brandContent/contentTouches';
 
 /**
  * `GET /r/:shortCode` — the public tracked-link redirect.
@@ -125,6 +126,9 @@ router.get('/r/:shortCode', redirectRateLimiter, async (req: Request, res: Respo
     const { url: tagged } = applyUtmParams(destination.url as string, {
       utm_source: link.utm_source, utm_medium: link.utm_medium, utm_campaign: link.utm_campaign, utm_content: link.utm_content, utm_term: link.utm_term,
     });
+    // The brand's content links also carry their own code (BE7.2), so a later form can name the post or video. Every other
+    // link's address is unchanged.
+    if (link.metadata?.source === 'brand_content') forward[LINK_CODE_PARAM] = link.short_code;
     const { url: finalUrl } = applyUtmParams(tagged, forward);
 
     const verdict = classifyUserAgent(req.headers['user-agent'] as string | undefined);
