@@ -24,8 +24,9 @@ export async function getWeek(brandId: string, week?: string): Promise<QueueWeek
   return res.data;
 }
 
-export async function approve(brandId: string, slotId: string, revision: number): Promise<{ slot: QueueSlot; already: boolean }> {
-  const res = await api.post(`${BASE}/${slotId}/approve`, { revision }, { params: { brandId } });
+/** allowLink: the approver allows the link in a post that would otherwise be refused (409 LinkPlacement, BE7.1). */
+export async function approve(brandId: string, slotId: string, revision: number, allowLink = false): Promise<{ slot: QueueSlot; already: boolean }> {
+  const res = await api.post(`${BASE}/${slotId}/approve`, allowLink ? { revision, allow_link: true } : { revision }, { params: { brandId } });
   return res.data;
 }
 
@@ -36,6 +37,13 @@ export async function edit(brandId: string, slotId: string, revision: number, bo
 
 export async function reschedule(brandId: string, slotId: string, revision: number, scheduledFor: string): Promise<{ slot: QueueSlot }> {
   const res = await api.post(`${BASE}/${slotId}/reschedule`, { revision, scheduled_for: scheduledFor }, { params: { brandId } });
+  return res.data;
+}
+
+export interface ProfileLink { url: string; destination: string; clicks: number }
+/** The one tracked link for the LinkedIn profile's featured section (BE7.1). Made on the first call, the same after. */
+export async function profileLink(brandId: string): Promise<ProfileLink> {
+  const res = await api.post('/api/admin/marketing/brand-content/links/profile', {}, { params: { brandId } });
   return res.data;
 }
 

@@ -1,7 +1,8 @@
 import { Campaign, ContentItem, ContentVariant, TrackedLink } from '../../models';
 import { getLinkableHostnames } from '../journeyLinkRewriter';
 import { allocateShortCode, buildTrackedLinkPreview } from '../marketing/trackedLinkService';
-import type { UtmMedium, UtmParams, UtmSource } from '../marketing/marketingTaxonomyService';
+import { applyUtmParams, validateDestination } from '../marketing/trackedLinkDestination';
+import type { UtmParams, UtmSource } from '../marketing/marketingTaxonomyService';
 import { PROVIDER_KEYS, type ProviderKey } from '../publishing/providerCapabilities';
 import { env } from '../../config/env';
 import { WorkflowError } from './contentWorkflowService';
@@ -155,12 +156,18 @@ export async function listItemLinks(itemId: string): Promise<ItemLink[]> {
     if (!isProviderKey(variant.provider) || !variant.tracked_link_id) continue;
     const link = await TrackedLink.findByPk(variant.tracked_link_id);
     if (!link || link.status === 'archived' || !link.utm_source || !link.utm_medium || !link.utm_campaign) continue;
-    const preview = buildTrackedLinkPreview({
-      destinationUrl: link.destination_url, allowedHosts, shortCode: link.short_code, shortLinkOrigin: env.publicAppUrl,
-      utm: { source: link.utm_source as UtmSource, medium: link.utm_medium as UtmMedium, campaignSlug: link.utm_campaign, variantCode: link.utm_content },
+    const destination = validateDestination(link.destination_url, allowedHosts);
+    if (!destination.ok) continue;
+    // The stored values as they are, exactly what the redirect sends. Rebuilding them through the campaign taxonomy
+    // threw for a brand link (BE7.1), whose mediums (organic_personal) are not campaign mediums.
+    const utm = {
+      utm_source: link.utm_source, utm_medium: link.utm_medium, utm_campaign: link.utm_campaign,
+      ...(link.utm_content ? { utm_content: link.utm_content } : {}), ...(link.utm_term ? { utm_term: link.utm_term } : {}),
+    } as UtmParams;
+    out.push({
+      provider: variant.provider, trackedLinkId: link.id, shortUrl: shortUrlFor(link.short_code),
+      finalUrl: applyUtmParams(destination.url as string, utm).url, utm, reused: true,
     });
-    if (!preview.ok) continue;
-    out.push({ provider: variant.provider, trackedLinkId: link.id, shortUrl: preview.shortUrl!, finalUrl: preview.finalUrl!, utm: preview.utm!, reused: true });
   }
   return out;
 }

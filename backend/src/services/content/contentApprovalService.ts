@@ -7,6 +7,7 @@ import { reviewedAccountByVariant } from './reviewedAccounts';
 import { assertBrandSlotOpen, assertNotBrandProducer } from './brandSlotGuard';
 import { framingRefusal } from '../brandContent/businessFraming';
 import { crossPostRefusal } from '../brandContent/crossPostRule';
+import { linkPlacementRefusal } from '../brandContent/linkPlacement';
 
 /**
  * contentApprovalService — the reviewer's half of the approval loop.
@@ -73,6 +74,9 @@ export async function decideApproval(
     // Leaf import: crossPostRule.ts imports nothing.
     const crossPost = crossPostRefusal(item.canonical_body, item.metadata);
     if (crossPost) throw new WorkflowError(crossPost, 409, 'CrossPostRule');
+    // BCE-25 (BE7.1): only an offer post carries a link, its own, at the end, unless Ali allowed it. Leaf import.
+    const placement = linkPlacementRefusal(item.canonical_body, item.metadata);
+    if (placement) throw new WorkflowError(placement, 409, 'LinkPlacement');
   }
 
   // Approving vouches for the account too. Only approving: a reviewer can always ask for

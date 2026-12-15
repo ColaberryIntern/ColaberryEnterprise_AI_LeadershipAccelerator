@@ -7,6 +7,7 @@ import { centralDateKey } from '../centralDate';
 import { listItemMedia, type ItemMediaView } from '../media/mediaAssetService';
 import { addDays, isoWeekday } from './zonedTime';
 import { pastCutoff } from './missedSlot';
+import { findLinks, linkPlacementRefusal, type LinkOverride } from './linkPlacement';
 
 /**
  * The approval queue (BE2.1, BCE-19, BCE-22): the brand's week of slots and the four things the
@@ -19,6 +20,9 @@ import { pastCutoff } from './missedSlot';
  *   reschedule  -> updateItemDraft({ scheduled_for }) and the slot's time; an approved or queued post is
  *                  unscheduled first (jobs cancelled, back to draft), so it is approved again at the new time
  *   skip        -> unschedule through updateItemDraft (or withdraw a pending review), then free the slot
+ *
+ * LINKS (BE7.1, BCE-25). A post whose link breaks the placement rule is refused (409 LinkPlacement) before anything is
+ * written. Approving it with allowLink records who allowed which links, and the rest of the workflow then accepts them.
  *
  * STALE REVISION. approve, edit and reschedule carry the revision the approver was looking at; a
  * different current revision is a 409 StaleRevision and nothing is written.
@@ -117,8 +121,21 @@ async function syncSlot(slot: Row, itemId: string): Promise<QueueSlot> {
 }
 
 export interface ApproveResult { slot: QueueSlot; already: boolean }
+export interface ApproveOptions { allowLink?: boolean }
 
-export async function approveSlot(brandId: string, slotId: string, seenRevision: number, actor: Actor, now: Date): Promise<ApproveResult> {
+/** Refuses a misplaced link, or records that the approver allowed exactly the links he is looking at. */
+async function settleLinks(item: Row, actor: Actor, now: Date, allowLink: boolean): Promise<void> {
+  const body: string = item.canonical_body ?? '';
+  if (allowLink && findLinks(body).length > 0) {
+    const override: LinkOverride = { links: findLinks(body), by: actor.adminId ?? null, email: actor.email ?? null, at: now.toISOString(), revision: item.revision ?? 1 };
+    await item.update({ metadata: { ...(item.metadata ?? {}), link_override: override } });
+    return;
+  }
+  const refusal = linkPlacementRefusal(body, item.metadata);
+  if (refusal) throw new WorkflowError(refusal, 409, 'LinkPlacement');
+}
+
+export async function approveSlot(brandId: string, slotId: string, seenRevision: number, actor: Actor, now: Date, opts: ApproveOptions = {}): Promise<ApproveResult> {
   const { slot, item: found } = await loadSlot(brandId, slotId);
   const item = requireItem(found);
   const when = new Date(slot.scheduled_for);
@@ -130,6 +147,8 @@ export async function approveSlot(brandId: string, slotId: string, seenRevision:
   assertRevision(item, seenRevision);
   if (when.getTime() <= now.getTime()) throw new WorkflowError('This slot\'s time has passed. Reschedule it first.', 409, 'SlotPassed');
   if (pastCutoff(when, now)) throw new WorkflowError('Approvals close 30 minutes before the post. Reschedule it to post it.', 409, 'ApprovalCutoff');
+
+  await settleLinks(item, actor, now, opts.allowLink === true);
 
   if (item.status === 'draft' || item.status === 'changes_requested') await sendForApproval(item.id, actor);
   const current = (await ContentItem.findByPk(item.id)) as unknown as Row;

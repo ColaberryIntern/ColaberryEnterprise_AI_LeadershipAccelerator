@@ -7,6 +7,7 @@ import QueuePostCard, { type QueueAction } from './QueuePostCard';
 import WeekGrid from './WeekGrid';
 import IdeasPanel from './IdeasPanel';
 import VideosPanel from './VideosPanel';
+import ProfileLinkCard from './ProfileLinkCard';
 import { errorClass, errorText, shiftWeek, statusOf } from './queueView';
 import './brandEngine.css';
 
@@ -36,6 +37,7 @@ export default function AdminBrandEnginePage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [linkRefused, setLinkRefused] = useState<string | null>(null);
   const [sentBack, setSentBack] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -71,10 +73,11 @@ export default function AdminBrandEnginePage() {
     const revision = slot.item?.revision ?? 1;
     setBusy(slot.id);
     setErrors((e) => ({ ...e, [slot.id]: '' }));
+    setLinkRefused(null);
     try {
       let next: QueueSlot;
       let back = false;
-      if (action.kind === 'approve') next = (await queue.approve(brandId, slot.id, revision)).slot;
+      if (action.kind === 'approve') next = (await (action.allowLink ? queue.approve(brandId, slot.id, revision, true) : queue.approve(brandId, slot.id, revision))).slot;
       else if (action.kind === 'edit') { const r = await queue.edit(brandId, slot.id, revision, action.body); next = r.slot; back = r.invalidated; }
       else if (action.kind === 'move') { next = (await queue.reschedule(brandId, slot.id, revision, action.scheduledFor)).slot; back = slot.state === 'scheduled' || slot.state === 'approved'; }
       else next = (await queue.skip(brandId, slot.id)).slot;
@@ -87,6 +90,7 @@ export default function AdminBrandEnginePage() {
       return true;
     } catch (err) {
       setErrors((e) => ({ ...e, [slot.id]: errorText(err, 'That did not go through. Reload and try again.') }));
+      if (errorClass(err) === 'LinkPlacement') setLinkRefused(slot.id);
       // The post changed under us: show the current version so the next tap is on what is really there.
       if (errorClass(err) === 'StaleRevision') await refresh();
       return false;
@@ -97,7 +101,7 @@ export default function AdminBrandEnginePage() {
 
   const brand = brands?.find((b) => b.id === brandId) ?? null;
   const card = (s: QueueSlot) => (
-    <QueuePostCard key={s.id} slot={s} sentBack={sentBack.has(s.id)} busy={busy === s.id} error={errors[s.id] || null} onAction={onAction} />
+    <QueuePostCard key={s.id} slot={s} sentBack={sentBack.has(s.id)} busy={busy === s.id} error={errors[s.id] || null} linkRefused={linkRefused === s.id} onAction={onAction} />
   );
 
   if (!brandId) {
@@ -160,6 +164,7 @@ export default function AdminBrandEnginePage() {
               </div>
               <WeekGrid weekStart={data.week_start} today={data.today} slots={data.week} sentBack={sentBack} selected={selected} onSelect={setSelected} />
               {selectedSlot && <div className="mt-3">{card(selectedSlot)}</div>}
+              <ProfileLinkCard brandId={brandId} />
             </section>
           )}
 

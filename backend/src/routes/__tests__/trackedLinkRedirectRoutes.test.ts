@@ -152,6 +152,17 @@ describe('GET /r/:shortCode', () => {
       expect(loc.searchParams.get('utm_source')).toBe('linkedin');
     });
 
+    it('adds the link\'s stored UTM values, over any in the destination, and keeps the rest of its query (BE7.1)', async () => {
+      mockFindOne.mockResolvedValue(activeLink({
+        destination_url: 'https://learn.colaberry.com/open-house?utm_source=old&door=learner',
+        utm_source: 'linkedin', utm_medium: 'organic_personal', utm_campaign: 'split-the-work-2027w03', utm_content: 'tue-pm_proof_offer_text', utm_term: null,
+      }));
+      const res = await request(app()).get('/r/ABCD2345?fbclid=FB123').set('User-Agent', CHROME);
+      expect(Object.fromEntries(new URL(res.headers.location).searchParams)).toEqual({
+        utm_source: 'linkedin', door: 'learner', utm_medium: 'organic_personal', utm_campaign: 'split-the-work-2027w03', utm_content: 'tue-pm_proof_offer_text', fbclid: 'FB123',
+      });
+    });
+
     it('records the click IDs on the row as well as forwarding them', async () => {
       mockFindOne.mockResolvedValue(activeLink());
       await request(app()).get('/r/ABCD2345?fbclid=FB123&igshid=IG1').set('User-Agent', CHROME);

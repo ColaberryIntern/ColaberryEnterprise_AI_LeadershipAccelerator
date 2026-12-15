@@ -2,6 +2,7 @@ import { Op } from 'sequelize';
 import { sequelize } from '../../config/database';
 import ContentItem from '../../models/ContentItem';
 import { ContentPlanSlot } from '../../models/brandContentModels';
+import { ContentVariant } from '../../models';
 import { generateItemVariants, validateItem } from '../content/composerService';
 
 /**
@@ -21,6 +22,8 @@ export interface DraftableSlot {
 }
 
 export interface NewDraft {
+  /** The item's id, chosen before the save so its tracked link can be made first (BE7.1). */
+  id?: string;
   tenant_id: string; brand_id: string; slot_id: string; idea_id: string; title: string; body: string;
   content_type: string; destination_url: string | null; metadata: Record<string, unknown>;
 }
@@ -31,8 +34,8 @@ export interface DrafterStore {
   draftable(brandId: string, now: Date, until: Date): Promise<DraftableSlot[]>;
   idea(brandId: string, ideaId: string): Promise<{ title: string; body: string } | null>;
   save(d: NewDraft): Promise<SaveResult>;
-  /** Generates the LinkedIn variant and runs validateItem; returns whether the item validates. */
-  finish(itemId: string): Promise<{ ok: boolean }>;
+  /** Generates the LinkedIn variant, ties the offer post's tracked link to it, and runs validateItem; returns whether the item validates. */
+  finish(itemId: string, trackedLinkId?: string | null): Promise<{ ok: boolean }>;
 }
 
 class GuardMissed extends Error {
@@ -63,6 +66,7 @@ export const sequelizeDrafterStore: DrafterStore = {
         // The creation-attributes type predates the model's declared fields; `as never` is the repo idiom
         // for create() on these models (composerService.ts uses `as any`).
         const item = await ContentItem.create({
+          ...(d.id ? { id: d.id } : {}),
           tenant_id: d.tenant_id, brand_id: d.brand_id, title: d.title, canonical_body: d.body, content_type: d.content_type,
           status: 'draft', destination_url: d.destination_url, metadata: d.metadata,
         } as never, { transaction });
@@ -85,8 +89,11 @@ export const sequelizeDrafterStore: DrafterStore = {
       throw err;
     }
   },
-  async finish(itemId) {
+  async finish(itemId, trackedLinkId) {
     await generateItemVariants(itemId, ['linkedin_member']);
+    // tracked_link_id only, never link_url: the publisher adds link_url to any post whose text lacks it (postText.ts), so
+    // a link Ali removed while editing would go out anyway. What he approves is exactly what posts.
+    if (trackedLinkId) await ContentVariant.update({ tracked_link_id: trackedLinkId }, { where: { content_item_id: itemId, provider: 'linkedin_member' } });
     const v = await validateItem(itemId);
     return { ok: v.ok };
   },

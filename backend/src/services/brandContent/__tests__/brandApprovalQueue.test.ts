@@ -18,6 +18,11 @@ jest.mock('../../launchSafety', () => ({ isKillSwitchActive: jest.fn(async () =>
 import * as mockedModels from '../../../models';
 import { resetAll } from '../../publishing/__tests__/fakeModels';
 import { makeBrandQueueFixture, type BrandQueueFixture, type QueueModels } from './fixtures/brandQueueFixture';
+import { buildSeedPlan } from '../brandContentSeedPlan';
+import { runComposerAction } from '../../content/composerActionService';
+import { listItemLinks } from '../../content/composerLinkService';
+import { __resetLinkableHostnameCache } from '../../journeyLinkRewriter';
+import { decideApproval } from '../../content/contentApprovalService';
 import { approveSlot, editSlot, readWeek, rescheduleSlot, skipSlot, weekStartFor } from '../approvalQueue';
 
 const models = mockedModels as unknown as QueueModels;
@@ -128,6 +133,65 @@ describe('BE2.1 approve', () => {
     expect(ev).toHaveLength(1);
     expect(ev[0]).toMatchObject({ event_type: 'approved', actor_admin_id: ALI.adminId, actor_email: ALI.email });
     expect((await live(p)).map((j) => new Date(j.publish_at).toISOString())).toEqual([MON_AM.toISOString()]);
+  });
+
+  describe('BE7.1 links (BCE-25)', () => {
+    const LINK = 'https://enterprise.colaberry.ai/r/ABCD2345';
+    /** An engine draft on a slot, under the brand's real published rules. */
+    async function engineDraft(body: string, metadata: Record<string, unknown>) {
+      await models.BrandGovernanceRule.create({ tenant_id: 't-1', brand_id: brandId, version: 1, rules: { ...buildSeedPlan().rules, version: 1 } });
+      const p = await post();
+      await models.ContentItem.update({ canonical_body: body, metadata }, { where: { id: p } });
+      return { p, s: await slot(MON_AM, p) };
+    }
+
+    it('a post that is not an offer is refused with a link, and nothing is written', async () => {
+      const { p, s } = await engineDraft(`The build took an hour. ${LINK}`, { hasOffer: false, draft: {} });
+      await expect(approveSlot(brandId, s, await rev(p), ALI, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'LinkPlacement', message: expect.stringContaining(LINK) });
+      expect((await item(p)).status).toBe('draft');
+      expect(models.ContentApprovalRequest.rows).toHaveLength(0);
+      expect(await jobs(p)).toHaveLength(0);
+    });
+
+    it('Ali can approve it with the link: queued, with who allowed which link on the post', async () => {
+      const { p, s } = await engineDraft(`The build took an hour. ${LINK}`, { hasOffer: false, draft: { slot_id: 'x' } });
+      const r = await approveSlot(brandId, s, await rev(p), ALI, NOW, { allowLink: true });
+      expect(r.slot.state).toBe('scheduled');
+      expect((await item(p)).metadata).toMatchObject({ draft: { slot_id: 'x' }, link_override: { links: [LINK], by: ALI.adminId, email: ALI.email, at: NOW.toISOString() } });
+      expect(await live(p)).toHaveLength(1);
+    });
+
+    it('the override does not carry over to a different link added later', async () => {
+      const { p, s } = await engineDraft(`The build took an hour. ${LINK}`, { hasOffer: false, draft: {} });
+      await approveSlot(brandId, s, await rev(p), ALI, NOW, { allowLink: true });
+      await editSlot(brandId, s, await rev(p), 'The build took an hour. https://enterprise.colaberry.ai/other', ALI);
+      await expect(approveSlot(brandId, s, await rev(p), ALI, NOW)).rejects.toMatchObject({ errorClass: 'LinkPlacement' });
+    });
+
+    it('an offer post with its own link last is approved with no override', async () => {
+      const { p, s } = await engineDraft(`Want this mapped for your own workflow? Book a 15 minute Split.\n\n${LINK}`, { hasOffer: true, draft: { link: { tracked_link_id: 'l', url: LINK } } });
+      expect((await approveSlot(brandId, s, await rev(p), ALI, NOW)).slot.state).toBe('scheduled');
+      expect((await item(p)).metadata.link_override).toBeUndefined();
+    });
+
+    it('the composer preview shows a brand link with its stored UTM values, what the redirect sends', async () => {
+      __resetLinkableHostnameCache();
+      await models.BrandDomain.create({ tenant_id: 't-1', brand_id: brandId, hostname: 'enterprise.colaberry.ai', purpose: 'web' });
+      const { p } = await engineDraft('x', { hasOffer: true, draft: {} });
+      const utm = { utm_source: 'linkedin', utm_medium: 'organic_personal', utm_campaign: 'split-the-work-2027w03', utm_content: 'tue-pm_proof_offer_text', utm_term: 'ci_8f3a2c' };
+      const link = await models.TrackedLink.create({ tenant_id: 't-1', brand_id: brandId, short_code: 'ABCD2345', destination_url: 'https://enterprise.colaberry.ai/split-the-work', status: 'active', ...utm });
+      await models.ContentVariant.update({ tracked_link_id: link.id }, { where: { content_item_id: p } });
+      const [shown] = await listItemLinks(p);
+      expect(shown).toMatchObject({ shortUrl: LINK, utm });
+      expect(Object.fromEntries(new URL(shown.finalUrl).searchParams)).toEqual(utm);
+    });
+
+    it('the composer cannot approve around it', async () => {
+      const { p } = await engineDraft('The build took an hour.', { hasOffer: false, draft: {} });
+      await runComposerAction(p, 'send_for_approval', ALI, null);
+      await models.ContentItem.update({ canonical_body: `The build took an hour. ${LINK}` }, { where: { id: p } });
+      await expect(decideApproval(p, 'approved', ALI, null, NOW)).rejects.toMatchObject({ errorClass: 'LinkPlacement' });
+    });
   });
 
   it('double approve: the second is a no-op; one event, one job', async () => {

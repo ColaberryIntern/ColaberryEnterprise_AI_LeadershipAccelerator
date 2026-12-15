@@ -9,6 +9,7 @@ import { checkContentForBrand } from './brandGovernanceService';
 import type { GovernanceResult } from './brandGovernance';
 import { assertWritable, WorkflowError, type Actor } from './contentWorkflowService';
 import { withEditRecorded, type RecordedEdit } from './composerEdits';
+import { linkOverrideCovers } from '../brandContent/linkPlacement';
 
 /**
  * composerService — persists what the pure composer modules decide.
@@ -202,6 +203,7 @@ export async function validateItem(itemId: string): Promise<ItemValidation> {
         isPaid: Boolean(item.metadata?.isPaid),
         aiGenerated: Boolean(item.ai_model),
         hasOffer: Boolean(item.metadata?.hasOffer),
+        linkOverride: linkOverrideCovers(canonical, item.metadata),
         kinds: Array.isArray(item.metadata?.kinds) ? item.metadata.kinds : [],
         ai: item.ai_model
           ? { model: item.ai_model, promptVersion: item.ai_prompt_version, templateVersion: item.ai_template_version, humanApproved: item.human_approved }

@@ -106,6 +106,8 @@ export const sequelizeSeedRepo: SeedRepo = {
       await del('clip_suggestions', 'DELETE FROM clip_suggestions WHERE brand_id = :brandId'); // BE5.3
       await del('media_transcripts', 'DELETE FROM media_transcripts WHERE brand_id = :brandId'); // BE5.2
       await del('brand_governance_rules', 'DELETE FROM brand_governance_rules WHERE brand_id = :brandId');
+      // BE7.1. The minted links only; link_clicks has a foreign key to them, so undo fails (and removes nothing) once one was clicked.
+      await del('tracked_links', "DELETE FROM tracked_links WHERE brand_id = :brandId AND metadata->>'source' = 'brand_content'");
       await del('brands', 'DELETE FROM brands WHERE id = :brandId');
       return removed;
     });

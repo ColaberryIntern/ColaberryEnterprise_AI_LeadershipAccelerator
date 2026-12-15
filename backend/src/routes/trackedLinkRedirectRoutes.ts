@@ -119,7 +119,13 @@ router.get('/r/:shortCode', redirectRateLimiter, async (req: Request, res: Respo
     }
     for (const [k, v] of Object.entries(clickIds.click_ids)) forward[k] = v;
 
-    const { url: finalUrl } = applyUtmParams(destination.url as string, forward);
+    // The link's own UTM values, then the click ids. The preview an operator confirms shows them on the destination, but
+    // until BE7.1 nothing added them here, so the landing page could not tell which link a visitor came through. Stored
+    // values win over anything already in the destination's query, which is what the preview shows too.
+    const { url: tagged } = applyUtmParams(destination.url as string, {
+      utm_source: link.utm_source, utm_medium: link.utm_medium, utm_campaign: link.utm_campaign, utm_content: link.utm_content, utm_term: link.utm_term,
+    });
+    const { url: finalUrl } = applyUtmParams(tagged, forward);
 
     const verdict = classifyUserAgent(req.headers['user-agent'] as string | undefined);
 
