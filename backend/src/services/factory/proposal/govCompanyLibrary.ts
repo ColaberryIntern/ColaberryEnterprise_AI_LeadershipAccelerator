@@ -50,7 +50,7 @@ export interface ApprovedFactRow { id: string; key: string; value: string; subje
 /** Approved facts with their id and subject, so a caller can decide which ones belong to a given bid. */
 export async function approvedFactRows(tenantId: string): Promise<ApprovedFactRow[]> {
   const rows = await GovCompanyFact.findAll({ where: { tenant_id: tenantId, approved: true } });
-  return rows.map((r) => { const f = r.get({ plain: true }); return { id: f.id, key: f.key, value: f.value, subject: f.subject ?? null }; });
+  return rows.map((r) => { const f = r.get({ plain: true }); return { id: f.id ?? '', key: f.key, value: f.value, subject: f.subject ?? null }; });
 }
 
 /** EVERY approved fact as a grounding string ("key: value"). Tenant-wide: a bid uses groundingFactsForBid instead. */
