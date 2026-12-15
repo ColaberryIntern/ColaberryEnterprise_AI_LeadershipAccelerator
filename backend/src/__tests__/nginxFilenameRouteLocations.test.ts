@@ -216,6 +216,20 @@ describe('file-serving /api sub-prefixes win their own paths', () => {
     expect(LOCS.some((l) => l.op === '~*' && /mp4/.test(l.pattern))).toBe(true);
   });
 
+  /**
+   * The helper's quoted-pattern branch, which nothing above exercises: a `^~` prefix wins
+   * before any regex is evaluated, so these assertions stay green even when quoted patterns
+   * are parsed as `undefined`. That matters because `new RegExp(undefined)` is `/(?:)/`,
+   * which matches EVERY path, so a silent failure here does not degrade the model, it
+   * inverts it. nginx needs the quotes precisely because these patterns contain braces.
+   */
+  it('reads quoted regex patterns whole, braces included', () => {
+    const quoted = LOCS.filter((l) => l.op === '~' && l.pattern.startsWith('^/api/'));
+    expect(quoted.length).toBeGreaterThan(5);
+    expect(quoted.every((l) => typeof l.pattern === 'string' && l.pattern.endsWith('$'))).toBe(true);
+    expect(quoted.some((l) => l.pattern.includes('{36}'))).toBe(true);
+  });
+
   // Deliberately NOT shaped like a real signed token. Location matching cares only that
   // this is one path segment, so realism buys nothing here, while a base64 `eyJ...` string
   // is flagged as a possible leaked JWT by the secret scanner on every commit that touches
@@ -240,7 +254,7 @@ describe('file-serving /api sub-prefixes win their own paths', () => {
       expect(proxiesToBackend(w)).toBe(true);
     });
 
-    it(`${prefix} streams instead of spooling — ${why}`, () => {
+    it(`${prefix} streams instead of spooling - ${why}`, () => {
       const w = winner(`${prefix}${TOKEN}/walkthrough/video.mp4`, LOCS);
       expect(w!.body).toMatch(/proxy_buffering\s+off\s*;/);
       expect(w!.body).toMatch(/proxy_max_temp_file_size\s+0\s*;/);
