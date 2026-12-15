@@ -268,6 +268,12 @@ export async function postComment(todoId: string, html: string): Promise<{ id: s
  * BC_CLOSE_RULE_OVERRIDE: Ali, 2026-12-02: a declined intern request gets one note and is completed, exempt from the
  * two-PDF close rule (that rule governs finished work; a decline has no work product). Basecamp answers 204.
  */
+/** Every comment on this ticket (at most 5 pages), with who wrote it. GET only. */
+export async function listComments(todoId: string): Promise<Array<{ id: string; at: string; email: string; html: string }>> {
+  const all = await bcGetAll<{ id?: number; created_at?: string; content?: string; creator?: { email_address?: string } }>(`/buckets/${BUCKET()}/recordings/${todoId}/comments.json`, { maxPages: 5 });
+  return all.filter((c) => c?.id && c.created_at).map((c) => ({ id: String(c.id), at: new Date(String(c.created_at)).toISOString(), email: String(c.creator?.email_address ?? ''), html: String(c.content ?? '') }));
+}
+
 export async function completeTodo(todoId: string): Promise<void> {
   await bcPost<null>(`/buckets/${BUCKET()}/todos/${todoId}/completion.json`, {});
 }
