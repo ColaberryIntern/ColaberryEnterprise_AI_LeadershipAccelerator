@@ -3,25 +3,8 @@ import { env } from '../config/env';
 import Lead from '../models/Lead';
 import { syncNewLeadToGhl } from './ghlService';
 import { redactForLogs } from '../utils/piiRedaction';
-import { classifyError } from '../utils/errorClassifier';
+import { fetchWithRetry } from './apolloFetch';
 import { claimApolloCall, type ApolloGuardDecision } from './apolloCreditGuard';
-
-// Lazy import (matches alertDeliveryService.ts's convention): avoids pulling
-// the full Sequelize/model graph into every apolloService import — some
-// callers (e.g. apolloKillSwitch.test.ts) deliberately import this module
-// without a DB connection available.
-async function emitFailureEvent(params: Parameters<typeof import('./aiEventService').emitAiEvent>[0]): Promise<void> {
-  try {
-    const { emitAiEvent } = await import('./aiEventService');
-    await emitAiEvent(params);
-  } catch (err: any) {
-    console.error(JSON.stringify({
-      level: 'error', service: 'backend', event: 'emit_failure_event_failed',
-      outcome: 'failure', error_class: err?.constructor?.name ?? 'Error',
-      context: { event_type: params.event_type, message: err?.message },
-    }));
-  }
-}
 
 // One place to record a guard refusal, so a refusal is never silent. A call that
 // did not happen because of a ceiling is an operational event, not a no-op: the
@@ -55,49 +38,6 @@ function apolloDisabled(label: string): boolean {
   return true;
 }
 
-// ---------------------------------------------------------------------------
-// Retry helper for external API calls
-// ---------------------------------------------------------------------------
-
-async function fetchWithRetry(
-  url: string,
-  options: RequestInit,
-  { retries = 3, label = 'Apollo' }: { retries?: number; label?: string } = {},
-): Promise<Response> {
-  const delays = [500, 1500, 4000]; // exponential-ish backoff
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const response = await fetch(url, options);
-      // Retry on 429 (rate limit) and 5xx (server errors), not on 4xx client errors
-      if (response.status === 429 || response.status >= 500) {
-        if (attempt < retries) {
-          const delay = delays[Math.min(attempt, delays.length - 1)];
-          console.warn(`[${label}] HTTP ${response.status} on attempt ${attempt + 1}/${retries + 1}. Retrying in ${delay}ms...`);
-          await new Promise(r => setTimeout(r, delay));
-          continue;
-        }
-      }
-      return response;
-    } catch (err: any) {
-      if (attempt < retries) {
-        const delay = delays[Math.min(attempt, delays.length - 1)];
-        console.warn(`[${label}] Network error on attempt ${attempt + 1}/${retries + 1}: ${err.message}. Retrying in ${delay}ms...`);
-        await new Promise(r => setTimeout(r, delay));
-      } else {
-        emitFailureEvent({
-          event_type: 'apollo_request_failed',
-          outcome: 'failure',
-          external_system: 'apollo',
-          error_class: classifyError(err),
-          metadata: { label, retries, message: String(err?.message || '').slice(0, 200) },
-        });
-        throw new Error(`[${label}] Failed after ${retries + 1} attempts: ${err.message}`);
-      }
-    }
-  }
-  throw new Error(`[${label}] Unreachable — all retry attempts exhausted`);
-}
-
 export interface ApolloSearchParams {
   q_person_title?: string[];
   person_seniorities?: string[];
@@ -129,20 +69,47 @@ export interface ApolloPersonResult {
   };
 }
 
-export async function searchPeople(params: ApolloSearchParams): Promise<{
+/**
+ * Present on a search result only when NO search ran. An empty `people` list
+ * on its own means "nobody matches"; with this field it means "the source was
+ * not asked", so a person or agent must not read it as an empty market.
+ * Additive: `people` stays an empty array, so existing consumers keep working.
+ */
+export interface ApolloSourceUnavailable {
+  available: false;
+  reason: 'list_import_switched_off' | 'credit_guard_refused';
+  message: string;
+}
+
+export interface ApolloSearchResult {
   people: ApolloPersonResult[];
   total: number;
   page: number;
   per_page: number;
-}> {
+  source_status?: ApolloSourceUnavailable;
+}
+
+export async function searchPeople(params: ApolloSearchParams): Promise<ApolloSearchResult> {
+  const skipped = (source_status: ApolloSourceUnavailable): ApolloSearchResult => ({
+    people: [], total: 0, page: params.page || 1, per_page: params.per_page || 25, source_status,
+  });
+
   if (apolloDisabled('searchPeople')) {
-    return { people: [], total: 0, page: params.page || 1, per_page: params.per_page || 25 };
+    return skipped({
+      available: false,
+      reason: 'list_import_switched_off',
+      message: 'source unavailable: list import switched off',
+    });
   }
 
   const claim = await claimApolloCall('searchPeople');
   if (!claim.allowed) {
     logGuardRefusal('searchPeople', claim);
-    return { people: [], total: 0, page: params.page || 1, per_page: params.per_page || 25 };
+    return skipped({
+      available: false,
+      reason: 'credit_guard_refused',
+      message: `source unavailable: list import credit limit reached (${claim.reason})`,
+    });
   }
 
   const apiKey = env.apolloApiKey;

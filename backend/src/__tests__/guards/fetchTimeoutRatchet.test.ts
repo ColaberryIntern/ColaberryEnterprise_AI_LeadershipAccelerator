@@ -59,7 +59,6 @@ const BASELINE: Record<string, [number, string]> = {
   'controllers/generatorController.ts': [1, 'generator passthrough'],
   'scripts/sbpLiveEndToEnd.ts': [1, 'one-off script, not a request path'],
   'services/agentGitHubService.ts': [1, 'GitHub for agent repos'],
-  'services/apolloService.ts': [1, 'Apollo enrichment'],
   'services/architectIntegrationService.ts': [1, 'architect integration'],
   'services/delivery/repoProjectImport.ts': [1, 'repo import; legitimately slow'],
   'services/paysimpleService.ts': [1, 'PAYMENTS — retime with care'],
