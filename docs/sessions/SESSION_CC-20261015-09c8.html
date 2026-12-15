@@ -56,8 +56,8 @@
   <header>
     <div class="eyebrow">Colaberry Accelerator · Session Change Report</div>
     <h1>What changed this session</h1>
-    <div class="meta">Generated Tuesday, December 15, 2026 at 2:30 PM</div>
-    <div><span class="sid">CC-20261015-09c8</span><span class="count">81 changes</span></div>
+    <div class="meta">Generated Tuesday, December 15, 2026 at 2:34 PM</div>
+    <div><span class="sid">CC-20261015-09c8</span><span class="count">82 changes</span></div>
   </header>
   <main>
     
@@ -1279,6 +1279,20 @@
           <div class="row"><span class="k">Verification</span><span class="v ver">the gate&#39;s own dry run on `10529831044` reported all three rules passing with 2 PDFs at 1 use each against a ceiling of 3. Read back afterwards: `completed: true`, 8 attachment tags with a real sgid, **0 suspect or broken**. The ladder ticket `10609675861` reads `completed: true`, 3 comments, 4 real sgids, 0 broken, with the TAKEAWAY as the last comment. Both PDF previews were confirmed rendered by the attach script, not assumed.</span></div>
           
         <div class="row"><span class="k">Notes</span><span class="v">the local PDF render failed first with Playwright&#39;s chromium missing and succeeded with `ARTIFACT_CHROMIUM` pointed at Edge, which is what `closeout.js` does for itself and what any script calling `renderArtifactPdf.js` directly has to do too. Separately, `closeout.js` resolves a ticket by `title.startsWith(&quot;&lt;code&gt; &quot;)`, so it cannot address `P1: ...` with a colon; the original to-do was handled through the supported `ticketId` path of `attachArtifactToTicket.js` plus the same gate, not by weakening either.</span></div>
+          
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="num">82</span>
+          <h2>**PF1.2: the redactor fix and the artifact-pipeline fix, verified against the running release rather than their PR numbers**</h2>
+          <span class="badge">2026-12-15</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><span class="k">What changed</span><span class="v">no code. Two already-shipped to-dos were verified live and their evidence captured; `.loop-architect/runs/20261215-platform-fixes/evidence/pf12-live-evidence.txt` (49 lines) holds the raw output.</span></div>
+          <div class="row"><span class="k">Verification</span><span class="v ver">`npx jest src/utils/__tests__/piiRedactionUuid.test.ts` -&gt; **Test Suites: 1 passed, 1 total. Tests: 21 passed, 21 total.** Mutations 7 and 9 failures respectively. Live container: id round-trips unredacted, 4 of 4 controls still redact, idempotent.</span></div>
+          
           
         </div>
       </article>
