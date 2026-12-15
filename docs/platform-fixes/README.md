@@ -28,5 +28,28 @@ document under "PF0.1 re-verification" rather than silently edited:
    in one row: the lesson recorded in the document is that a search matching a *name* is not
    evidence the *behavior* is there.
 
+## A PR number from 19-22 November will not resolve, and that is not a missing fix
+
+`origin/main` has **no first-parent history between 19 and 22 November 2026**. The oldest
+first-parent commit in that window is `599cd3cf04fa1b02c1aa76839d3093916c2a2b98` (PR #4369),
+dated 23 November. Everything merged on 19-22 November was re-landed through that commit, and
+the original merge commits survive only on stale `origin/docs/*` and `origin/fix/*` branches.
+
+Two tickets on this list hit it, and both cost a cycle before the cause was found:
+
+| Ticket | Says it shipped as | Actually reached main as | Original merge commit |
+|---|---|---|---|
+| 10529831044 (campus view-as) | PR 4241, 19 Nov | `599cd3cf04`, PR #4369, 23 Nov | `8f1063886`, not on main |
+| 10529979003 (artifact pipeline) | PR 4244, 19 Nov | `599cd3cf04`, PR #4369, 23 Nov | `99331529ff`, not on main |
+
+In both cases `gh pr view <n>` reports the PR `MERGED` into `main`, while
+`git merge-base --is-ancestor <merge commit> origin/main` returns non-zero. Both statements are
+true at once.
+
+**So: never settle whether a fix is live by searching merge subjects, and never report a PR as
+"not on main" on that basis.** Check the content at a commit, or use
+`git log origin/main -S "<symbol>" -- <path>` to find where the behavior actually arrived. Any
+ticket written in that week will look like it describes work that never landed.
+
 Treat the document as the current state, not as a historical record: when a later ticket
 finds drift, add a dated verdict row rather than rewriting an earlier one.
