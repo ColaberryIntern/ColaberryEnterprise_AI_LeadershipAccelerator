@@ -15,7 +15,7 @@ import GovBuildStoryAssignment, { type GovBuildStoryAssignmentAttributes } from 
 import DeliveryProjectMember from '../../models/DeliveryProjectMember';
 import PlatformIdentity from '../../models/PlatformIdentity';
 import { buildDeliveryContext, hasDeliveryPermission } from '../../modules/delivery/deliveryAuthorization';
-import { rolesHaveDeliveryPermission, isKnownDeliveryRole, DELIVERY_ROLES } from '../../modules/delivery/deliveryRoles';
+import { rolesHaveDeliveryPermission, isKnownDeliveryRole, isClientSideRole, DELIVERY_ROLES } from '../../modules/delivery/deliveryRoles';
 
 /**
  * `granted_by_identity_id` is a uuid column, but an admin actor reaches the service layer as their EMAIL on
@@ -71,18 +71,33 @@ const BUILDING_ROLES: string[] = Object.values(DELIVERY_ROLES)
   .filter((r) => rolesHaveDeliveryPermission([r], 'story.execute'));
 
 /**
+ * May an assignment add a builder row for someone who already holds these rows? Fails closed: one revoked, client-side
+ * or unknown row refuses the grant, whatever else they hold.
+ */
+function mayGrantBuilder(held: ReadonlyArray<{ delivery_role: string; status?: string }>): boolean {
+  return held.every((m) => m.status === 'active'
+    && isKnownDeliveryRole(m.delivery_role)
+    && !isClientSideRole(m.delivery_role)
+    && !BUILDING_ROLES.includes(m.delivery_role));
+}
+
+/**
  * PROVISION-ON-ASSIGN (operator-gated): the admin's deliberate assignment of a build story IS their act of
- * authorizing this person to build on this project. So, when the assignee has NO delivery membership here yet,
- * grant them the least-privilege builder role — `associate_builder`, which confers `story.execute` and nothing
- * architectural or review-bearing. This is what lets a freshly materialized gov intern receive build work: the
+ * authorizing this person to build on this project. So, when the assignee cannot build here yet and nothing on
+ * their record forbids it (see SEPARATION OF DUTIES), grant them the least-privilege builder role —
+ * `associate_builder`, which confers `story.execute` and nothing architectural or review-bearing. This is what lets a freshly materialized gov intern receive build work: the
  * gov approve/materialize flow creates their monitored project but never a delivery membership, so without this
  * the engine gate below would always refuse them.
  *
- * SEPARATION OF DUTIES, PRESERVED: provision ONLY when there is no membership row at all for (project, identity).
- * An existing membership — active or revoked, any role — is left untouched, so a client or reviewer is never
- * silently promoted to builder, and a deliberately revoked builder is never silently reinstated by assigning them
- * a story. In those cases the engine gate below still decides and still fails closed. Idempotent: if the member
- * already exists it is a no-op, and a concurrent-create race is swallowed (the gate reads whichever row won).
+ * SEPARATION OF DUTIES: every membership row the assignee holds on this project is read before anything is granted.
+ *   - no rows at all: granted;
+ *   - only ACTIVE internal rows that do not build (a qa_reviewer, say): a builder row is added BESIDE them, and the
+ *     existing rows are left exactly as they are. That person can then both build and review on this project;
+ *   - a building role already held: nothing to do;
+ *   - ANY revoked row (any role), ANY client-side role, or a role this registry does not know: NOT granted. Taking
+ *     someone off a project, or making them the client, is a decision an assignment must not undo.
+ * A refusal here returns quietly and writes nothing; on the assign path the engine gate below then fails closed.
+ * Idempotent: a concurrent-create race is swallowed (the gate reads whichever row won).
  *
  * THE GRANT IS VERIFIED, NOT ASSUMED. This used to `catch {}` the create unconditionally, on the stated
  * assumption that the only way it could fail was a concurrent-insert race. Any other failure — a constraint, a
@@ -121,15 +136,11 @@ export async function ensureAssigneeCanBuild(
       context: { deliveryProjectId, assigneeIdentityId, grantedByIdentityId },
     }));
   }
-  // Look for an existing BUILDER membership only. This used to return on ANY membership, so an assignee who already
-  // held a non-building role on the project (a qa_reviewer, say: the admin who approved the bid) was handed the
-  // contract with no builder role. They could not hand in story evidence, and the contract dropped out of the admin
-  // nav. Seen on the Orem assessment bid (delivery project 7f60da20), 2026-12-14. A non-building row is left exactly
-  // as it is and a builder row is added beside it (the unique index is per role). A REVOKED builder row still
-  // matches here, so revoked membership is still not reinstated.
-  const builderWhere = { ...where, delivery_role: BUILDING_ROLES };
-  const existing = await DeliveryProjectMember.findOne({ where: builderWhere });
-  if (existing) return; // never alter an existing membership — the engine gate decides
+  // This used to stop on ANY membership, so an assignee who already held a non-building role (the admin who approved
+  // the bid is a qa_reviewer) was handed the contract with no builder role: they could not hand in story evidence, and
+  // the contract dropped out of the admin nav. Seen on delivery project 7f60da20, 2026-12-14.
+  const held = await DeliveryProjectMember.findAll({ where });
+  if (!mayGrantBuilder(held)) return;
   try {
     await DeliveryProjectMember.create({
       ...where,
@@ -137,9 +148,9 @@ export async function ensureAssigneeCanBuild(
       granted_by_identity_id: grantedBy,
     });
   } catch (err: any) {
-    // Race: a concurrent assign inserted the membership between our findOne and create (the unique index
+    // Race: a concurrent assign inserted the membership between our read and create (the unique index
     // rejected ours). Benign ONLY if the row is now there — the gate reads whichever row won.
-    const raced = await DeliveryProjectMember.findOne({ where: builderWhere });
+    const raced = await DeliveryProjectMember.findOne({ where: { ...where, delivery_role: BUILDING_ROLES } });
     if (raced) return;
     const errorClass = err?.name ?? err?.constructor?.name ?? 'Error';
     console.error(JSON.stringify({
@@ -193,10 +204,9 @@ export async function assignBuildStory(input: AssignBuildStoryInput): Promise<As
   if (!deliveryProjectId || !storyId || !canonicalReqId) throw new AssignmentError('Missing story/project identifiers.', 'bad_input');
   if (!assigneeIdentityId) throw new AssignmentError('An assignee is required.', 'no_assignee');
 
-  // The admin's assign is the authorization: grant the assignee the least-privilege builder role here if they
-  // have no membership yet, so the engine gate below can recognise them. Provisions ONLY a brand-new membership;
-  // it never alters an existing one (see ensureAssigneeCanBuild), so the gate still fails closed on anyone it
-  // cannot provision (an existing client/reviewer, or a revoked builder).
+  // The admin's assign is the authorization: grant the assignee the least-privilege builder role here if they cannot
+  // build yet, so the engine gate below can recognise them. It never changes an existing row, and it grants nothing to
+  // a client or to anyone with a revoked row (see ensureAssigneeCanBuild), so the gate still fails closed on them.
   await ensureAssigneeCanBuild(deliveryProjectId, assigneeIdentityId, assignedByIdentityId);
 
   // THE RAIL: the assignee must be a builder on this project (story.execute). Fails closed on a non-member,
