@@ -9,14 +9,18 @@
  * A fact is used on a bid when ANY of these is true:
  *   1. it was answered on this bid (whatever its tag)
  *   2. it carries no subject, or 'general' (nobody said it belongs to one kind of work)
- *   3. it describes the company itself: registrations, certifications, socioeconomic status, financials, who signs
+ *   3. it describes the company itself: registrations, certifications, socioeconomic status, financials, who signs.
+ *      A label that names the buyer, a contact or a holder ("The City's Authorized Representative") never counts.
  *   4. its subject is 'security' or the bid's own subject, and it is not a solicitation fact (a contact, a due date)
  * Pricing is deliberately NOT on the company-wide list: a price belongs to the bid it was quoted on.
- * References use the existing filterReferencesBySubject, which is default-open.
+ * A reference is used when it is untagged, 'general', or tagged with the bid's own subject. filterReferencesBySubject
+ * lets every reference through when the subject is 'general', so a bid with no readable subject is handled here.
  *
  * FAILURE: if the bid's name or its answers cannot be read, the failure is logged with an error_class and the subject
- * rule still applies. That direction is safe: a dropped fact is asked again, a leaked one goes to a buyer.
- * NOT HANDLED: an untagged fact about one bid still passes (rule 2), and two bids on the same subject share facts.
+ * rule still applies with subject 'general', which keeps only untagged rows and company facts. That direction is safe: a
+ * dropped fact is asked again, a leaked one goes to a buyer.
+ * NOT HANDLED: an untagged fact about one bid still passes (rule 2), and answerQuestionToLibrary saves answers untagged;
+ * two bids on the same subject share facts; key personnel and tenant-wide source documents are not filtered by bid.
  */
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../../config/database';
@@ -27,6 +31,8 @@ import { approvedFactRows, approvedReferences, type ApprovedFactRow } from './go
 /** Needs whose answer is about the company, so it is equally true on every bid. */
 const COMPANY_WIDE_GROUPS = new Set(['registrations', 'reps_certs', 'socioeconomic', 'financials', 'quality_certs']);
 const COMPANY_SIGNER = /authorized (representative|signatory|signer|official)/i;
+/** A label about the buyer or a person at the buyer, however much the rest of it sounds like a company fact. */
+const ABOUT_THE_BUYER = /\b(city|county|contact|holder|users?)\b/i;
 
 /** What was answered on one bid: the library rows it points at, and "key + value" for answers saved without a pointer. */
 export interface AnsweredHere { factIds: Set<string>; keyValues: Set<string> }
@@ -39,7 +45,7 @@ export function factBelongsToBid(fact: ApprovedFactRow, subject: string, answere
   const tag = (fact.subject ?? '').trim();
   if (!tag || tag === 'general') return true;
   const group = canonicalizeNeed({ ask: fact.key }).groupSlug;
-  if (COMPANY_WIDE_GROUPS.has(group) || COMPANY_SIGNER.test(fact.key)) return true;
+  if (!ABOUT_THE_BUYER.test(fact.key) && (COMPANY_WIDE_GROUPS.has(group) || COMPANY_SIGNER.test(fact.key))) return true;
   return group !== 'solicitation' && (tag === 'security' || tag === subject);
 }
 
@@ -95,5 +101,6 @@ export async function groundingFactsForBid(tenantId: string, deliveryProjectId: 
 /** Approved references this bid may cite. */
 export async function referencesForBid(tenantId: string, deliveryProjectId: string): Promise<Awaited<ReturnType<typeof approvedReferences>>> {
   const [references, subject] = await Promise.all([approvedReferences(tenantId), bidSubject(deliveryProjectId)]);
-  return filterReferencesBySubject(references, subject);
+  if (subject !== 'general') return filterReferencesBySubject(references, subject);
+  return references.filter((r) => { const tag = (r.subject ?? '').trim(); return !tag || tag === 'general'; });
 }

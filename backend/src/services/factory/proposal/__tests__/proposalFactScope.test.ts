@@ -35,6 +35,11 @@ describe('factBelongsToBid', () => {
     ['The Exact Address For The Introductory Letter', 'asset_mgmt'],
     ['The Number Of Buildings And Facilities To Be Covered', 'asset_mgmt'],
     ['Proposed Pricing Total', 'asset_mgmt'],
+    ["The City's Authorized Representative", 'asset_mgmt'],
+    ['Vendor Registration Contact Email', 'asset_mgmt'],
+    ['Bond Amount Required By The City', 'asset_mgmt'],
+    ['Certificate Of Insurance Holder Name And Address', 'asset_mgmt'],
+    ['Number Of Certified Users', 'asset_mgmt'],
     ['Point Of Contact', 'software'], // same subject, but a contact always belongs to the bid that asked
   ])('drops another bid\'s answer: %s (%s)', (key, subject) => {
     expect(factBelongsToBid(fact(key, subject), 'software', none)).toBe(false);
@@ -97,6 +102,19 @@ describe('referencesForBid', () => {
     db(OREM);
     approvedReferences.mockResolvedValue([{ client: 'A', subject: 'asset_mgmt' }, { client: 'B', subject: null }, { client: 'C', subject: 'software' }]);
     expect((await referencesForBid('t', 'orem')).map((r) => r.client)).toEqual(['B', 'C']);
+  });
+});
+
+describe('referencesForBid with no readable subject', () => {
+  const refs = [{ client: 'A', subject: 'asset_mgmt' }, { client: 'B', subject: null }, { client: 'D', subject: 'general' }];
+
+  it.each([
+    ['the name lookup fails', new TypeError('down')],
+    ['the name gives no subject', 'City of Somewhere RFP 2026-14'],
+    ['the project has no name', null],
+  ])('refuses a reference tagged for other work when %s', async (_why, name) => {
+    db(name); approvedReferences.mockResolvedValue(refs);
+    expect((await referencesForBid('t', 'orem')).map((r) => r.client)).toEqual(['B', 'D']);
   });
 });
 
