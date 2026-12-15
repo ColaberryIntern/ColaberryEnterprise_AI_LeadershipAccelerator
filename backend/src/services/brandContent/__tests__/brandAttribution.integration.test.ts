@@ -46,6 +46,7 @@ describeIfDb('Lead attribution (requires DATABASE_URL)', () => {
     await (await import('../../../db/ensureMultiTenantSchema')).ensureMultiTenantSchema();
     await (await import('../../../db/ensureMarketingTrackingSchema')).ensureMarketingTrackingSchema();
     await (await import('../../../db/ensureContentOsSchema')).ensureContentOsSchema();
+    await (await import('../../../db/ensurePublishingSchema')).ensurePublishingSchema();
     await (await import('../../../db/ensureBrandGovernanceSchema')).ensureBrandGovernanceSchema();
     await (await import('../../../db/ensureBrandContentSchema')).ensureBrandContentSchema();
     attribution = await import('../contentAttribution');
@@ -94,8 +95,20 @@ describeIfDb('Lead attribution (requires DATABASE_URL)', () => {
     expect(mine?.tracked).toEqual({ source: 'direct_or_unknown', label: 'direct or unknown', first: null, last: null });
   });
 
-  it('the newest published video query runs', async () => {
+  it('the watch link is the newest video still live: not a picture post, not one taken down', async () => {
     const { latestVideoUrl } = await import('../landingPage');
     expect(await latestVideoUrl(brandId)).toBeNull();
+    const publish = async (name: string, mime: string, at: string, removed: string | null = null): Promise<void> => {
+      const [item] = await rows<{ id: string }>(`INSERT INTO content_items (tenant_id, brand_id, title) VALUES (:tenantId, :brandId, :name) RETURNING id`, { tenantId, brandId, name });
+      const [media] = await rows<{ id: string }>(`INSERT INTO media_assets (tenant_id, brand_id, storage_key, mime_type) VALUES (:tenantId, :brandId, :name, :mime) RETURNING id`, { tenantId, brandId, name, mime });
+      await rows(`INSERT INTO content_item_media (content_item_id, media_asset_id) VALUES (:i, :m)`, { i: item.id, m: media.id });
+      await rows(`INSERT INTO external_publications (tenant_id, brand_id, content_item_id, provider, external_id, permalink, published_at, removed_at)
+        VALUES (:tenantId, :brandId, :i, 'linkedin', :name, :url, :at, :removed)`, { tenantId, brandId, i: item.id, name, url: `https://www.linkedin.com/feed/update/${name}/`, at, removed });
+    };
+    await publish('old-video', 'video/mp4', '2027-01-10T12:00:00Z');
+    await publish('new-video', 'video/mp4', '2027-01-12T12:00:00Z');
+    await publish('picture', 'image/png', '2027-01-14T12:00:00Z');
+    await publish('gone-video', 'video/mp4', '2027-01-15T12:00:00Z', '2027-01-16T12:00:00Z');
+    expect(await latestVideoUrl(brandId)).toBe('https://www.linkedin.com/feed/update/new-video/');
   });
 });
