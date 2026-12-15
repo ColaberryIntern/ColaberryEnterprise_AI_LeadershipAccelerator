@@ -11,7 +11,7 @@ import { handleListToolRequestDecisions } from '../../controllers/toolRequestDec
 import { loadMyDomains, resolveOwnerIdentityIds } from '../../services/agentDomain/agentDomainProvisionedReader';
 import { listCandidates } from '../../services/agentDomain/candidateService';
 import { resolveRecordedHumans } from '../../services/agentDomain/recordedHumans';
-import { foldReadySteps, loadStories, myRepos, storyPrompt } from '../../services/board/boardStories';
+import { foldReadySteps, loadStories, storyPrompt } from '../../services/board/boardStories';
 import { buildWorkTabs, commandCenterLink, gateOnRepo, type CapabilityLike, type ProjectRepo } from '../../services/board/workTabs';
 import { ToolRequestPayloadSchema } from '../../schemas/agentToolRequestSchema';
 import { sendValidated } from '../campusRoutes';
@@ -66,19 +66,20 @@ router.get('/api/board/builder', requireBuilder, async (req, res) => {
   try {
     const email = req.board!.email;
     const rows = await loadMyDomains(sequelize, email, await resolveOwnerIdentityIds(sequelize, email));
-    const [stories, cands, repos, caps, ccUrls, projectRepos] = await Promise.all([
+    const [stories, cands, caps, ccUrls, projectRepos] = await Promise.all([
       loadStories(rows.map((r) => String(r.student_project_id))),
       listCandidates(rows.map((r) => String(r.domain_key))),
-      myRepos(email),
       capabilitiesOrNone(rows.map((r) => String(r.domain_key))),
       commandCentersOrNone(rows.map((r) => String(r.student_project_id))),
       projectReposOrUnknown(rows.map((r) => String(r.student_project_id))),
     ]);
-    // IC1.4: the prompt names the builder's repo; IC1.5: the L0 getting-ready steps of a capability show as one row.
+    // IC1.4: the prompt names the project's repo; IC1.5: the L0 getting-ready steps of a capability show as one row.
     const domains = rows.map((r) => {
       const key = String(r.domain_key), list = stories.get(String(r.student_project_id)) ?? [];
       const repo: ProjectRepo = projectRepos === 'unknown' ? 'unknown' : projectRepos.get(String(r.student_project_id)) ?? 'none';
-      const own = typeof repo === 'object' ? [repo] : repos; // the prompt names the project's own repo when it has one
+      // Only the project's OWN repo is ever named. The builder's other repos are never a fallback: an unlinked project used
+      // to send Claude to an unrelated one (board request d62e4cbe, 2026-12-15).
+      const own = typeof repo === 'object' ? [repo] : repo === 'none' ? [] : undefined;
       const workTabs = gateOnRepo(buildWorkTabs(key, list, caps.filter((c) => c.domainKey === key), own, (s) => storyPrompt(s, { program: 'agent', projectLabel: key, repos: own })), repo);
       const s000 = workTabs.find((t) => t.kind === 'story000');
       return {
