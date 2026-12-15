@@ -21,9 +21,12 @@ document under "PF0.1 re-verification" rather than silently edited:
 
 1. Watch-beat save origins are **three**, not two. The audit's "two" came from a
    truncated grep; the P0 ticket's original claim was right.
-2. CB System's Basecamp behavior is **not** in `backend/src/routes/admin/cbSystemRoutes.ts`.
-   It is in `backend/src/services/curriculum/daraCbSystemBasecampClient.ts` and
-   `daraBasecampGatewayService.ts`.
+2. CB System's Basecamp behavior is **not** in `backend/src/routes/admin/cbSystemRoutes.ts`,
+   and it is **not** in `daraCbSystemBasecampClient.ts` / `daraBasecampGatewayService.ts`
+   either, which was PF0.1's own first answer and also wrong. It is in `scripts/ops-engine/`,
+   with the to-do close path going through `scripts/lib/bcCloseGate.js`. Three wrong guesses
+   in one row: the lesson recorded in the document is that a search matching a *name* is not
+   evidence the *behavior* is there.
 
 Treat the document as the current state, not as a historical record: when a later ticket
 finds drift, add a dated verdict row rather than rewriting an earlier one.
