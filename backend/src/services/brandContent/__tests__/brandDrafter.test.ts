@@ -147,6 +147,16 @@ describe('drafting a planned slot', () => {
     expect(w.retired).toEqual(['link-1']);
   });
 
+  it('an offer draft whose save throws archives the link too, and the save\'s own error is what is reported', async () => {
+    const w = world([slot('s1', { pillar: 'proof_offer' })], [good()]);
+    const d = w.deps();
+    d.store = { ...d.store, save: async () => { throw new RangeError('connection lost'); } };
+    expect((await runBrandDrafter(d)).failed).toEqual([expect.objectContaining({ error_class: 'RangeError' })]);
+    expect(w.retired).toEqual(['link-1']);
+    d.links.retire = async () => { throw new Error('also down'); };
+    expect((await runBrandDrafter(d)).failed).toEqual([expect.objectContaining({ error_class: 'RangeError' })]);
+  });
+
   it('a number not in the source is caught: it becomes a [check: ...] placeholder and the check records why', async () => {
     const body = 'We rebuilt the intake review. The review used to take 5 days and now takes 2 days. Now the agent drafts and a person approves.';
     const reply = JSON.stringify({ title: 't', body, hashtags: [], sources: [{ sentence: 'The review used to take 5 days and now takes 2 days.', source_line: 'The review used to take 5 days.' }] });

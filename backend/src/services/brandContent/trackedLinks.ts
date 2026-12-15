@@ -92,7 +92,7 @@ export async function mintTrackedLink(input: MintInput, store: LinkStore = seque
     }
     // Lost a race: either another mint made this link (found on the next pass) or the short code was taken.
   }
-  throw new TrackedLinkError(`No short code was free for this link after ${CREATE_ATTEMPTS} attempts.`);
+  throw new TrackedLinkError(`No unused short code was found for this link after ${CREATE_ATTEMPTS} attempts.`);
 }
 
 async function reuse(row: LinkRow, destination: string, input: MintInput, store: LinkStore): Promise<MintedLink> {

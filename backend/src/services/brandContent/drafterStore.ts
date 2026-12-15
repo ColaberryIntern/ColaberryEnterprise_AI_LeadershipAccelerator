@@ -92,7 +92,7 @@ export const sequelizeDrafterStore: DrafterStore = {
   async finish(itemId, trackedLinkId) {
     await generateItemVariants(itemId, ['linkedin_member']);
     // tracked_link_id only, never link_url: the publisher adds link_url to any post whose text lacks it (postText.ts), so
-    // a link Ali removed while editing would go out anyway. What he approves is exactly what posts.
+    // a link Ali removed while editing would go out anyway. approveSlot holds the rest: what it shows is what posts.
     if (trackedLinkId) await ContentVariant.update({ tracked_link_id: trackedLinkId }, { where: { content_item_id: itemId, provider: 'linkedin_member' } });
     const v = await validateItem(itemId);
     return { ok: v.ok };

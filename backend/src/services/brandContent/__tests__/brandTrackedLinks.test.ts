@@ -128,6 +128,10 @@ describe('link placement', () => {
     expect(findLinks(`See ${URL1}. Or www.colaberry.ai, colaberry.ai/pilot and enterprise.colaberry.ai!`)).toEqual([URL1, 'www.colaberry.ai', 'colaberry.ai/pilot', 'enterprise.colaberry.ai']);
     expect(findLinks('Node.js and/or monday.com, e.g. 3.5 hours, v1.2/3, mail me@sub.example.com. $1.50/day')).toEqual([]);
     expect(findLinks(null)).toEqual([]);
+    // One-letter domains, and a dash typed straight before the link.
+    expect(findLinks('x.com/ali t.co/abc, a.co/d/1 -https://colaberry.com')).toEqual(['x.com/ali', 't.co/abc', 'a.co/d/1', 'https://colaberry.com']);
+    expect(findLinks('Built with Node.js/Express, Vue.js/Nuxt and ASP.NET/C#.')).toEqual([]);
+    expect(findLinks('docs.js.org/x and asp.net/learn')).toEqual(['docs.js.org/x', 'asp.net/learn']);
   });
 
   it('a post that is not an offer fails with any link', () => {

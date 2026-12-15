@@ -2,12 +2,14 @@ import { ContentItem, ContentPlanSlot } from '../../models';
 import { schedule, sendForApproval, saveDraft } from '../content/composerActionService';
 import { decideApproval } from '../content/contentApprovalService';
 import { updateItemDraft } from '../content/composerEdits';
+import { setItemText } from '../content/composerService';
 import { WorkflowError, type Actor } from '../content/contentWorkflowService';
 import { centralDateKey } from '../centralDate';
 import { listItemMedia, type ItemMediaView } from '../media/mediaAssetService';
 import { addDays, isoWeekday } from './zonedTime';
 import { pastCutoff } from './missedSlot';
 import { findLinks, linkPlacementRefusal, type LinkOverride } from './linkPlacement';
+import { postedTextRefusal } from './postedText';
 
 /**
  * The approval queue (BE2.1, BCE-19, BCE-22): the brand's week of slots and the four things the
@@ -16,10 +18,14 @@ import { findLinks, linkPlacementRefusal, type LinkOverride } from './linkPlacem
  *
  * Every write goes through the existing content workflow, never around it:
  *   approve     -> (send for approval if the post is a draft) -> decideApproval -> schedule at the slot time
- *   edit        -> updateItemDraft (recordEdit: an approved or scheduled post goes back to draft, jobs cancelled)
+ *   edit        -> setItemText (recordEdit: an approved or scheduled post goes back to draft, jobs cancelled); sets every
+ *                  network's copy too, so the text saved is the text that posts
  *   reschedule  -> updateItemDraft({ scheduled_for }) and the slot's time; an approved or queued post is
  *                  unscheduled first (jobs cancelled, back to draft), so it is approved again at the new time
  *   skip        -> unschedule through updateItemDraft (or withdraw a pending review), then free the slot
+ *
+ * WHAT IS SHOWN IS WHAT POSTS (BE7.1). The page shows the post's text; the publisher sends each network's own copy.
+ * Approving is refused (409 TextMismatch) when they differ, and nothing is written: the approver saves the text he wants.
  *
  * LINKS (BE7.1, BCE-25). A post whose link breaks the placement rule is refused (409 LinkPlacement) before anything is
  * written. Approving it with allowLink records who allowed which links, and the rest of the workflow then accepts them.
@@ -148,6 +154,8 @@ export async function approveSlot(brandId: string, slotId: string, seenRevision:
   if (when.getTime() <= now.getTime()) throw new WorkflowError('This slot\'s time has passed. Reschedule it first.', 409, 'SlotPassed');
   if (pastCutoff(when, now)) throw new WorkflowError('Approvals close 30 minutes before the post. Reschedule it to post it.', 409, 'ApprovalCutoff');
 
+  const mismatch = await postedTextRefusal(item.id, item.canonical_body);
+  if (mismatch) throw new WorkflowError(mismatch, 409, 'TextMismatch');
   await settleLinks(item, actor, now, opts.allowLink === true);
 
   if (item.status === 'draft' || item.status === 'changes_requested') await sendForApproval(item.id, actor);
@@ -161,7 +169,7 @@ export async function editSlot(brandId: string, slotId: string, seenRevision: nu
   const { slot, item: found } = await loadSlot(brandId, slotId);
   const item = requireItem(found);
   assertRevision(item, seenRevision);
-  const { invalidation } = await updateItemDraft(item.id, { canonical_body: body }, actor);
+  const { invalidation } = await setItemText(item.id, body, actor);
   return { slot: await syncSlot(slot, item.id), invalidated: invalidation.invalidated, composer_url: `/admin/marketing/composer/${item.id}` };
 }
 

@@ -163,7 +163,7 @@ export async function draftSlot(program: ProgramView, slot: DraftableSlot, d: Dr
   const ctaTexts = Object.values(ctas).map((c) => c?.text ?? '').filter((t) => t.trim());
   const framing = video ? { fields: draft.framing ?? {}, cta_texts: ctaTexts, check: checkFraming(body, draft.framing ?? null, ctaTexts) } : null;
 
-  const res = await d.store.save({
+  const saving = d.store.save({
     id: itemId, tenant_id: program.tenant_id, brand_id: program.brand_id, slot_id: slot.id, idea_id: slot.idea_item_id, title: draft.title, body,
     content_type: CONTENT_TYPE[slot.format] ?? 'text', destination_url: link?.destination ?? cta?.destination ?? null,
     metadata: {
@@ -177,6 +177,16 @@ export async function draftSlot(program: ProgramView, slot: DraftableSlot, d: Dr
       },
     },
   });
+  let res: Awaited<typeof saving>;
+  try {
+    res = await saving;
+  } catch (err) {
+    // The post was not saved, so nothing can use its link. A failed retire is logged; the save's own error is what is thrown.
+    if (link) {
+      await d.links.retire(link.id).catch((e: unknown) => log('error', 'brand_offer_link_retire_failed', { link_id: link.id, message: String((e as Error)?.message ?? '').slice(0, 200) }, 'TrackedLinkError'));
+    }
+    throw err;
+  }
   if (!res.saved) {
     if (link) await d.links.retire(link.id);
     return { outcome: 'skipped', reason: res.reason };

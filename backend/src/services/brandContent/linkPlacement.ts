@@ -12,17 +12,20 @@
  * WHAT COUNTS AS A LINK: anything with http(s)://, www., a domain followed by a path (colaberry.ai/x), or a bare domain
  * of three or more parts (enterprise.colaberry.ai). LinkedIn makes all of these clickable. NOT HANDLED: a bare two-part
  * domain with no path ("colaberry.ai", "monday.com"), which is as often a product name as a link.
+ * NOT A LINK: a technology name with a slash after it ("Node.js/Express", "ASP.NET/C#").
  *
  * WHICH POSTS: engine drafts (metadata.draft, set by the drafter). Posts written by hand in the composer keep the
  * brand's own link policy (brandGovernance linkPolicy 'offer_only'), which the same override also satisfies.
  */
 
-const LINK = /(?<![@\w.-])(?:https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|(?:[a-z0-9-]{2,}\.)+[a-z]{2,}\/[^\s<>"']+|(?:[a-z0-9-]{2,}\.){2,}[a-z]{2,}(?![\w@]))/gi;
+const LINK = /https?:\/\/[^\s<>"']+|(?<![@\w.-])(?:www\.[^\s<>"']+|(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<>"']+|(?:[a-z0-9-]{2,}\.){2,}[a-z]{2,}(?![\w@]))/gi;
+/** No .js or .ts domain exists, so "Vue.js/Nuxt" is a pair of names. .net does exist, so only the known pairs are named. */
+const TECH_NAME = /^(?:[a-z0-9-]+\.(?:js|ts)\/|asp\.net\/(?:c#|core|mvc|blazor)(?![\w/-]))/i;
 const TRAILING = /[.,;:!?)\]}'"]+$/;
 
 /** Every link in the text, in order, without the punctuation that follows it. */
 export function findLinks(text: string | null | undefined): string[] {
-  return [...(text ?? '').matchAll(LINK)].map((m) => m[0].replace(TRAILING, '')).filter(Boolean);
+  return [...(text ?? '').matchAll(LINK)].map((m) => m[0].replace(TRAILING, '')).filter((l) => l && !TECH_NAME.test(l));
 }
 
 export interface LinkOverride { links: string[]; by: string | null; email: string | null; at: string; revision: number }

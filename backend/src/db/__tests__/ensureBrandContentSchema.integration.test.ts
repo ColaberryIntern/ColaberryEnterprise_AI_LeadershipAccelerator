@@ -48,6 +48,7 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
   beforeAll(async () => {
     ({ sequelize } = await import('../../config/database'));
     const { ensureMultiTenantSchema } = await import('../ensureMultiTenantSchema');
+    const { ensureMarketingTrackingSchema } = await import('../ensureMarketingTrackingSchema');
     const { ensureContentOsSchema } = await import('../ensureContentOsSchema');
     const { ensureBrandGovernanceSchema } = await import('../ensureBrandGovernanceSchema');
     ({ ensureBrandContentSchema } = await import('../ensureBrandContentSchema'));
@@ -55,8 +56,9 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     ({ ENGINE_BRAND } = await import('../../services/brandContent/brandContentSeedPlan'));
     ({ sequelizeSeedRepo: repo } = await import('../../seeds/seedBrandContentEngine'));
 
-    // The boot order in server.ts: tenants and brands, content, governance, then this engine.
+    // The boot order in server.ts: tenants and brands, tracked links, content, governance, then this engine.
     await ensureMultiTenantSchema();
+    await ensureMarketingTrackingSchema();
     await ensureContentOsSchema();
     await ensureBrandGovernanceSchema();
 
@@ -125,7 +127,16 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     const brandId = (await runBrandContentSeed(repo, 'dry')).brand.id;
     // BE4.2: a sent evening email points at the brand; undo must clear it, not fail on the foreign key.
     await sequelize.query("INSERT INTO content_approval_digests (brand_id, digest_date, sent_at) VALUES (:brandId, '2026-12-14', NOW())", { replacements: { brandId } });
+    // BE7.1: a minted link nobody clicked goes with the brand.
+    const { mintProfileLink } = await import('../../services/brandContent/trackedLinks');
+    const { BrandDomain } = await import('../../models');
+    const { brandLandingUrl } = await import('../../services/brandContent/trackedLinks');
+    const [other] = (await sequelize.query("SELECT id FROM brands WHERE slug = 'bystander-brand'"))[0];
+    await BrandDomain.create({ tenant_id: tenantId, brand_id: other.id, hostname: new URL(brandLandingUrl()).hostname, purpose: 'web' } as never);
+    (await import('../../services/journeyLinkRewriter')).__resetLinkableHostnameCache();
+    await mintProfileLink({ tenantId, brandId });
     const report = await runBrandContentSeed(repo, 'undo');
+    expect(report.removed).toMatchObject({ tracked_links: 1 });
     expect(report.brand.action).toBe('removed');
     expect(report.removed).toMatchObject({ content_approval_digests: 1 });
     expect(report.otherBrands.unchanged).toBe(true);

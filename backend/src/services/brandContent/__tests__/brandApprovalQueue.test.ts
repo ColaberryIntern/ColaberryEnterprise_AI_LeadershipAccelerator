@@ -142,6 +142,7 @@ describe('BE2.1 approve', () => {
       await models.BrandGovernanceRule.create({ tenant_id: 't-1', brand_id: brandId, version: 1, rules: { ...buildSeedPlan().rules, version: 1 } });
       const p = await post();
       await models.ContentItem.update({ canonical_body: body, metadata }, { where: { id: p } });
+      await models.ContentVariant.update({ body }, { where: { content_item_id: p } }); // as the drafter leaves it: same text
       return { p, s: await slot(MON_AM, p) };
     }
 

@@ -95,6 +95,32 @@ export async function generateItemVariants(
   });
 }
 
+/**
+ * Replace the post's text everywhere: the canonical and EVERY variant, edited ones included, in one recorded edit (BE7.1).
+ * For a screen that shows one text and posts that text (the brand approval queue). Saving there is the person's own
+ * choice of copy, so it replaces an earlier variant edit; regeneration still never does. A link attached to a variant
+ * is dropped when the new text does not contain it, because the publisher would append it (postText.ts).
+ */
+export async function setItemText(itemId: string, body: string, actor: Actor): Promise<RecordedEdit<ContentItem>> {
+  const item = await loadItem(itemId, true);
+  return withEditRecorded(itemId, actor, 'all', async () => {
+    await item.update({ canonical_body: body });
+    const { rows } = await loadVariants(itemId, body);
+    for (const row of rows) {
+      const current = rowToVariant(row, body);
+      if (!current) continue;
+      const next = revertToGenerated(current, body);
+      await row.update({
+        body: next.text,
+        is_manually_edited: false,
+        ...(row.link_url && !next.text.includes(row.link_url) ? { link_url: null } : {}),
+        metadata: { ...(row.metadata ?? {}), canonicalFingerprint: next.canonicalFingerprint, stale: false },
+      });
+    }
+    return item;
+  });
+}
+
 export async function editItemVariant(
   itemId: string,
   provider: ProviderKey,
