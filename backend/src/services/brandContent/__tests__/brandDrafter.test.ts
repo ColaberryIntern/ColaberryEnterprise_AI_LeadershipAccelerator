@@ -147,6 +147,17 @@ describe('drafting a planned slot', () => {
     expect(w.retired).toEqual(['link-1']);
   });
 
+  it('a link that cannot be archived does not stop the other slots', async () => {
+    const w = world([slot('s1', { pillar: 'proof_offer' }), slot('s2')], [good()]);
+    const d = w.deps();
+    const { save } = d.store;
+    d.store = { ...d.store, save: async (x) => (x.slot_id === 's1' ? { saved: false, reason: 'slot_taken' } : save(x)) };
+    d.links.retire = async () => { throw new Error('database down'); };
+    const res = await runBrandDrafter(d);
+    expect(res.failed).toEqual([]);
+    expect(res.reports[0]).toMatchObject({ skipped: 1, drafted: 1 });
+  });
+
   it('an offer draft whose save throws archives the link too, and the save\'s own error is what is reported', async () => {
     const w = world([slot('s1', { pillar: 'proof_offer' })], [good()]);
     const d = w.deps();

@@ -131,6 +131,9 @@ describe('link placement', () => {
     // One-letter domains, and a dash typed straight before the link.
     expect(findLinks('x.com/ali t.co/abc, a.co/d/1 -https://colaberry.com')).toEqual(['x.com/ali', 't.co/abc', 'a.co/d/1', 'https://colaberry.com']);
     expect(findLinks('Built with Node.js/Express, Vue.js/Nuxt and ASP.NET/C#.')).toEqual([]);
+    expect(findLinks('colaberry.ai?x=1 colaberry.ai:443/x colaberry.ai#pilot')).toEqual(['colaberry.ai?x=1', 'colaberry.ai:443/x', 'colaberry.ai#pilot']);
+    expect(findLinks('It works.Right?) Edit config.prod.json and report.final.pdf.')).toEqual([]);
+    expect(findLinks('enterprise.colaberry.ai/report.pdf')).toEqual(['enterprise.colaberry.ai/report.pdf']);
     expect(findLinks('docs.js.org/x and asp.net/learn')).toEqual(['docs.js.org/x', 'asp.net/learn']);
   });
 
@@ -146,6 +149,12 @@ describe('link placement', () => {
     expect(linkPlacementRefusal(`Book it.\n${URL1}\n${URL1}`, offerMeta)).toMatch(/has 2/);
     expect(linkPlacementRefusal('Book it.\nhttps://colaberry.ai/pilot', offerMeta)).toContain(`its own tracked link, ${URL1}`);
     expect(linkPlacementRefusal('Book it.', offerMeta)).toBeNull(); // Ali may take the link out
+  });
+
+  it('an accented hashtag may follow the link; words may not', () => {
+    const meta = { hasOffer: true, draft: {} };
+    expect(linkPlacementRefusal('Text\n\nhttps://a.example.com/r/1\n#café #IA', meta)).toBeNull();
+    expect(linkPlacementRefusal('Text https://a.example.com/r/1 café', meta)).toMatch(/goes at the end/);
   });
 
   it('the override allows exactly the links it names', () => {

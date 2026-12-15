@@ -9,23 +9,25 @@
  * Pure: no I/O, no imports. A leaf on purpose, like crossPostRule.ts: services/content calls it at validation and at
  * approval, and services/brandContent already imports services/content.
  *
- * WHAT COUNTS AS A LINK: anything with http(s)://, www., a domain followed by a path (colaberry.ai/x), or a bare domain
+ * WHAT COUNTS AS A LINK: anything with http(s)://, www., a domain followed by a path, a query or an anchor (colaberry.ai/x, colaberry.ai?x=1), or a bare domain
  * of three or more parts (enterprise.colaberry.ai). LinkedIn makes all of these clickable. NOT HANDLED: a bare two-part
  * domain with no path ("colaberry.ai", "monday.com"), which is as often a product name as a link.
- * NOT A LINK: a technology name with a slash after it ("Node.js/Express", "ASP.NET/C#").
+ * NOT A LINK: a technology name with a slash after it ("Node.js/Express", "ASP.NET/C#"), or a file name ("config.prod.json").
  *
  * WHICH POSTS: engine drafts (metadata.draft, set by the drafter). Posts written by hand in the composer keep the
  * brand's own link policy (brandGovernance linkPolicy 'offer_only'), which the same override also satisfies.
  */
 
-const LINK = /https?:\/\/[^\s<>"']+|(?<![@\w.-])(?:www\.[^\s<>"']+|(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s<>"']+|(?:[a-z0-9-]{2,}\.){2,}[a-z]{2,}(?![\w@]))/gi;
+const LINK = /https?:\/\/[^\s<>"']+|(?<![@\w.-])(?:www\.[^\s<>"']+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/|[?#](?=\w))[^\s<>"']+|(?:[a-z0-9-]{2,}\.){2,}[a-z]{2,}(?![\w@]))/gi;
 /** No .js or .ts domain exists, so "Vue.js/Nuxt" is a pair of names. .net does exist, so only the known pairs are named. */
 const TECH_NAME = /^(?:[a-z0-9-]+\.(?:js|ts)\/|asp\.net\/(?:c#|core|mvc|blazor)(?![\w/-]))/i;
 const TRAILING = /[.,;:!?)\]}'"]+$/;
+/** Whole match only: "site.example.com/report.pdf" is still a link. */
+const FILE_NAME = /^[\w.-]+\.(?:json|pdf|csv|xlsx|docx|pptx|png|jpg|html|txt|ya?ml)$/i;
 
 /** Every link in the text, in order, without the punctuation that follows it. */
 export function findLinks(text: string | null | undefined): string[] {
-  return [...(text ?? '').matchAll(LINK)].map((m) => m[0].replace(TRAILING, '')).filter((l) => l && !TECH_NAME.test(l));
+  return [...(text ?? '').matchAll(LINK)].map((m) => m[0].replace(TRAILING, '')).filter((l) => l && !TECH_NAME.test(l) && !FILE_NAME.test(l));
 }
 
 export interface LinkOverride { links: string[]; by: string | null; email: string | null; at: string; revision: number }
@@ -47,7 +49,7 @@ export function linkOverrideCovers(body: string | null | undefined, metadata: un
 /** Only whitespace, closing punctuation and hashtags may follow the link. */
 function atEnd(body: string, link: string): boolean {
   const after = body.slice(body.lastIndexOf(link) + link.length);
-  return after.replace(/#[\w-]+/g, '').replace(/[\s.,;:!?)\]}'"]+/g, '') === '';
+  return after.replace(/#[\p{L}\p{N}_-]+/gu, '').replace(/[\s.,;:!?)\]}'"]+/g, '') === '';
 }
 
 /** Why an engine draft's links cannot be approved, or null when they can. */

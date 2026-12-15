@@ -181,14 +181,11 @@ export async function draftSlot(program: ProgramView, slot: DraftableSlot, d: Dr
   try {
     res = await saving;
   } catch (err) {
-    // The post was not saved, so nothing can use its link. A failed retire is logged; the save's own error is what is thrown.
-    if (link) {
-      await d.links.retire(link.id).catch((e: unknown) => log('error', 'brand_offer_link_retire_failed', { link_id: link.id, message: String((e as Error)?.message ?? '').slice(0, 200) }, 'TrackedLinkError'));
-    }
+    await retireUnused(link, d, log);
     throw err;
   }
   if (!res.saved) {
-    if (link) await d.links.retire(link.id);
+    await retireUnused(link, d, log);
     return { outcome: 'skipped', reason: res.reason };
   }
   // The draft is committed; the variant and validation are follow-ups. A failure here is logged, not thrown,
@@ -201,6 +198,16 @@ export async function draftSlot(program: ProgramView, slot: DraftableSlot, d: Dr
   }
   if (framing && !framing.check.ok) log('warn', 'brand_draft_framing_incomplete', { slot_id: slot.id, item_id: res.item_id, missing: framing.check.missing, next_steps: framing.check.next_steps });
   return { outcome: 'drafted', item_id: res.item_id, placeholders: placeholders.length, unsupported: check.problems.length, valid: valid && (framing?.check.ok ?? true) };
+}
+
+/** The post was not saved, so nothing can use its link. A failed archive is logged: it must not stop the brand's other slots. */
+async function retireUnused(link: MintedLink | null, d: DrafterDeps, log: Logger): Promise<void> {
+  if (!link) return;
+  try {
+    await d.links.retire(link.id);
+  } catch (err) {
+    log('error', 'brand_offer_link_retire_failed', { link_id: link.id, message: String((err as Error)?.message ?? '').slice(0, 200) }, 'TrackedLinkError');
+  }
 }
 
 export type Logger = (level: 'info' | 'warn' | 'error', event: string, context: Record<string, unknown>, errorClass?: string) => void;
