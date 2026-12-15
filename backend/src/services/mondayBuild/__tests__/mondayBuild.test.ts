@@ -128,3 +128,37 @@ describe('POST /api/v1/monday-build/signup', () => {
     expect(buildExplorerWelcomeHtml(mail)).toContain('you signed up for a Colaberry Open House');
   });
 });
+
+describe('the lead of an account that has none', () => {
+  const body = { name: 'Dana', email: 'Dana@Example.com', phone: '(512) 555-0142', page_url: '/monday-build' } as never;
+  const push = jest.fn(async () => undefined);
+  const Lead = { findOne: jest.fn(), findOrCreate: jest.fn() };
+  const ensure = () => {
+    let run!: (b: never) => Promise<number | null>;
+    jest.isolateModules(() => {
+      jest.doMock('../../enrollmentService', () => ({ createExplorerEnrollment: jest.fn(), pushLeadToGhl: push }));
+      jest.doMock('../../../models', () => ({ Lead }));
+      jest.doMock('../../leads/explorerSourceAttribution', () => ({ resolveDoorSourceId: async () => ({ sourceId: 'src-1' }) }));
+      run = jest.requireActual<typeof import('../mondayBuildSignup')>('../mondayBuildSignup').defaultMondayDeps.ensureLead as never;
+    });
+    return run(body);
+  };
+  beforeEach(() => { push.mockClear(); Lead.findOne.mockReset(); Lead.findOrCreate.mockReset(); });
+
+  it('is made as a Monday lead with its campaign, and sent to the CRM once', async () => {
+    Lead.findOne.mockResolvedValue(null);
+    Lead.findOrCreate.mockResolvedValue([{ id: 91 }, true]);
+    expect(await ensure()).toBe(91);
+    expect(Lead.findOrCreate.mock.calls[0][0]).toMatchObject({ where: { email: 'dana@example.com' }, defaults: { source: 'monday_build', form_type: 'monday_build', utm_source: 'monday_build', source_id: 'src-1' } });
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it('is left alone when there is one, or when another request just made it', async () => {
+    Lead.findOne.mockResolvedValue({ id: 12 });
+    expect(await ensure()).toBe(12);
+    Lead.findOne.mockResolvedValue(null);
+    Lead.findOrCreate.mockResolvedValue([{ id: 13 }, false]);
+    expect(await ensure()).toBe(13);
+    expect(push).not.toHaveBeenCalled();
+  });
+});

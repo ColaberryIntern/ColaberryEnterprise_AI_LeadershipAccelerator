@@ -19,9 +19,9 @@ import { recountCohortSeats } from './cohortSeatCounter';
 // top-level import pulls settingsService -> SystemSetting -> config/database and
 // constructs Sequelize at module load, which breaks any consumer that does not
 // have a DATABASE_URL - including this service's own unit tests.
-async function pushLeadToGhl(lead: unknown): Promise<void> {
+export async function pushLeadToGhl(lead: unknown): Promise<void> {
   const { syncNewLeadToGhl } = await import('./ghlService');
-  // Called from exactly one place, `createExplorerEnrollment`, so every contact
+  // Called from `createExplorerEnrollment` and the Monday build door, so every contact
   // this pushes is an Explorer sign-up and carries the tag that keeps Cora's
   // outbound dialer off them. See `leads/explorerSignupTag.ts`.
   await syncNewLeadToGhl(lead as never, EXPLORER_SIGNUP_TAGS);

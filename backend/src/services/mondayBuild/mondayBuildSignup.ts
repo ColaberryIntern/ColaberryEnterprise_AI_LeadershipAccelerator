@@ -3,7 +3,7 @@ import { requiredPhone } from '../../schemas/phone';
 import { noteLeadContentSoon, type NoteInput } from '../brandContent/contentAttribution';
 import { captureSignupConsent, SIGNUP_CONSENT_TEXT } from '../consent/captureSignupConsent';
 import { capturePhoneConsent } from '../consent/capturePhoneConsent';
-import { createExplorerEnrollment } from '../enrollmentService';
+import { createExplorerEnrollment, pushLeadToGhl } from '../enrollmentService';
 import { OPEN_HOUSE_DOOR_SOURCE_SLUG } from '../leads/doorSlugs';
 import { signupDoor } from '../leads/signupDoor';
 import { greetInBackground, instantAccessFor, type InstantAccess } from '../openHouse/instantAccess';
@@ -67,13 +67,16 @@ export const defaultMondayDeps: MondayDeps = {
     const { leadSource } = signupDoor('monday_build');
     const email = body.email.toLowerCase();
     const found = await Lead.findOne({ where: { email }, attributes: ['id'] });
-    const lead = found ?? (await Lead.findOrCreate({
+    const [lead, made] = found ? [found, false] : await Lead.findOrCreate({
       where: { email },
       defaults: {
         name: body.name, email, phone: body.phone, source: leadSource, form_type: leadSource, status: 'new',
         source_id: (await resolveDoorSourceId(OPEN_HOUSE_DOOR_SOURCE_SLUG)).sourceId, page_url: body.page_url?.slice(0, 500),
+        utm_source: body.utm_source || 'monday_build', utm_medium: body.utm_medium, utm_campaign: body.utm_campaign || 'monday_build',
       } as never,
-    }))[0];
+    });
+    // The same push every other new sign-up gets; a CRM hiccup never costs a person their sign-up.
+    if (made) void pushLeadToGhl(lead).catch((err) => warn('monday_crm_push_failed', '', err));
     return Number((lead as unknown as { id: number }).id) || null;
   },
   note: (input) => noteLeadContentSoon(input),

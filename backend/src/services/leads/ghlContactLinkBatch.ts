@@ -35,7 +35,7 @@
  */
 import { getSettingsByKeys } from '../settingsService';
 import { groupForSource } from './leadSourceGroups';
-import { parseRoutes, ROUTES_SETTING, BRAND_ROUTES_SETTING } from './ghlAccountRouting';
+import { parseRoutes, routeForGroup, ROUTES_SETTING, BRAND_ROUTES_SETTING } from './ghlAccountRouting';
 import { DEFAULT_ACCOUNT, resolveGhlLocationsFor } from '../ghl/ghlCredentials';
 import { brandsForLeads } from '../ghl/brandForLead';
 
@@ -112,7 +112,7 @@ export async function ghlContactUrlsForLeads(
         // A known brand that is not named in the map falls through to the source layer, which is
         // the same convention `parseRoutes` documents for an absent group.
       }
-      return (sourceRoutes as Record<string, string>)[groupForSource(lead.source)] || DEFAULT_ACCOUNT;
+      return routeForGroup(sourceRoutes as Record<string, string>, groupForSource(lead.source)) || DEFAULT_ACCOUNT;
     };
 
     const accounts = new Map<number, string>();

@@ -142,6 +142,20 @@ export function parseRoutes(raw: unknown): Record<string, string> | null {
   return out;
 }
 
+/**
+ * Groups that go where another group goes until the map names them.
+ *
+ * A group that is not in the map uses the default account, the Agent Cory AI dialer. The Monday build is a training door
+ * whose people were `open_house` leads until they got their own name (2026-12-15), and the production map was written before
+ * that. Without this line the new name alone would have moved them into the dialer. Naming `monday_build` in the map wins.
+ */
+const ROUTES_LIKE: Readonly<Record<string, string>> = { monday_build: 'open_house' };
+
+/** The account a source group is routed to, or undefined when nothing routes it. */
+export function routeForGroup(routes: Readonly<Record<string, string>>, group: string): string | undefined {
+  return routes[group] ?? (Object.hasOwn(ROUTES_LIKE, group) ? routes[ROUTES_LIKE[group]] : undefined);
+}
+
 /** Turn a resolved account name into a ready-or-withheld outcome. */
 async function outcomeForAccount(accountKey: string, routedBy: RoutedBy): Promise<GhlRouteOutcome> {
   const credential = await resolveGhlCredential(accountKey);
@@ -176,7 +190,7 @@ export async function resolveGhlAccountForSource(
   // this fail open.
   if (routes === null) return { status: 'routes_unreadable', settingKey: ROUTES_SETTING };
 
-  const routed = routes[group];
+  const routed = routeForGroup(routes, group);
   return outcomeForAccount(routed || DEFAULT_ACCOUNT, routed ? 'source_group' : 'default');
 }
 
