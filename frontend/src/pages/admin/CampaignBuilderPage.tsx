@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../utils/api';
 import { PageHeader, StatCard, StatusBadge, SectionCard } from '../../components/admin/shell';
 import { TrustSignal } from '../../components/admin/shell/trust';
+import ProspectSourceNotice, { unavailableMessage } from '../../components/campaign/ProspectSourceNotice';
 
 interface ICPProfileInput {
   name: string;
@@ -31,6 +32,7 @@ interface ApolloPreview {
   people: any[];
   total: number;
   loading: boolean;
+  sourceMessage?: string | null;
 }
 
 const EMPTY_ICP: ICPProfileInput = {
@@ -336,7 +338,7 @@ export default function CampaignBuilderPage() {
       setApolloPreviews((prev) =>
         prev.map((p) =>
           p.profileIndex === profileIdx
-            ? { ...p, people: res.data.people || [], total: res.data.total || 0, loading: false }
+            ? { ...p, people: res.data.people || [], total: res.data.total || 0, loading: false, sourceMessage: unavailableMessage(res.data) }
             : p,
         ),
       );
@@ -538,9 +540,13 @@ export default function CampaignBuilderPage() {
 
                     {preview && !preview.loading && (
                       <>
-                        <div className="text-muted small mb-2">
-                          {preview.total.toLocaleString()} total matches found
-                        </div>
+                        {preview.sourceMessage ? (
+                          <ProspectSourceNotice message={preview.sourceMessage} />
+                        ) : (
+                          <div className="text-muted small mb-2">
+                            {preview.total.toLocaleString()} total matches found
+                          </div>
+                        )}
                         {preview.people.length > 0 && (
                           <div className="table-responsive">
                             <table className="table table-sm table-hover mb-0">

@@ -1,6 +1,8 @@
 import { Op } from 'sequelize';
 import { ICPProfile, Campaign, CampaignLead } from '../models';
-import { ApolloSearchParams, searchPeople, importApolloResults } from './apolloService';
+import { importApolloResults } from './apolloService';
+import { searchApolloFromProfileBulk, searchApolloFromProfileBulkWithStatus } from './icpApolloSearch';
+import { pickSourceStatus, type ProspectSourceStatus } from './prospectSourceStatus';
 import { getInsights, getTargetingRecommendations } from './icpInsightService';
 import { enrollLeadsInCampaign } from './campaignService';
 import {
@@ -9,6 +11,14 @@ import {
   type CombinedLeadScore,
   type IntelligenceSummary,
 } from './leadScoringEngine';
+
+// The searches live in icpApolloSearch; re-exported so existing imports keep working.
+export {
+  buildApolloFilters,
+  searchApolloFromProfile,
+  searchApolloFromProfileBulk,
+  searchApolloFromProfileBulkWithStatus,
+} from './icpApolloSearch';
 
 // ── CRUD ────────────────────────────────────────────────────────────────
 
@@ -79,102 +89,6 @@ export async function listICPProfiles(campaignId?: string) {
   });
 }
 
-// ── Apollo Filter Mapping ───────────────────────────────────────────────
-
-export function buildApolloFilters(profile: ICPProfile): ApolloSearchParams {
-  const filters: ApolloSearchParams = {};
-
-  if (profile.person_titles?.length) {
-    filters.q_person_title = profile.person_titles;
-  }
-
-  if (profile.person_seniorities?.length) {
-    filters.person_seniorities = profile.person_seniorities;
-  }
-
-  if (profile.industries?.length) {
-    filters.q_organization_industries = profile.industries;
-  }
-
-  if (profile.company_size_min != null || profile.company_size_max != null) {
-    const min = profile.company_size_min || 1;
-    const max = profile.company_size_max || 10000;
-    filters.organization_num_employees_ranges = [`${min},${max}`];
-  }
-
-  if (profile.person_locations?.length) {
-    filters.person_locations = profile.person_locations;
-  }
-
-  // NOTE: q_keywords is intentionally NOT sent to Apollo — it drastically reduces
-  // results (e.g. 19,043 → 2). The other filters (titles, seniorities, industries,
-  // company size, locations) provide sufficient targeting. Keywords are retained in
-  // the ICP profile for AI personalization of outreach messages.
-
-  // Merge any raw apollo_filters passthrough
-  if (profile.apollo_filters && Object.keys(profile.apollo_filters).length) {
-    Object.assign(filters, profile.apollo_filters);
-  }
-
-  return filters;
-}
-
-// ── Search Apollo from Profile ──────────────────────────────────────────
-
-export async function searchApolloFromProfile(
-  profileId: string,
-  page = 1,
-  perPage = 25,
-) {
-  const profile = await getICPProfile(profileId);
-  const filters = buildApolloFilters(profile);
-
-  return searchPeople({
-    ...filters,
-    page,
-    per_page: perPage,
-  });
-}
-
-/**
- * Paginated search — collects up to maxLeads results across multiple pages.
- */
-export async function searchApolloFromProfileBulk(
-  profileId: string,
-  maxLeads = 100,
-  extraFilters?: { has_direct_phone?: boolean },
-) {
-  const profile = await getICPProfile(profileId);
-  const filters = buildApolloFilters(profile);
-  const perPage = Math.min(maxLeads, 100); // Apollo max per page
-
-  let allPeople: any[] = [];
-  let currentPage = 1;
-
-  while (allPeople.length < maxLeads) {
-    const result = await searchPeople({
-      ...filters,
-      ...extraFilters,
-      page: currentPage,
-      per_page: perPage,
-    });
-
-    allPeople = allPeople.concat(result.people);
-
-    // No more results
-    if (result.people.length < perPage || allPeople.length >= result.total) {
-      break;
-    }
-
-    currentPage++;
-
-    // Safety: max 30 pages (3000 results for cold scoring pools)
-    if (currentPage > 30) break;
-  }
-
-  return allPeople.slice(0, maxLeads);
-}
-
 // ── Import from Profile ─────────────────────────────────────────────────
 
 export async function importLeadsFromProfile(
@@ -191,7 +105,7 @@ export async function searchAndEnrollFromProfile(
   profileId: string,
   campaignId: string,
   maxLeads = 100,
-): Promise<{
+): Promise<ProspectSourceStatus & {
   imported: number;
   duplicates: number;
   enrolled: number;
@@ -208,9 +122,13 @@ export async function searchAndEnrollFromProfile(
     console.log(`[ICP] Cold scoring: fetching pool of ${poolSize} for top ${maxLeads}`);
 
     // Only fetch leads with direct phone numbers for cold outbound (voice campaigns)
-    const people = await searchApolloFromProfileBulk(profileId, poolSize, { has_direct_phone: true });
+    const search = await searchApolloFromProfileBulkWithStatus(profileId, poolSize, { has_direct_phone: true });
+    const { people } = search;
     if (people.length === 0) {
-      return { imported: 0, duplicates: 0, enrolled: 0, errors: 0, leads: [], intelligence_summary: undefined };
+      return {
+        ...pickSourceStatus(search),
+        imported: 0, duplicates: 0, enrolled: 0, errors: 0, leads: [], intelligence_summary: undefined,
+      };
     }
 
     // Score each lead with both engines
@@ -273,6 +191,7 @@ export async function searchAndEnrollFromProfile(
     const intelligence_summary = buildIntelligenceSummary(topN, importResult.imported);
 
     return {
+      ...pickSourceStatus(search),
       imported: importResult.imported,
       duplicates: importResult.duplicates,
       enrolled,
@@ -283,10 +202,11 @@ export async function searchAndEnrollFromProfile(
   }
 
   // ── All other campaign types: existing flow unchanged ─────────────
-  const people = await searchApolloFromProfileBulk(profileId, maxLeads);
+  const search = await searchApolloFromProfileBulkWithStatus(profileId, maxLeads);
+  const { people } = search;
 
   if (people.length === 0) {
-    return { imported: 0, duplicates: 0, enrolled: 0, errors: 0, leads: [] };
+    return { ...pickSourceStatus(search), imported: 0, duplicates: 0, enrolled: 0, errors: 0, leads: [] };
   }
 
   const importResult = await importApolloResults(people, {
@@ -310,6 +230,7 @@ export async function searchAndEnrollFromProfile(
   }
 
   return {
+    ...pickSourceStatus(search),
     imported: importResult.imported,
     duplicates: importResult.duplicates,
     enrolled,
@@ -717,7 +638,7 @@ export async function scorePreviewFromProfile(
   profileId: string,
   campaignId: string,
   maxResults = 25,
-): Promise<{
+): Promise<ProspectSourceStatus & {
   results: Array<{
     name: string;
     title: string;
@@ -738,10 +659,12 @@ export async function scorePreviewFromProfile(
   const icpIndustries = (profile as any).industries || [];
 
   // Fetch a preview sample from Apollo
-  const people = await searchApolloFromProfileBulk(profileId, Math.min(maxResults * 3, 300));
+  const search = await searchApolloFromProfileBulkWithStatus(profileId, Math.min(maxResults * 3, 300));
+  const { people } = search;
 
   if (people.length === 0) {
     return {
+      ...pickSourceStatus(search),
       results: [],
       pool_total: 0,
       summary: buildIntelligenceSummary([], 0),
@@ -758,6 +681,7 @@ export async function scorePreviewFromProfile(
   const summary = buildIntelligenceSummary(scored, topResults.length);
 
   return {
+    ...pickSourceStatus(search),
     results: topResults.map((s) => ({
       name: s.person.name || `${s.person.first_name} ${s.person.last_name}`.trim(),
       title: s.person.title || '',

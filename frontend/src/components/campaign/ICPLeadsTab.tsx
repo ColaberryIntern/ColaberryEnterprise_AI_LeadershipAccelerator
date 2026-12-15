@@ -1,7 +1,15 @@
 import { useState, useEffect } from 'react';
 import api from '../../utils/api';
+import ProspectSourceNotice, { unavailableMessage } from './ProspectSourceNotice';
 
 // ── Types ──────────────────────────────────────────────────────────────
+
+interface ImportResult {
+  imported: number;
+  duplicates: number;
+  enrolled: number;
+  sourceMessage?: string | null;
+}
 
 interface ICPRecommendation {
   type: 'add' | 'remove' | 'adjust';
@@ -445,7 +453,7 @@ function ProfileCard({
   importing: boolean;
   maxLeads: number;
   setMaxLeads: (n: number) => void;
-  importResult: { imported: number; duplicates: number; enrolled: number } | null;
+  importResult: ImportResult | null;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -661,6 +669,7 @@ function ProfileCard({
 
       {importResult && (
         <div className="alert alert-info py-1 px-2 mt-2 mb-0 small">
+          {importResult.sourceMessage && <strong>{importResult.sourceMessage}. </strong>}
           Imported {importResult.imported} new leads, {importResult.duplicates} duplicates skipped, {importResult.enrolled} enrolled in campaign
         </div>
       )}
@@ -689,12 +698,13 @@ export default function ICPLeadsTab({ campaignId, campaignType, headers, onRefre
   const [searchingProfile, setSearchingProfile] = useState<string | null>(null);
   const [apolloResults, setApolloResults] = useState<ApolloResult[]>([]);
   const [apolloTotal, setApolloTotal] = useState(0);
+  const [sourceMessage, setSourceMessage] = useState<string | null>(null);
   const [apolloSearching, setApolloSearching] = useState(false);
   const [selectedApollo, setSelectedApollo] = useState<Set<string>>(new Set());
 
   // Import + enroll state
   const [importing, setImporting] = useState(false);
-  const [importResult, setImportResult] = useState<{ imported: number; duplicates: number; enrolled: number } | null>(null);
+  const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [maxLeads, setMaxLeads] = useState(100);
 
   // Lead Intelligence scoring (cold_outbound only)
@@ -875,6 +885,7 @@ export default function ICPLeadsTab({ campaignId, campaignType, headers, onRefre
     setSearchingProfile(profileId);
     setApolloSearching(true);
     setApolloResults([]);
+    setSourceMessage(null);
     setSelectedApollo(new Set());
     setImportResult(null);
     setScorePreview(null);
@@ -883,9 +894,11 @@ export default function ICPLeadsTab({ campaignId, campaignType, headers, onRefre
       const res = await api.post(`/api/admin/icp-profiles/${profileId}/search`, { page: 1, per_page: 25 });
       setApolloResults(res.data.people || []);
       setApolloTotal(res.data.total || 0);
+      const unavailable = unavailableMessage(res.data);
+      setSourceMessage(unavailable);
 
       // For cold outbound campaigns, fetch score preview
-      if (isColdOutbound) {
+      if (isColdOutbound && !unavailable) {
         setScorePreviewLoading(true);
         try {
           const scoreRes = await api.post(`/api/admin/icp-profiles/${profileId}/score-preview`, {
@@ -921,6 +934,7 @@ export default function ICPLeadsTab({ campaignId, campaignType, headers, onRefre
         imported: res.data.imported,
         duplicates: res.data.duplicates,
         enrolled: res.data.enrolled,
+        sourceMessage: unavailableMessage(res.data),
       });
       if (res.data.intelligence_summary) {
         setIntelligenceSummary(res.data.intelligence_summary);
@@ -1155,6 +1169,8 @@ export default function ICPLeadsTab({ campaignId, campaignType, headers, onRefre
                 </div>
                 <span className="ms-2 small text-muted">Searching Apollo...</span>
               </div>
+            ) : sourceMessage ? (
+              <ProspectSourceNotice message={sourceMessage} />
             ) : apolloResults.length === 0 ? (
               <p className="text-muted small mb-0">
                 No results found. Try adjusting the ICP profile targeting criteria.

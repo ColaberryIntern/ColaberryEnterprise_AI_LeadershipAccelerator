@@ -58,7 +58,7 @@ describe('Apollo credit kill switch', () => {
 
     it('searchPeople returns an empty result and makes no network call', async () => {
       const result = await searchPeople({ q_person_title: ['CEO'], per_page: 25, page: 1 });
-      expect(result).toEqual({ people: [], total: 0, page: 1, per_page: 25 });
+      expect(result).toMatchObject({ people: [], total: 0, page: 1, per_page: 25, source_status: 'unavailable' });
       expect(fetchMock).not.toHaveBeenCalled();
     });
 

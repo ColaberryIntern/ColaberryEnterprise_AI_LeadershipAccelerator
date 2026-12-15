@@ -4,7 +4,11 @@ import Lead from '../models/Lead';
 import { syncNewLeadToGhl } from './ghlService';
 import { redactForLogs } from '../utils/piiRedaction';
 import { classifyError } from '../utils/errorClassifier';
-import { claimApolloCall, type ApolloGuardDecision } from './apolloCreditGuard';
+import { claimApolloCall, APOLLO_GUARD_REASONS, type ApolloGuardDecision } from './apolloCreditGuard';
+import {
+  PROSPECT_UNAVAILABLE_REASONS, sourceOk, sourceUnavailable,
+  type ProspectSourceStatus, type ProspectUnavailableReason,
+} from './prospectSourceStatus';
 
 // Lazy import (matches alertDeliveryService.ts's convention): avoids pulling
 // the full Sequelize/model graph into every apolloService import — some
@@ -129,20 +133,32 @@ export interface ApolloPersonResult {
   };
 }
 
-export async function searchPeople(params: ApolloSearchParams): Promise<{
+export interface ApolloSearchResult extends ProspectSourceStatus {
   people: ApolloPersonResult[];
   total: number;
   page: number;
   per_page: number;
-}> {
+}
+
+// Nothing was searched, so say so. The empty list stays for callers that only read `people`.
+function notSearched(params: ApolloSearchParams, reason: ProspectUnavailableReason): ApolloSearchResult {
+  return {
+    people: [], total: 0, page: params.page || 1, per_page: params.per_page || 25,
+    ...sourceUnavailable(reason),
+  };
+}
+
+export async function searchPeople(params: ApolloSearchParams): Promise<ApolloSearchResult> {
   if (apolloDisabled('searchPeople')) {
-    return { people: [], total: 0, page: params.page || 1, per_page: params.per_page || 25 };
+    return notSearched(params, PROSPECT_UNAVAILABLE_REASONS.LIST_IMPORT_OFF);
   }
 
   const claim = await claimApolloCall('searchPeople');
   if (!claim.allowed) {
     logGuardRefusal('searchPeople', claim);
-    return { people: [], total: 0, page: params.page || 1, per_page: params.per_page || 25 };
+    return notSearched(params, claim.reason === APOLLO_GUARD_REASONS.COUNTER_UNAVAILABLE
+      ? PROSPECT_UNAVAILABLE_REASONS.CREDIT_COUNTER
+      : PROSPECT_UNAVAILABLE_REASONS.CREDIT_LIMIT);
   }
 
   const apiKey = env.apolloApiKey;
@@ -210,6 +226,7 @@ export async function searchPeople(params: ApolloSearchParams): Promise<{
     total,
     page: params.page || 1,
     per_page: params.per_page || 25,
+    ...sourceOk(),
   };
 }
 

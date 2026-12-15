@@ -1,7 +1,7 @@
 import { Op } from 'sequelize';
 import { Campaign, ICPProfile, LeadRecommendation } from '../../models';
 import { discoverLeadsForCampaign, bulkApproveRecommendations } from '../leadIntelligenceService';
-import { searchApolloFromProfileBulk } from '../icpProfileService';
+import { searchApolloFromProfileBulkWithStatus } from '../icpProfileService';
 import { importApolloResults } from '../apolloService';
 import { enrollLeadsInCampaign } from '../campaignService';
 import type { AgentAction, AgentExecutionResult } from './types';
@@ -40,16 +40,18 @@ export async function runApolloLeadIntelligenceAgent(
         avg_deal_value: config.avg_deal_value || 25000,
       });
 
+      const unavailable = result.source_status === 'unavailable';
       actions.push({
         campaign_id: campaign.id,
-        action: 'lead_discovery_completed',
-        reason: `Discovered ${result.recommendations_created} leads from ${result.profiles_scanned} ICP profiles (${result.people_evaluated} evaluated)`,
+        action: unavailable ? 'lead_discovery_source_unavailable' : 'lead_discovery_completed',
+        reason: `${unavailable ? `${result.unavailable_message}. Result is unknown, not zero. ` : ''}Discovered ${result.recommendations_created} leads from ${result.profiles_scanned} ICP profiles (${result.people_evaluated} evaluated)`,
         confidence: 1.0,
         before_state: null,
         after_state: {
           recommendations_created: result.recommendations_created,
           profiles_scanned: result.profiles_scanned,
           people_evaluated: result.people_evaluated,
+          source_status: result.source_status,
         },
         result: result.recommendations_created > 0 ? 'success' : 'skipped',
       });
@@ -144,17 +146,19 @@ export async function runWeeklyLeadEnrollmentAgent(
           max_leads_per_profile: config.max_discovery_per_profile || 500,
           min_program_fit_score: minFitScore,
         });
+        const unavailable = discoveryResult.source_status === 'unavailable';
         actions.push({
           campaign_id: campaign.id,
-          action: 'pipeline_replenished',
-          reason: `Pipeline low (${pendingCount} pending). Discovered ${discoveryResult.recommendations_created} new leads from ${discoveryResult.profiles_scanned} profiles.`,
+          action: unavailable ? 'pipeline_replenish_source_unavailable' : 'pipeline_replenished',
+          reason: `Pipeline low (${pendingCount} pending). ${unavailable ? `${discoveryResult.unavailable_message}. Result is unknown, not zero. ` : ''}Discovered ${discoveryResult.recommendations_created} new leads from ${discoveryResult.profiles_scanned} profiles.`,
           confidence: 1.0,
           before_state: { pending_count: pendingCount },
           after_state: {
             recommendations_created: discoveryResult.recommendations_created,
             profiles_scanned: discoveryResult.profiles_scanned,
+            source_status: discoveryResult.source_status,
           },
-          result: 'success',
+          result: unavailable && discoveryResult.recommendations_created === 0 ? 'skipped' : 'success',
         });
       } catch (err: any) {
         errors.push(`Discovery failed: ${err.message}`);
@@ -188,7 +192,9 @@ export async function runWeeklyLeadEnrollmentAgent(
       if (campaign.icpProfiles?.length > 0) {
         try {
           const profile = campaign.icpProfiles[0];
-          const people = await searchApolloFromProfileBulk(profile.id, maxEnrollment);
+          const search = await searchApolloFromProfileBulkWithStatus(profile.id, maxEnrollment);
+          const { people } = search;
+          const unavailable = search.source_status === 'unavailable';
           const importResult = await importApolloResults(people, {
             campaign_id: campaign.id,
             scoring_criteria: {
@@ -210,8 +216,8 @@ export async function runWeeklyLeadEnrollmentAgent(
 
           actions.push({
             campaign_id: campaign.id,
-            action: 'direct_import_completed',
-            reason: `Direct import: ${importResult.imported} new leads imported, ${importResult.duplicates} duplicates skipped, ${enrolled} enrolled in campaign`,
+            action: unavailable ? 'direct_import_source_unavailable' : 'direct_import_completed',
+            reason: `${unavailable ? `${search.unavailable_message}. Result is unknown, not zero. ` : ''}Direct import: ${importResult.imported} new leads imported, ${importResult.duplicates} duplicates skipped, ${enrolled} enrolled in campaign`,
             confidence: 1.0,
             before_state: { searched: people.length },
             after_state: {
@@ -219,6 +225,7 @@ export async function runWeeklyLeadEnrollmentAgent(
               duplicates: importResult.duplicates,
               errors: importResult.errors,
               enrolled,
+              source_status: search.source_status,
             },
             result: importResult.imported > 0 ? 'success' : 'skipped',
           });

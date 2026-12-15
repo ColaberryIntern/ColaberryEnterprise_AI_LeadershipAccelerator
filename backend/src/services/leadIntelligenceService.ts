@@ -1,6 +1,11 @@
 import { Op, fn, col } from 'sequelize';
 import { Campaign, ICPProfile, Lead, LeadRecommendation } from '../models';
-import { searchApolloFromProfileBulk } from './icpProfileService';
+import { searchApolloFromProfileBulkWithStatus } from './icpProfileService';
+import { env } from '../config/env';
+import {
+  PROSPECT_UNAVAILABLE_REASONS, pickSourceStatus, sourceOk, sourceUnavailable,
+  type ProspectSourceStatus,
+} from './prospectSourceStatus';
 import { importApolloResults, getApolloQuota } from './apolloService';
 import { enrollLeadsInCampaign } from './campaignService';
 
@@ -132,7 +137,7 @@ export function generateReasoning(
 export async function discoverLeadsForCampaign(
   campaignId: string,
   config: { max_leads_per_profile?: number; min_program_fit_score?: number; avg_deal_value?: number } = {},
-): Promise<{ recommendations_created: number; profiles_scanned: number; people_evaluated: number }> {
+): Promise<ProspectSourceStatus & { recommendations_created: number; profiles_scanned: number; people_evaluated: number }> {
   const maxPerProfile = config.max_leads_per_profile || 50;
   const minFitScore = config.min_program_fit_score || 40;
   const avgDealValue = config.avg_deal_value || 25000;
@@ -146,22 +151,30 @@ export async function discoverLeadsForCampaign(
   if (campaign.status !== 'active') throw new Error('Campaign is not active');
 
   const profiles: any[] = campaign.icpProfiles || [];
-  if (profiles.length === 0) return { recommendations_created: 0, profiles_scanned: 0, people_evaluated: 0 };
+  if (profiles.length === 0) return { ...sourceOk(), recommendations_created: 0, profiles_scanned: 0, people_evaluated: 0 };
 
   // Check Apollo quota
   const quota = await getApolloQuota();
   if (!quota.available) {
     console.warn(`[LeadIntelligence] Apollo unavailable: ${quota.message}`);
-    return { recommendations_created: 0, profiles_scanned: 0, people_evaluated: 0 };
+    return {
+      ...sourceUnavailable(env.apolloEnabled
+        ? PROSPECT_UNAVAILABLE_REASONS.SOURCE_ERROR
+        : PROSPECT_UNAVAILABLE_REASONS.LIST_IMPORT_OFF),
+      recommendations_created: 0, profiles_scanned: 0, people_evaluated: 0,
+    };
   }
 
+  let sourceStatus: ProspectSourceStatus = sourceOk();
   let totalCreated = 0;
   let totalEvaluated = 0;
 
   for (const profile of profiles) {
     try {
       // Search Apollo using ICP profile filters
-      const people: any[] = await searchApolloFromProfileBulk(profile.id, maxPerProfile);
+      const search = await searchApolloFromProfileBulkWithStatus(profile.id, maxPerProfile);
+      if (search.source_status === 'unavailable') sourceStatus = pickSourceStatus(search);
+      const people: any[] = search.people;
 
       for (const person of people) {
         totalEvaluated++;
@@ -220,6 +233,7 @@ export async function discoverLeadsForCampaign(
   console.log(`[LeadIntelligence] Campaign ${campaign.name}: ${totalCreated} recommendations from ${profiles.length} profiles (${totalEvaluated} evaluated)`);
 
   return {
+    ...sourceStatus,
     recommendations_created: totalCreated,
     profiles_scanned: profiles.length,
     people_evaluated: totalEvaluated,

@@ -3,6 +3,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../components/ui/ToastProvider';
 import { PageHeader, StatCard, StatusBadge, SectionCard } from '../../components/admin/shell';
 import { TrustSignal } from '../../components/admin/shell/trust';
+import ProspectSourceNotice, { unavailableMessage } from '../../components/campaign/ProspectSourceNotice';
 
 interface ApolloResult {
   id: string;
@@ -28,6 +29,7 @@ function AdminApolloPage() {
   const [importing, setImporting] = useState(false);
   const [results, setResults] = useState<ApolloResult[]>([]);
   const [total, setTotal] = useState(0);
+  const [sourceMessage, setSourceMessage] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [importResult, setImportResult] = useState<{ imported: number; duplicates: number; errors: number } | null>(null);
   const [form, setForm] = useState({
@@ -44,23 +46,23 @@ function AdminApolloPage() {
   // Per-page trust signal (Basecamp todo 10027085963) derived from live Apollo search results.
   const trust: TrustSignal = useMemo(() => {
     return {
-      level: 'live',
+      level: sourceMessage ? 'unverified' : 'live',
       source: 'apollo',
       updatedAt: new Date().toISOString(),
-      summary: `${total} prospects matched, ${results.length} shown, ${selectedIds.size} selected.`,
+      summary: sourceMessage ? `${sourceMessage}.` : `${total} prospects matched, ${results.length} shown, ${selectedIds.size} selected.`,
       href: '/admin/trust',
       pillars: [
         {
           name: 'Search',
-          status: 'live',
+          status: sourceMessage ? 'unverified' : 'live',
           evidence: [
-            { label: 'Matches', value: String(total) },
+            { label: 'Matches', value: sourceMessage ? 'Unavailable' : String(total) },
             { label: 'Selected', value: String(selectedIds.size) },
           ],
         },
       ],
     };
-  }, [total, results.length, selectedIds.size]);
+  }, [total, results.length, selectedIds.size, sourceMessage]);
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,6 +86,7 @@ function AdminApolloPage() {
       if (res.ok) {
         setResults(data.people || []);
         setTotal(data.total || 0);
+        setSourceMessage(unavailableMessage(data));
         setSelectedIds(new Set());
       } else {
         showToast(data.error || 'Search failed.', 'error');
@@ -143,7 +146,7 @@ function AdminApolloPage() {
       >
         <div className="row g-3">
           <div className="col-6 col-lg-3">
-            <StatCard label="Matches" value={total} icon="search-line" tone="info" />
+            <StatCard label="Matches" value={sourceMessage ? 'Unavailable' : total} icon="search-line" tone="info" />
           </div>
           <div className="col-6 col-lg-3">
             <StatCard label="Showing" value={results.length} icon="list-check" tone="primary" />
@@ -225,6 +228,12 @@ function AdminApolloPage() {
           </form>
         </SectionCard>
       </div>
+
+      {sourceMessage && (
+        <div className="mb-4">
+          <ProspectSourceNotice message={sourceMessage} />
+        </div>
+      )}
 
       {/* Import Result */}
       {importResult && (
