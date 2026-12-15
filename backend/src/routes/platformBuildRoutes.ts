@@ -7,10 +7,11 @@
  *   POST /api/platform-build/runs/:runId/failure    report that the build could not finish
  *
  * VIEW (signed link, see viewToken.ts; minted by the authenticated portal project read):
- *   GET  /api/platform-view/:token/*                the hosted Command Center and Demo
+ *   GET  /api/platform-view/:token/*                the hosted Command Center, Demo and walkthrough
  *
  * Under `/api/` deliberately: nginx already routes it, so no edge change ships with this.
- * Paths are limited to .html/.css/.js/.json/.md for the same reason (see uploadContract.ts).
+ * Command Center paths are limited to .html/.css/.js/.json/.md for the same reason (see
+ * uploadContract.ts); the walkthrough adds two fixed paths of its own, .mp4 and .vtt.
  */
 import crypto from 'crypto';
 import { Router, Request, Response } from 'express';
@@ -25,6 +26,10 @@ import { verifyViewToken } from '../services/sbp/platformBuild/viewToken';
 import {
   resolveServePath, contentTypeFor, viewHeaders, injectShim, injectDemoLink, STORAGE_SHIM_JS, SHIM_PATH,
 } from '../services/sbp/platformBuild/serveMap';
+import {
+  WALKTHROUGH_VIDEO_PATH, WALKTHROUGH_CAPTIONS_PATH,
+} from '../services/sbp/platformBuild/walkthroughVideo';
+import { walkthroughPlayerHtml } from '../services/sbp/platformBuild/walkthroughPlayer';
 
 const router = Router();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -156,6 +161,93 @@ function send(res: Response, status: number, body: string, type: string, headers
   res.send(body);
 }
 
+/**
+ * Bytes, not text, and ranged. Two things would be wrong with sending a video through `send`:
+ * it would re-encode the buffer as UTF-8 and hand the browser a corrupt file that still arrives
+ * with a 200, and it would refuse byte ranges.
+ *
+ * Ranges are not a nicety here. Safari, on a Mac and on every iPhone and iPad, issues
+ * `Range: bytes=0-1` first and will not play a video from a server that answers 200 to it. Since
+ * the client who opens this is as likely to be on a phone as at a desk, a video route without
+ * range support is a video route that does not work for half the people it is for.
+ *
+ * The whole artifact is already in memory by the time this is called, so a range is a slice. The
+ * cost of that is honest and bounded by the upload ceiling, not by the request.
+ */
+export function parseRange(header: string | undefined, size: number): { start: number; end: number } | 'unsatisfiable' | null {
+  if (!header) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (m[1] === '' && m[2] === '')) return null;
+  let start: number;
+  let end: number;
+  if (m[1] === '') {
+    // "bytes=-500": the LAST 500 bytes, not the first.
+    const len = Number(m[2]);
+    if (len === 0) return 'unsatisfiable';
+    start = Math.max(0, size - len);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= size || start > end) return 'unsatisfiable';
+  return { start, end };
+}
+
+/**
+ * Exported for its tests. `parseRange` alone says what a header means; this says what we
+ * answer, and the status code is the part a player actually reacts to - Safari on Mac and
+ * iOS opens with `Range: bytes=0-1` and will not play a video from a server that replies 200.
+ */
+export function sendVideo(req: Request, res: Response, body: Buffer, type: string, headers: Record<string, string>): void {
+  for (const [k, v] of Object.entries(headers)) res.set(k, v);
+  res.set('Content-Type', type);
+  res.set('Accept-Ranges', 'bytes');
+  const range = parseRange(req.headers.range, body.length);
+  if (range === 'unsatisfiable') {
+    res.status(416);
+    res.set('Content-Range', `bytes */${body.length}`);
+    res.end();
+    return;
+  }
+  if (range) {
+    const slice = body.subarray(range.start, range.end + 1);
+    res.status(206);
+    res.set('Content-Range', `bytes ${range.start}-${range.end}/${body.length}`);
+    res.set('Content-Length', String(slice.length));
+    res.end(slice);
+    return;
+  }
+  res.status(200);
+  res.set('Content-Length', String(body.length));
+  res.end(body);
+}
+
+/**
+ * The company or project name for the walkthrough player's heading, from the plan the Command
+ * Center already reads (cached by `liveProjectFile`, so this costs nothing per view). A failure
+ * costs the heading, never the video: a player titled "Your project" still plays.
+ */
+async function projectTitle(projectId: string): Promise<string> {
+  try {
+    const raw = await liveProjectFile(projectId, '.colaberry/plan.json');
+    const name = raw ? (JSON.parse(raw) as { project_name?: unknown }).project_name : null;
+    return typeof name === 'string' && name.trim() ? name.trim() : 'Your project';
+  } catch {
+    return 'Your project';
+  }
+}
+
+/** The summary, or null when it cannot be read. Used where a missing link beats a 500. */
+async function artifactSummaryOrNull(projectId: string): Promise<Awaited<ReturnType<typeof activeArtifactSummary>> | null> {
+  try {
+    return await activeArtifactSummary(projectId);
+  } catch (err) {
+    log('platform_view_summary_lookup_failed', 'partial', { projectId, message: (err as Error).message }, (err as Error).name);
+    return null;
+  }
+}
+
 /** Whether to offer the demo link. A failed lookup costs the link, never the Command Center. */
 async function hasDemo(projectId: string): Promise<boolean> {
   try {
@@ -214,6 +306,37 @@ async function serveView(req: Request, res: Response, token: string, rest: strin
         const body = pd?.files[PRODUCT_DEMO_UPLOAD_PATH];
         if (body === undefined) break;
         send(res, 200, injectShim(body, `../${SHIM_PATH}`), 'text/html; charset=utf-8', viewHeaders({ html: true }));
+        return;
+      }
+      case 'walkthrough_page': {
+        // Our own template, so it gets a nonce, exactly as the demo engine does. It ships no
+        // script of its own: a video element needs none, and that is the point.
+        const wv = await activeArtifact(projectId, 'walkthrough_video');
+        if (!wv?.files[WALKTHROUGH_VIDEO_PATH]) break;
+        const [title, summary] = await Promise.all([projectTitle(projectId), artifactSummaryOrNull(projectId)]);
+        const nonce = crypto.randomBytes(16).toString('base64');
+        const html = walkthroughPlayerHtml({
+          title,
+          videoHref: 'video.mp4',
+          captionsHref: wv.files[WALKTHROUGH_CAPTIONS_PATH] ? 'captions.vtt' : null,
+          captionsVtt: wv.files[WALKTHROUGH_CAPTIONS_PATH] ?? null,
+          productDemoHref: summary?.product_demo ? '../product-demo/' : null,
+        });
+        send(res, 200, injectShim(html, `../${SHIM_PATH}`), 'text/html; charset=utf-8', viewHeaders({ html: true, nonce }));
+        return;
+      }
+      case 'walkthrough_video': {
+        const wv = await activeArtifact(projectId, 'walkthrough_video');
+        const b64 = wv?.files[WALKTHROUGH_VIDEO_PATH];
+        if (!b64) break;
+        sendVideo(req, res, Buffer.from(b64, 'base64'), contentTypeFor(WALKTHROUGH_VIDEO_PATH), viewHeaders({ html: false }));
+        return;
+      }
+      case 'walkthrough_captions': {
+        const wv = await activeArtifact(projectId, 'walkthrough_video');
+        const vtt = wv?.files[WALKTHROUGH_CAPTIONS_PATH];
+        if (vtt === undefined) break;
+        send(res, 200, vtt, contentTypeFor(WALKTHROUGH_CAPTIONS_PATH), viewHeaders({ html: false }));
         return;
       }
       case 'cc_file': {

@@ -1,5 +1,5 @@
 import { isDev } from '../../config/featureFlags';
-import { isKillSwitchActive } from '../launchSafety';
+import { readAutomatedSendStop } from '../automatedSendStop';
 import { lintAliEmail, normalizeAliEmailText, normalizeAliSubject } from './aliEmailStyle';
 import {
   buildCampaignMessage,
@@ -135,7 +135,8 @@ async function deliverAsAli(
   input: Omit<SendReplyAsAliInput, 'inReplyTo'> & { inReplyTo?: string },
 ): Promise<SendReplyAsAliOutcome> {
   // Before the claim. See the docblock: a claim without a send poisons the key.
-  if (await isKillSwitchActive()) {
+  // Stop guard R4 (stop B): the shared STRICT reader, so an unreadable switch stops the send too.
+  if ((await readAutomatedSendStop('reply_as_ali')).stopped) {
     return { outcome: 'skipped', reason: 'kill_switch_active' };
   }
 

@@ -32,7 +32,8 @@ export async function getPortalStatus(): Promise<PortalStatus> {
 export type DemoState = 'none' | 'waiting' | 'building' | 'ready' | 'unavailable';
 export type PortalStage = 'discover' | 'proposal' | 'build' | 'test' | 'live';
 
-export interface ClientDemo { state: DemoState; message: string; commandCenterUrl: string | null; demoUrl: string | null; linkExpiresAt: string | null }
+/** `videoUrl` (2026-12-14) is the narrated walkthrough; null when this build has none. */
+export interface ClientDemo { state: DemoState; message: string; commandCenterUrl: string | null; demoUrl: string | null; videoUrl: string | null; linkExpiresAt: string | null }
 
 export interface ClientHome {
   company: string | null;

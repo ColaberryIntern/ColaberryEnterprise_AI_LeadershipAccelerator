@@ -73,7 +73,7 @@ jest.mock('../../../../models', () => ({
 jest.mock('../../decision/lifecycleInputs', () => ({ loadLifecycleSourceCounts: (...a: unknown[]) => m.loadCounts(...a) }));
 jest.mock('../../../ledgerService', () => ({ logEvent: (...a: unknown[]) => m.logEvent(...a) }));
 jest.mock('../../../ticketService', () => ({ createTicket: (...a: unknown[]) => m.createTicket(...a) }));
-jest.mock('../../../launchSafety', () => ({ isKillSwitchActive: (...a: unknown[]) => m.killSwitch(...a) }));
+jest.mock('../../../launchSafety', () => { const __m = ({ isKillSwitchActive: (...a: unknown[]) => m.killSwitch(...a) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 // The identity module is REAL (its list is asserted below); only the admin-user lookup is stubbed, and the
 // generic identity seed beneath it is mocked away from the models, as ticketCreatorIdentitySeed.test.ts does.
 jest.mock('../../../agentBlueprint/agentIdentitySeed', () => ({ seedAgentIdentity: jest.fn(), getAgentAdminUserId: jest.fn() }));

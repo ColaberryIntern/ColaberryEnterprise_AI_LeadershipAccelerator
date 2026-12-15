@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ClientLayout, { TRAINING_HOME } from './ClientLayout';
+import DemoPreview from './portal/DemoPreview';
 import { card, h2, muted, pillBtn, sub, inputStyle } from '../portal/company/companyUi';
 import { getOrgClientOverview, OrgClientOverview, ClientStep, inviteMembers } from '../../services/orgApi';
 
@@ -126,9 +127,7 @@ const ClientPage: React.FC = () => {
             <h2 id="cp-demo" style={h2}>Your demo</h2>
             <p style={{ ...muted, marginBottom: ready ? 'var(--space-4)' : 0 }}>{demo.message}</p>
             {ready && demo.demoUrl ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
-                <a href={demo.demoUrl} target="_blank" rel="noopener noreferrer" style={linkBtn}>Open my demo</a>
-              </div>
+              <DemoPreview url={demo.demoUrl} videoUrl={demo.videoUrl} />
             ) : null}
           </section>
 

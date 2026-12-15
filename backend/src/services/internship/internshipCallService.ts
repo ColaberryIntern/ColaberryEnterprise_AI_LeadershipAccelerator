@@ -8,6 +8,8 @@ import { buildInternshipCallPrompt } from './internshipCallPrompt';
 import { openSession, progress, remainingQuestions } from './internshipInterviewService';
 import { transition } from './internshipApplicationService';
 import { emitInternshipEvent } from './internshipAnalytics';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { logAutomatedSendHeld } from '../automatedSendHeldLog';
 
 /**
  * The "Have AI Call Me" path.
@@ -52,7 +54,9 @@ export type CallSkipReason =
   | 'nothing_to_ask'
   | 'cooldown'
   | 'provider_skipped'
-  | 'provider_error';
+  | 'provider_error'
+  /** Stop guard R4: automated calls are stopped (kill switch on or unreadable). No session is opened. */
+  | 'paused';
 
 /**
  * Place the interview call now.
@@ -119,6 +123,14 @@ export async function callNow(params: {
   // still the right answer — an empty prompt is an unscripted agent.
   if (!prompt.trim()) {
     return { placed: false, reason: 'nothing_to_ask', message: 'There is nothing left to ask.' };
+  }
+
+  // Stop guard (R4, X2 A/B): before the session is opened, immediately before the dial.
+  // Nothing is written, so the applicant can ask again (or answer online) after the stop.
+  const stop = await readAutomatedSendStop('internship_interview_call');
+  if (stop.stopped) {
+    logAutomatedSendHeld('internship_interview_call', 'B', stop.cause, { application_id: application.id });
+    return { placed: false, reason: 'paused', message: 'Calls are paused right now. You can answer online instead.' };
   }
 
   const session = await openSession({ applicationId: application.id, channel: 'phone' });

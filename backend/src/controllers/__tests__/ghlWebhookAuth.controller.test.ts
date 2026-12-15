@@ -37,6 +37,7 @@ jest.mock('../../models', () => ({
   FollowUpSequence: {},
 }));
 jest.mock('../../models/ScheduledEmail', () => ({ __esModule: true, default: {} }));
+jest.mock('../../services/automatedSendStop', () => require('../../services/__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 jest.mock('../../services/activityService', () => ({ logActivity: (...a: unknown[]) => logActivity(...a) }));
 jest.mock('../../services/communicationLogService', () => ({
   logCommunication: jest.fn().mockResolvedValue(undefined),
@@ -62,6 +63,7 @@ jest.mock('../../services/growthJourney/replyClassificationHook', () => ({
 import { Lead } from '../../models';
 import { handleGhlSmsReply } from '../ghlWebhookController';
 import { GHL_WEBHOOK_TOKEN_HEADER } from '../../services/ghlWebhookAuth';
+import { stopDouble, CLEAR, ON, UNREADABLE } from '../../services/__tests__/helpers/automatedSendStopDouble';
 
 const SECRET = 'a-token-of-some-length-32-chars!';
 const CONTACT = 'ghl-1';
@@ -165,6 +167,43 @@ describe('a token IS configured', () => {
     await handleGhlSmsReply(req, res);
 
     expect(warnings.join('\n')).not.toContain('webhook_auth_unenforced');
+  });
+});
+
+describe('stop guard R4: the auto-reply stops with the kill switch', () => {
+  afterEach(() => stopDouble.reset());
+
+  it('records the inbound, then composes and sends nothing while the switch is on', async () => {
+    stopDouble.always(ON);
+    (Lead.findOne as jest.Mock).mockResolvedValue(LEAD);
+    const { req, res } = ghlReq('yes please call me');
+    await handleGhlSmsReply(req, res);
+
+    expect(logActivity).toHaveBeenCalled(); // the inbound is still recorded
+    expect(generateMessage).not.toHaveBeenCalled();
+    expect(sendSmsViaGhl).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ held: true, reason: 'kill_switch' }));
+  });
+
+  it('an unreadable switch is a stop too', async () => {
+    stopDouble.always(UNREADABLE);
+    (Lead.findOne as jest.Mock).mockResolvedValue(LEAD);
+    const { req, res } = ghlReq('yes please call me');
+    await handleGhlSmsReply(req, res);
+    expect(sendSmsViaGhl).not.toHaveBeenCalled();
+  });
+
+  it('stop B: a stop that lands while the reply is being composed still sends nothing', async () => {
+    stopDouble.sequence(CLEAR, ON);
+    (Lead.findOne as jest.Mock).mockResolvedValue(LEAD);
+    jest.requireMock('../../services/communicationSafetyService').checkLeadSendable.mockResolvedValueOnce({ sendable: true });
+    (generateMessage as jest.Mock).mockResolvedValueOnce({ body: 'Happy to help, here is the link.' });
+    const { req, res } = ghlReq('yes please call me');
+    await handleGhlSmsReply(req, res);
+    expect(generateMessage).toHaveBeenCalled();
+    expect(sendSmsViaGhl).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ held: true, reason: 'kill_switch' }));
   });
 });
 

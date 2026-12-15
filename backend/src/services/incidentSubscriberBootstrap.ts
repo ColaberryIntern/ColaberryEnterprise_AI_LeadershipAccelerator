@@ -36,7 +36,9 @@ export async function registerCognitiveIncidentSubscriber(): Promise<void> {
       createEmailSubscriber({
         id: 'cognitive-incident-email',
         recipients,
-        send_fn: sendRawEmail,
+        // Release 5: incident mail goes to configured staff. `staff` is exempt only when every
+        // recipient is internal (INTERNAL_EMAIL_DOMAINS); an outside address is held like automated mail.
+        send_fn: (i) => sendRawEmail({ ...i, purpose: 'staff' }),
         subject_prefix: '[Cognitive Incident]',
       })
     );

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { card, h2, muted, pillBtn } from '../../portal/company/companyUi';
 import type { ClientDemo, ClientHome, PortalStage } from '../../../services/clientPortalApi';
 import { fmtAgo, fmtDay, fmtInstant, TEAM_ROLE_LABEL } from './clientPortalFormat';
+import DemoPreview from './DemoPreview';
 
 /**
  * The Home cards (EP1.2), one per question a client asked us by email: what do you need from me and by
@@ -80,9 +81,7 @@ export function DemoCard({ demo }: { demo: ClientDemo }): React.ReactElement {
       <p style={{ ...muted, marginBottom: 'var(--space-4)' }}>{demo.message}</p>
       {/* 2026-12-11: the client sees only their demo; the Command Center stays on the admin page. */}
       {demo.state === 'ready' && demo.demoUrl && (
-        <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-          <a href={demo.demoUrl} target="_blank" rel="noopener noreferrer" style={linkBtn}>Open my demo</a>
-        </div>
+        <DemoPreview url={demo.demoUrl} videoUrl={demo.videoUrl} />
       )}
     </section>
   );

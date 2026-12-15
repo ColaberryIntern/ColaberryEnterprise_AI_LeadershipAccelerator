@@ -120,6 +120,16 @@ export function cleanRepo(url: unknown): { name: string; url: string } | null {
   return m && !/^\.+$/.test(m[2]) ? { name: `${m[1]}/${m[2]}`, url: `https://github.com/${m[1]}/${m[2]}.git` } : null;
 }
 
+/** Each project's own repo (github_connections.project_id: one repo per project), keyed by project id. Throws on a failed read. */
+export async function reposForProjects(projectIds: readonly string[]): Promise<Map<string, { name: string; url: string }>> {
+  const out = new Map<string, { name: string; url: string }>();
+  if (!projectIds.length) return out;
+  const { default: GitHubConnection } = await import('../../models/GitHubConnection');
+  const rows = await GitHubConnection.findAll({ where: { project_id: [...projectIds], repo_url: { [Op.ne]: null as unknown as string } }, attributes: ['project_id', 'repo_url'] });
+  for (const r of rows) { const c = cleanRepo(r.repo_url); if (c && r.project_id) out.set(String(r.project_id), c); }
+  return out;
+}
+
 /** The repos linked to this person's own enrollments. Never anyone else's, and never a token: GitHub checks access itself. */
 export async function reposFor(email: string): Promise<Array<{ name: string; url: string }>> {
   const { default: Enrollment } = await import('../../models/Enrollment');

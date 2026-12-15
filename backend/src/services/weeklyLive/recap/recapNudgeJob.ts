@@ -55,7 +55,7 @@ interface Deps {
 
 async function sendNudge(to: string, subject: string, html: string, text: string): Promise<void> {
   const r = await resolveEmailRecipient(to, subject);
-  await guardedSendMail({ from: RECAP_FROM, to: r.to, subject: r.subject, html, text });
+  await guardedSendMail({ from: RECAP_FROM, to: r.to, subject: r.subject, html, text }, 'staff');
 }
 
 const log = (level: 'info' | 'warn' | 'error', event: string, fields: Record<string, unknown>) =>

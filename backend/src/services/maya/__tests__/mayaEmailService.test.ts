@@ -24,6 +24,10 @@ export {};
 
 jest.mock('../../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('../mayaPromotion', () => ({ resolveMayaMode: jest.fn() }));
+jest.mock('../../automatedSendStop', () =>
+  require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { stopDouble, ON, UNREADABLE } = require('../../__tests__/helpers/automatedSendStopDouble');
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const {
@@ -349,6 +353,34 @@ describe('live sends once and records the outcome truthfully', () => {
 
     expect(res.outcome).toBe('send_failed');
     expect([...h.ledger.values()][0].detail).toBe('send_skipped');
+  });
+
+  it.each([['flag on', ON], ['unreadable', UNREADABLE]])('stop guard R4 stop B (%s): claimed row held with detail kill_switch, no send', async (_l: string, v: unknown) => {
+    stopDouble.always(v);
+    try {
+      const h = harness('live');
+      const res = await sendMayaEmailForPurpose(REQ, h.deps);
+      expect(res).toMatchObject({ outcome: 'held', mode: 'live' });
+      expect(h.send).not.toHaveBeenCalled();
+      const row = [...h.ledger.values()][0];
+      expect(row.deliveredAt).toBeUndefined();
+      expect(row.detail).toBe('kill_switch');
+    } finally {
+      stopDouble.reset();
+    }
+  });
+
+  it('stop guard R4: flag off releases nothing - a held row is already_recorded on replay', async () => {
+    const h = harness('live');
+    stopDouble.always(ON);
+    try {
+      await sendMayaEmailForPurpose(REQ, h.deps);
+    } finally {
+      stopDouble.reset();
+    }
+    const again = await sendMayaEmailForPurpose(REQ, h.deps);
+    expect(again.outcome).toBe('already_recorded');
+    expect(h.send).not.toHaveBeenCalled();
   });
 
   it('does not retry after a failed send', async () => {

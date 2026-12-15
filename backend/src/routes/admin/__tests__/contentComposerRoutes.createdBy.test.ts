@@ -26,7 +26,7 @@ jest.mock('../../../models/ContentItem', () => ({
   CONTENT_ITEM_STATUSES: ['idea', 'draft', 'ready_for_review', 'changes_requested', 'approved', 'scheduled', 'publishing', 'published', 'validation_failed', 'publish_failed', 'partially_published', 'archived'],
 }));
 jest.mock('../../../models/BrandGovernanceRule', () => ({ __esModule: true, default: {} }));
-jest.mock('../../../services/launchSafety', () => ({ isKillSwitchActive: jest.fn(async () => false) }));
+jest.mock('../../../services/launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn(async () => false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../../../modules/tenancy/adminScopeBridge', () => ({
   adminTenantScope: jest.fn(async () => ({ mode: 'migration_open' })),
   scopeAllows: () => true,

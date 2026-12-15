@@ -26,15 +26,32 @@ import './demoPilotTrust.css';
  * what we are building for them"): four slides of a real product demo, the presentation a
  * client opens in their account. From a real build for a commercial HVAC contractor; the
  * slides carry no client name and only sample data, and the caption says so.
+ *
+ * 2026-12-14 (Ali: "update the demo pilot page with the updated Customer Demo"): recaptured.
+ * The four slides here were taken on 2026-12-13, before the product demo learned to name the
+ * asset it is building, say who opens which workspace, and ask the delivery questions nobody
+ * had answered. A stranger was being shown a demo we no longer ship. These four come from the
+ * rebuilt deck and are chosen to answer one question in order: what is it, who opens it, what
+ * does a screen look like, and what runs with no screen at all. The slide whose subject is a
+ * percentage is deliberately not among them - on a public page a number reads as a promise.
  */
 export const SAMPLE_SLIDES: readonly { src: string; alt: string }[] = [
   {
     src: '/images/demo-pilot/sample-product-demo-1.png',
-    alt: 'Product demo slide 1: the title slide of a planned maintenance agreement system, with a sample dispatch board showing a response window approaching. Sample data.',
+    alt: 'Product demo slide 1: the title slide naming a planned maintenance agreement system, saying how many workspaces the team opens and how many jobs run with no screen, with the service workflow from request to approved invoice beside it. Sample data.',
   },
-  { src: '/images/demo-pilot/sample-product-demo-2.png', alt: 'Product demo slide 2 of the same walkthrough. Sample data.' },
-  { src: '/images/demo-pilot/sample-product-demo-3.png', alt: 'Product demo slide 3 of the same walkthrough. Sample data.' },
-  { src: '/images/demo-pilot/sample-product-demo-4.png', alt: 'Product demo slide 4 of the same walkthrough. Sample data.' },
+  {
+    src: '/images/demo-pilot/sample-product-demo-2.png',
+    alt: 'Product demo slide 2: who uses it. A table of six audiences against the workspace each one opens, how work reaches the system, and the decisions still open about devices and access. Sample data.',
+  },
+  {
+    src: '/images/demo-pilot/sample-product-demo-3.png',
+    alt: 'Product demo slide 3: a dispatcher workspace with calls to review and their response windows, above a bar for moving between the six workspaces. Sample data.',
+  },
+  {
+    src: '/images/demo-pilot/sample-product-demo-4.png',
+    alt: 'Product demo slide 4: the two jobs that run with no screen, each drawn as a three-step chain. Sample data.',
+  },
 ];
 
 /** The first slide, kept as the page's lead image (tests assert it renders before the form). */
@@ -85,7 +102,8 @@ export function SampleBuild({ onOpen }: { onOpen?: (which: 'demo') => void }): R
         </div>
         <figcaption>
           <strong>Your demo: the product we&apos;d build for you.</strong> A walkthrough of your finished
-          application, slide by slide, built from your AI interview around the process you describe. You see it
+          application, slide by slide, built from your AI interview around the process you describe. It names what
+          the product is, who on your team opens each workspace, and which jobs run with no screen at all. You see it
           by signing in to your AI project page, and it opens in presentation view. Sample from a real build for a
           commercial HVAC contractor, made from public information. Sample data, not a client&apos;s.
         </figcaption>

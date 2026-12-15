@@ -6,6 +6,8 @@ import { lintRecapSummary, LintViolation } from './recapLint';
 import { loadRecipientPlan } from './recapRecipients';
 import { mintOptOutToken, mintRecapToken } from './recapToken';
 import * as store from './recapStore';
+import { AutomatedSendBlockedError, isAutomatedSendBlocked } from '../../automatedSendStop';
+import { killSwitchBlockCause } from '../../email/emailPurpose';
 
 /**
  * Send the recap (WL1.3). Three modes:
@@ -62,9 +64,15 @@ async function deliver(to: string, subject: string, html: string, text: string, 
   const info = await guardedSendMail({
     from: RECAP_FROM, to: r.to, subject: r.subject, html, text,
     headers: { 'List-Unsubscribe': `<${unsubscribeUrl}>`, 'X-MC-Tags': 'weekly-live-recap' },
-  });
+  }, 'automated');
+  // Release 5 fix B6: a kill-switch stub used to return '' here and the row was marked sent (and the
+  // test copy counted as "test sent", which unlocks the real send). It is a hold, so it throws.
+  const blockCause = killSwitchBlockCause(info);
+  if (blockCause) throw new AutomatedSendBlockedError('weekly_live_recap', blockCause);
   return String(info?.messageId ?? '');
 }
+
+const KILL_SWITCH_MESSAGE = 'Automated sending is stopped (kill switch). Nothing more was sent.';
 
 export interface DryRun { toSend: number; alreadySent: number; skipped: Record<string, number>; checkedIn: number }
 
@@ -81,7 +89,13 @@ export async function sendTest(sessionId: string): Promise<{ to: string }> {
   const ready = await loadReady(sessionId);
   const l = links(sessionId, 'preview', RECAP_TEST_TO.toLowerCase());
   const mail = buildRecapEmail({ summary: ready.summary, firstName: 'Ali', classTitle: ready.session.title, classDate: classDate(ready.session.session_date), recapUrl: l.recapUrl, nextEventUrl: ready.nextEventUrl, unsubscribeUrl: l.unsubscribeUrl });
-  await deliver(RECAP_TEST_TO, `[TEST] ${mail.subject}`, mail.html, mail.text, l.unsubscribeUrl);
+  try {
+    await deliver(RECAP_TEST_TO, `[TEST] ${mail.subject}`, mail.html, mail.text, l.unsubscribeUrl);
+  } catch (e) {
+    // A held test copy is not a test sent: `test_sent_at` stays empty, so the real send stays locked.
+    if (isAutomatedSendBlocked(e)) throw new RecapError(409, 'kill_switch', KILL_SWITCH_MESSAGE);
+    throw e;
+  }
   await store.markTestSent(sessionId);
   return { to: RECAP_TEST_TO };
 }
@@ -133,6 +147,13 @@ export async function sendAll(sessionId: string, sleep: (ms: number) => Promise<
     try {
       messageId = await deliver(r.email, mail.subject, mail.html, mail.text, l.unsubscribeUrl);
     } catch (e) {
+      if (isAutomatedSendBlocked(e)) {
+        // Held, not failed (plan X5): this row ends `skipped`/kill_switch, the run stops here, and
+        // the rows not reached stay queued for a person to send after the stop.
+        await store.holdSend(sessionId, r.emailLower);
+        logSend('held', 'AutomatedSendBlocked', sessionId);
+        throw new RecapError(409, 'kill_switch', KILL_SWITCH_MESSAGE);
+      }
       const errorClass = classifySendError(e);
       await store.finishSend(sessionId, r.emailLower, false, { errorClass });
       logSend('failure', errorClass, sessionId);

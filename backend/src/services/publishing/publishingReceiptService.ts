@@ -4,6 +4,7 @@ import { WorkflowError } from '../content/contentWorkflowService';
 import { assertBrandSlotOpen, assertNotBrandProducer } from '../content/brandSlotGuard';
 import type { PublishingJobState } from './publishingQueueQuery';
 import { reconcileItemStatus } from './publishingWorker';
+import { clearedHoldSnapshot, isJobHeld } from './publishingHold';
 
 /**
  * publishingReceiptService — what a person does to the queue and its receipts.
@@ -77,13 +78,16 @@ export async function retryJob(jobId: string, actor: Actor, now: Date = new Date
   const job = await PublishingJob.findByPk(jobId);
   if (!job) throw new WorkflowError('Job not found', 404, 'NotFound');
   const state = job.state as PublishingJobState;
-  if (state !== 'dead_lettered' && state !== 'failed') {
-    throw new WorkflowError(`Only failed or dead-lettered jobs can be retried; this one is ${state}.`, 409, 'NotRetryable');
+  // A job held by the kill switch (stop-guard X5 marker) is released only here, by a person.
+  const held = isJobHeld(job) && (state === 'pending' || state === 'retrying');
+  if (state !== 'dead_lettered' && state !== 'failed' && !held) {
+    throw new WorkflowError(`Only failed, dead-lettered or kill-switch-held jobs can be retried; this one is ${state}.`, 409, 'NotRetryable');
   }
   // BCE-22 (BE4.5): a brand slot's post cannot be put back in the queue once its slot is missed or inside its cutoff.
   await assertBrandSlotOpen(job.content_item_id, now);
   await assertNotBrandProducer(job.content_item_id, actor.adminId); // BE6.2: a retry re-publishes
   await job.update({
+    policy_snapshot: clearedHoldSnapshot(job.policy_snapshot),
     state: 'pending' as PublishingJobState,
     next_retry_at: null,
     dead_lettered_at: null,

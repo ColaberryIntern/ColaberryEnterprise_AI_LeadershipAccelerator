@@ -17,14 +17,14 @@ import HomeScreen from '../HomeScreen';
 
 const EMPTY = {
   company: 'Northline Glass', stage: 'discover', needed: [], nextMeeting: null,
-  demo: { state: 'none', message: 'Your demo starts after your interview.', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null }, team: [], activity: [],
+  demo: { state: 'none', message: 'Your demo starts after your interview.', commandCenterUrl: null, demoUrl: null, videoUrl: null, linkExpiresAt: null }, team: [], activity: [],
 };
 const FULL = {
   ...EMPTY,
   stage: 'build',
   needed: [{ id: 'r1', title: 'Upload November pay applications', detail: null, ownerName: 'Dana', dueOn: '2026-12-04', status: 'open' }],
   nextMeeting: { id: 'm1', startsAt: '2026-12-03T21:00:00.000Z', endsAt: '2026-12-03T21:30:00.000Z', link: 'https://zoom.example/j/1' },
-  demo: { state: 'ready', message: 'Your demo is ready.', commandCenterUrl: 'https://cc.example', demoUrl: 'https://demo.example', linkExpiresAt: '2026-12-03T03:00:00Z' },
+  demo: { state: 'ready', message: 'Your demo is ready.', commandCenterUrl: 'https://cc.example', demoUrl: 'https://demo.example', videoUrl: 'https://watch.example/walkthrough/', linkExpiresAt: '2026-12-03T03:00:00Z' },
   team: [{ name: 'William', role: 'account_lead' }],
   activity: [{ kind: 'file', title: 'job list (Nov)', at: '2026-12-01T10:00:00.000Z' }],
 };
@@ -58,8 +58,18 @@ describe('EP1.2 HomeScreen', () => {
     expect(q('needed-item')!.textContent).toContain('Upload November pay applications');
     expect(q('needed-item')!.textContent).toContain('Due Fri, Dec 4 · owner: Dana');
     expect(q('card-meeting')!.querySelector('a')!.getAttribute('href')).toBe('https://zoom.example/j/1');
-    const demoLinks = Array.from(q('card-demo')!.querySelectorAll('a')).map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('rel')]);
-    expect(demoLinks).toEqual([['Open my demo', 'https://demo.example', 'noopener noreferrer']]);
+    // 2026-12-14: the picture, then two named doors. The picture's link is hidden from
+    // assistive technology so Open is announced once, by name, not twice.
+    const demoLinks = Array.from(q('card-demo')!.querySelectorAll('a')).map((a) => [a.getAttribute('data-testid'), a.getAttribute('href'), a.getAttribute('rel')]);
+    expect(demoLinks).toEqual([
+      ['demo-preview-picture', 'https://demo.example', 'noopener noreferrer'],
+      ['demo-open', 'https://demo.example', 'noopener noreferrer'],
+      ['demo-watch', 'https://watch.example/walkthrough/', 'noopener noreferrer'],
+    ]);
+    expect(q('demo-preview-picture')!.getAttribute('aria-hidden')).toBe('true');
+    expect(q('demo-watch')!.textContent).toContain('Watch the walkthrough');
+    expect(q('demo-watch')!.querySelector('svg')).not.toBeNull();
+    expect(q('card-demo')!.querySelector('iframe')!.getAttribute('tabindex')).toBe('-1');
     expect(q('card-team')!.textContent).toContain('William');
     expect(q('card-team')!.textContent).toContain('Account lead');
     expect(q('card-activity')!.textContent).toContain('job list (Nov)');

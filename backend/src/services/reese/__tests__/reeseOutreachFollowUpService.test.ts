@@ -31,6 +31,8 @@ jest.mock('../reeseWorkLedgerEvents', () => ({ emitReeseLedgerEvent: jest.fn() }
 // denial is exercised by its own dedicated describe block.
 jest.mock('../../workLedger/agentActionAuthorizationBridge', () => ({ authorizeTicketDispatch: jest.fn() }));
 jest.mock('../reeseGovernedActionLog', () => ({ recordHeldAction: jest.fn(), recordSentAction: jest.fn() }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
+import { stopDouble, CLEAR, ON, UNREADABLE } from '../../__tests__/helpers/automatedSendStopDouble';
 
 import ReeseOutreach from '../../../models/ReeseOutreach';
 import RoomMessage from '../../../models/RoomMessage';
@@ -87,6 +89,7 @@ function makeRow(overrides: Record<string, any> = {}) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  stopDouble.reset();
   mockGetReeseAdminUserId.mockResolvedValue('reese-admin-1');
   mockGetReeseEnrollmentId.mockResolvedValue('reese-enrollment-1');
   mockCommunityRoomFindOne.mockResolvedValue({ id: 'room-1' });
@@ -99,6 +102,52 @@ beforeEach(() => {
   mockAuthorizeTicketDispatch.mockResolvedValue({ decisionId: null, verdict: 'would_allow', reason: 'ok', allowed: true });
   mockRecordHeldAction.mockResolvedValue('written');
   mockRecordSentAction.mockResolvedValue('written');
+});
+
+describe('processDueReeseOutreachFollowUps under the kill switch (stop guard R4)', () => {
+  const stillDue = () => {
+    const row = makeRow();
+    mockReeseOutreachFindAll.mockResolvedValue([row]);
+    mockEvaluateInactivity.mockResolvedValue({ daysSinceActive: 12 });
+    return row;
+  };
+
+  it.each([['on', ON], ['unreadable', UNREADABLE]])('switch %s at stop A: no message generated, no authorization, no DM, row untouched', async (_l, v) => {
+    stopDouble.always(v);
+    const row = stillDue();
+    const result = await processDueReeseOutreachFollowUps(false);
+    expect(result.decisions.map((d) => d.branch)).toEqual(['kill_switch_stopped']);
+    expect(result.followUpSent).toBe(0);
+    expect(mockGenerateMessage).not.toHaveBeenCalled();
+    expect(mockAuthorizeTicketDispatch).not.toHaveBeenCalled();
+    expect(mockInitiateDm).not.toHaveBeenCalled();
+    expect(row.update).not.toHaveBeenCalled();
+  });
+
+  it('switch turned on before stop B: no DM, no attempt counted', async () => {
+    stopDouble.sequence(CLEAR, ON);
+    const row = stillDue();
+    const result = await processDueReeseOutreachFollowUps(false);
+    expect(result.decisions.map((d) => d.branch)).toEqual(['kill_switch_stopped']);
+    expect(mockInitiateDm).not.toHaveBeenCalled();
+    expect(row.update).not.toHaveBeenCalled();
+    expect(mockRecordSentAction).not.toHaveBeenCalled();
+  });
+
+  it('closures still run during a stop (they contact no student)', async () => {
+    stopDouble.always(ON);
+    const row = makeRow();
+    mockReeseOutreachFindAll.mockResolvedValue([row]);
+    mockEvaluateInactivity.mockResolvedValue(null);
+    const result = await processDueReeseOutreachFollowUps(false);
+    expect(result.signalCleared).toBe(1);
+  });
+
+  it('dry-run never reads the stop', async () => {
+    stillDue();
+    await processDueReeseOutreachFollowUps(true);
+    expect(stopDouble.calls).toEqual([]);
+  });
 });
 
 describe('processDueReeseOutreachFollowUps — branch: signal cleared', () => {

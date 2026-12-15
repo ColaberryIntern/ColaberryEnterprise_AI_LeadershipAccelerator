@@ -6,6 +6,8 @@ import { logCommunication } from '../../communicationLogService';
 import { logAgentActivity } from '../../aiEventService';
 import { evaluateSend } from '../../communicationSafetyService';
 import type { AgentExecutionResult, AgentAction } from '../types';
+import { readAutomatedSendStop } from '../../automatedSendStop';
+import { logAutomatedSendHeld } from '../../automatedSendHeldLog';
 
 const AGENT_NAME = 'AdmissionsSMSAgent';
 
@@ -47,6 +49,25 @@ export async function runAdmissionsSMSAgent(
     const ghlContactId = (lead as any)?.ghl_contact_id;
     if (!ghlContactId) {
       errors.push('Lead has no GHL contact ID — cannot send SMS');
+      return buildResult(actions, errors, startTime);
+    }
+
+    // Stop guard (X2, A and B at one point: nothing changes state between here and the
+    // send). Skipped, never failed; no comm log; not re-sent after the stop.
+    const stop = await readAutomatedSendStop('admissions_sms');
+    if (stop.stopped) {
+      logAutomatedSendHeld('admissions_sms', 'B', stop.cause, { lead_id: memory.lead_id });
+      actions.push({
+        campaign_id: '',
+        action: 'sms_blocked',
+        reason: `Send stopped by the kill switch (${stop.cause})`,
+        confidence: 1.0,
+        before_state: { sms_type },
+        after_state: { blocked: true, reason: 'kill_switch' },
+        result: 'skipped',
+        entity_type: 'visitor',
+        entity_id: visitor_id,
+      });
       return buildResult(actions, errors, startTime);
     }
 

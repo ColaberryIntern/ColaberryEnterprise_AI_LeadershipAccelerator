@@ -184,7 +184,7 @@ is any admin's**, because silencing her during an incident must never wait on on
 | Narrow a capability | any admin | the same section |
 | Confirm a capability record so a tool can be granted | Ali | the capability ladder |
 | Approve a tool grant | Ali, and never the proposer | `/admin/tool-requests` |
-| Throw the kill switch | any admin | the existing War Room control |
+| Throw the kill switch | a **full** admin: an `admin` or `super_admin` login with no management role, or the management role `owner` or the broad `admin` (route guards `requireAdmin` + `requireFullAdmin`) | `POST /api/admin/system/kill-switch` with the header `Content-Type: application/json` and the body `{"activate": true, "reason": "<why>"}`; steps in `docs/voice-studio/RUNBOOK.md`. War Room is a separate control: it runs some checks more often for 10 minutes and is not a stop |
 
 "Her workspace" is `/admin/agents/<her id>`. These were two standalone pages, `/admin/maya` and
 `/admin/outbound-approvals`, for a few hours on 2026-11-15. Ali, the same day: *"I'm curious as to

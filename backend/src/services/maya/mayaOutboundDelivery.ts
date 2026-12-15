@@ -111,6 +111,14 @@ export async function deliverOutboundRow(row: MayaOutboundApproval): Promise<Out
     throw new Error(`UnsupportedChannel: ${row.channel} is not deliverable from this queue`);
   }
 
+  // Stop guard (R4 stop B, every row). Lazy, like the Explorer guard below. Throws
+  // AutomatedSendBlockedError; approveOutbound and Maya's autoDeliver map that class to the terminal
+  // not-sent `withdrawn` (reason kill_switch), never `failed` (plan X5). It runs BEFORE the Explorer
+  // guard on purpose (trace row 57): that guard also reads the kill switch, but a block there is
+  // recorded as `failed`, so the hold must win first. Only DB reads sit between here and the provider.
+  const { assertAutomatedSendAllowed } = await import('../automatedSendStop');
+  await assertAutomatedSendAllowed('outbound_queue');
+
   // OH1o: an Explorer Growth email is re-checked against every guard at the moment of approval (kill
   // switch, unsubscribe, the 24-hour rule, the Open House hold, the brain cadence, the send switch).
   // Lazy, like everything else this module reaches: the approve path's import graph stays as pinned.
@@ -188,6 +196,13 @@ export async function deliverOutboundRow(row: MayaOutboundApproval): Promise<Out
     // Reported as a delivery so the row settles on `sent` rather than being left for a human to
     // chase, because chasing it would mean approving it again.
     return { providerRef: null };
+  }
+  if (result.outcome === 'failed' && result.errorClass === 'AutomatedSendBlocked') {
+    // Release 5 fix B1: the switch turned on between stop B above and the transport. The same
+    // hold as stop B, so the same class: the queue writes `withdrawn` (kill_switch), never `sent`
+    // or `failed`. The ledger claim is `failed`, which only lets a person's later send re-claim it.
+    const { AutomatedSendBlockedError } = await import('../automatedSendStop');
+    throw new AutomatedSendBlockedError('outbound_queue', String(result.error ?? '').endsWith('_unreadable') ? 'unreadable' : 'flag_on');
   }
   throw new Error(`${result.errorClass ?? 'DeliveryFailed'}: ${result.error ?? 'provider did not accept the message'}`);
 }

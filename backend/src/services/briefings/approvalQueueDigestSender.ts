@@ -233,7 +233,7 @@ export async function sendApprovalQueueDigests(
         subject: digest.subject,
         text: digest.text,
         ...(replyTo ? { replyTo } : {}),
-      });
+      }, 'staff');
       summary.sent += 1;
     } catch (err: unknown) {
       summary.failed += 1;

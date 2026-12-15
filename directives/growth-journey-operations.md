@@ -281,10 +281,13 @@ by design** — a second is "two switches that can disagree silently".
 
 Activating it sets the row `true`, pauses every `active` campaign, disables every
 `ai_agents` row in the outbound categories (covering the executor and the digest), blocks
-every send at the safety gate's **step 0** before campaign, lead, consent, brand or
-recipient are read, and logs a `CRITICAL_SYSTEM_EVENT`.
+every send that goes through the safety gate (`evaluateSend`) at its **step 0**, before
+campaign, lead, consent, brand or recipient are read, and logs a `CRITICAL_SYSTEM_EVENT`.
 
 What it does **not** do — each of these has caught someone:
+
+- **It does not stop senders that do not use the safety gate**, and the gate reads the flag
+  leniently: if the flag cannot be read, the gate treats it as off and lets the send through.
 
 - **It does not disable `GrowthJourneyShadowDecisions`**, which is category `behavioral`,
   not `outbound`. Nightly decisions keep being recorded. They contact nobody, so this is
@@ -390,7 +393,7 @@ Reach for the smallest lever that covers the blast radius.
 | 5 | **Agent registry toggle** (Admin → Agents) | one cron | No — future runs |
 | 6 | **`GROWTH_JOURNEY_EXECUTION_ENABLED=false`** + restart | all execution | No |
 | 7 | **`GROWTH_JOURNEY_ENABLED=false`** + restart | everything; all routes 404 | No |
-| 8 | **The global kill switch** | every send system-wide | Yes, at the send gate |
+| 8 | **The global kill switch** | sends through the safety gate, system-wide; not every send (§10) | Yes, at the send gate |
 
 Turning a cron on or off is the registry toggle plus the flags — **never a redeploy.**
 

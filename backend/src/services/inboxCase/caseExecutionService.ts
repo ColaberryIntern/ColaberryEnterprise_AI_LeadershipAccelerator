@@ -5,6 +5,20 @@ import { ACTION_EXECUTORS, ClassifiedExecutionError } from './caseActionExecutor
 import { logCaseEvent } from './caseEventLog';
 import { getCaseOrThrow, transitionCase } from './caseRepository';
 import { postCaseProgressNote } from './caseTicketService';
+import { readAutomatedSendStop, isAutomatedSendBlocked } from '../automatedSendStop';
+
+/** Stop guard (R4): one case event per held EMAIL_SEND; the action itself is left APPROVED. */
+async function logHeld(caseId: string, action: InboxCaseAction): Promise<void> {
+  await logCaseEvent({
+    case_id: caseId,
+    action_id: action.id,
+    event_type: 'action_execution_held_kill_switch',
+    actor_type: 'system',
+    actor_id: 'case_execution_service',
+    details: { action_type: action.action_type, reason: 'kill_switch' },
+    correlation_id: action.correlation_id,
+  });
+}
 
 // Durable-outbox action executor (root directive section 12). The pattern:
 // persist -> approve -> lock (EXECUTING) -> idempotency-check -> execute ONE
@@ -184,6 +198,11 @@ export async function executeApprovedActions(caseId: string, requestedBy: string
   let succeeded = 0;
   let failed = 0;
   let skipped = 0;
+  // Stop guard (R4): EMAIL_SEND held by the kill switch. Read once per run (stop A), and the
+  // executor re-checks immediately before Gmail (stop B). Held = left APPROVED, no attempt used,
+  // never FAILED; only a person's next Execute click can send it (there is no automatic executor).
+  let held = 0;
+  let emailStopped: boolean | null = null;
 
   for (const action of ordered) {
     const rules = dependencyRulesFor(action);
@@ -212,6 +231,15 @@ export async function executeApprovedActions(caseId: string, requestedBy: string
       continue;
     }
 
+    if (action.action_type === 'EMAIL_SEND') {
+      if (emailStopped === null) emailStopped = (await readAutomatedSendStop('inbox_case_email')).stopped;
+      if (emailStopped) {
+        await logHeld(caseId, action);
+        held++;
+        continue;
+      }
+    }
+
     await action.update({ status: 'EXECUTING', attempt_count: action.attempt_count + 1, updated_at: new Date() });
     statusById.set(action.id, 'EXECUTING');
 
@@ -234,6 +262,14 @@ export async function executeApprovedActions(caseId: string, requestedBy: string
       });
       succeeded++;
     } catch (err: any) {
+      if (isAutomatedSendBlocked(err)) {
+        // Stop B fired in the executor: back to APPROVED and the attempt is given back.
+        await action.update({ status: 'APPROVED', attempt_count: action.attempt_count - 1, updated_at: new Date() });
+        statusById.set(action.id, 'APPROVED');
+        await logHeld(caseId, action);
+        held++;
+        continue;
+      }
       const error_class = err?.error_class || err?.name || 'Error';
       const message = String(err?.message || 'Unknown error').slice(0, 500);
       await action.update({ status: 'FAILED', error_class, error_message: message, updated_at: new Date() });
@@ -263,7 +299,8 @@ export async function executeApprovedActions(caseId: string, requestedBy: string
   await postCaseProgressNote(
     caseId,
     `Execution run: ${succeeded} succeeded, ${failed} failed, ${skipped} skipped (blocked by a failed dependency).` +
-      (failed > 0 ? ' At least one action failed — needs your attention before this case can close.' : '')
+      (failed > 0 ? ' At least one action failed — needs your attention before this case can close.' : '') +
+      (held > 0 ? ` ${held} email(s) held: automated sending is stopped (kill switch). They are still approved; run Execute again after the stop to send them.` : '')
   );
 
   return { executed: succeeded + failed, succeeded, failed, skipped };

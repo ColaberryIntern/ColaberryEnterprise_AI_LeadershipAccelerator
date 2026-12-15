@@ -64,6 +64,9 @@ import { emitReeseLedgerEvent } from './reeseWorkLedgerEvents';
 import { authorizeTicketDispatch } from '../workLedger/agentActionAuthorizationBridge';
 import { recordHeldAction, recordSentAction } from './reeseGovernedActionLog';
 import { belongsToEnterpriseClient } from '../enterpriseIntake/enterpriseClientMembership';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { logAutomatedSendHeld } from '../automatedSendHeldLog';
+import { classifyError } from '../../utils/errorClassifier';
 
 // C126 (Ali 2026-11-07, option "A"): welcomes borrowed outreach's R3, and R3
 // always requires approval (agentAutonomy.ts high_risk_tier). Production had
@@ -90,7 +93,10 @@ export type WelcomeOutcome =
   /** Real-enforcement scoping, Phase 3 (R211, 2026-10-01) — the real ABAC
    * check denied this send. Never retried later, per `ReeseWelcome.ts`'s
    * own 'held' outcome doc comment. */
-  | 'held_for_approval';
+  | 'held_for_approval'
+  /** Stop guard R4: the kill switch is on or unreadable. At stop A nothing is written; at stop B the claim is
+   * set to the existing terminal outcome 'held' with detail 'kill_switch' and is never retried. */
+  | 'held_kill_switch';
 
 export interface WelcomeResult {
   kind: ReeseWelcomeKind;
@@ -295,6 +301,21 @@ async function sendOnce(
       return { kind, outcome: 'held_for_approval' };
     }
 
+    // Stop guard (X2 stop B): immediately before the DM. The claim takes the existing
+    // terminal outcome 'held' (never retried, same finality as an ABAC hold), detail 'kill_switch'.
+    const stopB = await readAutomatedSendStop('reese_welcome');
+    if (stopB.stopped) {
+      // A failed write is logged, not swallowed: the claim row already exists, so the
+      // welcome is still never re-sent; the log says its outcome may read as un-held.
+      await claim.update({ outcome: 'held', detail: 'kill_switch' }).catch((err: unknown) => console.error(JSON.stringify({
+        timestamp: new Date().toISOString(), level: 'error', service: 'backend',
+        event: 'reese_welcome.held_mark_failed', outcome: 'failure', error_class: classifyError(err),
+        context: { enrollment_id: enrollmentId, kind, intended_outcome: 'held', detail: 'kill_switch' },
+      })));
+      logAutomatedSendHeld('reese_welcome', 'B', stopB.cause, { enrollment_id: enrollmentId, kind });
+      return { kind, outcome: 'held_kill_switch' };
+    }
+
     const { initiateDm } = await import('./reeseInitiateDmService');
     const { roomId, messageId } = await initiateDm(enrollmentId, messageFor(kind, firstName, cohortName));
     await claim.update({ room_id: roomId, message_id: messageId }).catch(() => {});
@@ -386,6 +407,14 @@ export async function maybeSendWelcomes(enrollmentId: string): Promise<WelcomeRe
     const reeseEnrollmentId = await getReeseEnrollmentId();
     if (!reeseEnrollmentId) return [{ kind: 'account', outcome: 'reese_not_seeded' }];
     if (reeseEnrollmentId === enrollmentId) return [{ kind: 'account', outcome: 'is_reese' }];
+
+    // Stop guard (X2 stop A): before any write (retireUnsent, the claim). Nothing is
+    // recorded, so a login after the stop evaluates this person afresh (stateless, X5).
+    const stopA = await readAutomatedSendStop('reese_welcome');
+    if (stopA.stopped) {
+      logAutomatedSendHeld('reese_welcome', 'A', stopA.cause, { enrollment_id: enrollmentId });
+      return [{ kind: 'account', outcome: 'held_kill_switch' }];
+    }
 
     const enrollment: any = await Enrollment.findByPk(enrollmentId, {
       attributes: ['full_name', 'tier', 'cohort_id', 'created_at'],

@@ -60,6 +60,7 @@ jest.mock('../../services/unsubscribeEnforcementService', () => ({ processOptOut
 jest.mock('../../models/ScheduledEmail', () => ({ __esModule: true, default: {} }));
 jest.mock('../../services/ghlService', () => ({ addContactNote: jest.fn().mockResolvedValue(undefined), sendSmsViaGhl: jest.fn() }));
 jest.mock('../../services/communicationSafetyService', () => ({ checkLeadSendable: jest.fn().mockResolvedValue({ sendable: false, reason: 'test' }) }));
+jest.mock('../../services/automatedSendStop', () => require('../../services/__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { Lead } from '../../models';
 import { handleMandrillInbound } from '../mandrillWebhookController';

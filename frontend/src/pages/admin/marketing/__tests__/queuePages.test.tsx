@@ -89,6 +89,19 @@ describe('publishing queue', () => {
     expect(row.querySelector('a')?.getAttribute('href')).toBe('/admin/marketing/composer/ci-1');
   });
 
+  it('a job held by the kill switch shows "Held by kill switch" and a Retry (the only release)', async () => {
+    const HELD = { ...JOB, id: 'job-2', state: 'pending', attempts: 0, last_error: null, last_error_class: null, dead_lettered_at: null, dead_letter_reason: null, policy_snapshot: { kill_switch_hold: true } };
+    const PLAIN = { ...HELD, id: 'job-3', policy_snapshot: {} };
+    mockGet.mockResolvedValue({ data: { jobs: [HELD, PLAIN] } });
+    await renderAt('/admin/marketing/publishing?state=pending', <AdminPublishingQueuePage />);
+    const held = container.querySelector('[data-testid="job-job-2"]')!;
+    expect(held.textContent).toContain('Held by kill switch');
+    expect(Array.from(held.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Retry', 'Cancel']);
+    const plain = container.querySelector('[data-testid="job-job-3"]')!;
+    expect(plain.textContent).not.toContain('Held by kill switch');
+    expect(Array.from(plain.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Cancel']);
+  });
+
   it('the late-jobs signal opens the pending filter', async () => {
     mockGet.mockResolvedValue({ data: { jobs: [] } });
     await renderAt('/admin/marketing/publishing?state=pending', <AdminPublishingQueuePage />);

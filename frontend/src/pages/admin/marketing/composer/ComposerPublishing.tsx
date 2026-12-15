@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { StatusBadge } from '../../../../components/admin/shell';
-import type { ExternalPublication, PublishingJob } from '../../../../services/contentComposerApi';
+import { isKillSwitchHeld, type ExternalPublication, type PublishingJob } from '../../../../services/contentComposerApi';
 import { formatCentral } from '../centralTime';
 import { postPermalink } from './postPermalink';
 
@@ -94,7 +94,8 @@ export default function ComposerPublishing({ jobs, publications, busy, onRetry, 
         <tbody>
           {jobs.map((j) => {
             const pub = publications.find((p) => p.publishing_job_id === j.id);
-            const retryable = j.state === 'failed' || j.state === 'dead_lettered';
+            const held = isKillSwitchHeld(j);
+            const retryable = j.state === 'failed' || j.state === 'dead_lettered' || held;
             const cancellable = j.state !== 'published' && j.state !== 'cancelled';
             return (
               <tr key={j.id} data-testid={`job-${j.provider}`}>
@@ -103,6 +104,7 @@ export default function ComposerPublishing({ jobs, publications, busy, onRetry, 
                   <StatusBadge label={j.state.replace(/_/g, ' ')} tone={jobTone(j.state)} />
                   {j.last_error && <div className="small text-danger">{j.last_error_class}: {j.last_error}</div>}
                   {j.dead_letter_reason && <div className="small text-muted">{j.dead_letter_reason}</div>}
+                  {held && <div className="small text-warning" data-testid={`held-${j.provider}`}>Held by kill switch</div>}
                 </td>
                 <td className="small">{formatCentral(j.publish_at) ?? '-'}</td>
                 <td className="small">{j.attempts}/{j.max_attempts}</td>

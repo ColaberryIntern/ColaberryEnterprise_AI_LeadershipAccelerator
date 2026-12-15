@@ -27,15 +27,41 @@ describe('EnterpriseClientDemoCard', () => {
     expect(h).toContain('href="https://x.test/cc/"');
     expect(h).toContain('href="https://x.test/cc/demo/"');
     expect(h).toContain('Open Command Center');
-    expect(h).toContain('Open demo');
+    expect(h).toContain('Mgmt Demo');
     expect(h).toContain('rel="noopener noreferrer"');
     expect(h).toContain('Nov 25, 8:00 PM CT');
   });
 
   it('a Command Center without a demo shows one button', () => {
     const h = html({ state: 'ready', commandCenterUrl: 'https://x.test/cc/' });
-    expect(h).not.toContain('Open demo');
+    expect(h).not.toContain('Mgmt Demo');
     expect(h).not.toContain('Open product demo');
+  });
+
+  /*
+   * Ali, 2026-12-13: "Instead of 'Open demo' it should be Mgmt Demo."
+   *
+   * The three buttons name three different surfaces, and the old labels made two of them read
+   * as the same kind of thing: "Open demo" and "Open product demo" differ by one word, and the
+   * one a client sees was the longer of the two. Each label is pinned here BY NAME rather than
+   * by count, because a rename that collapses two of them into one string is exactly the defect
+   * a count-based test waves through.
+   */
+  it('each surface carries its own name, and no label is a prefix of another', () => {
+    const h = html({
+      state: 'ready', commandCenterUrl: 'https://x.test/cc/', demoUrl: 'https://x.test/cc/demo/',
+      productDemoUrl: 'https://x.test/cc/product-demo/',
+    });
+    expect(h).toContain('Open Command Center');
+    expect(h).toContain('Mgmt Demo');
+    expect(h).toContain('Open product demo');
+    expect(h).not.toContain('Open demo');
+    const labels = ['Open Command Center', 'Mgmt Demo', 'Open product demo'];
+    for (const a of labels) {
+      for (const b of labels) {
+        if (a !== b) expect(b.startsWith(a)).toBe(false);
+      }
+    }
   });
 
   it('2026-12-11: a build that made the product demo shows all three', () => {
@@ -75,6 +101,45 @@ describe('EnterpriseClientDemoCard', () => {
     expect(page({ businessAccount: acct, clientId: 'c1' })).toContain('See their screen');
     expect(page({ businessAccount: null, clientId: 'c1' })).not.toContain('See their screen');
     expect(page({ businessAccount: acct })).not.toContain('See their screen');
+  });
+
+  /*
+   * 2026-12-14: a fourth surface, the narrated walkthrough. Same rule as the three above: it
+   * gets its own name, and its absence is SAID rather than left as a missing button, because
+   * an engagement with no walkthrough should be visible from the admin page and not discovered
+   * by a client who sees no Watch button on their own.
+   */
+  it('shows Watch walkthrough when there is one, with its own label', () => {
+    const h = html({
+      state: 'ready', commandCenterUrl: 'https://x.test/cc/', demoUrl: 'https://x.test/cc/demo/',
+      productDemoUrl: 'https://x.test/cc/product-demo/', walkthroughVideoUrl: 'https://x.test/cc/walkthrough/',
+    });
+    expect(h).toContain('Watch walkthrough');
+    expect(h).toContain('href="https://x.test/cc/walkthrough/"');
+    expect(h).not.toContain('No walkthrough video on this engagement yet');
+    for (const other of ['Open Command Center', 'Mgmt Demo', 'Open product demo']) {
+      expect('Watch walkthrough'.startsWith(other)).toBe(false);
+      expect(other.startsWith('Watch walkthrough')).toBe(false);
+    }
+  });
+
+  it('says plainly when a READY engagement has no walkthrough', () => {
+    const h = html({
+      state: 'ready', commandCenterUrl: 'https://x.test/cc/', demoUrl: 'https://x.test/cc/demo/',
+      productDemoUrl: 'https://x.test/cc/product-demo/',
+    });
+    expect(h).toContain('No walkthrough video on this engagement yet');
+    expect(h).not.toContain('Watch walkthrough');
+  });
+
+  it('does not nag about a missing walkthrough while the build is still running', () => {
+    expect(html({ state: 'building' })).not.toContain('No walkthrough video on this engagement yet');
+    expect(html({ state: 'failed' })).not.toContain('No walkthrough video on this engagement yet');
+  });
+
+  it('shows the walkthrough even if it is the only surface with a link', () => {
+    const h = html({ state: 'ready', walkthroughVideoUrl: 'https://x.test/cc/walkthrough/' });
+    expect(h).toContain('href="https://x.test/cc/walkthrough/"');
   });
 
   it('renders nothing without demo data', () => {

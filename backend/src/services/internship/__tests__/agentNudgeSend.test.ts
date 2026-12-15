@@ -35,9 +35,9 @@ jest.mock('../../emailService', () => ({
 }));
 
 const mockKillSwitch = jest.fn();
-jest.mock('../../launchSafety', () => ({
+jest.mock('../../launchSafety', () => { const __m = ({
   isKillSwitchActive: () => mockKillSwitch(),
-}));
+}); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 
 /** Faithful stand-in: claim, call the provider, report its outcome. */
 const mockSendOnce = jest.fn(async (_id: any, send: () => Promise<any>) => {
@@ -131,6 +131,14 @@ describe('a send has to be asked for', () => {
     expect(live).toMatchObject({ outcome: 'skipped', reason: 'kill_switch_active' });
     expect(mockGuardedSendMail).not.toHaveBeenCalled();
   });
+
+  it('stop guard R4: an UNREADABLE switch is a stop, not a send', async () => {
+    mockKillSwitch.mockRejectedValue(new Error('settings table unreachable'));
+    const live = await sendOneNudge('hr', { dryRun: false });
+    expect(live).toMatchObject({ outcome: 'skipped', reason: 'kill_switch_active' });
+    expect(mockSendOnce).not.toHaveBeenCalled();
+    expect(mockGuardedSendMail).not.toHaveBeenCalled();
+  });
 });
 
 // ─────────────────────────── the two callers disagree on purpose ───────────────────────────
@@ -204,8 +212,21 @@ describe('who can be reached', () => {
     expect(mockGuardedSendMail).toHaveBeenCalledWith(expect.objectContaining({
       to: 'robin@example.test',
       bcc: 'ali@colaberry.com',
-    }));
+    }), 'automated');
   });
+
+  /**
+   * Release 5 fix B3. The check above passed, then the switch turned on before the transport: the
+   * transport returns its blocked stub. That used to be `ok: true` and the ledger recorded `sent`.
+   */
+  it.each(['blocked_by_kill_switch', 'blocked_by_kill_switch_unreadable'])(
+    'a %s stub at the transport is held (skipped), never sent or failed', async (response) => {
+      mockGuardedSendMail.mockResolvedValue({ messageId: '', response, accepted: [], rejected: ['robin@example.test'] });
+      const r = await sendOneNudge('hr', { dryRun: false });
+      expect(r).toMatchObject({ outcome: 'skipped', reason: 'kill_switch_active' });
+      // The faithful stand-in saw a not-ok provider result, so the ledger would hold `failed`, never `sent`.
+      expect(await mockSendOnce.mock.results[0].value).toMatchObject({ outcome: 'failed', errorClass: 'AutomatedSendBlocked' });
+    });
 
   it('sends both a text and an HTML body, so no client gets an empty message', async () => {
     await sendOneNudge('hr', { dryRun: false });

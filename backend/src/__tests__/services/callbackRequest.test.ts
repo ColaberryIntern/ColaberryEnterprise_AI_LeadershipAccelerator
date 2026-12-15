@@ -16,6 +16,7 @@ jest.mock('../../services/synthflowService', () => ({
 jest.mock('../../services/communicationLogService', () => ({
   logCommunication: jest.fn().mockResolvedValue({}),
 }));
+jest.mock('../../services/automatedSendStop', () => require('../../services/__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { CommunicationLog } from '../../models';
 import { ingestExternalLead } from '../../services/externalLeadIngestService';
@@ -24,6 +25,7 @@ import { triggerVoiceCall } from '../../services/synthflowService';
 import { logCommunication } from '../../services/communicationLogService';
 import { requestInstantCallback } from '../../services/callbackRequestService';
 import { v1CallbackSchema } from '../../schemas/v1CallbackSchema';
+import { stopDouble, ON, UNREADABLE } from '../../services/__tests__/helpers/automatedSendStopDouble';
 
 const findOne = (CommunicationLog as any).findOne as jest.Mock;
 const ingest = ingestExternalLead as jest.Mock;
@@ -41,6 +43,7 @@ const PAYLOAD = {
 const ALLOWED_LIVE = { allowed: true, redirect: null, testMode: false, deliveryMode: 'live' as const };
 
 beforeEach(() => {
+  stopDouble.reset();
   findOne.mockReset();
   ingest.mockReset();
   evaluate.mockReset();
@@ -99,6 +102,26 @@ describe('requestInstantCallback', () => {
     expect(result.reason).toBe('lead_unsubscribed');
     expect(trigger).not.toHaveBeenCalled();
     expect(logComm).toHaveBeenCalledWith(expect.objectContaining({ status: 'blocked' }));
+  });
+
+  it('stop guard: kill switch on -> blocked/kill_switch, no safety check, no dial', async () => {
+    stopDouble.always(ON);
+    findOne.mockResolvedValue(null);
+    const result = await requestInstantCallback(PAYLOAD, 'corr-ks');
+    expect(result.status).toBe('blocked');
+    expect(result.reason).toBe('kill_switch');
+    expect(evaluate).not.toHaveBeenCalled();
+    expect(trigger).not.toHaveBeenCalled();
+    expect(logComm).toHaveBeenCalledWith(expect.objectContaining({ status: 'blocked' }));
+  });
+
+  it('stop guard: unreadable switch is treated as stopped', async () => {
+    stopDouble.always(UNREADABLE);
+    findOne.mockResolvedValue(null);
+    const result = await requestInstantCallback(PAYLOAD, 'corr-ks2');
+    expect(result.status).toBe('blocked');
+    expect(result.reason).toBe('kill_switch_unreadable');
+    expect(trigger).not.toHaveBeenCalled();
   });
 
   it('returns skipped (not failed) when voice is not configured', async () => {

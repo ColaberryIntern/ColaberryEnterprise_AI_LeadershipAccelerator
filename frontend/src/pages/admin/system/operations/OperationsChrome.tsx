@@ -21,12 +21,14 @@ export interface OperationsTab {
   built: boolean;
   /** What this screen answers, shown on the disabled chip so the shape is legible. */
   question: string;
+  /** The line under the question. Optional; the Fleet line is the default. */
+  subtitle?: string;
 }
 
 export const OPERATIONS_TABS: OperationsTab[] = [
   { key: 'fleet', label: 'Fleet', path: '/admin/system/operations', built: true, question: 'What is running, and is it alive?' },
   { key: 'controls', label: 'Controls', path: '/admin/system/operations/controls', built: false, question: 'Turn it on, turn it off, stop it now.' },
-  { key: 'failures', label: 'Failures', path: '/admin/system/operations/failures', built: false, question: 'What broke, and what happens to it now?' },
+  { key: 'failures', label: 'Failures', path: '/admin/system/operations/failures', built: true, question: 'What broke, and what happens to it now?', subtitle: 'Failed agent runs, dead-lettered jobs and campaign errors, newest first. Read-only.' },
   { key: 'authority', label: 'Authority', path: '/admin/system/operations/authority', built: false, question: 'Who may do what, and who approved it?' },
   { key: 'safety', label: 'Safety', path: '/admin/system/operations/safety', built: false, question: 'Is anything behaving in a way it should not?' },
   { key: 'release', label: 'Release and data', path: '/admin/system/operations/release', built: false, question: 'Did the change land, and can we get back?' },

@@ -2,7 +2,7 @@ import { Op } from 'sequelize';
 import { CommunicationLog } from '../models';
 import { V1CallbackInput } from '../schemas/v1CallbackSchema';
 import { ingestExternalLead } from './externalLeadIngestService';
-import { evaluateSend } from './communicationSafetyService';
+import { evaluateSend, type SendDecision } from './communicationSafetyService';
 import {
   captureSignupConsent,
   CALLBACK_CONSENT_TEXT,
@@ -13,6 +13,7 @@ import { buildFlotationCallPrompt, CallBrand, ENTERPRISE_BRAND } from './voiceCa
 import { buildScholarshipCallPrompt } from './cpn/scholarshipCallPrompt';
 import { logCommunication } from './communicationLogService';
 import { WRITTEN_BRIEF_MAX } from './delivery/interviewMethod';
+import { readAutomatedSendStop } from './automatedSendStop';
 
 // Two callbacks to the same lead inside this window collapse to one call. This is
 // the idempotency key for the side effect: a double-click, a client retry, or a
@@ -216,12 +217,24 @@ export async function requestInstantCallback(
 
   // 3. Shared safety pipeline: scheduler pause, global rate limit, unsubscribe/DND,
   //    and test-mode redirect (fail-closed). Same chokepoint every other send uses.
-  const decision = await evaluateSend({
-    leadId,
-    channel: 'voice',
-    toPhone: payload.phone,
-    source: 'manual',
-  });
+  // Stop guard (R4, X2 A/B at one point: nothing changes state between here and the
+  // dial). A stopped callback takes the existing 'blocked' branch with reason
+  // 'kill_switch': the terminal not-sent row, never 'sent'/'failed', never re-dialled.
+  const stop = await readAutomatedSendStop('instant_callback');
+  const decision: SendDecision = stop.stopped
+    ? {
+      allowed: false,
+      redirect: null,
+      testMode: false,
+      deliveryMode: 'blocked',
+      blockedReason: `kill_switch${stop.cause === 'unreadable' ? '_unreadable' : ''}`,
+    }
+    : await evaluateSend({
+      leadId,
+      channel: 'voice',
+      toPhone: payload.phone,
+      source: 'manual',
+    });
 
   if (!decision.allowed) {
     await logCommunication({

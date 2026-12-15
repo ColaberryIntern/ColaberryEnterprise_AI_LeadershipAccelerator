@@ -4,6 +4,8 @@ import { classifyError } from '../../utils/errorClassifier';
 import { resolveMayaMode, type MayaModeAnswer } from './mayaPromotion';
 import { AI_DISCLOSURE } from './mayaDisclosure';
 import { isNonRoutableAddress } from '../email/reservedDomains';
+import { readAutomatedSendStop, type AutomatedSendStopVerdict } from '../automatedSendStop';
+import { logAutomatedSendHeld } from '../automatedSendHeldLog';
 
 /**
  * M32 - send_in_app_welcome: the first thing Maya would ever send a person unprompted. SHADOW FIRST.
@@ -27,10 +29,16 @@ import { isNonRoutableAddress } from '../email/reservedDomains';
  * FAILURE MODES: every path returns an outcome and nothing throws, because this runs fire-and-forget beside signup. A
  * send that fails after the claim leaves the row with delivered_at NULL and detail 'send_failed' (no retry: a welcome is
  * not worth a second attempt that could double-send).
+ *
+ * STOP GUARD (R4, plan X5). `mode()` (strict resolveMayaMode) is stop A. Stop B re-reads the shared kill-switch reader
+ * after the claim, immediately before the DM: if stopped, the row keeps delivered_at NULL with detail 'kill_switch' and
+ * the outcome is 'held_kill_switch'. That row is terminal: the claim makes every later run 'already_recorded', so
+ * nothing sends it after the stop. No new column or status (detail is VARCHAR(64)).
  */
 
 export type MayaWelcomeOutcome =
-  | 'off' | 'not_found' | 'not_explorer' | 'not_routable' | 'not_new' | 'already_recorded' | 'recorded_shadow' | 'sent' | 'send_failed' | 'error';
+  | 'off' | 'not_found' | 'not_explorer' | 'not_routable' | 'not_new' | 'already_recorded' | 'recorded_shadow' | 'sent' | 'send_failed'
+  | 'held_kill_switch' | 'error';
 
 export interface MayaWelcomeResult { outcome: MayaWelcomeOutcome; mode?: MayaModeAnswer['mode'] }
 
@@ -62,6 +70,8 @@ export interface MayaWelcomeDeps {
   sendDm: (enrollmentId: string, body: string) => Promise<{ roomId: string; messageId: string }>;
   markDelivered: (enrollmentId: string, roomId: string, messageId: string) => Promise<void>;
   markFailed: (enrollmentId: string, detail: string) => Promise<void>;
+  /** Stop B: the shared kill-switch reader (never throws). */
+  stop: () => Promise<AutomatedSendStopVerdict>;
   now: () => Date;
 }
 
@@ -138,6 +148,7 @@ function defaultDeps(): MayaWelcomeDeps {
       await sequelize.query('UPDATE maya_welcome_ledger SET detail = :detail WHERE enrollment_id = :enrollmentId',
         { replacements: { enrollmentId, detail: detail.slice(0, 64) } });
     },
+    stop: () => readAutomatedSendStop('maya_welcome'),
     now: () => new Date(),
   };
 }
@@ -174,6 +185,13 @@ export async function maybeSendMayaWelcome(enrollmentId: string, deps: MayaWelco
     if (!live) {
       log('maya_welcome_recorded_shadow', enrollmentId, 'success');
       return { outcome: 'recorded_shadow', mode: 'shadow' };
+    }
+
+    const stopB = await deps.stop();
+    if (stopB.stopped) {
+      logAutomatedSendHeld('maya_welcome', 'B', stopB.cause, { enrollment_id: enrollmentId });
+      await deps.markFailed(enrollmentId, 'kill_switch').catch((e: unknown) => log('maya_welcome_mark_failed_failed', enrollmentId, 'failure', e));
+      return { outcome: 'held_kill_switch', mode: 'live' };
     }
 
     try {

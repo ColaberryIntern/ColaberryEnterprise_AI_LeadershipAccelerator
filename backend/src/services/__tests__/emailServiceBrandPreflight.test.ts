@@ -58,7 +58,7 @@ jest.mock('../settingsService', () => ({
 }));
 
 const mockKillSwitch = jest.fn().mockResolvedValue(false);
-jest.mock('../launchSafety', () => ({ isKillSwitchActive: (...a: unknown[]) => mockKillSwitch(...a) }));
+jest.mock('../launchSafety', () => { const __m = ({ isKillSwitchActive: (...a: unknown[]) => mockKillSwitch(...a) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 
 // isDev false: applyDevEmailGuard passes options straight through, so what the
 // transport receives is exactly what production would send.
@@ -198,7 +198,7 @@ const SENDERS: Array<{ name: string; run: () => Promise<unknown> }> = [
     html: '<p>Reviewed and approved before this call was made.</p>',
   }) },
   { name: 'sendTrainingWelcome', run: () => emailService.sendTrainingWelcome({
-    to: 'new@example.com', fullName: 'Jordan Ellis', portalLink: 'https://enterprise.colaberry.ai/portal?token=x',
+    to: 'new@example.com', fullName: 'Jordan Ellis', portalLink: 'https://enterprise.colaberry.ai/portal?token=x', purpose: 'login',
   }) },
   { name: 'sendEnrollmentConfirmation', run: () => emailService.sendEnrollmentConfirmation({
     to: 'student@example.com', fullName: 'Jordan Ellis', cohortName: 'Cohort 12',

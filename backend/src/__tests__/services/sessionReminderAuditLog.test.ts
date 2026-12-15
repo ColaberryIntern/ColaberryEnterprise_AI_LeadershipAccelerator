@@ -47,7 +47,7 @@ jest.mock('../../services/settingsService', () => ({
   // behaviour below is exercised rather than silently skipped.
   getSettingUpdatedAt: (...a: any[]) => getSettingUpdatedAtMock(...a),
 }));
-jest.mock('../../services/launchSafety', () => ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }));
+jest.mock('../../services/launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../../utils/piiRedaction', () => ({ redactForLogs: (s: string) => s }));
 jest.mock('../../services/communicationLogService', () => ({
   logCommunication: (...a: any[]) => logCommunicationMock(...a),

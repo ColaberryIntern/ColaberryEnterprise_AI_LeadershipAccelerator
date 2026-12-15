@@ -154,6 +154,9 @@ export async function syncOpenHouseExplorers(
         // registrant for this class is a Colaberry Training lead, so they are
         // attributable rather than arriving with no brand at all.
         sourceSlug: OPEN_HOUSE_DOOR_SOURCE_SLUG,
+        // Stop guard R5: a bulk run over an attendee list is an automated send, so a
+        // kill-switch stop holds these welcomes (a person's own sign-up stays 'login').
+        welcomePurpose: 'automated',
       });
       if (created) summary.created++;
       else summary.existing++;

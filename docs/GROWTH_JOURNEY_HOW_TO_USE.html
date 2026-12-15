@@ -320,7 +320,7 @@
     <tr><td>5</td><td>Agent toggle (Admin → Agents)</td><td>one background job</td><td>No — stops future runs</td></tr>
     <tr><td>6</td><td><code>GROWTH_JOURNEY_EXECUTION_ENABLED=false</code> + restart</td><td>all acting</td><td>No</td></tr>
     <tr><td>7</td><td><code>GROWTH_JOURNEY_ENABLED=false</code> + restart</td><td>everything; all routes 404</td><td>No</td></tr>
-    <tr><td>8</td><td>The <strong>global kill switch</strong></td><td>every send, system-wide</td><td>Yes, at the send gate</td></tr>
+    <tr><td>8</td><td>The <strong>global kill switch</strong></td><td>sends through the send gate, system-wide; not every send (some senders do not use the gate, and the gate lets sends through if it cannot read the flag)</td><td>Yes, at the send gate</td></tr>
   </table>
 
   <div class="box warn">

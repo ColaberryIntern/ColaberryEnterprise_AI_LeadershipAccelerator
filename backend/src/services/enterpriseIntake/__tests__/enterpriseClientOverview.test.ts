@@ -17,8 +17,8 @@ const intake = (over: Record<string, any> = {}): any => ({
 });
 const view = (state: string, over: Record<string, any> = {}) =>
   ({ state, message: 'admin words', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null, ...over });
-const ready = { state: 'ready' as const, message: '', commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', linkExpiresAt: null };
-const notReady = { state: 'building' as const, message: '', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null };
+const ready = { state: 'ready' as const, message: '', commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', videoUrl: null, linkExpiresAt: null };
+const notReady = { state: 'building' as const, message: '', commandCenterUrl: null, demoUrl: null, videoUrl: null, linkExpiresAt: null };
 const states = (s: ReturnType<typeof stepsFor>) => Object.fromEntries(s.map((x) => [x.key, x.state]));
 
 beforeEach(() => {

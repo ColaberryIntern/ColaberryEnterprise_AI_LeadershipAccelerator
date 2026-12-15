@@ -144,7 +144,7 @@ export async function sendHandoffDigests(args: SendHandoffDigestsArgs = {}): Pro
       const deliveredTo = await resolveDeliveryAddress(email).catch(() => email);
       const claimed = await claimBriefingSlot(HANDOFF_DIGEST_SLOT, deliveredTo);
       if (!claimed) { summary.already_sent += 1; continue; }
-      await guardedSendMail({ from: FROM(), to: email, subject: digest.subject, text: digest.text, html: digest.html });
+      await guardedSendMail({ from: FROM(), to: email, subject: digest.subject, text: digest.text, html: digest.html }, 'staff');
       summary.sent += 1;
     } catch (err: unknown) {
       summary.failed += 1;

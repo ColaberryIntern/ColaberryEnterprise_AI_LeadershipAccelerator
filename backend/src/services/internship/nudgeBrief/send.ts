@@ -19,7 +19,8 @@
  */
 import { guardedSendMail } from '../../emailService';
 import { sendOnce, type SendOnceResult } from '../../email/idempotentSend';
-import { isKillSwitchActive } from '../../launchSafety';
+import { readAutomatedSendStop } from '../../automatedSendStop';
+import { blockedSendResult } from '../../email/emailPurpose';
 import { checkEscalation } from './escalationGate';
 import { briefProblems } from './types';
 import type { NudgeBrief } from './types';
@@ -112,7 +113,8 @@ export async function sendBrief({ brief, body, subject, dryRun, now = new Date()
 
   // Checked before the dry-run branch: a preview that renders a message the system would refuse to
   // send is worse than no preview.
-  if (await isKillSwitchActive()) return { ...base, outcome: 'skipped', reason: 'kill_switch_active' };
+  // Stop guard R4: strict reader, so an unreadable switch counts as stopped (it used to read "off").
+  if ((await readAutomatedSendStop('internship_nudge_brief')).stopped) return { ...base, outcome: 'skipped', reason: 'kill_switch_active' };
 
   const businessEventId = briefEventId(brief.enrollmentId, now);
   if (dryRun) return { ...base, outcome: 'dry_run', subject, businessEventId };
@@ -129,7 +131,11 @@ export async function sendBrief({ brief, body, subject, dryRun, now = new Date()
           // Ali gets a copy of everything that goes out. The BCC is also what later makes
           // "have we answered them" answerable, because it is ingested as our last outbound.
           bcc: 'ali@colaberry.com',
-        } as any);
+        } as any, 'automated');
+        // Release 5 fix B5: a blocked stub (the switch turned on after the check above) is not a
+        // send. It used to return ok:true and the ledger recorded it as sent.
+        const blocked = blockedSendResult(info);
+        if (blocked) return { ok: false, error: blocked.error, errorClass: blocked.errorClass };
         return { ok: true, messageId: (info as any)?.messageId };
       } catch (err: any) {
         return { ok: false, error: String(err?.message ?? err), errorClass: err?.name || 'MailTransportError' };
@@ -137,6 +143,10 @@ export async function sendBrief({ brief, body, subject, dryRun, now = new Date()
     },
   );
 
+  // Held, not failed: the same answer as the check above.
+  if (result.outcome === 'failed' && result.errorClass === 'AutomatedSendBlocked') {
+    return { ...base, outcome: 'skipped', reason: 'kill_switch_active' };
+  }
   if (result.outcome === 'sent') {
     log('intern_brief_sent', 'success', { enrollment_id: brief.enrollmentId, tier, business_event_id: businessEventId });
     return { ...base, outcome: 'sent', subject, messageId: result.messageId };

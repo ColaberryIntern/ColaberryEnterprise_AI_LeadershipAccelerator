@@ -64,6 +64,7 @@ jest.mock('../../communityRooms/meetingProvider', () => ({ getMeetingProvider: (
 jest.mock('../../caseStudy/caseStudySurfaceProfiles', () => ({ getCaseStudySurfaceProfile: () => ({ publicBaseUrl: 'https://hire.refactored.ai' }) }));
 jest.mock('../../careerPrep/careerPrepFlag', () => ({ careerPrepEnabled: async () => false }));
 jest.mock('../../settingsService', () => ({ getSetting: async () => null }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { dueReminders, MAX_TRIES, runBookingScheduler } from '../bookingScheduler';
 import { EMPLOYER_REMINDER_SUBJECT, LEARNER_REMINDER_SUBJECT, NUDGE_SUBJECT, isTomorrowCentral, learnerReminderEmail, employerReminderEmail, nudgeEmail } from '../bookingReminderEmail';

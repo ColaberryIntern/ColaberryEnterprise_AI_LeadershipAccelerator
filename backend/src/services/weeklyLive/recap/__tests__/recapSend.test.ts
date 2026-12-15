@@ -81,6 +81,35 @@ describe('recap send', () => {
   });
 });
 
+/**
+ * Release 5 fix B6. `deliver` used to turn the kill-switch stub into messageId '' and the row was
+ * marked SENT; a blocked test copy also set `test_sent_at`, which unlocks the real send.
+ */
+describe('recap send and the kill switch (release 5)', () => {
+  it.each(['blocked_by_kill_switch', 'blocked_by_kill_switch_unreadable'])(
+    '%s on the first row: that row is held (skipped/kill_switch), the run stops, nothing is marked sent', async (response) => {
+      m.claimSend.mockResolvedValue(true);
+      m.holdSend.mockResolvedValue(undefined);
+      send.mockResolvedValue({ messageId: '', response });
+      await expect(sendAll(SID, noSleep)).rejects.toMatchObject({ status: 409, code: 'kill_switch' });
+      expect(m.holdSend).toHaveBeenCalledWith(SID, 'ana@x.com');
+      expect(m.finishSend).not.toHaveBeenCalled();
+      // The run stopped: the second recipient was never claimed, so it stays queued for a person.
+      expect(m.claimSend).toHaveBeenCalledTimes(1);
+    });
+
+  it('a held test copy does NOT mark the recap test-sent', async () => {
+    send.mockResolvedValue({ messageId: '', response: 'blocked_by_kill_switch' });
+    await expect(sendTest(SID)).rejects.toMatchObject({ status: 409, code: 'kill_switch' });
+    expect(m.markTestSent).not.toHaveBeenCalled();
+  });
+
+  it('every recap mail is asked for as automated', async () => {
+    await sendTest(SID);
+    expect(send.mock.calls[0][1]).toBe('automated');
+  });
+});
+
 describe('recap readiness', () => {
   it('needs an overview, an https next-event link and clean copy', async () => {
     m.getRecap.mockResolvedValue({ session_id: SID, summary: null, next_event_url: null, test_sent_at: null } as never);

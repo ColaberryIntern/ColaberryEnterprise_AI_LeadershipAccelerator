@@ -61,7 +61,7 @@ jest.mock('../../growthJourney/decision/lifecycleInputs', () => ({
 }));
 jest.mock('../../ledgerService', () => ({ logEvent: async () => undefined }));
 jest.mock('../../ticketService', () => ({ createTicket: async () => { throw new Error('no ticket expected without a policy'); } }));
-jest.mock('../../launchSafety', () => ({ isKillSwitchActive: async () => false }));
+jest.mock('../../launchSafety', () => { const __m = ({ isKillSwitchActive: async () => false }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../../agentBlueprint/agentIdentitySeed', () => ({ seedAgentIdentity: jest.fn(), getAgentAdminUserId: jest.fn() }));
 jest.mock('../../agentBlueprint/ticketCreatorIdentitySeed', () => ({
   ...jest.requireActual('../../agentBlueprint/ticketCreatorIdentitySeed'),

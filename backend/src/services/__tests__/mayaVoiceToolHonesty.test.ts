@@ -41,6 +41,8 @@ const mockLogCommunication = jest.fn(async (..._a: unknown[]) => undefined);
 const mockAddTag = jest.fn(async (..._a: unknown[]) => undefined);
 const mockRouteCampaign = jest.fn(async (..._a: unknown[]) => undefined);
 
+// Stop guard R4: the shared call tool now asks the automated-send stop; clear unless a test says otherwise.
+jest.mock('../automatedSendStop', () => require('./helpers/automatedSendStopDouble').automatedSendStopModule());
 jest.mock('../../models', () => ({
   Lead: { findByPk: jest.fn(), findOne: jest.fn() },
   Visitor: { findByPk: jest.fn() },

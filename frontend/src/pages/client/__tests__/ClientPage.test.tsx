@@ -39,7 +39,7 @@ const OVERVIEW = {
     { key: 'proposal', label: 'Your proposal', state: 'next', at: null },
   ],
   meeting: { start: '2026-12-02T16:00:00Z', link: 'https://meet.example/abc' },
-  demo: { state: 'ready', message: 'Your Command Center and demo are ready.', commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', linkExpiresAt: null },
+  demo: { state: 'ready', message: 'Your Command Center and demo are ready.', commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', videoUrl: 'https://x/cc/walkthrough/', linkExpiresAt: null },
 };
 const hrefs = () => [...container.querySelectorAll('a')].map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
 
@@ -87,8 +87,16 @@ describe('ClientPage', () => {
     await render();
     const text = container.textContent || '';
     expect(text).toContain('Brightline Freight');
+    // 2026-12-14: the preview card holds the miniature and two named doors, Open and Watch.
+    const preview = container.querySelector('[data-testid="demo-preview"]')!;
+    expect(preview.querySelector('[data-testid="demo-preview-picture"]')!.getAttribute('href')).toBe('https://x/cc/demo/');
+    expect(preview.querySelector('[data-testid="demo-open"]')!.getAttribute('href')).toBe('https://x/cc/demo/');
+    expect(preview.querySelector('[data-testid="demo-watch"]')!.getAttribute('href')).toBe('https://x/cc/walkthrough/');
+    expect(preview.querySelector('[data-testid="demo-watch"]')!.textContent).toContain('Watch the walkthrough');
+    expect(preview.querySelector('iframe')!.getAttribute('src')).toBe('https://x/cc/demo/');
+    expect(preview.querySelector('iframe')!.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(preview.querySelector('iframe')!.getAttribute('aria-hidden')).toBe('true');
     expect(hrefs()).toEqual(expect.arrayContaining([
-      ['Open my demo', 'https://x/cc/demo/'],
       ['Join link', 'https://meet.example/abc'],
       ['Open the training', '/portal/today'],
     ]));
@@ -100,7 +108,7 @@ describe('ClientPage', () => {
   });
 
   it('building: the message and no Command Center or demo buttons; no meeting yet says so', async () => {
-    mockGet.mockResolvedValue({ ...OVERVIEW, meeting: null, demo: { state: 'building', message: 'We are building it.', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null } });
+    mockGet.mockResolvedValue({ ...OVERVIEW, meeting: null, demo: { state: 'building', message: 'We are building it.', commandCenterUrl: null, demoUrl: null, videoUrl: null, linkExpiresAt: null } });
     await render();
     expect(container.textContent).toContain('We are building it.');
     expect(container.textContent).toContain('Not booked yet.');

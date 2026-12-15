@@ -129,6 +129,16 @@ export async function goLive(campaignId: string): Promise<Campaign> {
     throw new Error(`Cannot go live: ${validation.errors.join('; ')}`);
   }
 
+  // Stop guard R2 (trace 2.9): never go live while automated contact is stopped or unreadable.
+  // Imported lazily, as campaignService does, so this module's import graph stays as it was.
+  const { ActivationBlockedError, withKillSwitchCheck } = await import('./campaignActivationGate');
+  const { readAutomatedSendStop } = await import('./automatedSendStop');
+  const stopReport = withKillSwitchCheck(
+    { campaignId, campaignName: campaign.name, results: [], blockers: [], allowed: true },
+    await readAutomatedSendStop('campaign_go_live'),
+  );
+  if (!stopReport.allowed) throw new ActivationBlockedError(stopReport);
+
   await campaign.update({
     approval_status: 'live',
     status: 'active',

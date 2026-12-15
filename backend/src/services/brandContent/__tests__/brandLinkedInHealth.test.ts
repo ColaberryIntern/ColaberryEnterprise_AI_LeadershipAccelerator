@@ -162,6 +162,16 @@ describe('BE1.5 the email', () => {
   });
 });
 
+describe('stop guard R5: a kill-switch block is a hold, never a send', () => {
+  it.each(['blocked_by_kill_switch_unreadable', 'blocked_by_kill_switch'])('%s stub: the ledger records failed, so the reminder is not burned', async (response) => {
+    const h = harness([account({ access_token_expires_at: expiresIn(7) })]);
+    h.deps.sendMail = async () => ({ response }) as never;
+    const r = await runBrandLinkedInHealth(h.deps);
+    expect(r[0].outcome).toBe('failed');
+    expect([...h.ledger.values()]).toEqual(['failed']);
+  });
+});
+
 describe('BE1.5 the daily job', () => {
   it('7 days out: exactly one email, to the approver, keyed on account and Central date', async () => {
     const h = harness([account({ access_token_expires_at: expiresIn(7) })]);

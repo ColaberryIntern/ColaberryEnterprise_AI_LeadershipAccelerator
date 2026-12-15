@@ -56,9 +56,16 @@ describe('Apollo credit kill switch', () => {
       mockEnv.apolloEnabled = false;
     });
 
-    it('searchPeople returns an empty result and makes no network call', async () => {
+    it('searchPeople says the list import is off, not "nobody matches", and makes no network call', async () => {
       const result = await searchPeople({ q_person_title: ['CEO'], per_page: 25, page: 1 });
-      expect(result).toEqual({ people: [], total: 0, page: 1, per_page: 25 });
+      expect(result).toEqual({
+        people: [], total: 0, page: 1, per_page: 25,
+        source_status: {
+          available: false,
+          reason: 'list_import_switched_off',
+          message: 'source unavailable: list import switched off',
+        },
+      });
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
@@ -96,6 +103,32 @@ describe('Apollo credit kill switch', () => {
       await searchPeople({ q_person_title: ['CEO'], per_page: 1, page: 1 });
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(fetchMock.mock.calls[0][0]).toContain('/v1/mixed_people/api_search');
+    });
+
+    it('searchPeople with no matches returns a plain empty list with no unavailable status', async () => {
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ people: [], total_entries: 0 }),
+        text: async () => '',
+      });
+      const result = await searchPeople({ q_person_title: ['CEO'], per_page: 25, page: 1 });
+      expect(result.people).toEqual([]);
+      expect(result.total).toBe(0);
+      expect(result).not.toHaveProperty('source_status');
+    });
+
+    it('searchPeople refused by the credit guard says the source is unavailable and makes no network call', async () => {
+      const { claimApolloCall } = jest.requireMock('../../services/apolloCreditGuard');
+      claimApolloCall.mockResolvedValueOnce({ allowed: false, reason: 'daily_ceiling', detail: '100/100' });
+      const result = await searchPeople({ q_person_title: ['CEO'], per_page: 25, page: 1 });
+      expect(result.people).toEqual([]);
+      expect(result.source_status).toEqual({
+        available: false,
+        reason: 'credit_guard_refused',
+        message: 'source unavailable: list import credit limit reached (daily_ceiling)',
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
     });
   });
 });

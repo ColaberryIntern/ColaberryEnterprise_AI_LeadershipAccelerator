@@ -35,12 +35,37 @@ describe('ensurePlatformBuildSchema', () => {
     await ensurePlatformBuildSchema();
     const ddl = sequelize.query.mock.calls.map((c) => String(c[0])).filter((s) => !s.includes('information_schema'));
     expect(ddl.length).toBeGreaterThan(0);
-    // A CREATE is idempotent by IF NOT EXISTS; the one ALTER (the product_demo kind, 2026-12-11)
-    // is idempotent by its guard: it only runs while the constraint still lacks product_demo.
+    // A CREATE is idempotent by IF NOT EXISTS. Each ALTER that widens the kind check is
+    // idempotent by its own guard, and the guard must name the kind THAT block adds: a fourth
+    // kind guarded on the third (a copy-paste that is easy to make and silent to live with)
+    // would re-run the ALTER on every boot, or never run it at all on a box already widened.
+    // Asserting the pairing rather than one literal is what makes this survive a fifth kind.
     for (const s of ddl) {
-      if (s.startsWith('DO $$')) expect(s).toMatch(/NOT LIKE '%product_demo%'/);
-      else expect(s).toMatch(/IF NOT EXISTS/);
+      if (!s.startsWith('DO $$')) {
+        expect(s).toMatch(/IF NOT EXISTS/);
+        continue;
+      }
+      const adds = /ADD CONSTRAINT platform_build_artifacts_kind_check\s+CHECK \(kind IN \(([^)]*)\)\)/.exec(s);
+      expect(adds).not.toBeNull();
+      const kinds = (adds as RegExpExecArray)[1].split(',').map((k) => k.trim().replace(/'/g, ''));
+      const newest = kinds[kinds.length - 1];
+      expect(s).toContain(`NOT LIKE '%${newest}%'`);
     }
+  });
+
+  it('every widening keeps the kinds that were already allowed, so no stored row is orphaned', async () => {
+    sequelize.query.mockImplementation(async (sql: string) =>
+      (sql.includes('information_schema') ? tablesPresent(PLATFORM_BUILD_TABLES.map(() => true)) : [[]]));
+    await ensurePlatformBuildSchema();
+    const ddl = sequelize.query.mock.calls.map((c) => String(c[0])).filter((s) => s.startsWith('DO $$'));
+    let previous = ['command_center', 'demo'];
+    for (const s of ddl) {
+      const adds = /CHECK \(kind IN \(([^)]*)\)\)/.exec(s) as RegExpExecArray;
+      const kinds = adds[1].split(',').map((k) => k.trim().replace(/'/g, ''));
+      for (const k of previous) expect(kinds).toContain(k);
+      previous = kinds;
+    }
+    expect(previous).toEqual(['command_center', 'demo', 'product_demo', 'walkthrough_video']);
   });
 
   it('widens the kind check to product_demo on a table that already exists, and on a new one', async () => {

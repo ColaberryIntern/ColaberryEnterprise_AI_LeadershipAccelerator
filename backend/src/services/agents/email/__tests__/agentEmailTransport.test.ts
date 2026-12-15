@@ -49,6 +49,9 @@ describe('sendAgentEmail', () => {
     expect(await send()).toMatchObject({ ok: false, errorClass: 'UpstreamUnavailable' });
     mockEnv.mandrillApiKey = 'k';
     mockSendMail.mockResolvedValue({ response: 'blocked_by_kill_switch', accepted: [], rejected: ['pat@acme.com'] });
+    // Release 5: a kill-switch block is a hold (the outbound queue maps it to `withdrawn`).
+    expect(await send()).toMatchObject({ ok: false, errorClass: 'AutomatedSendBlocked' });
+    mockSendMail.mockResolvedValue({ response: 'blocked_by_dev_email_guard', accepted: [], rejected: ['pat@acme.com'] });
     expect(await send()).toMatchObject({ ok: false, errorClass: 'SendBlocked' });
     mockSendMail.mockResolvedValue({ response: '250', accepted: [], rejected: ['pat@acme.com'] });
     expect(await send()).toMatchObject({ ok: false, errorClass: 'ProviderRejected' });

@@ -12,7 +12,17 @@ import {
   staleCutoff,
   isExpiredScheduledAction,
   resolveMaxAgeDays,
+  isRetryableGateBlock,
 } from '../scheduledActionPolicy';
+
+describe('isRetryableGateBlock: kill_switch (stop-guard R2)', () => {
+  it('a kill-switch refusal is "not now": back to pending, never cancelled', () => {
+    expect(isRetryableGateBlock('kill_switch')).toBe(true);
+  });
+  it('a near-miss reason is not', () => {
+    expect(isRetryableGateBlock('kill_switch_active')).toBe(false);
+  });
+});
 
 const NOW = new Date('2026-06-23T12:00:00.000Z');
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 24 * 60 * 60 * 1000);

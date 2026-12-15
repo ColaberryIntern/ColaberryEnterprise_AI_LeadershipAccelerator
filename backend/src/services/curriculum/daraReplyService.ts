@@ -14,6 +14,8 @@ import { readAttachments, attachmentInstruction } from '../agents/tools/readAtta
 import type { AttachmentRef } from '../agents/tools/types';
 import { executeDaraTool, DARA_TOOLS } from './daraTools';
 import { authorizeTicketDispatch } from '../workLedger/agentActionAuthorizationBridge';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { logAutomatedSendHeld } from '../automatedSendHeldLog';
 
 // Dara v2 Phase 3 — the ONLY place a Dara-authored student DM message is ever
 // produced. Reactive, guarded, never proactive — mirrors reeseReplyService.ts
@@ -117,6 +119,15 @@ export async function maybeTriggerDaraReply(roomId: string, senderEnrollmentId: 
       where: { room_id: roomId, enrollment_id: daraEnrollmentId, access_state: 'active' },
     });
     if (!daraMembership) return; // not a conversation with Dara — no-op
+
+    // Stop guard (X2 stop A): before the ticket, the model call and the send. The
+    // student's own message is already posted; Dara just does not answer while
+    // automated contact is stopped, and nothing answers it automatically later.
+    const stopA = await readAutomatedSendStop('dara_reply');
+    if (stopA.stopped) {
+      logAutomatedSendHeld('dara_reply', 'A', stopA.cause, { room_id: roomId });
+      return;
+    }
 
     const recent = await RoomMessage.findAll({
       where: { room_id: roomId, deleted_at: null },
@@ -264,6 +275,14 @@ export async function maybeTriggerDaraReply(roomId: string, senderEnrollmentId: 
       }
     }
 
+    // Stop guard (X2 stop B): immediately before the send. A block RETURNS (never
+    // throws), so the failure fallback DM in the catch below cannot run for it.
+    const stopB = await readAutomatedSendStop('dara_reply');
+    if (stopB.stopped) {
+      logAutomatedSendHeld('dara_reply', 'B', stopB.cause, { room_id: roomId, ticket_id: ticketId });
+      return;
+    }
+
     // Dynamic import breaks the dmService.ts <-> daraReplyService.ts circular
     // dependency, same convention reeseReplyService.ts uses.
     const { sendDmMessage } = await import('../communityRooms/dmService');
@@ -321,7 +340,11 @@ export async function maybeTriggerDaraReply(roomId: string, senderEnrollmentId: 
     // === Dara's own id) makes that a structural no-op, not a real risk.
     try {
       const daraEnrollmentId = await getDaraEnrollmentId();
-      if (daraEnrollmentId) {
+      // The fallback is an automated DM too: it never goes out while stopped.
+      const fallbackStop = await readAutomatedSendStop('dara_reply_fallback');
+      if (fallbackStop.stopped) {
+        logAutomatedSendHeld('dara_reply_fallback', 'B', fallbackStop.cause, { room_id: roomId });
+      } else if (daraEnrollmentId) {
         const { sendDmMessage } = await import('../communityRooms/dmService');
         await sendDmMessage(
           { enrollmentId: daraEnrollmentId, cohortId: null, isAdmin: false }, roomId, REPLY_FAILURE_FALLBACK_MESSAGE,

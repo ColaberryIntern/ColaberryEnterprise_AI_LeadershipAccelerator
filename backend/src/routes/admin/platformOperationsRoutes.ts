@@ -22,6 +22,8 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { requireSection } from '../../middlewares/authMiddleware';
 import { getFleetPanels, DEFAULT_LOOKBACK_DAYS, DEFAULT_WINDOW_HOURS } from '../../services/platformOperations/fleetService';
+import { getFailuresPage, DEFAULT_FAILURE_DAYS, DEFAULT_FAILURE_LIMIT } from '../../services/platformOperations/failuresService';
+import { FAILURE_SOURCES } from '../../services/platformOperations/failuresTypes';
 
 const router = Router();
 
@@ -71,6 +73,58 @@ router.get(
       res.status(503).json({
         error: 'The fleet could not be read, so this page cannot tell you whether it is alive.',
         code: 'fleet_unavailable',
+        error_class,
+      });
+    }
+  },
+);
+
+/**
+ * Failures tab query contract. The same bounds as the Fleet read, for the same reason: this
+ * page is opened when the system is unwell. `limit` caps rows per source, and the page
+ * prints the true per-source counts so a capped list is never read as the whole story.
+ */
+export const failuresQuery = z.object({
+  days: z.coerce.number().int().min(1).max(90).default(DEFAULT_FAILURE_DAYS),
+  source: z.enum(['all', ...FAILURE_SOURCES]).default('all'),
+  limit: z.coerce.number().int().min(1).max(200).default(DEFAULT_FAILURE_LIMIT),
+});
+
+/**
+ * Failures: what broke. View-only: a GET, with no resolve, retry or export (BC 10587657626).
+ * Gated on 'system' like the Fleet read, so the platform role that opens this page can read
+ * its failures without being handed the whole Intelligence section.
+ */
+router.get(
+  '/api/admin/system/operations/failures',
+  requireSection('system'),
+  async (req: Request, res: Response) => {
+    const parsed = failuresQuery.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'Invalid query',
+        code: 'invalid_query',
+        details: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      });
+      return;
+    }
+
+    try {
+      res.json(await getFailuresPage(parsed.data));
+    } catch (err) {
+      // An empty list here would read as "nothing broke". Say the read failed instead.
+      const error_class = err instanceof Error ? err.constructor.name : 'UnknownError';
+      console.error(JSON.stringify({
+        level: 'error',
+        service: 'platform-operations',
+        event: 'failures_read_failed',
+        outcome: 'failure',
+        error_class,
+        context: { message: err instanceof Error ? err.message : String(err) },
+      }));
+      res.status(503).json({
+        error: 'The failure records could not be read, so this page cannot tell you what broke.',
+        code: 'failures_unavailable',
         error_class,
       });
     }

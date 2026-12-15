@@ -91,6 +91,20 @@ describe('ensureTicketWith', () => {
     expect(d.load).not.toHaveBeenCalled(); expect(d.open).not.toHaveBeenCalled();
   });
 
+  it('2026-12-13: an existing ticket is topped up with the requester and whoever opened it; who cannot be assigned comes back', async () => {
+    const assign = jest.fn(async () => ({ added: [501], missing: ['v@x.com'] }));
+    const { d } = deps({ stored: jest.fn(async () => ({ url: 'https://bc/todos/1', bucket: '24865175', todoId: '1' } as any)), assign });
+    expect(await ensureTicketWith('change', 'cr-1', 'ali@colaberry.com', d)).toEqual({ kind: 'exists', url: 'https://bc/todos/1', follower: null, missing: ['v@x.com'] });
+    expect(assign).toHaveBeenCalledWith('24865175', '1', ['v@x.com', 'ali@colaberry.com']);
+    expect(d.open).not.toHaveBeenCalled();
+  });
+  it('2026-12-13: an adopted legacy ticket is topped up too; a failing top-up still returns the ticket (logged)', async () => {
+    const assign = jest.fn(async () => { throw new TypeError('bc down'); });
+    const { d } = deps({ findLegacy: jest.fn(async () => 'https://3.basecamp.com/1/buckets/2/todos/777'), assign });
+    expect(await ensureTicketWith('change', 'cr-1', 'ali@colaberry.com', d)).toMatchObject({ kind: 'exists', url: 'https://3.basecamp.com/1/buckets/2/todos/777', missing: [] });
+    expect(assign).toHaveBeenCalledWith('24865175', '777', ['v@x.com', 'ali@colaberry.com']);
+    expect((console.warn as jest.Mock).mock.calls.some((c) => String(c[0]).includes('request_ticket_assign_failed'))).toBe(true);
+  });
   it('a ticket opened before the store existed (found in Basecamp by its request id) is adopted, not duplicated', async () => {
     const { d, saved } = deps({ findLegacy: jest.fn(async () => 'https://3.basecamp.com/1/buckets/2/todos/777') });
     expect(await ensureTicketWith('change', 'cr-1', 'ali@colaberry.com', d)).toMatchObject({ kind: 'exists', url: 'https://3.basecamp.com/1/buckets/2/todos/777' });

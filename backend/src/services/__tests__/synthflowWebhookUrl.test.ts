@@ -13,7 +13,7 @@ jest.mock('../../config/env', () => ({
     synthflowWebhookUrl: 'https://enterprise.colaberry.ai/api/webhook/synthflow/call-complete',
   },
 }));
-jest.mock('../launchSafety', () => ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }));
+jest.mock('../launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../settingsService', () => ({ getTestOverrides: jest.fn().mockResolvedValue({ enabled: false }) }));
 
 import { env } from '../../config/env';

@@ -5,6 +5,7 @@ import AgentReportRun, { AgentReportRunStatus } from '../models/AgentReportRun';
 import OrgMember from '../models/OrgMember';
 import { getAgentDetail } from './reese/agentDetailService';
 import { sendRawEmail } from './emailService';
+import { readAutomatedSendStop } from './automatedSendStop';
 import { env } from '../config/env';
 import {
   resolveAgentIdentity, getOpenTicketBreakdownByType, getTicketFollowUpCounts,
@@ -261,6 +262,14 @@ export async function dispatchDueReportRuns(now: Date = new Date()): Promise<Dis
 
     const periodKey = computePeriodKey(subscription.cadence, now, subscription.timezone);
 
+    // Stop guard R4 stop A: before the run row is claimed. AgentReportRun has no terminal
+    // not-sent status (pending/sent/failed only; X3 forbids adding one), so a held report
+    // writes nothing and goes out after the stop only while its delivery hour is still current.
+    if ((await readAutomatedSendStop('agent_report_subscription')).stopped) {
+      result.skipped++;
+      continue;
+    }
+
     let run: AgentReportRun;
     try {
       run = await AgentReportRun.create({ subscription_id: subscription.id, period_key: periodKey, delivery_status: 'pending' });
@@ -290,6 +299,13 @@ export async function dispatchDueReportRuns(now: Date = new Date()): Promise<Dis
       // this send never passed fromName, so every agent's report arrived
       // "From: Cory - AI Operations" regardless of which agent it was about
       // (sendRawEmail()'s own documented default). Now attributed honestly.
+      // Stop guard R4 stop B: the claim is undone (no status would be truthful), so the
+      // run is exactly as if this tick never claimed it.
+      if ((await readAutomatedSendStop('agent_report_subscription')).stopped) {
+        await run.destroy();
+        result.skipped++;
+        continue;
+      }
       const sendResult = await sendRawEmail({
         to: [recipientEmail],
         subject: rendered.subject,
@@ -297,9 +313,16 @@ export async function dispatchDueReportRuns(now: Date = new Date()): Promise<Dis
         text: rendered.text,
         fromName: `${rendered.agentName} - Agent Reports`,
         tag: 'agent_report_subscription',
+        // Release 5: recipients are org members or the creator, not only staff (R4 D19 row 56).
+        purpose: 'automated',
       });
 
-      if (sendResult.ok) {
+      if (sendResult.errorClass === 'AutomatedSendBlocked') {
+        // The switch turned on between stop B and the transport: the same hold as stop B,
+        // so the claim is undone the same way rather than recorded as a failure.
+        await run.destroy();
+        result.skipped++;
+      } else if (sendResult.ok) {
         await run.update({ delivery_status: 'sent', delivered_at: new Date(), content_snapshot: rendered.snapshot });
         result.dispatched++;
       } else {

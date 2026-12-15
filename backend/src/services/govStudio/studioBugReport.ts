@@ -141,7 +141,7 @@ export async function handleGovStudioBugReport(
     text: buildPlainTextBody(input),
     html: buildHtmlBody(input),
     attachments: shot ? [{ filename: shot.filename, content: shot.buffer }] : undefined,
-  });
+  }, 'staff');
 
   const outcome = readSendOutcome(info);
   if (!outcome.delivered) {

@@ -16,6 +16,8 @@ jest.mock('../../agentBlueprint/agentActivityLogService', () => ({ logAgentActiv
 jest.mock('../mayaPortalPrompt', () => ({ buildMayaPortalSystemPrompt: jest.fn(async () => 'SYSTEM') }));
 jest.mock('../mayaMemory', () => ({ mayaMemoryBlock: jest.fn(async () => '') }));
 jest.mock('../mayaCallbackService', () => ({ requestPortalCallback: jest.fn() }));
+// Stop guard R4: the shared stop reader answers "clear" here (covered in mayaReplyService.test.ts).
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import RoomMembership from '../../../models/RoomMembership';
 import RoomMessage from '../../../models/RoomMessage';

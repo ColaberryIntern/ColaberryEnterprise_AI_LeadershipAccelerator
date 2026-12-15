@@ -21,6 +21,7 @@ function deps(over: Partial<CallDeps> = {}): CallDeps & { dials: Array<Record<st
     persona: async () => ({ displayName: 'Maya', systemPrompt: 'You are Maya, Director of Admissions.' }),
     dial: async (p) => { dials.push(p); return { success: true, data: { call_id: 'call_1' } }; },
     skipSummary: (r) => `skipped:${r}`,
+    stop: async () => ({ stopped: false, cause: 'clear' }),
     now: () => NOW,
     ...over,
   } as CallDeps & { dials: Array<Record<string, any>>; records: Rec[]; keys: Set<string>; released: string[] };
@@ -50,6 +51,25 @@ describe('place_ai_call', () => {
     const d = deps({ dial: async () => ({ success: true, data: { skipped: true, reason: 'rollout_legacy_blocked:outside_audience' } }) });
     expect(await placeAgentCall(CALL, d)).toMatchObject({ outcome: 'not_placed', reason: 'rollout_legacy_blocked:outside_audience' });
     expect(d.released).toHaveLength(1);
+  });
+
+  it('stop guard A: kill switch on -> refused/paused before the lead lookup; no key, no dial', async () => {
+    let leadLooked = false;
+    const d = deps({ stop: async () => ({ stopped: true, cause: 'flag_on' }), lead: async () => { leadLooked = true; return LEAD; } });
+    expect(await placeAgentCall(CALL, d)).toMatchObject({ outcome: 'refused', reason: 'paused' });
+    expect(leadLooked).toBe(false);
+    expect(d.keys.size).toBe(0);
+    expect(d.dials).toHaveLength(0);
+  });
+
+  it('stop guard B: the switch turns on after the checks -> no key reserved, no dial; flag off later dials afresh', async () => {
+    const answers = [false, true];
+    const d = deps({ stop: async () => ({ stopped: answers.shift() ?? false, cause: 'flag_on' }) });
+    expect(await placeAgentCall(CALL, d)).toMatchObject({ outcome: 'refused', reason: 'paused' });
+    expect(d.keys.size).toBe(0);
+    expect(d.dials).toHaveLength(0);
+    // The stop left no once-a-day key behind, so a request after the stop is not deduped.
+    expect(await placeAgentCall(CALL, d)).toMatchObject({ outcome: 'placed' });
   });
 
   it('refuses an agent without the grant, or disabled, before anything else', async () => {

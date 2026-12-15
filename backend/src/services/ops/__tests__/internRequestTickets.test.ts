@@ -255,3 +255,26 @@ describe('assignTodo: the requester (Ali, 2026-12-14: "so they know what\'s goin
     expect(mockPut.mock.calls[0][1]).toMatchObject({ assignee_ids: [1] });
   });
 });
+
+describe('addAssignees (Ali, 2026-12-13: assign the BC task to me and the user)', () => {
+  const people = [{ id: 17454835, email_address: 'ali@colaberry.com' }, { id: 501, email_address: 'Mihret@x.com' }];
+  const todo = { content: 'Design-token drift', description: '<p>scope</p>', due_on: '2026-12-15', starts_on: null,
+    assignees: [{ id: 17454835 }], completion_subscribers: [{ id: 9 }] };
+  it('adds the missing person and sends every other field back unchanged (Basecamp replaces what it is sent)', async () => {
+    mockGetAll.mockResolvedValue(people); mockGet.mockResolvedValue(todo); mockPut.mockResolvedValue(null);
+    expect(await tickets.addAssignees('24865175', '10583895415', ['mihret@x.com', 'ali@colaberry.com', 'ghost@x.com'])).toEqual({ added: [501], missing: ['ghost@x.com'] });
+    expect(mockGetAll).toHaveBeenCalledWith('/projects/24865175/people.json');
+    expect(mockPut).toHaveBeenCalledWith('/buckets/24865175/todos/10583895415.json', { content: 'Design-token drift', description: '<p>scope</p>',
+      assignee_ids: [17454835, 501], completion_subscriber_ids: [9], due_on: '2026-12-15', starts_on: null });
+  });
+  it('everyone already assigned: nothing is written (idempotent)', async () => {
+    mockGetAll.mockResolvedValue(people); mockGet.mockResolvedValue({ ...todo, assignees: [{ id: 17454835 }, { id: 501 }] });
+    expect(await tickets.addAssignees('24865175', '1', ['mihret@x.com', 'ali@colaberry.com'])).toEqual({ added: [], missing: [] });
+    expect(mockPut).not.toHaveBeenCalled();
+  });
+  it('a bad id never reaches Basecamp; no emails reads nothing', async () => {
+    await expect(tickets.addAssignees('24865175', '1/../2', ['a@x.com'])).rejects.toThrow('Not a Basecamp id');
+    expect(await tickets.addAssignees('24865175', '1', ['', ' '])).toEqual({ added: [], missing: [] });
+    expect(mockGetAll).not.toHaveBeenCalled(); expect(mockGet).not.toHaveBeenCalled();
+  });
+});

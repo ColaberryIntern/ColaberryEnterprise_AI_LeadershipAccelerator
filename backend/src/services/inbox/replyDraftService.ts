@@ -222,6 +222,12 @@ export async function approveDraft(
     );
   }
 
+  // Stop guard (R4 stop A): before the claim. Throws AutomatedSendBlockedError (the controller
+  // answers 409); the draft is untouched, still `pending_approval`, and only a person's new
+  // approval after the stop can send it. Lazy for the same reason as sendReplyAsAli below.
+  const { assertAutomatedSendAllowed } = await import('../automatedSendStop');
+  await assertAutomatedSendAllowed('inbox_draft_reply');
+
   // Claim the draft. Only a row still awaiting approval can be moved, and only one caller can
   // move it, so a double click loses the race here rather than at the provider. `sendReplyAsAli`
   // is idempotent too, through the send ledger; this is the first of the two gates, not the only.

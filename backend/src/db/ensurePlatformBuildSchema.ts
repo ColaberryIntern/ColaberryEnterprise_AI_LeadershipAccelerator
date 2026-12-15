@@ -10,7 +10,8 @@ import { sequelize } from '../config/database';
  *   platform_build_runs       one row per build attempt. The state machine the runner moves
  *                             through (queued -> dispatched -> building -> uploaded | failed).
  *   platform_build_artifacts  one row per built version of one kind (command_center | demo |
- *                             product_demo, the last added 2026-12-11).
+ *                             product_demo | walkthrough_video; the last two added 2026-12-11
+ *                             and 2026-12-14).
  *                             Exactly one ACTIVE row per (project, kind), enforced by a partial
  *                             unique index rather than by application code, so two concurrent
  *                             uploads can never both win. Versions are never deleted: L13.2's
@@ -87,6 +88,24 @@ const STATEMENTS: ReadonlyArray<string> = [
        ALTER TABLE platform_build_artifacts DROP CONSTRAINT platform_build_artifacts_kind_check;
        ALTER TABLE platform_build_artifacts ADD CONSTRAINT platform_build_artifacts_kind_check
          CHECK (kind IN ('command_center','demo','product_demo'));
+     END IF;
+   END $$`,
+  /*
+   * 2026-12-14: a fourth kind, `walkthrough_video`. Same additive move as the third, and widened
+   * separately rather than by editing the block above, because a box already running has the
+   * three-kind constraint and would never re-enter a guard written for the two-kind one.
+   */
+  `DO $$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM pg_constraint
+        WHERE conname = 'platform_build_artifacts_kind_check'
+          AND conrelid = 'platform_build_artifacts'::regclass
+          AND pg_get_constraintdef(oid) NOT LIKE '%walkthrough_video%'
+     ) THEN
+       ALTER TABLE platform_build_artifacts DROP CONSTRAINT platform_build_artifacts_kind_check;
+       ALTER TABLE platform_build_artifacts ADD CONSTRAINT platform_build_artifacts_kind_check
+         CHECK (kind IN ('command_center','demo','product_demo','walkthrough_video'));
      END IF;
    END $$`,
 ];

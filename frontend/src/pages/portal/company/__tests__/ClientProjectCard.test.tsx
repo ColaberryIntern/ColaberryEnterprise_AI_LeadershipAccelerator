@@ -30,11 +30,11 @@ afterEach(() => {
   mockGet.mockReset();
 });
 
-const base = { message: 'Words.', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null };
+const base = { message: 'Words.', commandCenterUrl: null, demoUrl: null, videoUrl: null, linkExpiresAt: null };
 const links = () => [...container.querySelectorAll('a')].map((a) => [a.textContent?.trim(), a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')]);
 
 describe('ClientProjectCard', () => {
-  it('ready: the title, the message, and one button, Open my demo, opening in a new tab (no Command Center for the client)', async () => {
+  it('ready with no walkthrough: one button, Open my demo, opening in a new tab (no Command Center for the client)', async () => {
     mockGet.mockResolvedValue({ ...base, state: 'ready', commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/' });
     await render();
     expect(container.textContent).toContain(CLIENT_PROJECT_TITLE);
@@ -42,6 +42,18 @@ describe('ClientProjectCard', () => {
     expect(links()).toEqual([
       ['Open my demo', 'https://x/cc/demo/', '_blank', 'noopener noreferrer'],
     ]);
+  });
+
+  it('ready with a walkthrough: Watch appears beside Open, with the movie mark (2026-12-14)', async () => {
+    mockGet.mockResolvedValue({
+      ...base, state: 'ready', commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', videoUrl: 'https://x/cc/walkthrough/',
+    });
+    await render();
+    expect(links()).toEqual([
+      ['Open my demo', 'https://x/cc/demo/', '_blank', 'noopener noreferrer'],
+      ['Watch the walkthrough', 'https://x/cc/walkthrough/', '_blank', 'noopener noreferrer'],
+    ]);
+    expect(container.querySelector('[data-testid="client-project-watch"] svg')).not.toBeNull();
   });
 
   it.each(['waiting', 'building', 'unavailable'])('%s: the message and no buttons', async (state) => {
