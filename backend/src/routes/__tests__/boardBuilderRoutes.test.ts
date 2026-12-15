@@ -31,6 +31,8 @@ jest.mock('../../services/board/boardReplies', () => ({ loadLastMessages: (...a:
 jest.mock('../../services/board/boardTrack', () => ({ trackAgentRequest: (...a: unknown[]) => mockTrack(...a) }));
 const mockResubmit = jest.fn();
 jest.mock('../../services/board/requestResubmit', () => ({ resubmitRequest: (...a: unknown[]) => mockResubmit(...a) }));
+const mockClose = jest.fn();
+jest.mock('../../services/board/requestClose', () => ({ closeRequest: (...a: unknown[]) => mockClose(...a) }));
 jest.mock('../../controllers/toolRequestDraftController', () => ({ handleDraftToolRequest: fakeHandler('draft') }));
 jest.mock('../../controllers/toolRequestConversationController', () => ({
   handleListToolRequestMessages: fakeHandler('messages'), handlePostToolRequestMessage: fakeHandler('post_message') }));
@@ -273,5 +275,35 @@ describe('POST /api/board/builder/requests/:id/resubmit (Update & resubmit, 2026
     mockResubmit.mockRejectedValue(new Error('pg 10.9.9.9 deadlock'));
     const r = await request(app).post(url).set(as(BUILDER)).send({ description: 'x' });
     expect(r.status).toBe(500); expect(JSON.stringify(r.body)).not.toContain('10.9.9.9');
+  });
+});
+
+describe('POST /api/board/builder/requests/:id/close (Basecamp 10604723940)', () => {
+  const url = `/api/board/builder/requests/${RID}/close`;
+  it('the requester closes their own; an approver closes anyone\'s; pressing again is the same answer', async () => {
+    mockFindRequest.mockResolvedValue({ id: RID, requested_by_identity: 'om-b' }); mockRecorded.mockResolvedValue(['om-b']);
+    mockClose.mockResolvedValueOnce({ kind: 'closed' }).mockResolvedValueOnce({ kind: 'already' }).mockResolvedValueOnce({ kind: 'closed' });
+    const a = await request(app).post(url).set(as(BUILDER)).send({ note: ' live since Dec 14 ' });
+    expect([a.status, a.body]).toEqual([200, { closed: true, already: false }]);
+    expect(mockClose).toHaveBeenCalledWith(RID, 'builder@x.com', 'live since Dec 14');
+    expect((await request(app).post(url).set(as(BUILDER)).send({})).body).toEqual({ closed: true, already: true });
+    expect((await request(app).post(url).set(as(ALI))).status).toBe(200);
+  });
+  it('someone else\'s request is a 404, no sign-in is a 401, a bad body is a 400: nothing is recorded', async () => {
+    mockFindRequest.mockResolvedValue({ id: RID, requested_by_identity: 'someone-else' }); mockRecorded.mockResolvedValue(['om-b']);
+    expect((await request(app).post(url).set(as(BUILDER)).send({})).status).toBe(404);
+    mockVerifyBoard.mockResolvedValue(null);
+    expect((await request(app).post(url).send({})).status).toBe(401);
+    expect((await request(app).post(url).set(as(ALI)).send({ event: 'started_build' })).status).toBe(400);
+    expect((await request(app).post(url).set(as(ALI)).send({ note: 'x'.repeat(501) })).status).toBe(400);
+    expect(mockClose).not.toHaveBeenCalled();
+  });
+  it('not approved is a 409 with the reason; a failure is a 500 without its details', async () => {
+    mockClose.mockResolvedValueOnce({ kind: 'not_approved', message: 'Only an approved request can be closed as done.' });
+    const r = await request(app).post(url).set(as(ALI)).send({});
+    expect([r.status, r.body.error]).toEqual([409, 'Only an approved request can be closed as done.']);
+    mockClose.mockRejectedValueOnce(new Error('db secret'));
+    const f = await request(app).post(url).set(as(ALI)).send({});
+    expect(f.status).toBe(500); expect(JSON.stringify(f.body)).not.toContain('secret');
   });
 });
