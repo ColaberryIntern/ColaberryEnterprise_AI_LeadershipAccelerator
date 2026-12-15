@@ -120,9 +120,13 @@ describe('a malformed record is refused when it loads', () => {
   });
 
   it.each([[[]], [['a real criterion', ' ']]])('refuses a task with criteria %j', (criteria) => {
-    const m = clone();
-    const task = m.capabilities.find((c) => c.capability_id === LIVENESS)!.agent_watched_task!;
-    (task as { acceptance_criteria: string[] }).acceptance_criteria = criteria;
+    const record = clone();
+    const m: DomainCapabilityMatrix = {
+      ...record,
+      capabilities: record.capabilities.map((c) => (c.agent_watched_task
+        ? { ...c, agent_watched_task: { ...c.agent_watched_task, acceptance_criteria: criteria } }
+        : c)),
+    };
     expect(() => assertRecordContract(DOMAIN, m)).toThrow(/at least one acceptance criterion/);
   });
 });
