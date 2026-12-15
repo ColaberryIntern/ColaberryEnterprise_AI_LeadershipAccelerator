@@ -19,6 +19,20 @@ describe('repoLine / storyPrompt with repos', () => {
   it('could not be read (undefined): the old wording, unchanged', () => {
     expect(repoLine(undefined)).toBe('Read the story text in my Enterprise project before doing anything; the repo is the one this story belongs to.');
   });
+  it('agent story with a repo: says where the full story and the progress.json format are', () => {
+    const p = storyPrompt(one(), { program: 'agent', projectLabel: 'admissions', repos: [R] });
+    expect(p).toContain('docs/stories/admissions.CAP.lead_scoring.L0-CHOOSE.md');
+    expect(p).toContain('.colaberry/progress.json there already has the required format');
+  });
+  it('no repo, unreadable repos, a gov story, or a story without an id: no file paths are claimed', () => {
+    const noId = toStories([row({ story_id: null })])[0];
+    for (const p of [
+      storyPrompt(one(), { program: 'agent', projectLabel: 'admissions', repos: [] }),
+      storyPrompt(one(), { program: 'agent', projectLabel: 'admissions' }),
+      storyPrompt(one(), { program: 'gov', projectLabel: 'Herriman', repos: [R] }),
+      storyPrompt(noId, { program: 'agent', projectLabel: 'admissions', repos: [R] }),
+    ]) expect(p).not.toContain('docs/stories/');
+  });
   it('never a token, an @ or an email in the prompt', () => {
     const p = storyPrompt(one(), { program: 'agent', projectLabel: 'admissions', repos: [R] });
     expect(p).not.toMatch(/@|token|ghp_/i);

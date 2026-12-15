@@ -75,7 +75,7 @@ describe('GET /api/board/builder: my domains, stories with one turn and a prompt
   it('IC1.4 + IC1.5: the prompt names my repo, and the L0 getting-ready steps of a capability come back as one row', async () => {
     mockOwnerIds.mockResolvedValue(['om1']);
     mockDomains.mockResolvedValue([{ domain_key: 'executive', student_project_id: 'sp1', stage: 'building' }]);
-    mockRepos.mockResolvedValue([{ name: 'bea/agent', url: 'https://github.com/bea/agent.git' }]);
+    mockProjectRepos.mockResolvedValue(new Map([['sp1', { name: 'bea/agent', url: 'https://github.com/bea/agent.git' }]]));
     const C = 'executive.CAP.daily_executive_briefing.';
     const r0 = (id: string, n: number) => ({ id: 't' + n, project_id: 'sp1', story_id: C + id, title: 'Daily executive briefing · 0.' + n, status: 'not_started', position: n, verified_at: null, blocked_by: null, due_on: null, release_key: null });
     mockStories.mockResolvedValue(new Map([['sp1', toStories([r0('L0-CHOOSE', 1), r0('L0-SCOPE-SHEET', 2), r0('L0-ASK-FOR-A-SCREEN', 3), r0('L1-BY-HAND', 4)])]]));
@@ -85,9 +85,8 @@ describe('GET /api/board/builder: my domains, stories with one turn and a prompt
     const st = r.body.domains[0].stories;
     expect(st.map((s: { title: string }) => s.title)).toEqual(['Get ready: Daily executive briefing (0 of 3 done)', 'Daily executive briefing · 0.4']);
     expect(st[0].prompt).toContain('My repo: https://github.com/bea/agent.git');
-    expect(mockRepos).toHaveBeenCalledWith('builder@x.com');
     // The repo read failing costs only the repo line, never the list.
-    mockRepos.mockRejectedValueOnce(new TypeError('db down'));
+    mockProjectRepos.mockRejectedValueOnce(new TypeError('db down'));
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const again = await request(app).get('/api/board/builder').set(as(BUILDER));
     expect(again.status).toBe(200);
@@ -106,6 +105,9 @@ describe('GET /api/board/builder: my domains, stories with one turn and a prompt
     expect(none.status).toBe(200);
     expect(mockProjectRepos).toHaveBeenCalledWith(['sp1']);
     expect(none.body.domains[0].repo).toBeNull();
+    // 2026-12-15: the builder's OTHER repo is never named for a project that has none of its own.
+    expect(JSON.stringify(none.body)).not.toContain('bea/other');
+    expect(none.body.domains[0].stories[0].prompt).toContain('No repo is on file for me yet: do not guess one');
     expect(none.body.domains[0].workTabs.find((t: { kind: string }) => t.kind === 'story000')).toMatchObject({ open: false, why: expect.stringContaining('no git repo') });
     mockProjectRepos.mockResolvedValue(new Map([['sp1', { name: 'bea/exec-agent', url: 'https://github.com/bea/exec-agent.git' }]]));
     const has = await request(app).get('/api/board/builder').set(as(BUILDER));
