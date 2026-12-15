@@ -56,8 +56,8 @@
   <header>
     <div class="eyebrow">Colaberry Accelerator · Session Change Report</div>
     <h1>What changed this session</h1>
-    <div class="meta">Generated Tuesday, December 15, 2026 at 8:25 AM</div>
-    <div><span class="sid">CC-20261215-q7vc</span><span class="count">1 change</span></div>
+    <div class="meta">Generated Tuesday, December 15, 2026 at 12:03 PM</div>
+    <div><span class="sid">CC-20261215-q7vc</span><span class="count">2 changes</span></div>
   </header>
   <main>
     
@@ -72,6 +72,21 @@
           <div class="row"><span class="k">Verification</span><span class="v ver">`tsc --noEmit` passes in backend and frontend; leadQueueRoutes.test.ts 11 pass; LeadQueuePage.test.tsx passes; route-auth lint and secret scan pass. Not yet merged, deployed or checked in production.</span></div>
           
         <div class="row"><span class="k">Notes</span><span class="v">granting `campaigns` was rejected. It carries live campaign controls, and `/api/admin/lead-recommendations` is not mapped to any section, so a scoped login would still have been refused. No role gains the key; after deploy it is granted to one person in Community Roles. Email, phone and Apollo id are left out because the fit score does not use them. The app&#39;s technology points (up to 15) cannot be reproduced by hand because the technology list is not saved, and the page says so.</span></div>
+          
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="num">02</span>
+          <h2>Keep adminRoutes.tsx inside its 500-line limit</h2>
+          <span class="badge">2026-12-15</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><span class="k">What changed</span><span class="v">shortened two comments in `frontend/src/routes/adminRoutes.tsx`. The new route had taken the file to 502 by the test&#39;s count. No route changed.</span></div>
+          <div class="row"><span class="k">Verification</span><span class="v ver">admissionsOpsRoutes.test.tsx (the check that failed in CI) and LeadQueuePage.test.tsx pass locally.</span></div>
+          
+        <div class="row"><span class="k">Notes</span><span class="v">the file is now exactly at the limit, so the next route added to it needs a split first.</span></div>
           
         </div>
       </article>
