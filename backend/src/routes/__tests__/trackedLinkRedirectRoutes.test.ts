@@ -85,6 +85,17 @@ describe('GET /r/:shortCode', () => {
       expect(new URL(res.headers.location).hostname).toBe('learn.colaberry.com');
     });
 
+    it('BE7.2: only a brand content link carries its own code to the page', async () => {
+      const code = async (metadata: unknown): Promise<string | null> => {
+        mockFindOne.mockResolvedValue(activeLink({ metadata }));
+        const res = await request(app()).get('/r/ABCD2345').set('User-Agent', CHROME);
+        return new URL(res.headers.location).searchParams.get('tl');
+      };
+      expect(await code({ source: 'brand_content', kind: 'offer_post' })).toBe('ABCD2345');
+      expect(await code({ source: 'elsewhere' })).toBeNull();
+      expect(await code(null)).toBeNull();
+    });
+
     it('WRITES a click row', async () => {
       // Acceptance criterion (a).
       mockFindOne.mockResolvedValue(activeLink());

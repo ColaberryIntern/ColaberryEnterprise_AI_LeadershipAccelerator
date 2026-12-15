@@ -4,7 +4,7 @@ import ColaberryLockup from '../components/brand/ColaberryLockup';
 import { PHONE_CONSENT_TEXT, SIGNUP_CONSENT_TEXT } from '../config/consentText';
 import { fromBrandPage, HEARD_FROM_CHOICES } from '../services/brandPage';
 import { fetchMondaySession, signUpForMonday, type MondaySession, type MondaySignupResult } from '../services/mondayBuildApi';
-import { getUTMParams } from '../services/utmService';
+import { getSignupAcquisitionFields } from '../services/utmService';
 import { phoneProblem } from '../utils/phone';
 import { startPortalSession } from '../utils/startPortalSession';
 import { identifyVisitor } from '../utils/tracker';
@@ -103,15 +103,16 @@ function MondayBuildPage(): React.ReactElement {
     if (bad) { setError(bad); return; }
     setSending(true);
     try {
-      const utm = getUTMParams();
+      // Read from this page's own address first: it sits outside the layouts that store the campaign tags.
+      const utm = getSignupAcquisitionFields();
       const res = await signUpForMonday({
         name: name.trim(), email: email.trim(), phone: phone.trim(),
         // Sent only when ticked: an absence records nothing, which is not the same as a refusal.
         ...(marketingOptIn ? { marketing_opt_in: true } : {}),
         ...(phoneConsent ? { phone_consent: true } : {}),
-        ...(utm.utmSource ? { utm_source: utm.utmSource } : {}),
-        ...(utm.utmMedium ? { utm_medium: utm.utmMedium } : {}),
-        ...(utm.utmCampaign ? { utm_campaign: utm.utmCampaign } : {}),
+        ...(utm.utm_source ? { utm_source: utm.utm_source } : {}),
+        ...(utm.utm_medium ? { utm_medium: utm.utm_medium } : {}),
+        ...(utm.utm_campaign ? { utm_campaign: utm.utm_campaign } : {}),
         page_url: window.location.href.slice(0, 2000),
         ...(heardFrom ? { heard_from: heardFrom } : {}),
       });

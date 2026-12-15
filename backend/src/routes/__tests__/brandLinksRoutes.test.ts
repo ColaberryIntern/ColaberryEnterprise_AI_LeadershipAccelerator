@@ -11,11 +11,12 @@ const PROGRAM = { id: 'p1', tenant_id: 't1', brand_id: BRAND, updated_at: '', fi
 const LINK = { id: 'l1', url: 'https://enterprise.colaberry.ai/r/PRFL2345', destination: 'https://enterprise.colaberry.ai/split-the-work', clicks: 3, reused: true };
 
 const mint = jest.fn();
+const leads = jest.fn();
 function app() {
   const a = express();
   const guard = (req: Request, res: Response, next: NextFunction) => { if (!req.header('x-who')) { res.status(401).end(); return; } next(); };
   const access = { actorFor: async (req: Request) => (req.header('x-who') === 'ali' ? { adminId: 'a', email: 'a@example.com' } : null) };
-  a.use(makeLinksRouter(BASE, guard, access, { programFor: async (b) => (b === BRAND ? PROGRAM : null), mint }));
+  a.use(makeLinksRouter(BASE, guard, access, { programFor: async (b) => (b === BRAND ? PROGRAM : null), mint, leads }));
   return a;
 }
 const post = (who: string | null, brandId = BRAND) => {
@@ -25,6 +26,33 @@ const post = (who: string | null, brandId = BRAND) => {
 
 beforeEach(() => { mint.mockReset().mockResolvedValue(LINK); jest.spyOn(console, 'error').mockImplementation(() => undefined); });
 afterEach(() => jest.restoreAllMocks());
+
+describe('the brand\'s leads (BE7.2)', () => {
+  const get = (who: string | null, q = `brandId=${BRAND}`) => { const r = request(app()).get(`/leads?${q}`); return who ? r.set('x-who', who) : r; };
+  const LEAD = { lead_id: 7, name: 'N', email: 'n@example.com', created_at: 'x', tracked: { source: 'direct_or_unknown', label: 'direct or unknown', first: null, last: null }, self_reported: null };
+  beforeEach(() => leads.mockReset().mockResolvedValue([LEAD]));
+
+  it('gives the approver each lead with its tracked source', async () => {
+    const r = await get('ali');
+    expect([r.status, r.body]).toEqual([200, { leads: [LEAD] }]);
+    expect(leads).toHaveBeenCalledWith(BRAND, 100);
+  });
+
+  it('shows nobody else a name or an email', async () => {
+    expect((await get(null)).status).toBe(401);
+    expect((await get('someone')).status).toBe(403);
+    expect((await get('ali', 'brandId=nope')).status).toBe(400);
+    expect((await get('ali', `brandId=${BRAND}&limit=501`)).status).toBe(400);
+    expect(leads).not.toHaveBeenCalled();
+  });
+
+  it('a failure is a 500 that leaks nothing', async () => {
+    leads.mockRejectedValueOnce(new Error('password=hunter2'));
+    const r = await get('ali');
+    expect(r.status).toBe(500);
+    expect(JSON.stringify(r.body)).not.toContain('hunter2');
+  });
+});
 
 describe('the profile link (BE7.1)', () => {
   it('gives the approver the link, where it goes and its clicks', async () => {

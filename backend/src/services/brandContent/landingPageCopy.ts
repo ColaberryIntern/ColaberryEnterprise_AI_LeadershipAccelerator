@@ -49,7 +49,7 @@ export const LANDING_PAGE_COPY: LandingPageContentShape = {
       type: 'text', tone: 'default', eyebrow: 'Who is behind this', heading: 'I’m Ali, from Colaberry',
       paragraphs: [
         `For individuals, Colaberry Training: ${lowerFirst(profile.offers.colaberry_training.one_line)} Learners build something real, as in the Monday session.`,
-        `For companies, Colaberry Enterprise: ${lowerFirst(profile.offers.colaberry_enterprise.one_line)} Your own people run the new workflow, and we show them how.`,
+        `For companies, Colaberry Enterprise: ${lowerFirst(profile.offers.colaberry_enterprise.one_line)} We show them how.`,
       ],
     },
   ],
