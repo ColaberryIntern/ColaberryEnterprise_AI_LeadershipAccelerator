@@ -27,7 +27,7 @@ function fakeStore(visits: Visit[] = []): AttributionStore & { rows: Map<string,
   };
   return s;
 }
-const visit = (code: string, first: string, last = first): Visit => ({ code, first: at(first), last: at(last) });
+const visit = (code: string, time: string): Visit => ({ code, at: at(time) });
 const note = (s: AttributionStore, input: Partial<Parameters<typeof noteLeadContent>[0]> = {}) => noteLeadContent({ leadId: 7, ...input }, s, () => NOW);
 const attributionOf = (s: ReturnType<typeof fakeStore>) => s.rows.get('7:b-split')?.content_attribution as { first: ContentTouch | null; last: ContentTouch | null; via_profile: boolean };
 
@@ -46,7 +46,7 @@ describe('first and last content item', () => {
   });
 
   it('one post seen twice is both first and last', async () => {
-    const s = fakeStore([visit('AAAA', '2026-12-16T10:00:00Z', '2026-12-19T10:00:00Z')]);
+    const s = fakeStore([visit('AAAA', '2026-12-16T10:00:00Z'), visit('AAAA', '2026-12-19T10:00:00Z')]);
     await note(s);
     expect(attributionOf(s).first?.at).toBe('2026-12-16T10:00:00.000Z');
     expect(attributionOf(s).last?.at).toBe('2026-12-19T10:00:00.000Z');
@@ -68,6 +68,17 @@ describe('first and last content item', () => {
     const once = JSON.stringify(s.rows.get('7:b-split'));
     await note(s); await note(s);
     expect(JSON.stringify(s.rows.get('7:b-split'))).toBe(once);
+  });
+
+  it('a post read after the sign-up does not take the credit, until they sign up again', async () => {
+    const s = fakeStore([visit('AAAA', '2026-12-16T10:00:00Z')]);
+    await note(s, { form: 'demo_pilot' });
+    s.visits = async () => [visit('AAAA', '2026-12-16T10:00:00Z'), visit('BBBB', '2026-12-18T10:00:00Z'), visit('AAAA', '2026-12-19T10:00:00Z'), visit('BBBB', '2026-12-21T10:00:00Z')];
+    await note(s);
+    // Both reads before the form count, even found later; the one after it does not.
+    expect(attributionOf(s).last).toMatchObject({ content_item_id: 'item-AAAA', at: '2026-12-19T10:00:00.000Z' });
+    await noteLeadContent({ leadId: 7, form: 'monday_build' }, s, () => at('2026-12-22T00:00:00Z'));
+    expect(attributionOf(s).last).toMatchObject({ content_item_id: 'item-BBBB', at: '2026-12-21T10:00:00.000Z' });
   });
 
   it('a stored time that cannot be read is dropped, not sorted as if it were real', () => {

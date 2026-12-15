@@ -15,6 +15,9 @@ import {
  * visitor is matched to the lead (their earlier page views are known only then). The two may overlap, so the row is locked
  * while it is merged, and merging the same touches twice changes nothing.
  *
+ * "LAST" STOPS AT THE SIGN-UP. It is the last post before their latest form (`signed_up_at`), so reading another post
+ * afterwards does not take the credit. A second sign-up moves it up to that one.
+ *
  * FAILURE. `noteLeadContentSoon` never throws and never delays a form: a failure is logged and the next identify or form
  * from that person repairs the row, because every run reads all of their page views again. Nothing retries here.
  *
@@ -47,6 +50,10 @@ export function cameFromBrandPage(pageUrl: string | null | undefined): boolean {
 
 const touch = (link: BrandLink, at: Date): ContentTouch => ({ at: at.toISOString(), link_id: link.id, kind: link.kind, ref: link.ref, content_item_id: link.contentItemId });
 
+/** What they read after signing up did not bring them. With no sign-up yet, everything counts so far. */
+const upTo = (touches: readonly ContentTouch[], signedUpAt: unknown): ContentTouch[] =>
+  touches.filter((t) => typeof signedUpAt !== 'string' || Date.parse(t.at) <= Date.parse(signedUpAt));
+
 export async function noteLeadContent(input: NoteInput, store: AttributionStore = sequelizeAttributionStore, now: () => Date = () => new Date()): Promise<NoteResult> {
   const at = now();
   const visits = await store.visits(input.leadId);
@@ -55,13 +62,13 @@ export async function noteLeadContent(input: NoteInput, store: AttributionStore 
   const links = new Map((codes.length ? await store.links(codes) : []).map((l) => [l.code, l]));
 
   const byBrand = new Map<string, { tenantId: string; touches: ContentTouch[] }>();
-  const add = (l: BrandLink | undefined, ...times: Date[]) => {
+  const add = (l: BrandLink | undefined, time: Date) => {
     if (!l) return; // not a brand link: never guessed
     const b = byBrand.get(l.brandId) ?? { tenantId: l.tenantId, touches: [] };
-    b.touches.push(...times.map((t) => touch(l, t)));
+    b.touches.push(touch(l, time));
     byBrand.set(l.brandId, b);
   };
-  for (const v of visits) add(links.get(v.code), v.first, v.last);
+  for (const v of visits) add(links.get(v.code), v.at);
   if (submitted) add(links.get(submitted), at);
 
   const answer = heardFrom(input.heardFrom);
@@ -76,7 +83,8 @@ export async function noteLeadContent(input: NoteInput, store: AttributionStore 
     const mine = own?.brandId === brandId;
     await store.merge({ leadId: input.leadId, tenantId: b.tenantId, brandId }, (meta) => ({
       ...meta,
-      content_attribution: mergeTouches(meta.content_attribution as ContentAttribution | undefined, b.touches),
+      content_attribution: mergeTouches(meta.content_attribution as ContentAttribution | undefined, upTo(b.touches, input.form ? at.toISOString() : meta.signed_up_at)),
+      ...(input.form ? { signed_up_at: at.toISOString() } : {}),
       ...(mine && answer ? { self_reported: { answer, form: input.form ?? null, at: at.toISOString() } } : {}),
       ...(mine && input.signup ? { signup: { ...input.signup, at: at.toISOString() } } : {}),
     }));

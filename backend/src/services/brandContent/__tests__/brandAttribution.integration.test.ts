@@ -26,23 +26,23 @@ describeIfDb('Lead attribution (requires DATABASE_URL)', () => {
   const rows = async <T>(sql: string, replacements: Record<string, unknown> = {}): Promise<T[]> => (await sequelize.query(sql, { replacements }))[0] as T[];
   const codes: string[] = [];
 
-  async function person(name: string): Promise<{ leadId: number; visitorId: string; sessionId: string }> {
-    const { Lead, Visitor, VisitorSession } = await import('../../../models');
-    const lead = await Lead.create({ name, email: `${name}@example.com` } as never) as unknown as { id: number };
-    const visitor = await Visitor.create({ fingerprint: `fp-${name}`, lead_id: lead.id } as never) as unknown as { id: string };
-    const session = await VisitorSession.create({ visitor_id: visitor.id, started_at: new Date() } as never) as unknown as { id: string };
-    return { leadId: lead.id, visitorId: visitor.id, sessionId: session.id };
+  async function person(name: string): Promise<{ leadId: number; visitorId: string }> {
+    const [lead] = await rows<{ id: number }>(`INSERT INTO leads (name, email) VALUES (:name, :email) RETURNING id`, { name, email: `${name}@example.com` });
+    const [visitor] = await rows<{ id: string }>(`INSERT INTO visitors (fingerprint, lead_id) VALUES (:fp, :leadId) RETURNING id`, { fp: `fp-${name}`, leadId: lead.id });
+    return { leadId: lead.id, visitorId: visitor.id };
   }
-  async function view(p: { visitorId: string; sessionId: string }, url: string, at: string, leadId: number | null = null): Promise<void> {
-    const { PageEvent } = await import('../../../models');
-    await PageEvent.create({ session_id: p.sessionId, visitor_id: p.visitorId, lead_id: leadId, event_type: 'pageview', page_url: url, page_path: '/split-the-work', timestamp: new Date(at) } as never);
+  async function view(p: { visitorId: string }, url: string, at: string, leadId: number | null = null): Promise<void> {
+    await rows(`INSERT INTO page_events (visitor_id, lead_id, page_url, timestamp) VALUES (:v, :leadId, :url, :at)`, { v: p.visitorId, leadId, url, at });
   }
   const contexts = (leadId: number) => rows<{ metadata: Record<string, any>; consent_contact: boolean | null }>(`SELECT metadata, consent_contact FROM lead_tenant_contexts WHERE lead_id = :leadId`, { leadId });
 
   beforeAll(async () => {
     ({ sequelize } = await import('../../../config/database'));
-    const { Lead, Visitor, VisitorSession, PageEvent, BrandDomain } = await import('../../../models');
-    for (const m of [Lead, Visitor, VisitorSession, PageEvent]) await m.sync();
+    const { BrandDomain } = await import('../../../models');
+    // Only the columns this feature reads: the full tables reference much of the rest of the schema.
+    await rows(`CREATE TABLE IF NOT EXISTS leads (id SERIAL PRIMARY KEY, name VARCHAR(255), email VARCHAR(255))`);
+    await rows(`CREATE TABLE IF NOT EXISTS visitors (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), fingerprint VARCHAR(64) UNIQUE, lead_id INTEGER)`);
+    await rows(`CREATE TABLE IF NOT EXISTS page_events (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), visitor_id UUID, lead_id INTEGER, page_url VARCHAR(2000), timestamp TIMESTAMPTZ NOT NULL)`);
     await (await import('../../../db/ensureMultiTenantSchema')).ensureMultiTenantSchema();
     await (await import('../../../db/ensureMarketingTrackingSchema')).ensureMarketingTrackingSchema();
     await (await import('../../../db/ensureContentOsSchema')).ensureContentOsSchema();
@@ -80,6 +80,7 @@ describeIfDb('Lead attribution (requires DATABASE_URL)', () => {
     expect(row.metadata.content_attribution).toMatchObject({ first: { content_item_id: ITEMS[0], at: '2027-01-18T10:00:00.000Z' }, last: { content_item_id: ITEMS[1], at: '2027-01-20T10:00:00.000Z' } });
     expect(row.metadata.self_reported.answer).toBe('referral');
     expect(row.consent_contact ?? false).toBe(false);
+    await view(p, `https://x.co/split-the-work?tl=${codes[0]}`, new Date(Date.now() + 60_000).toISOString());
     await note();
     expect((await contexts(p.leadId))[0].metadata).toEqual(row.metadata);
   });

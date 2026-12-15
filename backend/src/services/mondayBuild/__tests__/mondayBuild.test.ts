@@ -5,6 +5,8 @@ import path from 'path';
 import request from 'supertest';
 import { nextMondayBuild, pickMondayBuild } from '../nextMondayBuild';
 import type { MondayDeps } from '../mondayBuildSignup';
+import { signupDoor } from '../../leads/signupDoor';
+import { buildExplorerWelcomeHtml } from '../../welcome/explorerWelcomeEmail';
 import { mondayBuildRoutes } from '../../../routes/mondayBuildRoutes';
 
 const ev = (id: string, title: string, starts_at: string, registration_url: string | null = `https://www.eventbrite.com/e/${id}`) =>
@@ -50,7 +52,7 @@ describe('POST /api/v1/monday-build/signup', () => {
   const deps = (over: Partial<MondayDeps> = {}) => ({
     enroll: jest.fn(async () => ({ enrollment: { id: 'e-1', email: body.email, portal_enabled: true }, created: true })),
     emailConsent: jest.fn(async () => undefined), phoneConsent: jest.fn(async () => undefined), session: jest.fn(async () => session),
-    leadIdFor: jest.fn(async () => 7), note: jest.fn(async () => undefined), greet: jest.fn(), ...over,
+    ensureLead: jest.fn(async () => 7), note: jest.fn(async () => undefined), greet: jest.fn(), ...over,
   }) as unknown as MondayDeps & Record<string, jest.Mock>;
   const post = (d: MondayDeps, b: unknown = body) => {
     const app = express(); app.use(express.json()); app.use(mondayBuildRoutes(d));
@@ -105,9 +107,24 @@ describe('POST /api/v1/monday-build/signup', () => {
   });
 
   it('never writes to the Open House list: that list sends its own reminders', () => {
+    const d = deps();
+    return post(d).then(() => expect(d.enroll).toHaveBeenCalledWith(expect.objectContaining({ door: 'monday_build', source: 'Monday build signup (public)' }))).then(() => {
     const src = ['mondayBuildSignup.ts', 'nextMondayBuild.ts'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
     const imports = src.split('\n').filter((l) => /^import|import\(/.test(l.trim())).join('\n');
     expect(imports).not.toMatch(/openHouse(Registration|Signup|Enroll|Service)/i);
     expect(src).not.toMatch(/OpenHouseRegistration|registerForOpenHouse/);
+    });
+  });
+
+  it('is labeled and welcomed as a Monday sign-up: no Open House in the lead or the email', () => {
+    const door = signupDoor('monday_build');
+    expect(door.leadSource).toBe('monday_build');
+    const mail = { fullName: 'Dana', portalLink: 'https://x.co/portal/verify?token=t' };
+    const monday = buildExplorerWelcomeHtml({ ...mail, door: 'monday_build' });
+    expect(monday).not.toMatch(/open house/i);
+    expect(monday).toContain('because you signed up for the Colaberry Monday build');
+    // Every other door keeps exactly what it had.
+    expect(signupDoor(undefined)).toEqual({ leadSource: 'open_house', template: 'explorer' });
+    expect(buildExplorerWelcomeHtml(mail)).toContain('you signed up for a Colaberry Open House');
   });
 });

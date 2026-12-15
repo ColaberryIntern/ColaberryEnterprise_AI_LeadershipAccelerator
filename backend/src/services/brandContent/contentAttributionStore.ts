@@ -11,13 +11,13 @@ import type { BrandLink } from './contentTouches';
  */
 const db = async () => (await import('../../config/database')).sequelize;
 
-export interface Visit { code: string; first: Date; last: Date }
+export interface Visit { code: string; at: Date }
 export interface BrandLead { leadId: number; name: string; email: string; createdAt: string; metadata: Record<string, unknown> | null }
 export interface ContextKey { leadId: number; tenantId: string; brandId: string }
 export type Metadata = Record<string, unknown>;
 
 export interface AttributionStore {
-  /** Every link code in this lead's page views, with its first and last time. */
+  /** Every page view of this lead that carries a link code. */
   visits(leadId: number): Promise<Visit[]>;
   /** The codes that are brand content links, with the content item behind each. Other codes are left out. */
   links(codes: string[]): Promise<BrandLink[]>;
@@ -37,17 +37,17 @@ export const sequelizeAttributionStore: AttributionStore = {
   // A page view belongs to the lead it was filed under. One not filed yet belongs to the lead its visitor is matched to now:
   // on a shared computer, the earlier person's views stay theirs.
   async visits(leadId) {
-    const rows = await (await db()).query<{ code: string; first: string | Date; last: string | Date }>(
+    const rows = await (await db()).query<{ code: string; at: string | Date }>(
       // Two halves, not one OR: each uses its own index, and the OR read every page view there is (about a million).
-      `SELECT substring(x.page_url from '[?&]tl=([2-9A-HJKMNP-TV-Z]{4,32})(?:[&#]|$)') AS code, MIN(x.timestamp) AS first, MAX(x.timestamp) AS last
+      `SELECT substring(x.page_url from '[?&]tl=([2-9A-HJKMNP-TV-Z]{4,32})(?:[&#]|$)') AS code, x.timestamp AS at
          FROM (SELECT pe.page_url, pe.timestamp FROM page_events pe WHERE pe.lead_id = :leadId AND pe.page_url LIKE '%tl=%'
                UNION ALL
                SELECT pe.page_url, pe.timestamp FROM visitors v JOIN page_events pe ON pe.visitor_id = v.id
                 WHERE v.lead_id = :leadId AND pe.lead_id IS NULL AND pe.page_url LIKE '%tl=%') x
-        GROUP BY 1`,
+        ORDER BY x.timestamp`,
       { replacements: { leadId }, type: QueryTypes.SELECT },
     );
-    return rows.filter((r) => r.code).map((r) => ({ code: r.code, first: new Date(r.first), last: new Date(r.last) }));
+    return rows.filter((r) => r.code).map((r) => ({ code: r.code, at: new Date(r.at) }));
   },
 
   // A post link's reference is the content item. A video link's is the brief, whose slot holds the video's post once there is one.

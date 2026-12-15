@@ -74,7 +74,7 @@ describeIfDb('Brand tracked links (requires DATABASE_URL)', () => {
     const res = await request(app).get(new URL(a.url).pathname).set('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
     expect(res.status).toBe(302);
     expect(Object.fromEntries(new URL(res.headers.location).searchParams)).toEqual({
-      utm_source: 'linkedin', utm_medium: 'organic_personal', utm_campaign: 'split-the-work-2027w03', utm_content: 'tue-pm_proof_offer_text', utm_term: 'ci_8f3a2c',
+      utm_source: 'linkedin', utm_medium: 'organic_personal', utm_campaign: 'split-the-work-2027w03', utm_content: 'tue-pm_proof_offer_text', utm_term: 'ci_8f3a2c', tl: a.url.split('/').pop(),
     });
 
     // The count is written after the answer goes out: wait for it rather than guess a delay.

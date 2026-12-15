@@ -5,6 +5,7 @@ import { captureSignupConsent, SIGNUP_CONSENT_TEXT } from '../consent/captureSig
 import { capturePhoneConsent } from '../consent/capturePhoneConsent';
 import { createExplorerEnrollment } from '../enrollmentService';
 import { OPEN_HOUSE_DOOR_SOURCE_SLUG } from '../leads/doorSlugs';
+import { signupDoor } from '../leads/signupDoor';
 import { greetInBackground, instantAccessFor, type InstantAccess } from '../openHouse/instantAccess';
 import { nextMondayBuild, type MondayBuild } from './nextMondayBuild';
 
@@ -44,7 +45,8 @@ export interface MondayDeps {
   emailConsent: typeof captureSignupConsent;
   phoneConsent: typeof capturePhoneConsent;
   session: () => Promise<MondayBuild | null>;
-  leadIdFor(email: string): Promise<number | null>;
+  /** The person's lead. An account older than lead capture has none, so one is made: their answer needs somewhere to live. */
+  ensureLead(body: MondaySignup): Promise<number | null>;
   note(input: NoteInput): Promise<void>;
   greet(enrollmentId: string): void;
 }
@@ -59,10 +61,20 @@ export const defaultMondayDeps: MondayDeps = {
   emailConsent: captureSignupConsent,
   phoneConsent: capturePhoneConsent,
   session: () => nextMondayBuild(),
-  async leadIdFor(email) {
+  async ensureLead(body) {
     const { Lead } = await import('../../models');
-    const lead = await Lead.findOne({ where: { email: email.toLowerCase() }, attributes: ['id'] });
-    return lead ? Number((lead as unknown as { id: number }).id) : null;
+    const { resolveDoorSourceId } = await import('../leads/explorerSourceAttribution');
+    const { leadSource } = signupDoor('monday_build');
+    const email = body.email.toLowerCase();
+    const found = await Lead.findOne({ where: { email }, attributes: ['id'] });
+    const lead = found ?? (await Lead.findOrCreate({
+      where: { email },
+      defaults: {
+        name: body.name, email, phone: body.phone, source: leadSource, form_type: leadSource, status: 'new',
+        source_id: (await resolveDoorSourceId(OPEN_HOUSE_DOOR_SOURCE_SLUG)).sourceId, page_url: body.page_url?.slice(0, 500),
+      } as never,
+    }))[0];
+    return Number((lead as unknown as { id: number }).id) || null;
   },
   note: (input) => noteLeadContentSoon(input),
   greet: (id) => { void greetInBackground(id, (err) => warn('monday_signup_greeting_failed', '', err)); },
@@ -73,6 +85,7 @@ export async function signUpForMonday(body: MondaySignup, meta: RequestMeta, dep
     name: body.name, email: body.email, phone: body.phone,
     utm_source: body.utm_source || 'monday_build', utm_medium: body.utm_medium, utm_campaign: body.utm_campaign || 'monday_build',
     page_url: body.page_url?.slice(0, 500), source: 'Monday build signup (public)', sourceSlug: OPEN_HOUSE_DOOR_SOURCE_SLUG,
+    door: 'monday_build',
   });
   const session = await deps.session();
 
@@ -88,8 +101,8 @@ export async function signUpForMonday(body: MondaySignup, meta: RequestMeta, dep
     ipAddress: meta.ip, userAgent: meta.userAgent,
   }));
   await tryStep('monday_attribution_failed', async () => {
-    const leadId = await deps.leadIdFor(body.email);
-    if (leadId === null) return; // an older account with no lead: the visitor match that follows makes one and reads their visits
+    const leadId = await deps.ensureLead(body);
+    if (leadId === null) return;
     await deps.note({
       leadId, pageUrl: body.page_url, heardFrom: body.heard_from, form: 'monday_build',
       ...(session ? { signup: { session: 'monday_build', event_id: session.event_id, starts_at: session.starts_at } } : {}),
