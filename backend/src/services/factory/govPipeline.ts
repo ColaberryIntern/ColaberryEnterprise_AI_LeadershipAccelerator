@@ -349,7 +349,7 @@ export async function listGovPipeline(tenantId: string): Promise<GovPipelineCard
   });
   // Resolve the ACTIVE intern roster ONCE: membership alone can include someone no longer an active intern, so
   // the live roster is the real gate. Map platform identity id -> {name,email}. Best-effort: a roster failure
-  // yields an empty map, so no contract shows an owner and the nav simply surfaces none (never throws).
+  // yields an empty map, so every builder counts as staff and the contract stays in the nav (never throws).
   const { listActiveInternsForAssignment, listAssignableBuilders } = await import('./govBuildAssignment');
   const activeInternById = new Map<string, { name: string; email: string | null }>();
   try {

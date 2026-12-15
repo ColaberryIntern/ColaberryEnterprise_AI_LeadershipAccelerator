@@ -4,8 +4,9 @@
  *
  * THE LOAD-BEARING RAIL (the gws build-auth gap, closed for the write path): the delivery authorization engine is
  * wired INTO the assignment write. A story may be assigned ONLY to someone the engine recognises as a builder on
- * THIS delivery project — an active member whose role grants `story.execute`. You cannot assign build work to a
- * stranger, a client, or a reviewer-only member. The admin surface that calls this is itself operator-gated
+ * THIS delivery project — an active member whose role grants `story.execute`. Assigning gives that role to someone who
+ * has no role here, or only an internal one that does not build; never to a client, a read-only observer, or anyone
+ * taken off the project, and for them the assignment is refused (see ensureAssigneeCanBuild). The admin surface that calls this is itself operator-gated
  * (requireSection('program')); this adds the per-project, engine-checked constraint on WHO can receive the work.
  *
  * HONESTY: assignment is the only persisted plan transition, and it only ever sets `assigned` + an assignee — it
@@ -71,13 +72,14 @@ const BUILDING_ROLES: string[] = Object.values(DELIVERY_ROLES)
   .filter((r) => rolesHaveDeliveryPermission([r], 'story.execute'));
 
 /**
- * May an assignment add a builder row for someone who already holds these rows? Fails closed: one revoked, client-side
- * or unknown row refuses the grant, whatever else they hold.
+ * May an assignment add a builder row for someone who already holds these rows? Fails closed: one revoked, client-side,
+ * observer (read-only by definition, and may be an outside auditor) or unknown row refuses it, whatever else they hold.
  */
 function mayGrantBuilder(held: ReadonlyArray<{ delivery_role: string; status?: string }>): boolean {
   return held.every((m) => m.status === 'active'
     && isKnownDeliveryRole(m.delivery_role)
     && !isClientSideRole(m.delivery_role)
+    && m.delivery_role !== DELIVERY_ROLES.OBSERVER
     && !BUILDING_ROLES.includes(m.delivery_role));
 }
 
@@ -94,7 +96,7 @@ function mayGrantBuilder(held: ReadonlyArray<{ delivery_role: string; status?: s
  *   - only ACTIVE internal rows that do not build (a qa_reviewer, say): a builder row is added BESIDE them, and the
  *     existing rows are left exactly as they are. That person can then both build and review on this project;
  *   - a building role already held: nothing to do;
- *   - ANY revoked row (any role), ANY client-side role, or a role this registry does not know: NOT granted. Taking
+ *   - ANY revoked row (any role), ANY client-side role, an observer, or a role the registry does not know: NOT granted. Taking
  *     someone off a project, or making them the client, is a decision an assignment must not undo.
  * A refusal here returns quietly and writes nothing; on the assign path the engine gate below then fails closed.
  * Idempotent: a concurrent-create race is swallowed (the gate reads whichever row won).
@@ -206,7 +208,7 @@ export async function assignBuildStory(input: AssignBuildStoryInput): Promise<As
 
   // The admin's assign is the authorization: grant the assignee the least-privilege builder role here if they cannot
   // build yet, so the engine gate below can recognise them. It never changes an existing row, and it grants nothing to
-  // a client or to anyone with a revoked row (see ensureAssigneeCanBuild), so the gate still fails closed on them.
+  // a client, an observer or anyone with a revoked row (see ensureAssigneeCanBuild), so the gate still fails closed on them.
   await ensureAssigneeCanBuild(deliveryProjectId, assigneeIdentityId, assignedByIdentityId);
 
   // THE RAIL: the assignee must be a builder on this project (story.execute). Fails closed on a non-member,

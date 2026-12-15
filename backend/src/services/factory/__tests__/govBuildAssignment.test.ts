@@ -183,6 +183,7 @@ describe('provision-on-assign — keeps the gate and preserves separation of dut
     ['an active client owner', [member('p', 'client_owner')]],
     ['an active client reviewer', [member('p', 'client_reviewer')]],
     ['a client acceptance owner', [member('p', 'client_acceptance_owner')]],
+    ['a read-only observer', [member('p', 'observer')]],
     ['a revoked builder', [member('p', 'associate_builder', 'revoked')]],
     ['a revoked reviewer', [member('p', 'qa_reviewer', 'revoked')]],
     ['a revoked client', [member('p', 'client_owner', 'revoked')]],
