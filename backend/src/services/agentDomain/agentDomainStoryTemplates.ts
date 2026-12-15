@@ -327,7 +327,10 @@ function capabilityLadderStoriesFor(
  * swap it in their first conversation with their manager, and swapping it costs one argument to
  * this function.
  *
- * Passing an explicit list overrides it. Passing an empty list is legal and means the domain has
+ * A domain that is building more than one says so with `in_flight` in its matrix, which is how a
+ * second capability is opened without closing the first.
+ *
+ * Passing an explicit list overrides both. Passing an empty list is legal and means the domain has
  * nothing in flight -- an unstaffed domain, or one between capabilities.
  */
 export function liveCapabilityIds(
@@ -343,6 +346,7 @@ export function liveCapabilityIds(
     }
     return new Set(selected);
   }
+  if (m.in_flight) return new Set(m.in_flight);
   const first = m.capabilities[0];
   return new Set(first ? [first.capability_id] : []);
 }

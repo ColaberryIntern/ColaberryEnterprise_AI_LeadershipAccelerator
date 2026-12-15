@@ -51,6 +51,22 @@ export interface ReleaseBehaviour {
   readonly acceptance_criteria: string;
 }
 
+/**
+ * The one concrete task an agent is judged on at `L4-AGENT-WATCHED`, when its criteria have been
+ * agreed by the builder and their manager.
+ *
+ * `release_behaviour` describes what the capability does at each rung. The first task is often
+ * narrower than that, and judging it by the rung's criteria asks for things nobody agreed to.
+ */
+export interface AgentWatchedTask {
+  readonly name: string;
+  readonly behaviour: string;
+  /** Written to the board as agreed, in order. These REPLACE the generic step 4 criteria. */
+  readonly acceptance_criteria: ReadonlyArray<string>;
+  /** Who agreed these criteria, and where that is recorded. */
+  readonly source: string;
+}
+
 export interface CapabilityRecord {
   readonly capability_id: string;
   readonly name: string;
@@ -78,6 +94,7 @@ export interface CapabilityRecord {
   readonly max_autonomy_rationale?: string;
   readonly blocked_by: ReadonlyArray<string>;
   readonly release_behaviour: ReadonlyArray<ReleaseBehaviour>;
+  readonly agent_watched_task?: AgentWatchedTask;
   /** Domain-specific extras: pii_exposure, financial_consequence, public_facing, reaches_learners… */
   readonly [extra: string]: unknown;
 }
@@ -99,6 +116,13 @@ export interface DomainCapabilityMatrix {
   readonly agent_id?: string | null;
   readonly agent_name?: string | null;
   readonly capabilities: ReadonlyArray<CapabilityRecord>;
+  /**
+   * The capabilities this domain is building now, when it is not just the first one.
+   *
+   * Add to this list, do not swap: dropping a capability removes its ladder from the plan, and the
+   * board reconciler refuses the whole domain if any of those stories carry work.
+   */
+  readonly in_flight?: ReadonlyArray<string>;
   readonly legacy_dispositions: ReadonlyArray<LegacyDispositionRecord>;
   readonly notes?: ReadonlyArray<string>;
   readonly [extra: string]: unknown;
@@ -161,6 +185,35 @@ export const REQUIRED_CAPABILITY_FIELDS: ReadonlyArray<string> = Object.freeze([
 const IMPLEMENTATION_STATES = ['absent', 'partial', 'implemented', 'unknown'];
 const VALIDATION_STATES = ['draft', 'confirmed', 'rejected'];
 
+/** An unknown or repeated id would put a builder on the wrong board and look like a choice. */
+function inFlightProblems(key: string, m: DomainCapabilityMatrix): string[] {
+  if (m.in_flight === undefined) return [];
+  if (!Array.isArray(m.in_flight)) return [`${key}: in_flight is not an array`];
+  const known = new Set((m.capabilities ?? []).map((c) => c?.capability_id));
+  const problems = m.in_flight
+    .filter((id) => !known.has(id))
+    .map((id) => `${key}: in_flight names '${id}', which is not a capability of this domain`);
+  if (new Set(m.in_flight).size !== m.in_flight.length) problems.push(`${key}: in_flight repeats an id`);
+  return problems;
+}
+
+/** A task with no criteria would open a story nobody can finish. */
+function watchedTaskProblems(key: string, m: DomainCapabilityMatrix): string[] {
+  const blank = (v: unknown): boolean => typeof v !== 'string' || v.trim() === '';
+  return (m.capabilities ?? []).flatMap((c) => {
+    const t = c?.agent_watched_task;
+    if (!t) return [];
+    const at = `${key}/${c.capability_id}: agent_watched_task`;
+    const problems = (['name', 'behaviour', 'source'] as const)
+      .filter((f) => blank(t[f])).map((f) => `${at} has no '${f}'`);
+    if (!Array.isArray(t.acceptance_criteria) || t.acceptance_criteria.length === 0
+      || t.acceptance_criteria.some(blank)) {
+      problems.push(`${at} needs at least one acceptance criterion, none blank`);
+    }
+    return problems;
+  });
+}
+
 /**
  * Enforces the record contract at LOAD time, so the loader's docblock is true.
  *
@@ -188,6 +241,7 @@ export function assertRecordContract(key: string, m: DomainCapabilityMatrix): vo
       problems.push(`${key}/${id}: requirement_validation_state '${c.requirement_validation_state}' is not one of ${VALIDATION_STATES.join('|')}`);
     }
   }
+  problems.push(...inFlightProblems(key, m), ...watchedTaskProblems(key, m));
   if (problems.length > 0) {
     // Named, not counted: a count tells nobody which record to go and fix.
     throw new Error(`CapabilityContractViolation: ${problems.slice(0, 10).join('; ')}`

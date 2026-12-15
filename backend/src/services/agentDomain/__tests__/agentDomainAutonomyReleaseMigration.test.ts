@@ -504,7 +504,7 @@ describe('every domain migrates, not just the one under test', () => {
     }
   });
 
-  it('projects 80 new stories and re-parents 518 across the ten', () => {
+  it('projects 103 new stories and re-parents 559 across the twelve', () => {
     // 40 -> 80 on 2026-11-19: three more path stories per domain for the capability in flight,
     // plus one gate story per domain for its CURRENT rung. The re-parent count does not move,
     // because nothing existing was renamed or removed.
@@ -527,7 +527,8 @@ describe('every domain migrates, not just the one under test', () => {
       inserted += plan.stories_to_insert.length;
       reparented += plan.stories_to_reparent.length;
     }
-    expect(inserted).toBe(96);
+    // 96 -> 103 on 2026-12-15: platform's second capability in flight, seven path stories.
+    expect(inserted).toBe(103);
     expect(reparented).toBe(559);
   });
 });

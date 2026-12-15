@@ -239,13 +239,14 @@ describe('it makes the board match the plan', () => {
     expect(plan.to_update).toHaveLength(0);
   });
 
-  it('inserts the whole plan onto an empty board, including the seven path stories', () => {
+  it('inserts the whole plan onto an empty board, including seven path stories per capability in flight', () => {
     const plan = planBoardReconcile(DOMAIN, []);
     const expected = planProvision(DOMAIN).stories;
     expect(plan.to_insert).toHaveLength(expected.length);
     // Four until 2026-11-19, seven since: the eight-stage builder path added three stages
     // ahead of the four that existed, keeping all four ids so a verified tick survives.
-    expect(plan.to_insert.filter((s) => s.kind === 'capability_ladder')).toHaveLength(7);
+    // Platform has had two capabilities in flight since 2026-12-15, so fourteen.
+    expect(plan.to_insert.filter((s) => s.kind === 'capability_ladder')).toHaveLength(14);
     // Plus the CURRENT rung's gate story, which is option C made visible on the board.
     expect(plan.to_insert.filter((s) => s.kind === 'rung_gate')).toHaveLength(1);
     expect(plan.to_delete).toHaveLength(0);
@@ -312,7 +313,7 @@ describe('running it again writes nothing', () => {
 // ──────────────────── 4. the blast radius, across all twelve ────────────────────
 
 describe('the migration this was written for', () => {
-  it('inserts 84 path stories and 12 gate stories across the twelve domains, no more', () => {
+  it('inserts 91 path stories and 12 gate stories across the twelve domains, no more', () => {
     // 40 until 2026-11-19, then 80 until 2026-12-01. Seven path stories per domain rather than
     // four, for the one capability each has in flight, plus one gate story per domain for its
     // CURRENT rung. AF12.27 added two domains, so 80 became 96 by arithmetic and not by a
@@ -328,7 +329,8 @@ describe('the migration this was written for', () => {
       ladder += inserts.filter((s) => s.kind === 'capability_ladder').length;
       gates += inserts.filter((s) => s.kind === 'rung_gate').length;
     }
-    expect(ladder).toBe(84);
+    // 84 -> 91 on 2026-12-15: platform's second capability in flight, seven stories.
+    expect(ladder).toBe(91);
     expect(gates).toBe(12);
   });
 
