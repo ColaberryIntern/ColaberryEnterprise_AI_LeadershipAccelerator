@@ -45,10 +45,17 @@ export async function listCompanyLibrary(tenantId: string): Promise<CompanyLibra
   };
 }
 
-/** Approved facts as grounding strings ("key: value") — the ONLY library content that reaches the drafter. */
+export interface ApprovedFactRow { id: string; key: string; value: string; subject: string | null }
+
+/** Approved facts with their id and subject, so a caller can decide which ones belong to a given bid. */
+export async function approvedFactRows(tenantId: string): Promise<ApprovedFactRow[]> {
+  const rows = await GovCompanyFact.findAll({ where: { tenant_id: tenantId, approved: true } });
+  return rows.map((r) => { const f = r.get({ plain: true }); return { id: f.id, key: f.key, value: f.value, subject: f.subject ?? null }; });
+}
+
+/** EVERY approved fact as a grounding string ("key: value"). Tenant-wide: a bid uses groundingFactsForBid instead. */
 export async function approvedGroundingFacts(tenantId: string): Promise<string[]> {
-  const rows: any[] = await GovCompanyFact.findAll({ where: { tenant_id: tenantId, approved: true } });
-  return rows.map((r) => { const f = r.get({ plain: true }); return `${f.key}: ${f.value}`; });
+  return (await approvedFactRows(tenantId)).map((f) => `${f.key}: ${f.value}`);
 }
 
 /** Strip a résumé's HTML to a short, prompt-safe plain-text digest (no tags, collapsed whitespace, capped). */

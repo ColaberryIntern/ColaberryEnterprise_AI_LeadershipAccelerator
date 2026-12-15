@@ -27,7 +27,7 @@ function mk(deliveryProjectId: string | null, key = `op:gov:${deliveryProjectId 
     build: null,
     closeDate: null,
     assignedInterns: [],
-    hasActiveIntern: false,
+    hasActiveIntern: false, staffBuilders: [],
     updatedAt: null,
     createdAt: null,
   };
