@@ -32,6 +32,7 @@ import {
 } from './sessionGuestStore';
 import { classWindowAt, ClassWindow } from './classCheckinWindow';
 import { recordAttendanceRow } from './liveSessionAttendanceService';
+import { provisionOnCheckin } from './privateCohort/checkinAccounts';
 import { formatDisplayName } from './sessionPresenceService';
 
 export class GuestError extends Error {
@@ -102,17 +103,22 @@ export async function assertGuestSession(sessionId: string): Promise<{ title: st
  *
  * Capability is unchanged: the pass this mints is the same session-scoped guest pass, so a
  * check-in guest can read what is on screen, vote, set a status and ask a question — and
- * nothing in the portal. Nothing here sends a message to anyone.
+ * nothing in the portal. Nothing here sends a message to anyone, with one opt-in exception: a cohort
+ * whose settings turn on `checkin_accounts` (privateCohort/checkinAccounts.ts).
  */
 export async function assertCheckinSession(sessionId: string): Promise<LiveSession> {
   const s = await LiveSession.findByPk(sessionId, {
-    attributes: ['id', 'title', 'guest_access', 'status', 'session_date', 'start_time', 'end_time'],
+    attributes: ['id', 'title', 'guest_access', 'status', 'session_date', 'start_time', 'end_time', 'cohort_id'],
   });
   if (!s || s.get('guest_access') === false) throw new GuestError(404, 'This class is not taking check-ins');
   return s;
 }
 
-export interface GuestJoinResult { pass: string; name: string; matched: boolean; class_window?: ClassWindow }
+export interface GuestJoinResult {
+  pass: string; name: string; matched: boolean; class_window?: ClassWindow;
+  /** True when this class emails people a link to the page and their training account. */
+  account_email?: boolean;
+}
 
 /**
  * `via: 'checkin'` is the class QR door above; omitted is the Open House page, unchanged.
@@ -142,6 +148,10 @@ export async function joinAsGuest(
     now,
   });
   if (window === 'ended') throw new GuestError(410, 'This class has already ended');
+  // Before the guest row, so the row and the attendance below match the account just made.
+  const accountEmail = await provisionOnCheckin(
+    { id: sessionId, title: String(s.get('title') || ''), cohortId: (s.get('cohort_id') as string | null) ?? null }, name, email,
+  );
   const g = await upsertGuest(sessionId, name, email, { awaitingClass: window === 'before' });
   if (window === 'open' && g.enrollment_id) {
     await recordAttendanceRow(g.enrollment_id, {
@@ -150,7 +160,7 @@ export async function joinAsGuest(
       start_time: String(s.get('start_time')),
     }, now);
   }
-  return { pass: mintGuestPass(sessionId, g.id), name: g.name, matched: !!g.enrollment_id, class_window: window };
+  return { pass: mintGuestPass(sessionId, g.id), name: g.name, matched: !!g.enrollment_id, class_window: window, ...(accountEmail ? { account_email: true } : {}) };
 }
 
 /** A guest taps a live status (here / building / stuck / finished). */

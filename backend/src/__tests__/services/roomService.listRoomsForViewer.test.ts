@@ -6,6 +6,8 @@
  * in the rail forever, all sharing the hardcoded name "Direct message".
  */
 
+// Nobody here is in a private cohort; the viewer lookup reads the cohort through the model index.
+jest.mock('../../models', () => ({ Cohort: { findByPk: jest.fn().mockResolvedValue(null), findAll: jest.fn().mockResolvedValue([]) } }));
 jest.mock('../../services/communityRooms/roomOutboxService', () => ({ emitRoomEvent: jest.fn() }));
 jest.mock('../../models/CommunityRoom', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
 jest.mock('../../models/RoomMembership', () => ({ __esModule: true, default: { findAll: jest.fn() } }));

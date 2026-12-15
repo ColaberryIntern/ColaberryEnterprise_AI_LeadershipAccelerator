@@ -1,5 +1,6 @@
 import { canView, type ShowcaseRow } from './showcaseAccess';
 import { describeExternal } from './showcaseDraft';
+import { isPrivateCohortId } from '../privateCohort/privateCohort';
 
 /**
  * The gallery list, filtered by the SAME predicate every other surface uses.
@@ -79,8 +80,11 @@ export async function listVisibleShowcases(viewer: GalleryViewer): Promise<Galle
       LIMIT 200`,
   ) as [Array<Record<string, any>>, unknown];
 
+  // A private cohort sees its own demos only, whatever audience somebody else's was published to.
+  const ownCohortOnly = !viewer.isStaff && (await isPrivateCohortId(viewer.cohortId));
   const items: GalleryItem[] = [];
   for (const r of rows || []) {
+    if (ownCohortOnly && String(r.cohort_id || '') !== viewer.cohortId) continue;
     const row: ShowcaseRow = {
       id: String(r.id),
       ownerEnrollmentId: String(r.owner_enrollment_id || ''),

@@ -258,6 +258,19 @@ describe('getPeoplePanel — student viewer', () => {
     expect(panel.active_now.map((p) => p.display_name)).toEqual(['Cara', 'Alice']);
   });
 
+  it('a private cohort is invisible both ways: its members see nobody outside, and nobody outside sees them', async () => {
+    (Cohort.findAll as jest.Mock).mockResolvedValue([{ id: 'cp' }]);
+    (Enrollment.findAll as jest.Mock).mockResolvedValue([]);
+    (CommunityMember.findAll as jest.Mock).mockResolvedValue([
+      memberRow({ id: 'm3', enrollmentId: 'e3', name: 'Cara', cohortId: 'cb', cohortName: 'Nov 2026', last: ago(5_000) }),
+      memberRow({ id: 'm7', enrollmentId: 'e7', name: 'Pat', cohortId: 'cp', cohortName: 'Client', last: ONLINE }),
+    ]);
+    expect(((await getPeoplePanel('me', 'cp', NOW)) as StudentPanel).active_now).toEqual([]);
+    expect(((await getPeoplePanel('me', 'ca', NOW)) as StudentPanel).active_now.map((p) => p.display_name)).toEqual(['Cara']);
+    expect(((await getPeoplePanel('me', null, NOW)) as StudentPanel).active_now.map((p) => p.display_name)).toEqual(['Cara']);
+    (Cohort.findAll as jest.Mock).mockReset();
+  });
+
   it('excludes the viewer from active_now', async () => {
     (Enrollment.findAll as jest.Mock).mockResolvedValue([]);
     (CommunityMember.findAll as jest.Mock).mockResolvedValue([

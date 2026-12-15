@@ -28,6 +28,8 @@ import CheckinChat from './CheckinChat';
 //   - the live view appears the moment they check in, before class too. A check-in made before the
 //     class window re-confirms in the background each minute, so it becomes attendance once class
 //     opens without the attendee doing anything.
+// One opt-in exception (2026-12-15): a private cohort can have check-in also make each person a
+// training account and email them the link. They are still let straight in, with no sign-in.
 //
 // Mobile-first: one centered card, large tap targets. The sheet is `classCheckinStyles.ts`.
 
@@ -74,6 +76,8 @@ const ClassCheckinPage: React.FC = () => {
   const [guest, setGuest] = useState<SavedGuest | null>(null);
   /** The window the server last reported for this check-in: 'before' keeps re-confirming. */
   const [joinedWindow, setJoinedWindow] = useState<ClassWindow | null>(null);
+  /** This class emailed them the page link and a training account. */
+  const [accountEmail, setAccountEmail] = useState(false);
 
   useEffect(() => {
     const prev = document.title;
@@ -102,6 +106,7 @@ const ClassCheckinPage: React.FC = () => {
     saveGuest(sessionId, g);
     setGuest(g);
     setJoinedWindow(r.class_window || 'open');
+    setAccountEmail(r.account_email === true);
     setGuestPhase('in');
   }, [sessionId]);
 
@@ -155,6 +160,10 @@ const ClassCheckinPage: React.FC = () => {
     </>
   );
 
+  const formLead = info?.creates_account
+    ? 'Enter your name and work email. You go straight in, with no password, and we email you the link for your computer.'
+    : 'Enter your name and email to check in. No account or password needed.';
+
   const renderReady = (i: CheckinInfo): React.ReactNode => {
     if (classWindow === 'ended') {
       return (
@@ -202,8 +211,8 @@ const ClassCheckinPage: React.FC = () => {
         {classHeader}
         <CheckinGuestForm
           lead={classWindow === 'before'
-            ? `Enter your name and email to check in. No account or password needed. Class starts ${startsAt}.`
-            : 'Enter your name and email to check in. No account or password needed.'}
+            ? `${formLead} Class starts ${startsAt}.`
+            : formLead}
           initialName={guest?.name}
           initialEmail={guest?.email}
           submitLabel="Check in"
@@ -235,7 +244,7 @@ const ClassCheckinPage: React.FC = () => {
               textDecoration: 'none', boxShadow: '0 10px 26px rgba(45,140,255,.35)',
             }}
           >
-            Join the class on Zoom
+            {info.meeting_is_remote_option ? 'Not in the room? Join on Zoom' : 'Join the class on Zoom'}
           </a>
         )}
 
@@ -253,6 +262,13 @@ const ClassCheckinPage: React.FC = () => {
             <p className="cbck-text">The check-in link may be incomplete. Scan the code again, or ask your instructor for a fresh link.</p>
             <button type="button" className="cbck-btn" onClick={loadInfo} data-testid="checkin-retry-load">Try again</button>
           </div>
+        )}
+
+        {phase === 'ready' && guestPhase === 'in' && guest && accountEmail && (
+          <p className="cbck-text cbck-text-lead" role="status" data-testid="checkin-account-email" style={{ textAlign: 'center' }}>
+            We emailed <strong>{guest.email}</strong>. Open it on your computer to get this page there.
+            It has your training account too, so keep it.
+          </p>
         )}
 
         {phase === 'ready' && info && renderReady(info)}

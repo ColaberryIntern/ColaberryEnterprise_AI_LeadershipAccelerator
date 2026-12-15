@@ -2,6 +2,7 @@ import { Op, fn, col } from 'sequelize';
 import { Enrollment, Cohort, CommunityMember, Sponsor, SponsorSeat } from '../models';
 import { derivePresence } from './communityService';
 import { isStaffOrMgmt } from './access/staffAccess';
+import { privateCohortIds } from './privateCohort/privateCohort';
 
 // Role-aware "People" right-rail panel (flag-gated at the route; see
 // PEOPLE_PANEL_ROLES_ENABLED). Presence is the SAME signal the Community tab and the
@@ -290,9 +291,13 @@ async function buildMyClass(enrollmentId: string, cohortId: string | null, now: 
 // preserves order and a slice is a true top-N. For a cohortless viewer, "outside" is
 // everyone, which is exactly the discovery value for those users.
 async function buildActiveNow(enrollmentId: string, cohortId: string | null, now: Date): Promise<PanelPerson[]> {
+  // A private cohort's members see nobody outside it, and nobody outside it sees them.
+  const hidden = new Set(await privateCohortIds());
+  if (cohortId && hidden.has(cohortId)) return [];
   const recent = await fetchRecentlyActive(now, RECENT_SCAN_CAP);
   return recent
     .filter((r) => r.enrollment_id !== enrollmentId && (!cohortId || r.cohort_id !== cohortId))
+    .filter((r) => !r.cohort_id || !hidden.has(r.cohort_id))
     .slice(0, ACTIVE_NOW_CAP)
     .map(toPerson);
 }

@@ -11,7 +11,12 @@ export interface RoomAccessContext {
   enrollmentId: string;
   cohortId?: string | null;
   isAdmin?: boolean;
+  /** The viewer is in a private cohort: a public room is open to them only if it is their cohort's. */
+  privateCohort?: boolean;
 }
+
+/** Staff-published files with no member names in it, so it stays open to everyone. */
+export const OPEN_TO_ALL_SLUG = 'global-library';
 
 // full  = see everything the viewer is entitled to (content, host, link on join)
 // shell = see only a safe locked shell (generic title/category, time, occupancy)
@@ -35,6 +40,7 @@ export function isEligible(
   if (ctx.isAdmin) return true;
   switch (room.privacy) {
     case 'public':
+      if (ctx.privateCohort && room.slug !== OPEN_TO_ALL_SLUG) return cohortMatch(room, ctx) || activeMember(membership);
       return true;
     case 'cohort':
       return cohortMatch(room, ctx) || activeMember(membership);
@@ -54,7 +60,8 @@ export function roomVisibility(
   if (isEligible(room, ctx, membership)) return 'full';
   switch (room.privacy) {
     case 'public':
-      return 'full';
+      // Not eligible for a public room only happens to a private-cohort viewer.
+      return 'hidden';
     case 'cohort':
       // Other cohorts do not see a cohort room at all.
       return 'hidden';
