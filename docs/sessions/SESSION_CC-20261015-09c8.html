@@ -56,8 +56,8 @@
   <header>
     <div class="eyebrow">Colaberry Accelerator · Session Change Report</div>
     <h1>What changed this session</h1>
-    <div class="meta">Generated Tuesday, December 15, 2026 at 2:47 PM</div>
-    <div><span class="sid">CC-20261015-09c8</span><span class="count">82 changes</span></div>
+    <div class="meta">Generated Wednesday, December 16, 2026 at 6:28 AM</div>
+    <div><span class="sid">CC-20261015-09c8</span><span class="count">83 changes</span></div>
   </header>
   <main>
     
@@ -1293,6 +1293,21 @@
           <div class="row"><span class="k">What changed</span><span class="v">no code. Two already-shipped to-dos were verified live and their evidence captured; `.loop-architect/runs/20261215-platform-fixes/evidence/pf12-live-evidence.txt` (54 lines) holds the raw output.</span></div>
           <div class="row"><span class="k">Verification</span><span class="v ver">`npx jest src/utils/__tests__/piiRedactionUuid.test.ts` -&gt; **Test Suites: 1 passed, 1 total. Tests: 21 passed, 21 total.** Mutations 7 and 9 failures respectively. Live container: id round-trips unredacted, 4 of 4 controls still redact, idempotent.</span></div>
           
+          
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="num">83</span>
+          <h2>**RETRACTION: the &quot;history rewrite&quot; was a shallow clone, and the two tickets were right all along**</h2>
+          <span class="badge">2026-12-15</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><span class="k">What changed</span><span class="v">no code. This retracts a claim made twice in this log and once in `docs/platform-fixes/README.md`, and corrects a finding that had already been **published on a Basecamp to-do and inside two PDFs**.</span></div>
+          <div class="row"><span class="k">Verification</span><span class="v ver">all six commands above re-run by me after the grader raised it, including both `gh api compare` calls which are server-side and need no local history. `docs/platform-fixes/README.md` now opens that section with &quot;RETRACTED AND REPLACED&quot; and keeps the old wording visible. A correction comment is posted on to-do 10529831044, where the wrong finding was published, and on the PF1.1 ladder to-do.</span></div>
+          
+        <div class="row"><span class="k">Notes</span><span class="v">the liveness verdicts in this run are untouched by the error, because none of them depended on history - each rests on content at the commit that built the running image, which needs no depth. That is the one thing the method got right.</span></div>
           
         </div>
       </article>
