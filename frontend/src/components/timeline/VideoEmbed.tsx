@@ -103,10 +103,8 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
   const lastPosRef = useRef<number | null>(null);
   // When the previous playhead sample arrived, so a gap can be measured against the clock.
   const lastTickAtRef = useRef<number | null>(null);
-  // PF2.2: ONE chokepoint for "may this mount save at all". A suppressed preview is made
-  // indistinguishable from a caller that passed no `onWatchBeat` — the lever this component
-  // already had (admin previews track nothing) — so the tracking effects tear down, `flush`
-  // returns early on an absent callback, and no partial path can leak a beat.
+  // PF2.2: ONE chokepoint for "may this mount save at all" — a suppressed preview is made
+  // indistinguishable from a caller that passed no `onWatchBeat`. See watchSuppression.ts.
   const beatsOn = !!onWatchBeat && !silentPreview;
   const beatRef = useRef<Props['onWatchBeat']>(onWatchBeat);
   beatRef.current = beatsOn ? onWatchBeat : undefined;
@@ -233,9 +231,8 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
     const nowMs = Date.now();
     lastPosRef.current = pos;
     lastTickAtRef.current = nowMs;
-    // M0 (a hidden tab) and PF2.2 (a muted preview) both land here, in one place, because both
-    // are the same verdict: this second is not credited. The playhead and duration below still
-    // advance either way. See watchSuppression.ts.
+    // M0 (a hidden tab) and PF2.2 (a muted preview) are the same verdict: not credited. The
+    // playhead and duration below still advance either way. See watchSuppression.ts.
     const creditable = creditableTick(isPlaying, beatsOn);
     if (last != null && creditable) {
       // Credit the playhead advance, capped by the wall-clock time that really
@@ -345,6 +342,14 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
   // C119: leaving the page sends the buffered watch time now, as an exit beat. `pagehide` covers a closed tab,
   // `visibilitychange` to hidden covers a backgrounded app or locked phone (where pagehide may never fire). When both
   // fire, the second finds an empty buffer and sends nothing.
+  // Suppression ENDING forgets the last sample too, and this is the path the visibility handler
+  // below cannot reach: while suppressed, it is never attached. See watchSuppression.ts.
+  useEffect(() => {
+    if (!beatsOn) return;
+    lastPosRef.current = null;
+    lastTickAtRef.current = null;
+  }, [beatsOn]);
+
   const tracking = playing && beatsOn;
   useEffect(() => {
     if (!tracking) return undefined;

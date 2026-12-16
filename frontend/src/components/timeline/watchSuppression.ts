@@ -31,6 +31,19 @@ import { useEffect, useState } from 'react';
  * A tab with sound on is exempt from timer throttling and usually keeps sampling, so this is the
  * muted-and-backgrounded case, which is precisely the one M0 is about.
  *
+ * Forgetting also has to happen when SUPPRESSION ENDS, not only when visibility returns, and that
+ * is the path the visibility handler cannot cover: while a preview is suppressed the handler is
+ * never attached, so there is nothing there to forget anything. A muted preview is exactly the
+ * kind of frame a browser freezes in a background tab, so without this a preview that played, was
+ * backgrounded for five minutes and was then unmuted paid out the whole absence on its first tick.
+ * That is muted preview time landing on the gate, which is the thing this module exists to stop.
+ *
+ * The chokepoint is deliberately ONE place. A suppressed mount is made indistinguishable from a
+ * caller that passed no beat callback at all — the lever the player already had, since admin
+ * previews track nothing — so the tracking effects tear down, the sender returns early on an
+ * absent callback, and no partial path can leak a beat. Gating only the senders would leave
+ * three places to keep in agreement instead of one.
+ *
  * Suppression stops CREDIT, never the playhead: where the learner is in a video is not a claim
  * about what they earned, and a resume point thrown away is a learner dragged back to minute zero.
  * It also has to stop ACCUMULATION, not just sending — a buffer that grew in silence would be
