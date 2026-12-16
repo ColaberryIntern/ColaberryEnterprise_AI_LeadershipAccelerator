@@ -29,6 +29,13 @@ let container: HTMLDivElement;
 let root: Root;
 let calls: Array<[WatchBeatPayload, WatchBeatMeta | undefined]>;
 let visibility: DocumentVisibilityState;
+// The credit rule caps a playhead advance by the WALL CLOCK that really passed, so a test whose
+// clock never moves cannot see a backfill bug at all: every jump is capped to the grace window and
+// looks correctly refused. Real time has to be made to pass for the hidden window to mean anything.
+let nowMs: number;
+const realNow = Date.now;
+/** Let `s` seconds of real time pass, as they do while a learner is away. */
+const elapse = (s: number) => { nowMs += s * 1000; };
 
 const fileSource = parseVideoUrl('/media/welcome/ali-avatar-welcome-v1.mp4');
 const ytSource = parseVideoUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
@@ -81,11 +88,13 @@ beforeAll(() => {
 beforeEach(() => {
   calls = [];
   visibility = 'visible';
+  nowMs = 1764000000000;
+  Date.now = () => nowMs;
   container = document.createElement('div');
   document.body.appendChild(container);
   act(() => { root = createRoot(container); });
 });
-afterEach(() => { act(() => root.unmount()); container.remove(); });
+afterEach(() => { act(() => root.unmount()); container.remove(); Date.now = realNow; });
 
 // ---------------------------------------------------------------- the muted preview
 
@@ -209,9 +218,25 @@ it('M0: a tab that goes hidden and sends NOTHING while away credits none of the 
   filePlay(0, 20);
   hide();
   const atHide = credited();
+  elapse(280);                  // four and a half minutes really pass, with the frame frozen
   show();                       // nothing at all arrived while hidden
   filePlay(300, 320);           // the playhead is now five minutes further on
+  // Without the sample being forgotten, the first tick here credits the whole 280-second absence:
+  // the playhead moved 280s and the clock allows 280 * 2.5, so the cap waves it straight through.
   expect(credited() - atHide).toBeLessThan(21);
+});
+
+it('CONTROL: that assertion can fail — the same jump WITHOUT a visibility change is credited', () => {
+  // The guard being tested is tied to visibility returning. If the clock were not advancing, the
+  // credit rule alone would refuse every large jump and the test above would pass on a broken
+  // build, which is exactly what happened on the first attempt at it.
+  mount(<VideoEmbed source={fileSource} title="Week 4 class" autoplay onWatchBeat={onBeat} />);
+  filePlay(0, 20);
+  const before = credited();
+  elapse(280);
+  fileTick(300);                // a lone sample 280s later, no hide/show in between
+  filePlay(300.5, 320);
+  expect(credited() - before).toBeGreaterThan(100);
 });
 
 // ---------------------------------------------------------------- M0: the hidden tab
