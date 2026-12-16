@@ -16,6 +16,7 @@ import { toTitleCase } from '../../../utils/titleCase';
 import { useReaderProgress } from '../../../components/timeline/useReaderProgress';
 import { useBlogReadGate } from '../../../components/timeline/useBlogReadGate';
 import { useWatchVerdict } from '../../../components/timeline/useWatchVerdict';
+import { useWatchBeatOwner } from '../../../components/timeline/watchOwnership';
 import { useDwellGate, isDwellGatedCard } from '../../../components/timeline/useDwellGate';
 import { RuntimeCompleteGate, RuntimeBlogCompleteGate } from './RuntimeCompleteGate';
 import { useDeepDiveHost } from '../../../components/timeline/useDeepDiveHost';
@@ -133,9 +134,19 @@ const RuntimeWorkspace: React.FC = () => {
   // seconds when a beat rejects, and it can only do that for a caller that hands the promise
   // back. Annotating this `=> void` was what hid the bug here: the swallow looked correct
   // because the type said nothing was expected. (21 Nov 2026)
-  const onWatchBeat: ((beat: WatchBeatPayload) => Promise<unknown>) | undefined = card && !completed
+  // PF2.1: `!completed` was the third copy of a bug this repo has now fixed twice elsewhere. Both
+  // CardDetailBody and TimelineCard carry a paragraph explaining that gating the heartbeat on
+  // completion froze watched_pct at the 75% unlock threshold -- the student kept watching, the
+  // stored number stopped -- and both deliberately report beats after completion. This surface
+  // still gated on it, so a card completed IN THE WORKSPACE stopped measuring at the moment the
+  // points were collected. The gate UI above may stay gated on `completed`; the measurement may
+  // not. Admin previews never reach this component, so there is no preview exemption to add.
+  const saveWatchBeat: ((beat: WatchBeatPayload) => Promise<unknown>) | undefined = card
     ? (beat) => runtimeApi.watch(card.id, beat).then(setWatch)
     : undefined;
+  // The workspace is a full-screen surface the student opened on purpose, so it claims the card's
+  // watch key for as long as it is open, exactly like the drawer.
+  const onWatchBeat = useWatchBeatOwner('workspace', card ? card.id : null, true, saveWatchBeat);
   // Dwell gate (passive-content bands): the same continuous-read timer the drawer runs.
   const dwellGated = !!card && !completed && isDwellGatedCard(card);
   const dwell = useDwellGate(dwellGated ? cardId : null, dwellGated);
