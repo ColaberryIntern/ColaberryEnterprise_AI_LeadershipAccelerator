@@ -12,6 +12,7 @@ import { useInlinePlaybackSuspended } from './inlinePlaybackSuspension';
 import RitualBody from './RitualBody';
 import CardBody from './CardBody';
 import { useMediaBeats, type WatchBeatPayload } from './useMediaBeats';
+import { useWatchBeatOwner } from './watchOwnership';
 
 // Server-derived watch state for a card (the video watch gate). watched_pct is
 // the ratcheted server total; the collect button unlocks when met.
@@ -353,7 +354,23 @@ const TimelineCard: React.FC<Props> = ({ card, onOpen, onLike, onComplete, onWor
     if (!ambient) return undefined;
     return runtimeApi.mediaWatch(ambient.kind, ambient.id, beat, !!meta?.exiting).then((r) => setWatch(r));
   };
-  const audioBeats = useMediaBeats(mediaTracked && ambient?.kind === 'podcast' ? mediaBeat : undefined, 'audio');
+  // PF2.1: one owner per card, and the tile is the weaker claim of the two. It owns the key only
+  // while its inline preview is actually playing, so a drawer opening over it takes the key and a
+  // drawer closing gives it back. The two raw savers below keep the exact selection the JSX used
+  // before -- video beats only for a watchable card or an ambient TESTIMONIAL, audio beats only for
+  // a podcast -- so routing both through one guard changes who may save, not what gets saved. The
+  // podcast path matters here as much as the video one: `useMediaBeats` writes to the same ambient
+  // key, so leaving it unguarded would have left a second saver for exactly the surface this rule
+  // exists to coordinate.
+  const rawVideoBeat = watchable
+    ? sendWatchBeat
+    : mediaTracked && ambient?.kind === 'testimonial'
+      ? mediaBeat
+      : undefined;
+  const rawAudioBeat = mediaTracked && ambient?.kind === 'podcast' ? mediaBeat : undefined;
+  const tileBeatKey = watchable ? card.id : (ambient ? `${ambient.kind}:${ambient.id}` : null);
+  const tileWatchBeat = useWatchBeatOwner('tile', tileBeatKey, playingInline, rawVideoBeat || rawAudioBeat);
+  const audioBeats = useMediaBeats(rawAudioBeat ? tileWatchBeat : undefined, 'audio');
   // Hydrate the % on mount so a half-listened episode shows its progress before
   // the student presses play again (and "points unlocked" if they already crossed 75%).
   useEffect(() => {
@@ -500,11 +517,10 @@ const TimelineCard: React.FC<Props> = ({ card, onOpen, onLike, onComplete, onWor
         // outlives completion. Gating it on `!done` froze watched_pct at the
         // moment the student collected points (75%), so the stored value was
         // capped at the unlock threshold instead of measuring real playback.
-        onWatchBeat={watchable
-          ? sendWatchBeat
-          : mediaTracked && ambient?.kind === 'testimonial'
-            ? mediaBeat   // ambient testimonial: same beats, the media gate instead of the card gate
-            : undefined}
+        // PF2.1: the ownership-guarded saver. `rawVideoBeat` decides WHETHER this surface reports
+        // at all (unchanged: a watchable card, or an ambient testimonial on the media gate);
+        // `tileWatchBeat` decides whether this mount is the one allowed to save right now.
+        onWatchBeat={rawVideoBeat ? tileWatchBeat : undefined}
       />
     </div>
   ) : podcastAudio ? (
