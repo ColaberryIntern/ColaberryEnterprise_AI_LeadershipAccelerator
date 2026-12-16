@@ -30,7 +30,7 @@ document under "PF0.1 re-verification" rather than silently edited:
 
 ## A PR number from 19-22 November looks missing here, and the cause is the clone, not the history
 
-**RETRACTED AND REPLACED 2026-12-15.** An earlier version of this section said that `origin/main`
+**RETRACTED AND REPLACED 2026-12-16.** An earlier version of this section said that `origin/main`
 "has no first-parent history between 19 and 22 November 2026", that everything merged that week
 "was re-landed through `599cd3cf04` (PR #4369)", and that the original merge commits "survive only
 on stale `origin/docs/*` and `origin/fix/*` branches". **All of that is false about the
