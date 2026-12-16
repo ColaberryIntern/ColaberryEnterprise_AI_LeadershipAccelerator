@@ -56,8 +56,8 @@
   <header>
     <div class="eyebrow">Colaberry Accelerator · Session Change Report</div>
     <h1>What changed this session</h1>
-    <div class="meta">Generated Wednesday, December 16, 2026 at 6:44 AM</div>
-    <div><span class="sid">CC-20261015-09c8</span><span class="count">84 changes</span></div>
+    <div class="meta">Generated Wednesday, December 16, 2026 at 7:29 AM</div>
+    <div><span class="sid">CC-20261015-09c8</span><span class="count">85 changes</span></div>
   </header>
   <main>
     
@@ -1323,6 +1323,21 @@
           <div class="row"><span class="k">Verification</span><span class="v ver">PF1.2 attempt 3 graded **11 of 12, PASS**, by an independent grader that reproduced the suite, both mutations and the live container probes with its own commands, and settled the `HqRoomLink.tsx` claim server-side rather than from local history. Close-out read back: ladder to-do `10609675890` `completed: true`, **4 attachment tags with a real sgid, 0 broken**. To-do `10529979003` closed through the gate (`ALL THREE RULES PASS`, `close -&gt; HTTP 204`, `VERIFY completed=true`). To-do `10535668508` read back `completed: false` with 2 PDFs, previews OK.</span></div>
           
         <div class="row"><span class="k">Notes</span><span class="v">the grader&#39;s two withheld-point items were fixed before the close rather than after it, because closing a ticket asserts the record behind it is right. One was a bullet carrying the retracted cause with no marker, in the most authoritative-looking shape in the log; the other was the escalation asserting an attachment state that did not exist, which is the same class of error its `notify` field had been corrected for one attempt earlier.</span></div>
+          
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="num">85</span>
+          <h2>**PF2.1: one mounted player owns a card&#39;s saved watch progress**</h2>
+          <span class="badge">2026-12-16</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><span class="k">What changed</span><span class="v">new `frontend/src/components/timeline/watchOwnership.ts` (a per-card claim stack, a beat guard, a consecutive-duplicate check, and a `useWatchBeatOwner` hook), wired at all three save origins, plus two test files. Commits `2b5ceb353` and `9c7fdcf8e`.</span></div>
+          <div class="row"><span class="k">Verification</span><span class="v ver">independently graded **11 of 12, PASS**, then a second pass on the follow-up commit returned **&quot;the delta holds; nothing in it is worse than what it replaced.&quot;** Both passes re-derived every number with their own commands. `watchOwnership` **Test Suites: 1 passed, 1 total. Tests: 26 passed, 26 total.** `runtimeWorkspaceWatchBeat` **1 suite, 4 tests passed.** `components/timeline/__tests__` **30 suites, 328 tests.** `pages/portal/runtime/__tests__` **6 suites, 36 tests.** Frontend `tsc --noEmit`: 11 errors, all absent-package errors in three files this branch does not touch, **0 in any changed file**. American spelling: **0 hits** across 558 + 243 added lines. Full suite arithmetic closes exactly: passes up by 1 suite and 7 tests, the pre-existing failure set unchanged.</span></div>
+          
+        <div class="row"><span class="k">Notes</span><span class="v">mutation checks, committed first and reverted after, `git status --porcelain` empty between each. M1 ownership check disabled: 7 failed / 16 passed. M2 dedup disabled: 2 failed / 21 passed, exactly the dedup assertions. M3 stack collapsed to one slot: 3 failed / 20 passed. M4 the original `!completed` bug restored: 2 failed / 2 passed behaviorally, plus the source scan. M5 rollback deleted: 1 failed / 25 passed, exactly the retry test. **M1 and M3 overlap on 2 tests and are NOT independent** -- stated because the previous task&#39;s report called a nested pair independent and the grader was right to deduct for it.</span></div>
           
         </div>
       </article>
