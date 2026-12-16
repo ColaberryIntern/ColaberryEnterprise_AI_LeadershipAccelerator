@@ -15,7 +15,7 @@
  *           2026-12-02 (Update & resubmit): a tool request sent back returns to `you` once the requester writes after the
  *           latest decision (their resubmit posts that message), unless the team wrote after them again.
  *   build   approved to build                           -> the build ticket / build is next
- *   closed  declined, denied, withdrawn, or approved by pointing at an existing tool
+ *   closed  declined, denied, withdrawn, approved by pointing at an existing tool, or approved and handed over (requestClose.ts)
  *
  * Read only. A failure is the caller's to log; the queue is served without this list (see boardQueue.loadQueue).
  */
@@ -43,6 +43,8 @@ export interface AllRequestRow {
   owner_assigned_at?: Date | string | null;
   /** True once the sync recorded the owned to-do as completed (`owner:closed`). */
   owner_closed?: boolean | null;
+  /** True once the work was handed over (the requester or an approver closed it). */
+  handed_over?: boolean | null;
 }
 
 export interface AllRequest {
@@ -75,12 +77,12 @@ export const ALL_LIMIT = 200;
  * requester wrote after the latest decision. Order on a submitted request: the team wrote last -> intern; sent back and
  * not yet answered -> intern; otherwise (never sent back, or answered / resubmitted since) -> you.
  */
-export function stageOf(status: string, lastVerb: string | null, teamWroteLast = false, requesterAfterDecision = false): RequestStage {
+export function stageOf(status: string, lastVerb: string | null, teamWroteLast = false, requesterAfterDecision = false, handedOver = false): RequestStage {
   if (status === 'submitted') {
     if (teamWroteLast) return 'intern';
     return lastVerb === 'send_back' && !requesterAfterDecision ? 'intern' : 'you';
   }
-  if (status === 'approved') return lastVerb === 'assign_existing_tool' ? 'closed' : 'build';
+  if (status === 'approved') return lastVerb === 'assign_existing_tool' || handedOver ? 'closed' : 'build';
   return 'closed';
 }
 
@@ -90,7 +92,7 @@ const iso = (v: Date | string | null): string | null => (v ? new Date(v).toISOSt
 export function toAllRequest(r: AllRequestRow): AllRequest {
   return {
     kind: r.kind === 'tool' ? 'tool' : 'change', id: String(r.id), title: r.title, from: r.requested_by_identity,
-    context: `agent domain ${r.domain_key}`, status: r.status, stage: stageOf(r.status, r.last_verb, !!r.team_wrote_last, !!r.requester_after_decision),
+    context: `agent domain ${r.domain_key}`, status: r.status, stage: stageOf(r.status, r.last_verb, !!r.team_wrote_last, !!r.requester_after_decision, !!r.handed_over),
     requestedAt: iso(r.requested_at), changedAt: iso(r.updated_at),
     ...ownerOf(r),
   };
@@ -98,7 +100,7 @@ export function toAllRequest(r: AllRequestRow): AllRequest {
 
 /** Pure: the owner fields for a request still in `build`, by the one rule in requestOwner.ts. */
 function ownerOf(r: AllRequestRow): Pick<AllRequest, 'owner' | 'ownerDueOn' | 'ticketDone'> {
-  const stage = stageOf(r.status, r.last_verb, !!r.team_wrote_last, !!r.requester_after_decision);
+  const stage = stageOf(r.status, r.last_verb, !!r.team_wrote_last, !!r.requester_after_decision, !!r.handed_over);
   if (stage !== 'build' || !needsOwner(r.kind, r.status, r.approved_by_identity)) return {};
   if (r.owner_closed) return { ticketDone: true };
   return { owner: String(r.approved_by_identity), ownerDueOn: r.owner_assigned_at ? ownerDueOn(new Date(r.owner_assigned_at)) : null };
@@ -127,6 +129,8 @@ export async function loadAllRequests(): Promise<AllRequest[]> {
               WHERE t.subject_type = 'request' AND t.subject_id = r.id::text AND e.event_key = 'owner') AS owner_assigned_at,
             EXISTS (SELECT 1 FROM board_tickets t JOIN board_ticket_events e ON e.ticket_id = t.id
               WHERE t.subject_type = 'request' AND t.subject_id = r.id::text AND e.event_key = 'owner:closed') AS owner_closed,
+            EXISTS (SELECT 1 FROM agent_domain_tool_request_build_events b
+              WHERE b.change_request_id = r.id AND b.event = 'handed_over') AS handed_over,
             ${STAGE_COLUMNS}
        FROM agent_domain_change_requests r
       WHERE r.status = 'submitted'

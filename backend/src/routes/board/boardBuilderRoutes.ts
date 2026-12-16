@@ -244,4 +244,23 @@ router.post('/api/board/builder/requests/:id/resubmit', requireOwnRequestOrAppro
   } catch (err) { fail(res, err, 'board_request_resubmit_failed'); }
 });
 
+/**
+ * POST /api/board/builder/requests/:id/close (Basecamp 10604723940): an approved request whose work is live stops reading
+ * "Being built". The person who filed it, or an approver. services/board/requestClose records the hand-over.
+ *
+ *   200 { closed: true, already }   400 bad body   404 not yours or no such request   409 not approved   500 logged
+ */
+const CloseBody = z.object({ note: z.string().trim().max(500).optional() }).strict();
+const CloseOut = z.object({ closed: z.literal(true), already: z.boolean() }).strict();
+router.post('/api/board/builder/requests/:id/close', requireOwnRequestOrApprover, async (req, res) => {
+  const body = CloseBody.safeParse(req.body ?? {});
+  if (!body.success) { res.status(400).json({ error: 'Send at most a note (500 characters).', error_class: 'ValidationError' }); return; }
+  try {
+    const { closeRequest } = await import('../../services/board/requestClose');
+    const out = await closeRequest(String(req.params.id), req.board!.email, body.data.note || null);
+    if (out.kind === 'closed' || out.kind === 'already') { sendValidated(res, CloseOut, { closed: true, already: out.kind === 'already' }, 'board_request_close'); return; }
+    res.status({ not_found: 404, not_approved: 409, refused: 400 }[out.kind]).json({ error: out.message, error_class: 'CloseRefused' });
+  } catch (err) { fail(res, err, 'board_request_close_failed'); }
+});
+
 export default router;
