@@ -9,6 +9,7 @@ import * as brandModule from '../../../../../services/adminBrandApi';
 
 jest.mock('../../../../../services/brandEngineApi', () => ({ getWeek: jest.fn(), approve: jest.fn(), edit: jest.fn(), reschedule: jest.fn(), skip: jest.fn(), profileLink: jest.fn() }));
 jest.mock('../../../../../services/adminBrandApi', () => ({ listBrands: jest.fn() }));
+jest.mock('../ResultsPanel', () => ({ __esModule: true, default: ({ brandId }: { brandId: string }) => <div data-testid="results-for">{brandId}</div> }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const q = queueModule as jest.Mocked<typeof queueModule>;
@@ -57,6 +58,19 @@ describe('BE2.2 Brand engine page', () => {
     expect(card.querySelector('[data-testid="post-body"]')?.textContent).toBe('Body of a');
     expect(card.querySelector('img')?.getAttribute('alt')).toBe('Before');
     expect($('[data-testid="queue-post-b"]')?.textContent).toContain('Fri 12:15 PM CT');
+  });
+
+  it('BE7.3: the Monday email\'s link opens Results; an unknown tab opens Today', async () => {
+    q.getWeek.mockResolvedValue(week([S('a')]));
+    await mount(`/admin/marketing/brand-engine?brand=${BRAND}&tab=results`);
+    expect($('[data-testid="results-for"]')?.textContent).toBe(BRAND);
+    expect($('[data-tab="results"]')?.getAttribute('aria-selected')).toBe('true');
+    act(() => root.unmount());
+    root = createRoot(host);
+    await mount(`/admin/marketing/brand-engine?brand=${BRAND}&tab=nope`);
+    expect($('[data-testid="today-panel"]')).not.toBeNull();
+    await click($('[data-tab="results"]'));
+    expect($('[data-testid="results-for"]')).not.toBeNull();
   });
 
   it('Approve sends the revision on screen and shows the state the server answers with', async () => {
