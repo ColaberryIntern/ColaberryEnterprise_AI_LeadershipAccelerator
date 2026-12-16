@@ -32,12 +32,14 @@ let visibility: DocumentVisibilityState;
 
 const fileSource = parseVideoUrl('/media/welcome/ali-avatar-welcome-v1.mp4');
 const ytSource = parseVideoUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+const audioSource = parseVideoUrl('/media/podcast/episode-7.mp3');
 
 const onBeat = (beat: WatchBeatPayload, meta?: WatchBeatMeta) => { calls.push([beat, meta]); };
 /** Total seconds the component asked the server to record, across every beat it sent. */
 const credited = () => calls.reduce((sum, [b]) => sum + b.delta_s, 0);
 
 const video = () => container.querySelector('video') as HTMLVideoElement;
+const audio = () => container.querySelector('audio') as HTMLAudioElement;
 const iframe = () => container.querySelector('iframe') as HTMLIFrameElement;
 
 const mount = (node: React.ReactElement) => { act(() => { root.render(node); }); };
@@ -154,6 +156,62 @@ it('a muted preview on a cross-origin iframe stays silent, because no unmute is 
   mount(<VideoEmbed source={ytSource} title="Week 4 class" autoplay mutedPreview onWatchBeat={onBeat} fallbackDurationS={600} />);
   ytPlay(0, 40);
   expect(calls).toEqual([]);
+});
+
+it('an audio-only source escapes the preview on an unmute too, not just a video element', () => {
+  // That branch keys its own mute off a stored preference, so it can be unmuted from the first
+  // frame while the caller still calls it a preview. Without its own escape, such a card could
+  // never earn anything for the life of the mount.
+  expect(audioSource?.kind).toBe('file');
+  mount(<VideoEmbed source={audioSource} title="Episode 7" autoplay mutedPreview onWatchBeat={onBeat} />);
+  const el = audio();
+  expect(el).not.toBeNull();
+  const audioTick = (t: number) => {
+    Object.defineProperty(el, 'currentTime', { configurable: true, value: t });
+    Object.defineProperty(el, 'duration', { configurable: true, value: 600 });
+    act(() => { el.dispatchEvent(new Event('timeupdate')); });
+  };
+  for (let t = 0; t <= 20; t += 0.5) audioTick(t);
+  expect(calls).toEqual([]);
+  // A getter/setter, not a fixed value: unmuting this branch also writes the stored podcast
+  // preference, so React re-renders and assigns `muted` back onto the element. A non-writable
+  // stub would make the test fail inside React rather than on the behavior being tested.
+  let muted = true;
+  Object.defineProperty(el, 'muted', { configurable: true, get: () => muted, set: (v: boolean) => { muted = v; } });
+  muted = false;
+  act(() => { el.dispatchEvent(new Event('volumechange')); });
+  for (let t = 20.5; t <= 40; t += 0.5) audioTick(t);
+  expect(calls.length).toBeGreaterThan(0);
+  expect(credited()).toBeLessThan(21);     // and still nothing for the silent stretch
+});
+
+it('a caller that stops calling it a preview ends the suppression; calling it one again does not restore it', () => {
+  const asPreview = (p: boolean) => <VideoEmbed source={fileSource} title="Week 4 class" autoplay mutedPreview={p} onWatchBeat={onBeat} />;
+  mount(asPreview(true));
+  filePlay(0, 20);
+  expect(calls).toEqual([]);
+  mount(asPreview(false));
+  filePlay(20.5, 40);
+  const earned = credited();
+  expect(earned).toBeGreaterThan(10);
+  mount(asPreview(true));
+  filePlay(40.5, 60);
+  // Documented asymmetry, pinned here so it cannot drift: suppression is a starting state, not a
+  // switch. Re-asserting it mid-mount would silently stop measuring a learner who is watching.
+  expect(credited()).toBeGreaterThan(earned);
+});
+
+it('M0: a tab that goes hidden and sends NOTHING while away credits none of the absence on return', () => {
+  // The gate on `creditable` is not enough by itself. A frozen background frame sends no samples
+  // at all, so the first one after the learner returns carries a playhead minutes ahead of a wall
+  // clock that never moved, and the clock cap in watchCredit would wave the whole absence through.
+  mount(<VideoEmbed source={fileSource} title="Week 4 class" autoplay onWatchBeat={onBeat} />);
+  filePlay(0, 20);
+  hide();
+  const atHide = credited();
+  show();                       // nothing at all arrived while hidden
+  filePlay(300, 320);           // the playhead is now five minutes further on
+  expect(credited() - atHide).toBeLessThan(21);
 });
 
 // ---------------------------------------------------------------- M0: the hidden tab
