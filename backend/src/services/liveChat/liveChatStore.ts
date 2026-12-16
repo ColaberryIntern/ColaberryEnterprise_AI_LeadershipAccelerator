@@ -23,6 +23,24 @@ export interface ChatEscalation {
   created_at: string;
 }
 
+/** What the class assistant is told about the class it is sitting in. */
+export interface ClassContext {
+  title: string;
+  description: string | null;
+  start_time: string | null;
+  /** Optional facts for this class, kept on the session (kit_config_json.chat_brief), never in code. */
+  chat_brief: string | null;
+}
+
+export async function getClassContext(sessionId: string): Promise<ClassContext | null> {
+  const [row] = await sequelize.query<ClassContext>(
+    `SELECT title, description, start_time::text AS start_time, kit_config_json->>'chat_brief' AS chat_brief
+       FROM live_sessions WHERE id = :sid`,
+    { replacements: { sid: sessionId }, type: QueryTypes.SELECT },
+  );
+  return row ?? null;
+}
+
 export async function insertMessage(
   sessionId: string, kind: 'attendee' | 'assistant', displayName: string, content: string,
   opts: { guestId?: string | null; replyTo?: string | null } = {},
