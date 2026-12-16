@@ -43,6 +43,23 @@
  * immediately-previous payload is remembered, so a later beat that legitimately repeats an earlier
  * one (a rewatch from the same position) is still saved.
  *
+ * A failed save leaves NO fingerprint. A rejection is not a delivery, and `VideoEmbed` answers one
+ * by putting the seconds back on its buffer without moving `position` -- so the retry carries a
+ * byte-identical payload. Remembering a payload that never reached the server would make this
+ * module destroy watch time to prevent a duplicate that never happened.
+ *
+ * ## Why this is not built on the points bus
+ *
+ * The ticket said to reuse the frontend's existing event bus rather than add a second mechanism.
+ * THIS IS A DEVIATION FROM THAT INSTRUCTION, logged here rather than passed off as compliance.
+ * `pointsFx.ts` carries exactly two window CustomEvents, `te-points-changed` and
+ * `te-card-collected`, and no playback event at all; `inlinePlaybackSuspension.ts` is the playback
+ * mechanism, and it is a counter with no per-key or per-owner notion. Ownership has to be read
+ * SYNCHRONOUSLY inside a beat callback and answer "which of N mounted players owns card X", which
+ * a fire-and-forget CustomEvent cannot express in either direction. This module is shaped after
+ * `inlinePlaybackSuspension`'s own module-level-state pattern rather than inventing a third shape,
+ * which is the nearest thing to what the instruction asked for.
+ *
  * This module holds module-level state on purpose. Ownership is a property of the page, not of any
  * one component, and a React context would have to be threaded through three trees that do not
  * share a parent. `resetWatchOwnership()` exists for tests, which must not inherit each other's
@@ -127,7 +144,26 @@ export function guardWatchBeat(
     const print = fingerprint(beat);
     if (lastBeat.get(key) === print) return undefined;
     lastBeat.set(key, print);
-    return save(beat, meta);
+    const sent = save(beat, meta);
+    // A FAILED save is not a delivery, so it must not leave a fingerprint behind. Without this the
+    // dedup eats exactly the beat the re-credit machinery exists to preserve: the save rejects,
+    // `VideoEmbed` puts the seconds back on the buffer without moving `position`, the student stops
+    // playing, and the exit flush then carries a byte-identical payload -- which the guard would
+    // drop as a redelivery. The seconds a student really watched would vanish, which is the same
+    // bug class this file's own header warns about, introduced by the fix for a different one.
+    // The rollback is registered BEFORE VideoEmbed attaches its own rejection handler to what this
+    // returns, so the fingerprint is already gone by the time the seconds come back. The error is
+    // re-thrown, never swallowed: the caller still has to see the failure to re-credit at all.
+    if (sent && typeof (sent as Promise<unknown>).then === 'function') {
+      return (sent as Promise<unknown>).then(
+        (value) => value,
+        (err: unknown) => {
+          if (lastBeat.get(key) === print) lastBeat.delete(key);
+          throw err;
+        },
+      );
+    }
+    return sent;
   };
 }
 
