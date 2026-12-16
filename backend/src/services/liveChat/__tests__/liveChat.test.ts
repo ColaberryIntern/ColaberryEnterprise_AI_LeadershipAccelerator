@@ -7,14 +7,16 @@ jest.mock('../../sessionLiveStateService', () => ({ getBroadcast: jest.fn().mock
 jest.mock('../../runtime/runtimeAi', () => ({ chatJson: jest.fn() }));
 jest.mock('../liveChatStore', () => ({
   insertMessage: jest.fn(), listMessages: jest.fn(), insertEscalation: jest.fn(),
-  listPendingEscalations: jest.fn(), resolveEscalation: jest.fn(),
+  listPendingEscalations: jest.fn(), resolveEscalation: jest.fn(), getClassContext: jest.fn(),
 }));
 
 import { verifyGuestPass, GuestError } from '../../sessionGuestService';
 import { findGuest } from '../../sessionGuestStore';
 import { chatJson } from '../../runtime/runtimeAi';
 import * as store from '../liveChatStore';
-import { sanitizeVerdict, handleAttendeeMessage, ASSISTANT_NAME } from '../liveChatAgent';
+import {
+  sanitizeVerdict, handleAttendeeMessage, isAddressed, ASSISTANT_NAME, HERE_REPLY, PASSED_REPLY, MISSED_REPLY,
+} from '../liveChatAgent';
 import { postChatAsGuest, answerEscalation, postAsInstructor, resetChatCounters, CHAT_LIMITS, INSTRUCTOR_NAME } from '../liveChatService';
 
 const mockVerify = verifyGuestPass as unknown as jest.Mock;
@@ -35,6 +37,7 @@ beforeEach(() => {
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   mockVerify.mockReturnValue('g1');
   mockFind.mockResolvedValue({ id: 'g1', name: 'Ana Ruiz' });
+  S.getClassContext.mockResolvedValue({ title: 'Class 1: Example', description: 'Build two tools.', start_time: '13:00', chat_brief: 'The recording is on.' });
   S.insertMessage.mockImplementation(async (_s, kind, name, content) => ({ id: 'new', kind, display_name: name, content, reply_to: null, created_at: 'now' }));
 });
 
@@ -73,6 +76,49 @@ describe('handleAttendeeMessage', () => {
     mockChat.mockRejectedValueOnce(new Error('upstream'));
     expect(await handleAttendeeMessage(SID, MSG as never)).toBe('failed');
     expect(S.insertMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('a message that speaks to the assistant', () => {
+  const HELLO = { ...MSG, content: 'Assistant - how are we doing today?  Are we all ready to go?' };
+  const said = () => S.insertMessage.mock.calls.map((c) => c[3]);
+
+  it('is recognized by name at the start or by @, not by any mention of an assistant', () => {
+    for (const t of [HELLO.content, 'Hi assistant!', 'hey, class assistant, help', 'Can you help @assistant?', 'assistant']) expect(isAddressed(t)).toBe(true);
+    for (const t of ['My assistant sorts my email', 'Good morning everyone', 'Can it work as an assistant?', '']) expect(isAddressed(t)).toBe(false);
+  });
+  it('is never met with silence, even when the model calls it a greeting', async () => {
+    mockChat.mockResolvedValue({ parsed: { kind: 'other' }, cost_usd: 0 });
+    expect(await handleAttendeeMessage(SID, HELLO as never)).toBe('answered');
+    expect(said()).toEqual([`@Ana R. ${HERE_REPLY}`]);
+  });
+  it('is told when its question went to the instructor', async () => {
+    mockChat.mockResolvedValue({ parsed: { kind: 'question', confident: false, options: ['A', 'B'] }, cost_usd: 0 });
+    expect(await handleAttendeeMessage(SID, HELLO as never)).toBe('escalated');
+    expect(S.insertEscalation).toHaveBeenCalledTimes(1);
+    expect(said()).toEqual([`@Ana R. ${PASSED_REPLY}`]);
+  });
+  it('gets a fixed reply when the model fails or returns nonsense, and a failed write never throws', async () => {
+    mockChat.mockRejectedValueOnce(new Error('upstream'));
+    expect(await handleAttendeeMessage(SID, HELLO as never)).toBe('failed');
+    mockChat.mockResolvedValueOnce({ parsed: {}, cost_usd: 0 });
+    expect(await handleAttendeeMessage(SID, HELLO as never)).toBe('failed');
+    expect(said()).toEqual([`@Ana R. ${MISSED_REPLY}`, `@Ana R. ${MISSED_REPLY}`]);
+    mockChat.mockRejectedValueOnce(new Error('upstream'));
+    S.insertMessage.mockRejectedValueOnce(new Error('db'));
+    expect(await handleAttendeeMessage(SID, HELLO as never)).toBe('failed');
+  });
+});
+
+describe('what the assistant is told', () => {
+  it('describes the class it is in, and still answers when the class cannot be read', async () => {
+    mockChat.mockResolvedValue({ parsed: { kind: 'question', confident: true, answer: 'Yes.' }, cost_usd: 0 });
+    await handleAttendeeMessage(SID, MSG as never);
+    const prompt = mockChat.mock.calls[0][1] as string;
+    for (const t of ['Class 1: Example', 'Build two tools.', '13:00', 'The recording is on.']) expect(prompt).toContain(t);
+    expect(prompt).not.toContain('Your Know-How Is Now a Product');
+    S.getClassContext.mockRejectedValueOnce(new Error('db'));
+    expect(await handleAttendeeMessage(SID, MSG as never)).toBe('answered');
   });
 });
 
