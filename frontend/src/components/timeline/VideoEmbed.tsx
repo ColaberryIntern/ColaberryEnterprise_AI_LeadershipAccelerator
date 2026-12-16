@@ -23,6 +23,12 @@ import { resumeTargetS, withStartAt } from './watchResume';
  * visibility-gated dwell timer for providers with no signal (Loom/Wistia).
  * When `onWatchBeat` is absent (admin previews) nothing is tracked.
  *
+ * Two things never earn credit, whatever the provider (PF2.2, 16 Dec 2026). A HIDDEN TAB
+ * earns nothing — M0, answered by Ali on 15 Dec 2026 — where before only the dwell path
+ * checked, so a backgrounded YouTube tab passed a gate a backgrounded Loom tab did not. And
+ * a MUTED SCROLL-BY PREVIEW (`mutedPreview`) saves nothing at all until the learner unmutes
+ * it; a cross-origin iframe reports no unmute, so for those the whole mount stays silent.
+ *
  * Exits (C119, 2026-11-10): closing the tab or app, switching away, or locking
  * the phone sends what is buffered right away, with `{ exiting: true }`, so
  * callers can send it as a keepalive request that survives the page going away.
@@ -73,6 +79,16 @@ interface Props {
    *  resume is wanted at all (see watchResume.ts) when the player reports no
    *  duration of its own, which is every cross-origin iframe. */
   resumeDurationS?: number | null;
+  /** PF2.2: this player is a MUTED SCROLL-BY PREVIEW the learner never started — the tile
+   *  began playing because the card came into the viewport. Watch progress is not saved
+   *  while that is true, however long it plays: crediting a video nobody asked for is the
+   *  same credibility failure as crediting two players at once. The learner leaves the
+   *  preview state by unmuting (a direct-file player reports `volumechange`); a
+   *  cross-origin iframe publishes no mute signal, so for those the suppression lasts as
+   *  long as this mount does, and the route to credit is the drawer or the workspace,
+   *  neither of which passes this prop. The caller decides — nothing here guesses from
+   *  `autoplay`, which the DRAWER also passes (the click that opened it IS play intent). */
+  mutedPreview?: boolean;
 }
 
 const PlayIcon = () => (
@@ -86,18 +102,30 @@ const MAX_REBUFFERED_S = 600;
 
 const addParam = (u: string, p: string) => u + (u.includes('?') ? '&' : '?') + p;
 
-const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, autoplay, onWatchBeat, fallbackDurationS, resumeAtS, resumeDurationS }) => {
+const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, autoplay, onWatchBeat, fallbackDurationS, resumeAtS, resumeDurationS, mutedPreview }) => {
   const [playing, setPlaying] = useState(!!autoplay);
+  // PF2.2: true while this mount is still the muted preview nobody asked for. It starts as the
+  // caller's verdict and is cleared the moment the learner unmutes, which is the one signal that
+  // says they chose to watch. It never turns back on for this mount: re-muting a video you were
+  // already watching is not the same thing as never having started it.
+  const [silentPreview, setSilentPreview] = useState(!!mutedPreview);
+  useEffect(() => { if (!mutedPreview) setSilentPreview(false); }, [mutedPreview]);
 
   // --- watch accumulation (refs so handlers/effects never go stale) ---
   const bufRef = useRef({ delta: 0, position: 0, duration: 0 });
   const lastPosRef = useRef<number | null>(null);
   // When the previous playhead sample arrived, so a gap can be measured against the clock.
   const lastTickAtRef = useRef<number | null>(null);
+  // PF2.2: ONE chokepoint for "may this mount save at all". A suppressed preview is made
+  // indistinguishable from a caller that passed no `onWatchBeat` — which is the lever this
+  // component already had (admin previews track nothing), so the tracking effects tear down,
+  // `flush` returns early on an absent callback, and no partial path can leak a beat. Gating
+  // only the senders would leave three places to keep in agreement instead of one.
+  const beatsOn = !!onWatchBeat && !silentPreview;
   const beatRef = useRef<Props['onWatchBeat']>(onWatchBeat);
-  beatRef.current = onWatchBeat;
+  beatRef.current = beatsOn ? onWatchBeat : undefined;
   // Whether tracking is on at all. Stable across the parent's re-renders, unlike the callback.
-  const hasBeat = !!onWatchBeat;
+  const hasBeat = beatsOn;
   const fallbackRef = useRef<number>(0);
   fallbackRef.current = Math.max(0, Number(fallbackDurationS) || 0);
 
@@ -219,9 +247,26 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
     const nowMs = Date.now();
     lastPosRef.current = pos;
     lastTickAtRef.current = nowMs;
-    if (last != null && isPlaying) {
+    // M0, answered by Ali on 15 Dec 2026: a HIDDEN TAB EARNS NOTHING toward the 75% watch
+    // gate, sound on or not, and every provider agrees. Before this, the two providers with a
+    // player channel (YouTube and Vimeo) kept crediting a backgrounded tab from their own
+    // `currentTime` reports while the dwell path used by Loom and Wistia had gated on
+    // `document.hidden` since it was written — so the same hidden tab earned a pass on one
+    // video and nothing on another. The playhead and duration below are still recorded while
+    // hidden, because those are where the learner IS, not what they have earned; only the
+    // credit stops. Both refs keep advancing too, so returning to the tab credits the gap
+    // since the last sample rather than backfilling the whole absence.
+    // `beatsOn` belongs here as well as at the senders, and not only for tidiness: the file and
+    // player-channel paths keep calling this while a preview is suppressed, so a buffer that
+    // grew in silence would be sent as one large beat the moment the learner unmuted — paying
+    // them for exactly the muted minutes this ticket exists to stop paying for. Nothing is
+    // credited while suppressed, so the first beat after an unmute carries only what came after
+    // it. The playhead and duration below still advance, because resuming where the video
+    // actually is was never the thing in dispute.
+    const creditable = isPlaying && !pageHidden() && beatsOn;
+    if (last != null && creditable) {
       // Credit the playhead advance, capped by the wall-clock time that really
-      // passed — so a throttled background tab still earns its minutes and a
+      // passed — so a visible but throttled tab still earns its minutes and a
       // scrub still earns nothing. See watchCredit.ts.
       bufRef.current.delta += creditForTick(pos - last, lastAt == null ? 0 : (nowMs - lastAt) / 1000);
     }
@@ -246,7 +291,7 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
   const provider = source?.provider;
   const kind = source?.kind;
   useEffect(() => {
-    if (!playing || kind !== 'iframe' || !onWatchBeat) return undefined;
+    if (!playing || kind !== 'iframe' || !beatsOn) return undefined;
 
     if (provider === 'youtube' || provider === 'vimeo') {
       const yt = provider === 'youtube';
@@ -327,7 +372,7 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
   // C119: leaving the page sends the buffered watch time now, as an exit beat. `pagehide` covers a closed tab,
   // `visibilitychange` to hidden covers a backgrounded app or locked phone (where pagehide may never fire). When both
   // fire, the second finds an empty buffer and sends nothing.
-  const tracking = playing && !!onWatchBeat;
+  const tracking = playing && beatsOn;
   useEffect(() => {
     if (!tracking) return undefined;
     const exit = () => flushRef.current(lastProviderRef.current, true);
@@ -417,6 +462,13 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
           autoPlay
           muted={autoplay}
           playsInline
+          // PF2.2: unmuting is the learner saying they chose to watch this, so it ends the
+          // preview suppression and watch progress starts being saved from here. Only an
+          // unmute counts — `volumechange` also fires for a volume slider and for re-muting,
+          // and neither of those turns a preview into a lesson. The muted attribute above is
+          // deliberately left alone: what the preview looks like and whether it autoplays are
+          // out of this ticket's scope.
+          onVolumeChange={(e) => { if (!e.currentTarget.muted) setSilentPreview(false); }}
           onLoadedMetadata={(e) => applyResume(e.currentTarget)}
           onTimeUpdate={mediaTimeUpdate('file')}
           onPause={() => flushRef.current('file')}

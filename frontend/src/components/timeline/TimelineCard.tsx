@@ -521,6 +521,13 @@ const TimelineCard: React.FC<Props> = ({ card, onOpen, onLike, onComplete, onWor
         // at all (unchanged: a watchable card, or an ambient testimonial on the media gate);
         // `tileWatchBeat` decides whether this mount is the one allowed to save right now.
         onWatchBeat={rawVideoBeat ? tileWatchBeat : undefined}
+        // PF2.2: this branch only ever renders because the card scrolled INTO VIEW (the effect
+        // above sets `playingInline` from the observer; for a video card nothing else does), so
+        // for a card on the WATCH GATE it is a muted preview the learner never asked for and it
+        // must earn nothing. Scoped to `watchable` on purpose: an ambient testimonial reports on
+        // the MEDIA gate, where the tile is the whole experience rather than a preview of one,
+        // and this ticket puts that path out of scope.
+        mutedPreview={watchable}
       />
     </div>
   ) : podcastAudio ? (
