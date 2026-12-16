@@ -166,13 +166,47 @@ describe('the same beat delivered twice is saved once', () => {
     expect(save).toHaveBeenCalledTimes(3);
   });
 
-  it('an exit beat carrying the same payload as the last ordinary beat is still a duplicate', () => {
+  it('an exit beat carrying the same payload as a SAVED ordinary beat is still a duplicate', () => {
     const save = jest.fn();
     const guarded = guardWatchBeat(KEY, 'tile#1', save);
     claimWatch(KEY, 'tile#1');
     const b = beat(60);
     guarded!(b);
     guarded!(b, { exiting: true } as WatchBeatMeta);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('a FAILED save leaves no fingerprint, so the re-credited retry is not eaten as a duplicate', async () => {
+    // The regression this exists for: save rejects -> VideoEmbed puts the seconds back without
+    // moving `position` -> the student stops -> the exit flush carries a byte-identical payload.
+    // Deduping that would destroy the watch time the re-credit exists to preserve.
+    const save = jest.fn().mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce(undefined);
+    const guarded = guardWatchBeat(KEY, 'tile#1', save);
+    claimWatch(KEY, 'tile#1');
+    const b = beat(60);
+
+    await expect(guarded!(b) as Promise<unknown>).rejects.toThrow('503');   // and the error still propagates
+    await (guarded!(b, { exiting: true } as WatchBeatMeta) as Promise<unknown>);
+
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('a SUCCESSFUL save keeps its fingerprint, so the rollback did not disable the dedup', async () => {
+    const save = jest.fn().mockResolvedValue(undefined);
+    const guarded = guardWatchBeat(KEY, 'tile#1', save);
+    claimWatch(KEY, 'tile#1');
+    const b = beat(60);
+    await (guarded!(b) as Promise<unknown>);
+    guarded!({ ...b });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('a non-promise saver still dedups: the rollback path does not swallow the plain return', () => {
+    const save = jest.fn(() => undefined);
+    const guarded = guardWatchBeat(KEY, 'tile#1', save);
+    claimWatch(KEY, 'tile#1');
+    guarded!(beat(60));
+    guarded!(beat(60));
     expect(save).toHaveBeenCalledTimes(1);
   });
 });
@@ -287,7 +321,11 @@ export function callSitesWithoutOwnership(files: Record<string, string>): string
     .filter(([, src]) => {
       if (/from '[^']*watchOwnership'/.test(src)) return false;                 // claims ownership
       const declaresProp = /onWatchBeat\??:/.test(src);
-      const savesItself = /runtimeApi\.(watch|mediaWatch)\(/.test(src);
+      // Matched on the URL SHAPE, not on one client. `runtimeApi.watch|mediaWatch` alone let a
+      // future call site through if it posted to the same endpoints the way TimelineCard already
+      // does -- `portalApi.post('/runtime/cards/<id>/watch')` -- which is a real style in this repo,
+      // not a hypothetical one.
+      const savesItself = /runtimeApi\.(watch|mediaWatch)\(/.test(src) || /['"`][^'"`]*\/watch['"`]/.test(src) || /\/watch`/.test(src);
       return !(declaresProp && !savesItself);                                   // else: not a pass-through
     })
     .map(([name]) => name)
@@ -336,10 +374,18 @@ describe('every surface that reports watch beats obeys the ownership rule', () =
     }
   });
 
-  it('no surface gates its beat SAVER on completion: measuring outlives the unlock', () => {
-    // The 75% freeze, three times over. The gate UI may be gated on completion; the measurement
-    // may not. Asserted on the saver declaration specifically, not on the file as a whole, because
-    // every one of these files legitimately mentions `completed` elsewhere.
+  it('the drawer and the workspace do not gate their CARD beat saver on completion', () => {
+    // The 75% freeze. The gate UI may be gated on completion; the measurement may not. Asserted on
+    // the saver declaration specifically, not on the file as a whole, because every one of these
+    // files legitimately mentions `completed` elsewhere.
+    //
+    // TWO of the three surfaces, and the title says so. `TimelineCard`'s CARD saver is reached
+    // through `watchable`, which carries no completion term; but its AMBIENT saver sits behind
+    // `mediaTracked = ... && !done`, so an ambient testimonial or podcast really does stop
+    // measuring at completion. That is pre-existing, byte-identical on origin/main, and explicitly
+    // out of PF2.1's scope -- so this test deliberately does not cover it, rather than quietly
+    // implying three surfaces are clean when one is not. `runtimeWorkspaceWatchBeat.test.tsx`
+    // carries the behavioral half of this criterion.
     const savers = [
       ['components/timeline/CardDetailBody.tsx', /const reportBeats = ([^;]*);/],
       ['pages/portal/runtime/RuntimeWorkspace.tsx', /const saveWatchBeat: [^=]*=\s*([^\n]*)/],
