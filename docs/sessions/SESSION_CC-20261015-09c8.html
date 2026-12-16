@@ -56,8 +56,8 @@
   <header>
     <div class="eyebrow">Colaberry Accelerator · Session Change Report</div>
     <h1>What changed this session</h1>
-    <div class="meta">Generated Wednesday, December 16, 2026 at 6:36 AM</div>
-    <div><span class="sid">CC-20261015-09c8</span><span class="count">83 changes</span></div>
+    <div class="meta">Generated Wednesday, December 16, 2026 at 6:44 AM</div>
+    <div><span class="sid">CC-20261015-09c8</span><span class="count">84 changes</span></div>
   </header>
   <main>
     
@@ -1308,6 +1308,21 @@
           <div class="row"><span class="k">Verification</span><span class="v ver">all six commands above re-run by me after the grader raised it, including both `gh api compare` calls which are server-side and need no local history. `docs/platform-fixes/README.md` now opens that section with &quot;RETRACTED AND REPLACED&quot; and keeps the old wording visible. A correction comment is posted on to-do 10529831044, where the wrong finding was published, and on the PF1.1 ladder to-do.</span></div>
           
         <div class="row"><span class="k">Notes</span><span class="v">the liveness verdicts in this run are untouched by the error, because none of them depended on history - each rests on content at the commit that built the running image, which needs no depth. That is the one thing the method got right.</span></div>
+          
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="num">84</span>
+          <h2>**PF1.2 closed, and the two Platform Changes to-dos it covers are resolved**</h2>
+          <span class="badge">2026-12-16</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><span class="k">What changed</span><span class="v">no code. Two residual honesty fixes landed in `074127556` (the last unmarked copy of the retracted history-rewrite cause, and `escalation.json` claiming PDFs that were not yet posted), then the close-out ran.</span></div>
+          <div class="row"><span class="k">Verification</span><span class="v ver">PF1.2 attempt 3 graded **11 of 12, PASS**, by an independent grader that reproduced the suite, both mutations and the live container probes with its own commands, and settled the `HqRoomLink.tsx` claim server-side rather than from local history. Close-out read back: ladder to-do `10609675890` `completed: true`, **4 attachment tags with a real sgid, 0 broken**. To-do `10529979003` closed through the gate (`ALL THREE RULES PASS`, `close -&gt; HTTP 204`, `VERIFY completed=true`). To-do `10535668508` read back `completed: false` with 2 PDFs, previews OK.</span></div>
+          
+        <div class="row"><span class="k">Notes</span><span class="v">the grader&#39;s two withheld-point items were fixed before the close rather than after it, because closing a ticket asserts the record behind it is right. One was a bullet carrying the retracted cause with no marker, in the most authoritative-looking shape in the log; the other was the escalation asserting an attachment state that did not exist, which is the same class of error its `notify` field had been corrected for one attempt earlier.</span></div>
           
         </div>
       </article>
