@@ -34,6 +34,9 @@ let visibility: DocumentVisibilityState;
 // looks correctly refused. Real time has to be made to pass for the hidden window to mean anything.
 let nowMs: number;
 const realNow = Date.now;
+// One trap in freezing the clock: it also freezes the retry back-off (`retryAtRef`). A future test
+// here whose `onBeat` returns a REJECTING promise would wait forever, because the wait never
+// expires. Advance the clock in such a test, or do not freeze it.
 /** Let `s` seconds of real time pass, as they do while a learner is away. */
 const elapse = (s: number) => { nowMs += s * 1000; };
 
@@ -240,6 +243,25 @@ it('CONTROL: that assertion can fail — the same jump WITHOUT a visibility chan
 });
 
 // ---------------------------------------------------------------- M0: the hidden tab
+
+it('M0 + PF2.2: unmuting after a frozen hidden window does not pay for the absence', () => {
+  // The narrow path the visibility handler cannot reach, and the ticket's own headline case: the
+  // thing playing muted in a hidden tab IS the scroll-by preview. While suppressed, the handler
+  // that forgets the last sample is never attached, so without forgetting on the unmute as well,
+  // the first tick after it carries the whole absence - the playhead moved five minutes and so did
+  // the clock, so the cap in watchCredit allows it straight through.
+  mount(<VideoEmbed source={fileSource} title="Week 4 class" autoplay mutedPreview onWatchBeat={onBeat} />);
+  filePlay(0, 20);
+  expect(calls).toEqual([]);
+  hide();
+  elapse(280);                  // a muted frame is exactly the kind a browser freezes
+  show();
+  unmute();                     // the learner comes back and chooses to watch
+  filePlay(300, 320);
+  expect(calls.length).toBeGreaterThan(0);
+  expect(calls[0][0].delta_s).toBeLessThan(21);   // the 280 silent seconds are not in it
+  expect(credited()).toBeLessThan(21);
+});
 
 it('M0: a hidden tab earns nothing on the YouTube player channel, and the return credits only the gap after it', () => {
   mount(<VideoEmbed source={ytSource} title="Week 4 class" autoplay onWatchBeat={onBeat} fallbackDurationS={600} />);
