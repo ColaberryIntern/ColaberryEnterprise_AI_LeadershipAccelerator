@@ -30,9 +30,16 @@ import type { WatchBeatPayload } from '../VideoEmbed';
  * Findings recorded as examined-and-safe, so a later session does not re-chase them:
  *   - A BACKWARD clock skew cannot pay out. `creditForTick` clamps a non-positive elapsed to 0,
  *     which caps the tick at TICK_GRACE_S rather than crediting a negative or unbounded span.
- *   - A non-finite playhead cannot poison `position`. Both message channels reject a non-number
- *     before calling `tick`, and JSON carries neither NaN nor Infinity, so the un-guarded
- *     `Math.max(position, pos)` on line 243 of VideoEmbed is not reachable from either provider.
+ *   - A non-finite playhead cannot poison `position` -- but NOT because of the `typeof` checks it
+ *     is tempting to point at. `typeof NaN` and `typeof Infinity` are both 'number', so the
+ *     YouTube and Vimeo handlers do not reject either; what rules those two out is the transport,
+ *     since JSON carries neither value and a structured-clone object message would have to be
+ *     posted from the player's own origin. And there is a THIRD caller of `tick` that the first
+ *     draft of this note left out: `mediaTimeUpdate` hands over `el.currentTime` with no check at
+ *     all, safe only because the spec defines it as a non-NaN double. The un-guarded
+ *     `Math.max(position, pos)` therefore holds on all three paths, while the `Number.isFinite`
+ *     guard on the duration beside it is there because `el.duration` genuinely is NaN before
+ *     metadata loads.
  *   - The retry BACK-OFF is per-mount, not per-key, so a second player opening after a 429 sends
  *     once without waiting. That is one request on a deliberate user action, not the re-credit
  *     storm watchRetry exists to prevent, and the new mount starts its own back-off on its own
@@ -185,7 +192,7 @@ describe('BREAK: the save fails', () => {
     expect(save).toHaveBeenCalledTimes(2);
   });
 
-  it('a synchronous throw does not clobber a LATER beat\'s fingerprint', () => {
+  it('a synchronous throw does not stop the NEXT beat being saved, or being deduped', () => {
     const save = jest.fn((b: WatchBeatPayload) => {
       if (b.position_s === 100) throw new Error('boom');
       return undefined;
@@ -195,6 +202,42 @@ describe('BREAK: the save fails', () => {
     expect(() => guarded(payload({ position_s: 100 }))).toThrow('boom');
     guarded(payload({ position_s: 115 }));
     guarded(payload({ position_s: 115 }));
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  /**
+   * The rollback is scoped to its OWN print, and these two probes are the pair that proves it.
+   *
+   * A synchronous throw cannot test the scoping at all -- it unwinds before anything newer can
+   * exist, so there is never a foreign fingerprint to clobber. The only path that reaches it is an
+   * OLD save rejecting AFTER a newer beat has already moved the fingerprint on, and an unscoped
+   * `lastBeat.delete(key)` passes every other probe in this file and in watchOwnership.test.tsx.
+   * (Found by the PF2.3 verifier as a surviving mutant on the line this task introduced.)
+   */
+  it('a LATE rejection does not delete a NEWER beat\'s fingerprint', async () => {
+    let rejectFirst!: (e: unknown) => void;
+    const save = jest.fn((b: WatchBeatPayload) => (b.position_s === 100
+      ? new Promise((_resolve, reject) => { rejectFirst = reject; })
+      : undefined));
+    const guarded = guardWatchBeat(KEY, 'tile#1', save)!;
+    claimWatch(KEY, 'tile#1');
+    const first = guarded(payload({ position_s: 100 })) as Promise<unknown>;
+    guarded(payload({ position_s: 115 }));            // the newer beat owns the fingerprint now
+    rejectFirst(new Error('late'));                    // ...and only now does the older save fail
+    await first.catch(() => undefined);
+    guarded(payload({ position_s: 115 }));            // still a redelivery, so still dropped
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('CONTROL: a late rejection with NO newer beat DOES clear its own fingerprint', async () => {
+    let rejectOnly!: (e: unknown) => void;
+    const save = jest.fn(() => new Promise((_resolve, reject) => { rejectOnly = reject; }));
+    const guarded = guardWatchBeat(KEY, 'tile#1', save)!;
+    claimWatch(KEY, 'tile#1');
+    const only = guarded(payload({ position_s: 100 })) as Promise<unknown>;
+    rejectOnly(new Error('late'));
+    await only.catch(() => undefined);
+    guarded(payload({ position_s: 100 }));            // the identical retry must go out
     expect(save).toHaveBeenCalledTimes(2);
   });
 });
