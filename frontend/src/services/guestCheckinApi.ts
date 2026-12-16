@@ -25,6 +25,8 @@ export interface GuestJoinResult {
   name: string;
   matched: boolean;
   class_window?: ClassWindow;
+  /** This class emails people a link to the page and their training account. */
+  account_email?: boolean;
 }
 
 /** Public class info for the check-in page (GET /api/portal/sessions/:id/checkin-info). */
@@ -40,8 +42,12 @@ export interface CheckinInfo {
   class_window?: ClassWindow;
   start_label?: string;
   accepts_guests?: boolean;
-  /** Open House sessions only: the Zoom link. */
+  /** Open House sessions, and a private class with people joining remotely: the Zoom link. */
   meeting_link?: string | null;
+  /** The class is in a room; the link is only for people who are not there. */
+  meeting_is_remote_option?: boolean;
+  /** Checking in also makes a training account and emails the link to it. */
+  creates_account?: boolean;
 }
 
 /**
@@ -52,6 +58,12 @@ export interface CheckinInfo {
 export async function getCheckinInfo(sessionId: string): Promise<CheckinInfo> {
   const { data } = await guestApi.get<CheckinInfo>(`/api/portal/sessions/${sessionId}/checkin-info`);
   return data;
+}
+
+/** The class a short `/join/<code>` link points at right now. Rejects with a 404 when there is none. */
+export async function resolveJoinCode(code: string): Promise<string> {
+  const { data } = await guestApi.get<{ session_id: string }>(`/api/portal/join/${encodeURIComponent(code)}`);
+  return data.session_id;
 }
 
 /** What this phone remembers between scans: the pass, and who they said they were. */
@@ -72,6 +84,17 @@ export function loadSavedGuest(sessionId: string): SavedGuest | null {
 
 export function saveGuest(sessionId: string, g: SavedGuest): void {
   try { localStorage.setItem(keyFor(sessionId), JSON.stringify(g)); } catch { /* convenience only */ }
+}
+
+/**
+ * Somebody opened the class link in their check-in email: the link signed them in, so their name and
+ * email are known and the check-in page should not ask again. Only for a class check-in destination,
+ * and never over a check-in this browser already has.
+ */
+export function rememberForCheckin(next: string | null, who: { full_name?: string; email?: string } | null | undefined): void {
+  const id = /^\/portal\/class-checkin\/([0-9a-f-]{36})$/i.exec(next || '')?.[1];
+  if (!id || !who?.full_name || !who.email || loadSavedGuest(id)) return;
+  saveGuest(id, { pass: '', name: who.full_name, email: who.email });
 }
 
 export function forgetGuest(sessionId: string): void {

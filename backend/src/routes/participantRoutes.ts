@@ -12,7 +12,7 @@ import {
   handleGetPresenterPage,
 } from '../controllers/sessionLiveController';
 import {
-  handleGuestJoinPage, handleGuestJoin, handleGuestState, handleGuestVote, handleGuestPulse, handleGuestAsk, handleGuestRun,
+  handleGuestJoinPage, handleGuestJoin, handleResolveJoinCode, handleGuestState, handleGuestVote, handleGuestPulse, handleGuestAsk, handleGuestRun,
 } from '../controllers/sessionGuestController';
 import {
   handleGuestChatList, handleGuestChatPost, handleChatEscalationsList, handleChatEscalationAnswer, handleChatInstructorPost,
@@ -450,6 +450,8 @@ router.get('/api/portal/sessions/:id/presenter-page', kitTokenOrAdmin, handleGet
 // session-scoped and grants the live loop only — never portal access
 // (sessionGuestService.ts).
 router.get('/api/portal/sessions/:id/join', handleGuestJoinPage);
+// The short link a room can type: one code per cohort, always its next class.
+router.get('/api/portal/join/:code', handleResolveJoinCode);
 router.post('/api/portal/sessions/:id/guest-join', handleGuestJoin);
 router.get('/api/portal/sessions/:id/guest-state', handleGuestState);
 router.post('/api/portal/sessions/:id/guest-vote', handleGuestVote);

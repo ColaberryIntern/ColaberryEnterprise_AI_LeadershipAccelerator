@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import TimelineCardComment from '../models/TimelineCardComment';
 import Enrollment from '../models/Enrollment';
+import { peerCondition } from '../services/privateCohort/privateCohort';
 
 /**
  * timelineCommentController — per-card student comments for the Learning
@@ -24,8 +25,10 @@ interface CardCommentDto {
 export async function handleListCardComments(req: Request, res: Response): Promise<void> {
   const enrollmentId = eid(req);
   const cardId = String(req.params.cardId); // express 5 types: params values are string | string[]
+  // Lessons are shared by every cohort, so a private cohort's comments stay inside it.
+  const peers = await peerCondition(req.participant!.cohort_id);
   const rows = await TimelineCardComment.findAll({
-    where: { card_id: cardId },
+    where: { card_id: cardId, ...(peers ? { enrollment_id: peers } : {}) },
     order: [['created_at', 'DESC']],
     limit: 100,
   });

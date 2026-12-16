@@ -161,6 +161,23 @@ describe('name and email, never a login', () => {
     expect(find('checkin-enter')).toBeNull();
   });
 
+  it('a class that makes accounts says so up front, lets them straight in, and points them at the email', async () => {
+    mockInfo.mockResolvedValue({ ...INFO, creates_account: true, meeting_link: 'https://zoom.us/j/1', meeting_is_remote_option: true });
+    mockCheckin.mockResolvedValue({ pass: 'pass-1', name: 'Ana Ruiz', matched: true, class_window: 'open', account_email: true });
+    await render();
+    expect(text()).toContain('work email');
+    expect(text()).not.toContain('No account');
+    expect(find('checkin-join-meeting')!.textContent).toBe('Not in the room? Join on Zoom');
+    await checkIn();
+    expect(find('pulse-grid')).not.toBeNull();
+    expect(find('checkin-account-email')!.textContent).toContain('ana@example.com');
+  });
+
+  it('every other class mentions no email', async () => {
+    await renderCheckedIn();
+    expect(find('checkin-account-email')).toBeNull();
+  });
+
   it('wears Colaberry Training branding: tab title and footer', async () => {
     mockInfo.mockResolvedValue({ ...INFO, program_name: 'Forward Deployed AI Engineer Accelerator' });
     await render();

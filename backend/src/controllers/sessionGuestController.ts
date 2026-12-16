@@ -6,7 +6,8 @@
  * session-scoped and grants only the live loop — read the screen, vote, set a
  * status, ask a question (see sessionGuestService.ts). Inputs are validated
  * with zod; malformed input is a 400 and never reaches the service. None of
- * these endpoints sends an email or a text to anyone.
+ * these endpoints sends an email or a text to anyone, except a class check-in in a cohort that
+ * opted in to accounts at check-in (services/privateCohort/checkinAccounts.ts).
  */
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
@@ -53,6 +54,16 @@ export async function handleGuestJoinPage(req: Request, res: Response, next: Nex
     if (err instanceof GuestError) return res.status(err.status).type('text').send(err.message);
     next(err);
   }
+}
+
+/** GET /api/portal/join/:code: a short, typeable class link. 404 when the code or a class is unknown. */
+export async function handleResolveJoinCode(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { resolveJoinCode } = await import('../services/privateCohort/joinLink');
+    const sessionId = await resolveJoinCode(req.params.code as string);
+    if (!sessionId) return res.status(404).json({ error: 'We could not find a class for this link' });
+    res.json({ session_id: sessionId });
+  } catch (err) { next(err); }
 }
 
 /** POST /api/portal/sessions/:id/guest-join {name, email} → {pass, name, matched}. */
