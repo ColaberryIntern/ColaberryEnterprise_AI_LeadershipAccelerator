@@ -144,7 +144,6 @@ export function guardWatchBeat(
     const print = fingerprint(beat);
     if (lastBeat.get(key) === print) return undefined;
     lastBeat.set(key, print);
-    const sent = save(beat, meta);
     // A FAILED save is not a delivery, so it must not leave a fingerprint behind. Without this the
     // dedup eats exactly the beat the re-credit machinery exists to preserve: the save rejects,
     // `VideoEmbed` puts the seconds back on the buffer without moving `position`, the student stops
@@ -154,11 +153,29 @@ export function guardWatchBeat(
     // The rollback is registered BEFORE VideoEmbed attaches its own rejection handler to what this
     // returns, so the fingerprint is already gone by the time the seconds come back. The error is
     // re-thrown, never swallowed: the caller still has to see the failure to re-credit at all.
+    // It only ever fires for ITS OWN print: a later beat that already moved the fingerprint on must
+    // not have it deleted out from under it by an older save failing late.
+    const rollback = () => { if (lastBeat.get(key) === print) lastBeat.delete(key); };
+    let sent: void | Promise<unknown>;
+    // A SYNCHRONOUS throw is a save that did not happen either, and it used to escape the rollback
+    // entirely because the rollback lived only in the rejection handler below. The fingerprint
+    // survived a send that never went out, so the retry -- byte-identical by design -- was dropped
+    // as a redelivery and those seconds were destroyed. Every saver wired up today returns an
+    // axios promise, so the hole was unreachable in practice; a contract that holds only for the
+    // callers who happen to exist is the latent regression this whole module exists to prevent,
+    // which is why it is closed here rather than left for the fourth call site to discover.
+    // (PF2.3 BREAK pass, 16 Dec 2026 -- see watchBreakPass.test.tsx.)
+    try {
+      sent = save(beat, meta);
+    } catch (err) {
+      rollback();
+      throw err;
+    }
     if (sent && typeof (sent as Promise<unknown>).then === 'function') {
       return (sent as Promise<unknown>).then(
         (value) => value,
         (err: unknown) => {
-          if (lastBeat.get(key) === print) lastBeat.delete(key);
+          rollback();
           throw err;
         },
       );
