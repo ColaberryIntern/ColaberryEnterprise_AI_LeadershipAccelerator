@@ -328,12 +328,29 @@ const CheckinLiveController: React.FC<Props> = ({ title, meta, eyebrow, client, 
               onChange={(t) => saveRun(companion.prompt!.prompt, companion.prompt!.label, t)}
             />
           )}
-          <button type="button" className={`cbck-btn cbck-copy-btn${runsHere ? ' cbck-btn-ghost' : ''}`} onClick={() => copyPrompt(companion.prompt!.prompt)} data-testid="prompt-copy">
+          {/* No Run it here (the slide said runHere: false): one tap opens Claude with the card typed
+              in. It copies too, so if the app opens on an empty box the attendee pastes (Ali, 2026-12-17). */}
+          {!runsHere && (
+            <>
+              <a
+                className="cbck-btn cbck-open-primary"
+                href={claudePromptUrl(companion.prompt.prompt)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => copyPrompt(companion.prompt!.prompt)}
+                data-testid="open-in-claude"
+              >
+                Open in Claude
+              </a>
+              <p className="cbck-prompt-meta">Opens Claude with this card typed in. If the box is empty, paste: the card is already copied.</p>
+            </>
+          )}
+          <button type="button" className="cbck-btn cbck-copy-btn cbck-btn-ghost" onClick={() => copyPrompt(companion.prompt!.prompt)} data-testid="prompt-copy">
             {copyState === 'copied' ? 'Copied ✓' : `Copy · paste into ${companion.prompt.pasteWhere || 'Claude Code'}`}
           </button>
           {/* Opens Claude on the web with the prompt typed in. Not on a phone when Run it here exists:
               there it would take the attendee off the class page (Ali, 2026-11-23). */}
-          {!(runsHere && isNarrow()) && (
+          {runsHere && !isNarrow() && (
             <a
               className="cbfa-open"
               href={claudePromptUrl(companion.prompt.prompt)}
@@ -394,6 +411,11 @@ const CheckinLiveController: React.FC<Props> = ({ title, meta, eyebrow, client, 
             <details key={p.prompt} className="cbfa-help" data-testid="earlier-prompt">
               <summary>{k + 1}. {p.label}</summary>
               <div className="cbck-prompt-box"><pre>{p.prompt}</pre></div>
+              <a className="cbck-btn cbck-open-primary" href={claudePromptUrl(p.prompt)} target="_blank" rel="noopener noreferrer"
+                onClick={() => { navigator.clipboard?.writeText(p.prompt).catch(() => { /* still readable on screen */ }); }}
+                data-testid="earlier-open">
+                Open in Claude
+              </a>
               <button
                 type="button"
                 className="cbck-btn cbck-btn-ghost"

@@ -12,7 +12,7 @@ import { QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database';
 import { getRecentPresenceEvents, PresenceEvent, formatDisplayName } from './sessionPresenceService';
 import {
-  addTallies, countGuests, getGuestCorrectNames, getGuestTally,
+  addTallies, getGuestCorrectNames, getGuestTally,
   getGuestPulseCounts, getGuestQuestions, countParticipatingGuests,
 } from './sessionGuestStore';
 import type { KitSlide } from './classKit/kitSpec';
@@ -265,8 +265,17 @@ export async function getLiveState(sessionId: string): Promise<LiveState> {
   const guestPulse = await getGuestPulseCounts(sessionId);
   for (const k of Object.keys(c)) c[k] += guestPulse[k] || 0;
 
+  // One person, one count. A student who checks in through the guest QR also gets an
+  // attendance row, so adding the two tables counted them twice (Middlesex Class 1, 16 Dec:
+  // 14 people showed as 26). Key each person on their enrollment, or a guest's email.
   const [presentRow] = await sequelize.query<{ n: string }>(
-    `SELECT COUNT(*)::int AS n FROM attendance_records WHERE session_id = :sid AND status IN ('present','late','excused')`,
+    `SELECT COUNT(DISTINCT k)::int AS n FROM (
+       SELECT COALESCE(enrollment_id::text, 'a:' || id::text) AS k FROM attendance_records
+        WHERE session_id = :sid AND status IN ('present','late','excused')
+       UNION ALL
+       SELECT COALESCE(enrollment_id::text, 'g:' || email_lower) FROM session_guests
+        WHERE session_id = :sid AND NOT awaiting_class
+     ) people`,
     { replacements: { sid: sessionId }, type: QueryTypes.SELECT },
   );
   const [participatedRow] = await sequelize.query<{ n: string }>(
@@ -305,7 +314,7 @@ export async function getLiveState(sessionId: string): Promise<LiveState> {
   const recentEvents = await getRecentPresenceEvents(sessionId);
 
   return {
-    present: (Number(presentRow?.n) || 0) + await countGuests(sessionId),
+    present: Number(presentRow?.n) || 0,
     participated: (Number(participatedRow?.n) || 0) + await countParticipatingGuests(sessionId),
     here: c.here, building: c.building, stuck: c.stuck, finished: c.finished,
     questions: merged.map((m) => ({ name: m.sender_name, text: m.content, at: String(m.created_at) })),
