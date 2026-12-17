@@ -286,32 +286,39 @@ interface FullTodo {
 }
 
 /**
- * Makes ONE person the owner of a ticket: the only assignee, with a due date, and the requester kept as a follower
- * (CC-20261212-knae; Ali, 2026-12-12: the approver owns an approved change request).
+ * Makes ONE person the owner of a ticket, with a due date, and keeps the person who FILED the request assigned beside
+ * them (CC-20261212-knae; Ali, 2026-12-12: the approver owns an approved change request; Ali, 2026-12-14: "whoever put
+ * the request should be added to the bc tickets ... so they know what's going on"). The owner is named in the ticket's
+ * owner comment; the requester is an assignee so the ticket shows on their own Basecamp assignments, and is also
+ * subscribed so every comment reaches them.
  *
  * Basecamp's to-do PUT clears any field it is not sent, so the content, description, start date and completion
  * subscribers are read first and sent back unchanged. A completed to-do is left alone ('completed', no write): the work
  * is done and a new owner would only notify people about nothing. Same input, same end state, so a retry is safe.
  *
  * Failure: an owner who is not in the project throws OwnerNotInProjectError (never silently someone else's ticket);
- * Basecamp errors propagate. Re-following the requester is best effort (logged), as when the ticket opened.
+ * a requester who is not in the project is simply not added (logged, the ticket stands with its owner); Basecamp errors
+ * propagate. Subscribing the requester is best effort (logged), as when the ticket opened.
  */
-export async function assignTodo(todoId: string, ownerEmail: string, dueOn: string, followerEmail?: string): Promise<'assigned' | 'completed'> {
+export async function assignTodo(todoId: string, ownerEmail: string, dueOn: string, requesterEmail?: string): Promise<'assigned' | 'completed'> {
   const path = `/buckets/${BUCKET()}/todos/${todoId}.json`;
   const todo = await bcGet<FullTodo>(path);
   if (todo.completed) return 'completed';
   const people = await projectPeople();
   const ownerId = idIn(people, ownerEmail);
   if (ownerId === null) throw new OwnerNotInProjectError(ownerEmail);
+  const requesterId = idIn(people, requesterEmail ?? '');
+  if (requesterEmail && requesterId === null) {
+    warn('intern_ticket_requester_not_in_project', new Error('not in project'), { todoId });
+  }
   await bcPut(path, {
     content: todo.content ?? '', description: todo.description ?? '', starts_on: todo.starts_on ?? null,
     completion_subscriber_ids: (todo.completion_subscribers ?? []).map((p) => p.id),
-    assignee_ids: [ownerId], due_on: dueOn, notify: true,
+    assignee_ids: [...new Set([ownerId, ...(requesterId !== null ? [requesterId] : [])])], due_on: dueOn, notify: true,
   });
-  const followerId = idIn(people, followerEmail ?? '');
-  if (followerId !== null) {
+  if (requesterId !== null) {
     try {
-      await bcPut(`/buckets/${BUCKET()}/recordings/${todoId}/subscription.json`, { subscriptions: [followerId] });
+      await bcPut(`/buckets/${BUCKET()}/recordings/${todoId}/subscription.json`, { subscriptions: [requesterId] });
     } catch (err) { warn('intern_ticket_follower_failed', err, { todoId }); }
   }
   return 'assigned';
