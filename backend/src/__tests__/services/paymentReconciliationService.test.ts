@@ -39,6 +39,7 @@ jest.mock('../../models', () => ({
 }));
 
 import { findMatchingEnrollment, reconcilePayment, runPaymentReconciliationSweep } from '../../services/paymentReconciliationService';
+import type { PaySimpleCustomer } from '../../services/paysimpleService';
 
 function payment(overrides: Partial<any> = {}) {
   return {
@@ -46,8 +47,8 @@ function payment(overrides: Partial<any> = {}) {
     PaymentDate: '2026-07-27T22:24:12Z', ...overrides,
   };
 }
-function customer(overrides: Partial<any> = {}) {
-  return { Id: 111, FirstName: 'Test', LastName: 'Student', Email: 'test@example.com', ...overrides };
+function customer(overrides: Partial<PaySimpleCustomer> = {}): PaySimpleCustomer {
+  return { Id: 111, FirstName: 'Test', LastName: 'Student', Email: 'test@example.com', Company: '', ...overrides };
 }
 function enrollment(overrides: Partial<any> = {}) {
   return {
@@ -182,6 +183,66 @@ describe('findMatchingEnrollment', () => {
 
     expect(result).toEqual({ kind: 'none' });
     expect(mockEnrFindAll).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Regression, Dec 2026: a legacy bootcamp draft (shared PaySimple account) dated
+   * BEFORE the student's new-platform account existed was matched to that account by
+   * email and marked it paid. Four students: payments Nov 26 to Dec 13, accounts
+   * created Dec 14 to 16. A payment cannot buy an account that did not exist yet.
+   */
+  it('refuses to match a payment made before the account existed (paid Dec 13, account Dec 14)', async () => {
+    const enr = enrollment({ created_at: new Date('2026-12-14T21:14:50Z') });
+    mockEnrFindAll.mockResolvedValue([enr]);
+
+    const result = await findMatchingEnrollment(customer(), 111, 999, '2026-12-13T13:05:18Z');
+
+    expect(result).toEqual({ kind: 'predates_account', candidates: [enr] });
+  });
+
+  it('still matches when the account was created first and the payment came after', async () => {
+    const enr = enrollment({ created_at: new Date('2026-12-14T21:14:50Z') });
+    mockEnrFindAll.mockResolvedValue([enr]);
+
+    const result = await findMatchingEnrollment(customer(), 111, 999, '2026-12-14T21:20:00Z');
+
+    expect(result).toEqual({ kind: 'match', enrollment: enr, matchType: 'email' });
+  });
+
+  it('tolerates a payment dated a few hours before the account (clock and day-boundary skew)', async () => {
+    const enr = enrollment({ created_at: '2026-12-15T05:00:00Z' });
+    mockEnrFindAll.mockResolvedValue([enr]);
+
+    const result = await findMatchingEnrollment(customer(), 111, 999, '2026-12-14T23:30:00Z');
+
+    expect(result.kind).toBe('match');
+  });
+
+  it('keeps the old behaviour when either date is missing or unreadable', async () => {
+    const enr = enrollment({ created_at: new Date('2026-12-14T21:14:50Z') });
+    mockEnrFindAll.mockResolvedValue([enr]);
+
+    expect((await findMatchingEnrollment(customer(), 111, 999)).kind).toBe('match');
+    expect((await findMatchingEnrollment(customer(), 111, 999, 'not a date')).kind).toBe('match');
+  });
+
+  it('matches the older account when only a newer duplicate predates-fails', async () => {
+    const older = enrollment({ id: 'older', created_at: new Date('2026-11-01T00:00:00Z') });
+    const newer = enrollment({ id: 'newer', created_at: new Date('2026-12-14T00:00:00Z') });
+    mockEnrFindAll.mockResolvedValue([older, newer]);
+
+    const result = await findMatchingEnrollment(customer(), 111, 999, '2026-11-26T08:32:56Z');
+
+    expect(result).toEqual({ kind: 'match', enrollment: older, matchType: 'email' });
+  });
+
+  it('does not apply the date rule to an explicit customer_id link', async () => {
+    const enr = enrollment({ created_at: new Date('2026-12-14T21:14:50Z') });
+    setupFindOne({ byCustomerId: enr });
+
+    const result = await findMatchingEnrollment(customer(), 111, 999, '2026-11-26T08:32:56Z');
+
+    expect(result).toEqual({ kind: 'match', enrollment: enr, matchType: 'customer_id' });
   });
 });
 
@@ -339,6 +400,27 @@ describe('runPaymentReconciliationSweep', () => {
     expect(result.autoReconciled).toHaveLength(0);
     expect(result.flagged).toHaveLength(1);
     expect(result.flagged[0].reason).toMatch(/prospects enrollment/i);
+    expect(mockRecount).not.toHaveBeenCalled();
+  });
+
+  it('flags as predates_account, and never writes, a legacy payment made before the account existed', async () => {
+    // Dec 2026 case: bootcamp draft on Nov 26, new-platform account Dec 14.
+    mockListRecentPayments.mockResolvedValue([payment({ Amount: 250, PaymentDate: '2026-11-26T08:32:56Z' })]);
+    mockGetCustomerById.mockResolvedValue(customer());
+    const enr = enrollment({ created_at: new Date('2026-12-14T16:28:19Z') });
+    mockEnrFindAll.mockResolvedValue([enr]);
+    mockEnrFindByPk.mockResolvedValue(enr);
+
+    const first = await runPaymentReconciliationSweep();
+    const second = await runPaymentReconciliationSweep();
+
+    for (const result of [first, second]) {
+      expect(result.autoReconciled).toHaveLength(0);
+      expect(result.flagged).toHaveLength(1);
+      expect(result.flagged[0].category).toBe('predates_account');
+    }
+    expect(mockEnrFindByPk).not.toHaveBeenCalled();
+    expect(enr.update).not.toHaveBeenCalled();
     expect(mockRecount).not.toHaveBeenCalled();
   });
 

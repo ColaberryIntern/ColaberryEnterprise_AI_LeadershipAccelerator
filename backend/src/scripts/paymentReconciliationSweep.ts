@@ -16,7 +16,9 @@
 import nodemailer from 'nodemailer';
 import { env } from '../config/env';
 import { sequelize } from '../config/database';
-import { runPaymentReconciliationSweep, ReconciliationResult } from '../services/paymentReconciliationService';
+import { runPaymentReconciliationSweep, ReconciliationResult, FlaggedEntry } from '../services/paymentReconciliationService';
+
+type FlaggedCategory = FlaggedEntry['category'];
 
 const DRY = process.argv.includes('--dry');
 const sinceDaysArg = process.argv.find((a) => a.startsWith('--since-days='));
@@ -79,9 +81,13 @@ ${rows('Errors', errors, ['paymentId', 'message'])}
 export const OWNER_RECIPIENT = 'ali@colaberry.com';
 export const SCHOOL_PAYMENTS_RECIPIENT = process.env.SCHOOL_PAYMENTS_RECIPIENT || 'taiwo@colaberry.com';
 
+// `predates_account` (a payment dated before the new-platform account existed) is the
+// same school-side money reaching a real account instead of an Open House row.
+const SCHOOL_SIDE: ReadonlySet<FlaggedCategory> = new Set<FlaggedCategory>(['prospect_only', 'predates_account']);
+
 export function routeReport(result: ReconciliationResult): Array<{ to: string; result: ReconciliationResult }> {
-  const schoolSide = result.flagged.filter((f) => f.category === 'prospect_only');
-  const accelerator = result.flagged.filter((f) => f.category !== 'prospect_only');
+  const schoolSide = result.flagged.filter((f) => SCHOOL_SIDE.has(f.category));
+  const accelerator = result.flagged.filter((f) => !SCHOOL_SIDE.has(f.category));
   const out: Array<{ to: string; result: ReconciliationResult }> = [];
   if (result.autoReconciled.length || accelerator.length || result.errors.length) {
     out.push({ to: OWNER_RECIPIENT, result: { ...result, flagged: accelerator } });

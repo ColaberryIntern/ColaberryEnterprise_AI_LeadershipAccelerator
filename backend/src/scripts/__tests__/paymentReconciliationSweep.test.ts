@@ -36,6 +36,15 @@ describe('routeReport', () => {
     expect(school.result.flagged.map((f) => f.name)).toEqual(['vestine']);
   });
 
+  it('routes a payment that predates the account to the school payments owner, not Ali', () => {
+    const r = base({ flagged: [flag('predates_account', 'legacy-draft'), flag('ambiguous', 'two-rows')] });
+    const out = routeReport(r);
+    const school = out.find((o) => o.to === SCHOOL_PAYMENTS_RECIPIENT)!;
+    expect(school.result.flagged.map((f) => f.name)).toEqual(['legacy-draft']);
+    const ali = out.find((o) => o.to === OWNER_RECIPIENT)!;
+    expect(ali.result.flagged.map((f) => f.name)).toEqual(['two-rows']);
+  });
+
   it('sends auto-reconciliations and errors to Ali even when there are no flags', () => {
     const r = base({ autoReconciled: [{ paymentId: 5, customerId: 6, name: 'x', email: 'x@e', amount: 199, paymentDate: '2026-09-16', matchType: 'email' } as any], errors: [{ paymentId: 7, message: 'boom' }] });
     const out = routeReport(r);
