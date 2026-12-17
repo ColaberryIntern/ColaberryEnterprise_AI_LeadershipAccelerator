@@ -132,7 +132,11 @@ const CheckinLiveController: React.FC<Props> = ({ title, meta, eyebrow, client, 
   // they should stack on the page one after another.
   const seenKey = historyKey ? `${historyKey}-prompts` : undefined;
   const [seen, setSeen] = useState<SeenPrompt[]>(() => loadSeen(seenKey));
-  const lastRun = Object.values(runs).filter((r) => r.turns.some((t) => t.role === 'assistant')).sort((a, b) => b.at - a.at)[0] || null;
+  // A class whose prompts are run in the attendee's own Claude (runHere:false) has no result on this
+  // page to show, so an old Run it here answer must not resurface (Ali, 2026-12-17: "your result
+  // from Card 1" made no sense on the phone edition).
+  const ownClaudeClass = seen.some((p) => p.runHere === false);
+  const lastRun = ownClaudeClass ? null : Object.values(runs).filter((r) => r.turns.some((t) => t.role === 'assistant')).sort((a, b) => b.at - a.at)[0] || null;
   const [question, setQuestion] = useState('');
   const [qState, setQState] = useState<'idle' | 'sending' | 'sent'>('idle');
 
