@@ -43,6 +43,11 @@ describe('the two-signal talent check', () => {
     expect(talentBlocks('Colaberry Training is your staffing partner for AI.')).toBe(true);
   });
 
+  it('"your team\'s questions" is help for the team, not people for the team', () => {
+    expect(talentBlocks("Colaberry Training has engineers available for your team's questions in every lab.")).toBe(false);
+    expect(talentBlocks('Colaberry Training has engineers available for your team.')).toBe(true);
+  });
+
   it('a customer that is a staffing agency is not us calling ourselves one', () => {
     expect(talentBlocks('Colaberry Training students built a screening agent for a recruiting firm.')).toBe(false);
   });
