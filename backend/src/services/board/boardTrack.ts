@@ -82,16 +82,22 @@ export interface AgentTrack {
   lastMessage: LastMessage | null;
   /** The request's Basecamp ticket (board_tickets), once one was opened. Null when none, or when the read failed. */
   ticketUrl: string | null;
+  /** When someone other than the requester last commented on that ticket. Null when nobody has since it was first read. */
+  ticketCommentAt: string | null;
 }
 
-/** The stored ticket url, read on its own: a failure costs the link and logs, never the tracker. */
-async function ticketUrlOrNone(id: string): Promise<string | null> {
+/** The stored ticket url and its last comment, read on their own: a failure costs what it was reading and logs, never the tracker. */
+async function ticketOrNone(id: string): Promise<{ ticketUrl: string | null; ticketCommentAt: string | null }> {
+  let ticketUrl: string | null = null;
   try {
     const { getTicket } = await import('./ticketStore');
-    return (await getTicket('request', id))?.url ?? null;
+    ticketUrl = (await getTicket('request', id))?.url ?? null;
+    if (!ticketUrl) return { ticketUrl, ticketCommentAt: null };
+    const { lastTicketCommentAt } = await import('./ticketStore');
+    return { ticketUrl, ticketCommentAt: await lastTicketCommentAt(id) };
   } catch (err) {
     console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_track_ticket_failed', error_class: (err as Error)?.name ?? 'UnknownError' }));
-    return null;
+    return { ticketUrl, ticketCommentAt: null };
   }
 }
 
@@ -122,6 +128,6 @@ export async function trackAgentRequest(row: RowLike, opts: { withMessages: bool
   return {
     kind: isTool ? 'tool' : 'change', id: row.id, title: row.title, domainKey: row.domain_key, status: row.status,
     requestedAt: row.requested_at, whereItStands, turn: turnFor(row.status, decisions, buildEvents, requesterAnsweredLast(decisions, lastMessage), lastMessage?.by === 'team'), decisions, messages, buildEvents,
-    description: row.description ?? null, toolRequest, lastMessage, ticketUrl: await ticketUrlOrNone(row.id),
+    description: row.description ?? null, toolRequest, lastMessage, ...(await ticketOrNone(row.id)),
   };
 }
