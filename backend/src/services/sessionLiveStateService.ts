@@ -82,6 +82,12 @@ export interface BroadcastPrompt {
   expectedResult?: string;
   stopCondition?: string;
   rescue?: string;
+  /**
+   * false: this prompt must run in the attendee's own Claude (it uses their connectors, e.g. their
+   * Outlook), so the class page offers Copy and Open in Claude, never "Run it here" on our server.
+   * Absent means the old behavior.
+   */
+  runHere?: boolean;
 }
 
 export interface BroadcastState {
