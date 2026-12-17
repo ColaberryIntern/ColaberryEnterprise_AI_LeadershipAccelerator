@@ -91,7 +91,7 @@ export interface FlaggedEntry {
    * money that needs the owner. The sweep routes the report on this, not on
    * the wording of `reason`.
    */
-  category: 'prospect_only' | 'ambiguous' | 'unsettled';
+  category: 'prospect_only' | 'predates_account' | 'ambiguous' | 'unsettled';
 }
 
 export interface ReconciliationErrorEntry {
@@ -110,7 +110,24 @@ type EnrollmentMatch =
   | { kind: 'match'; enrollment: Enrollment; matchType: 'customer_id' | 'email' }
   | { kind: 'ambiguous'; candidates: Enrollment[] }
   | { kind: 'prospect_only'; candidates: Enrollment[] }
+  | { kind: 'predates_account'; candidates: Enrollment[] }
   | { kind: 'none' };
+
+/**
+ * Slack allowed between a payment and the account it is matched to by email. PaySimple
+ * reports `PaymentDate` with its own clock and day boundary, so a buyer who creates an
+ * account and pays a minute later can show a payment a few hours "before" the account.
+ * A full day absorbs that; anything older was paid before the account existed.
+ */
+const PAYMENT_BEFORE_ACCOUNT_GRACE_MS = 24 * 60 * 60 * 1000;
+
+/** True when the payment cleared more than the grace window before this account existed. */
+export function paymentPredatesEnrollment(paymentDate: string | undefined, createdAt: unknown): boolean {
+  const paidMs = paymentDate ? Date.parse(paymentDate) : NaN;
+  const createdMs = createdAt instanceof Date ? createdAt.getTime() : typeof createdAt === 'string' ? Date.parse(createdAt) : NaN;
+  if (!Number.isFinite(paidMs) || !Number.isFinite(createdMs)) return false; // unknown dates: keep the old behaviour
+  return createdMs - paidMs > PAYMENT_BEFORE_ACCOUNT_GRACE_MS;
+}
 
 /**
  * Resolve the one enrollment a PaySimple customer should reconcile against,
@@ -129,6 +146,7 @@ export async function findMatchingEnrollment(
   customer: PaySimpleCustomer,
   customerId: number,
   paymentId: number,
+  paymentDate?: string,
 ): Promise<EnrollmentMatch> {
   const alreadyUsed = await Enrollment.findOne({
     where: { paysimple_payment_id: String(paymentId) },
@@ -142,7 +160,7 @@ export async function findMatchingEnrollment(
 
   if (!customer.Email) return { kind: 'none' };
 
-  const candidates = await Enrollment.findAll({
+  let candidates = await Enrollment.findAll({
     where: {
       email: customer.Email.toLowerCase().trim(),
       status: 'active',
@@ -151,6 +169,21 @@ export async function findMatchingEnrollment(
     include: [{ model: Cohort, as: 'cohort', attributes: ['id', 'cohort_type'], required: false }],
   });
   if (candidates.length === 0) return { kind: 'none' };
+
+  /*
+   * A payment cannot have bought an account that did not exist yet. This PaySimple
+   * account is shared with the legacy bootcamp, so when a bootcamp student on a monthly
+   * plan creates a new-platform account, their most recent bootcamp draft (inside the
+   * 14-day window) matches the new account by email. Applying it marked four students
+   * paid in December 2026 (payments dated Nov 26 to Dec 13, accounts created Dec 14
+   * to 16): member tier, a cohort seat, a purchase confirmation, and their transition
+   * emails stopped as "paid". Drop candidates created well after the payment; if none
+   * remain, flag it as school-side instead of writing. The customer_id path above is
+   * unaffected: an explicit link is someone's deliberate decision.
+   */
+  const createdBeforePayment = candidates.filter((c: any) => !paymentPredatesEnrollment(paymentDate, c.created_at));
+  if (createdBeforePayment.length === 0) return { kind: 'predates_account', candidates };
+  candidates = createdBeforePayment;
 
   /*
    * An enrollment sitting in a PROSPECTS cohort (cohort_type='explorer') is a
@@ -295,7 +328,7 @@ export async function runPaymentReconciliationSweep(
         continue;
       }
 
-      const match = await findMatchingEnrollment(customer, customerId, payment.Id);
+      const match = await findMatchingEnrollment(customer, customerId, payment.Id, payment.PaymentDate);
       const name = `${customer.FirstName || ''} ${customer.LastName || ''}`.trim();
 
       if (match.kind === 'none') continue; // no open enrollment at all for this identity -- not this system's concern
@@ -316,6 +349,16 @@ export async function runPaymentReconciliationSweep(
           amount: payment.Amount, status: payment.Status, paymentDate: payment.PaymentDate,
           reason: `Only match is a free Open House / prospects enrollment (${match.candidates[0]?.id}), which is not a purchase. Most likely a legacy bootcamp payment on a shared PaySimple account. Confirm what this payment is FOR before applying it.`,
           category: 'prospect_only',
+        });
+        continue;
+      }
+
+      if (match.kind === 'predates_account') {
+        result.flagged.push({
+          paymentId: payment.Id, customerId, name, email: customer.Email,
+          amount: payment.Amount, status: payment.Status, paymentDate: payment.PaymentDate,
+          reason: `Paid before this person's new-platform account existed (enrollment ${match.candidates[0]?.id}), so it cannot be a purchase on it. Most likely a legacy bootcamp payment on a shared PaySimple account. Not applied.`,
+          category: 'predates_account',
         });
         continue;
       }
