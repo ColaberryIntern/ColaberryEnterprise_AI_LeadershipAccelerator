@@ -221,7 +221,7 @@ describe('no control character survives in this directory', () => {
 describe('the story set, counted correctly', () => {
   const all = planForAllDomains().flatMap((p) => p.stories);
 
-  it('is 655 stories, not 1,477: the composition is asserted so it cannot drift', () => {
+  it('is 662 stories, not 1,477: the composition is asserted so it cannot drift', () => {
     // 448 was 443 + 5: the five research stories counted ONCE rather than per domain, and the
     // ten legacy-migration plans dropped. A bare total hid both mistakes, so the parts are pinned.
     //
@@ -259,7 +259,8 @@ describe('the story set, counted correctly', () => {
     // watch, which is 1 at R0 and 5 at R9. Only the CURRENT rung's gate is emitted -- all ten
     // would be 300 rows across the ten boards and would repeat Phase 2's mistake exactly.
     expect(all.filter((s) => s.kind === 'implementation')).toHaveLength(475);
-    expect(all.filter((s) => s.kind === 'capability_ladder')).toHaveLength(84);
+    // 84 -> 91 on 2026-12-15: platform opened a second capability. Implementation does not move.
+    expect(all.filter((s) => s.kind === 'capability_ladder')).toHaveLength(91);
     expect(all.filter((s) => s.kind === 'rung_gate')).toHaveLength(12);
     // Nothing generates the old kind any more. Production rows still carry it until migrated, so
     // the kind still exists in the union -- this asserts the GENERATOR has stopped emitting it.
@@ -271,7 +272,8 @@ describe('the story set, counted correctly', () => {
     // moves by exactly what two boards cost: +27 implementation, +14 capability_ladder, +2 rung_gate,
     // +10 research, +2 legacy_migration, +2 command_center, +26 releases. The parts stay pinned
     // individually so a loss on one board cannot hide behind a gain on another.
-    expect(all).toHaveLength(655);
+    // 655 -> 662 on 2026-12-15: the seven path stories above.
+    expect(all).toHaveLength(662);
     // 13 releases per domain: ten rungs plus the three originals, kept empty as the rollback path.
     expect(planForAllDomains().reduce((n, p) => n + p.releases.length, 0)).toBe(156);
   });
