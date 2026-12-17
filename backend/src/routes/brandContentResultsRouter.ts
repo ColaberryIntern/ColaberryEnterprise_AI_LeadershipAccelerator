@@ -24,6 +24,8 @@ import { logFailure, sendValidated } from './campusRoutes';
  * post, 413 file over 900 KB (nginx's default is 1 MB for the whole request), 500 logged with nothing leaked.
  */
 export const IMPORT_MAX_BYTES = 900 * 1024;
+/** The `picked` field's cap. File + field + multipart envelope must stay under nginx's 1 MB default (asserted in brandResultsRoutes.test.ts). */
+export const PICKED_MAX_BYTES = 100 * 1024;
 
 const Query = z.object({ brandId: z.string().uuid() }).strict();
 const NumberIn = z.number().int().min(0).max(1_000_000_000);
@@ -70,7 +72,7 @@ export interface ResultsDeps {
   manual?: typeof saveManual;
 }
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: IMPORT_MAX_BYTES, files: 1, fields: 2, fieldSize: 100 * 1024 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: IMPORT_MAX_BYTES, files: 1, fields: 2, fieldSize: PICKED_MAX_BYTES } });
 
 export function makeResultsRouter(base: string, guard: RequestHandler, access: QueueAccess, surface: 'admin' | 'board', deps: ResultsDeps = {}): Router {
   const router = Router();

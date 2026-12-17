@@ -6,7 +6,7 @@ import type { ProgramView } from '../../services/brandContent/programStore';
 import { buildResults } from '../../services/brandContent/results';
 import { NO_NUMBERS } from '../../services/brandContent/performanceStore';
 import { WorkbookError } from '../../services/brandContent/xlsxRead';
-import { IMPORT_MAX_BYTES, makeResultsRouter } from '../brandContentResultsRouter';
+import { IMPORT_MAX_BYTES, PICKED_MAX_BYTES, makeResultsRouter } from '../brandContentResultsRouter';
 
 const BRAND = '280162e1-3e36-434a-a23c-342545777e1b';
 const POST = '8f3a2c11-0000-4000-8000-0000000000a1';
@@ -71,6 +71,11 @@ describe('import', () => {
     const r = await call('post', '/import').field('picked', JSON.stringify({ 'urn:li:activity:1': POST })).attach('file', Buffer.from('Post URL'), 'e.csv');
     expect([r.status, r.body]).toEqual([200, IMPORTED]);
     expect(deps.importFile).toHaveBeenCalledWith({ brandId: BRAND, file: Buffer.from('Post URL'), picked: { 'urn:li:activity:1': POST }, enteredBy: 'a1' });
+  });
+
+  it('fits the largest allowed import under nginx\'s 1 MB default, so the route needs no nginx location', () => {
+    // nginx refuses anything over 1 MB at the edge with an HTML 413 the page cannot read. Keep 16 KB for the multipart envelope.
+    expect(IMPORT_MAX_BYTES + PICKED_MAX_BYTES + 16 * 1024).toBeLessThanOrEqual(1024 * 1024);
   });
 
   it('says what is wrong: no file, too large, unreadable picks, a file that is not an export', async () => {

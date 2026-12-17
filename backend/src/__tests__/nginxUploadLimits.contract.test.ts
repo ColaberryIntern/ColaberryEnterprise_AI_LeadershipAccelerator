@@ -94,6 +94,7 @@ const MULTER_FILES_WITHOUT_ROUTES: Record<string, string> = {
   'backend/src/routes/admin/brandContentMount.ts': 'mounts brandContentQueueRoutes and boardBrandEngineRoutes; no upload route of its own',
   'backend/src/routes/adminRoutes.ts': 'mounts the brand content routers via brandContentMount; no upload route of its own',
   'backend/src/routes/boardRoutes.ts': 'mounts the board brand engine routes via brandContentMount; no upload route of its own here',
+  'backend/src/routes/brandContentResultsRouter.ts': 'makeResultsRouter(base): POST ${base}/import, admin only, mounted at /api/admin/marketing/brand-content/results. Deliberately NOT raised: the file cap (900 KB) plus the picked field (100 KB) stays under nginx\'s 1 MB default, asserted in routes/__tests__/brandResultsRoutes.test.ts',
 };
 
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
