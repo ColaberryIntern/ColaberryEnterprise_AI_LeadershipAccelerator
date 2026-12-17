@@ -9,7 +9,7 @@
  * real reference or case study DOES support now passes.
  *
  * It resolves the tenant exactly like the drafter (the delivery project's latest qualification) and loads the SAME
- * approved facts / references / personnel / confirmed case studies, then flattens them with groundingToBackingRefs so
+ * approved facts / references (narrowed to this bid by proposalFactScope) / personnel / confirmed case studies, then flattens them with groundingToBackingRefs so
  * the judge sees the same proof set, worded the same way. Total + best-effort: any failure yields [] so scoring never
  * breaks, and it does NO embedding retrieval (source excerpts are not citable backing), so it is cheap to run on
  * every check iteration.
@@ -24,13 +24,14 @@ export async function collectProofBacking(deliveryProjectId: string): Promise<st
     if (!tenantId) return [];
 
     const lib = await import('./govCompanyLibrary');
+    const scope = await import('./proposalFactScope');
     let facts: string[] = [];
     let references: Awaited<ReturnType<typeof lib.approvedReferences>> = [];
     let personnel: Awaited<ReturnType<typeof lib.approvedPersonnel>> = [];
     let caseStudies: Parameters<typeof buildGrounding>[0]['caseStudies'] = [];
     // Each loader in its own try so one failing source never drops the proof the others loaded.
-    try { facts = await lib.approvedGroundingFacts(tenantId); } catch { /* best-effort */ }
-    try { references = await lib.approvedReferences(tenantId); } catch { /* best-effort */ }
+    try { facts = await scope.groundingFactsForBid(tenantId, deliveryProjectId); } catch { /* best-effort */ }
+    try { references = await scope.referencesForBid(tenantId, deliveryProjectId); } catch { /* best-effort */ }
     try { personnel = await lib.approvedPersonnel(tenantId); } catch { /* best-effort */ }
     try { const { loadProofCaseStudies } = await import('./proposalProofCaseStudies'); caseStudies = await loadProofCaseStudies(tenantId); } catch { /* best-effort */ }
 
