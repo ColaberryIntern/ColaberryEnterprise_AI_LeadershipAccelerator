@@ -34,7 +34,6 @@
 export const TEST_TYPECHECK_BASELINE: Readonly<Record<string, number>> = {
   'src/__tests__/scripts/auditCurriculumVideoLinks.test.ts': 2,
   'src/__tests__/services/outcomes/outcomeMeasurementService.test.ts': 2,
-  'src/__tests__/services/paymentReconciliationService.test.ts': 9,
   'src/controllers/__tests__/inboxCaseController.listCases.test.ts': 19,
   'src/controllers/__tests__/replyClassificationHook.test.ts': 1,
   'src/data/certBlueprints/__tests__/bankRubricFloor.test.ts': 1,
@@ -175,4 +174,4 @@ export const TEST_TYPECHECK_BASELINE: Readonly<Record<string, number>> = {
 };
 
 /** The sum the table asserts, kept beside it so a careless edit is visible. */
-export const TEST_TYPECHECK_BASELINE_TOTAL = 399;
+export const TEST_TYPECHECK_BASELINE_TOTAL = 390;

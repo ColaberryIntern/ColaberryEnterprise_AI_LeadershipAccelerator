@@ -39,6 +39,7 @@ jest.mock('../../models', () => ({
 }));
 
 import { findMatchingEnrollment, reconcilePayment, runPaymentReconciliationSweep } from '../../services/paymentReconciliationService';
+import type { PaySimpleCustomer } from '../../services/paysimpleService';
 
 function payment(overrides: Partial<any> = {}) {
   return {
@@ -46,8 +47,8 @@ function payment(overrides: Partial<any> = {}) {
     PaymentDate: '2026-07-27T22:24:12Z', ...overrides,
   };
 }
-function customer(overrides: Partial<any> = {}) {
-  return { Id: 111, FirstName: 'Test', LastName: 'Student', Email: 'test@example.com', ...overrides };
+function customer(overrides: Partial<PaySimpleCustomer> = {}): PaySimpleCustomer {
+  return { Id: 111, FirstName: 'Test', LastName: 'Student', Email: 'test@example.com', Company: '', ...overrides };
 }
 function enrollment(overrides: Partial<any> = {}) {
   return {
