@@ -347,6 +347,26 @@ describe('prompts on a phone (2026-12-17)', () => {
     expect(container.querySelectorAll('[data-testid="earlier-prompt"]').length).toBe(1);
     expect(text()).toContain('1. Who is waiting on me');
   });
+
+  const seedRun = () => localStorage.setItem('class-run-history-sess-1', JSON.stringify({
+    p1: { label: 'Card 1', turns: [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'an old answer' }], at: 1 },
+  }));
+
+  it('shows the last Run it here answer in a class that runs on the page', async () => {
+    seedRun();
+    mockState.mockResolvedValue(STATUS_STATE);
+    await renderCheckedIn();
+    expect(find('last-result')).not.toBeNull();
+  });
+
+  it('never shows an old Run it here answer in a class that runs in your own Claude', async () => {
+    seedRun();
+    localStorage.setItem('class-run-history-sess-1-prompts', JSON.stringify([{ label: 'Card 1', prompt: 'x', runHere: false }]));
+    mockState.mockResolvedValue(STATUS_STATE);
+    await renderCheckedIn();
+    expect(find('last-result')).toBeNull();
+    expect(text()).not.toContain('Your result from');
+  });
 });
 
 describe('asking a question', () => {
