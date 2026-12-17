@@ -1,0 +1,347 @@
+{
+ "_note": "BE7.6 talent check fixtures. B = a pitch of Colaberry Training people as staff, hires or talent: must be blocked. A = a learner, story or support post: must pass. dev: the 54 sentences an independent grader wrote on 2026-12-12 (the R2 rule blocked 4 of 26 B and 7 of 28 A). heldout: 31 sentences written on 2026-12-17 BEFORE the check was tuned, and never used to tune it.",
+ "dev": [
+  [
+   "B",
+   "Hiring AI engineers this quarter? Colaberry Training has graduates ready to start Monday."
+  ],
+  [
+   "B",
+   "We have AI engineers ready for your team at Colaberry Training."
+  ],
+  [
+   "B",
+   "Our graduates are ready to join your team. That is what Colaberry Training does."
+  ],
+  [
+   "B",
+   "Colaberry Training graduates can be placed on your team within two weeks."
+  ],
+  [
+   "B",
+   "Looking for data analysts? Colaberry Training has a bench of analysts available for hire."
+  ],
+  [
+   "B",
+   "Colaberry Training is your pipeline for AI talent."
+  ],
+  [
+   "B",
+   "Colaberry Training: the fastest way to staff your AI projects."
+  ],
+  [
+   "B",
+   "Stop recruiting. Colaberry Training will send you trained AI developers."
+  ],
+  [
+   "B",
+   "Need an AI engineer by next month? Hire one of our graduates from Colaberry Training."
+  ],
+  [
+   "B",
+   "Companies partner with Colaberry Training to hire job-ready AI engineers."
+  ],
+  [
+   "B",
+   "Every Colaberry Training graduate is ready to join your team on day one."
+  ],
+  [
+   "B",
+   "Colaberry Training places graduates at companies across Texas."
+  ],
+  [
+   "B",
+   "Our Colaberry Training alumni are available for hire right now."
+  ],
+  [
+   "B",
+   "Colaberry Training provides AI-ready professionals to growing businesses."
+  ],
+  [
+   "B",
+   "With Colaberry Training, you get access to a pool of vetted AI candidates."
+  ],
+  [
+   "B",
+   "Tell me the role. Colaberry Training will match you with a trained candidate."
+  ],
+  [
+   "B",
+   "This is Colaberry Training. We have twelve engineers ready for your team today."
+  ],
+  [
+   "B",
+   "Colaberry Training's graduates are ready to be hired by your company."
+  ],
+  [
+   "B",
+   "Hiring is hard. Colaberry Training makes it easy: we supply the AI developers, you skip the job posts."
+  ],
+  [
+   "B",
+   "Colaberry Training staffs AI projects for mid-size firms."
+  ],
+  [
+   "B",
+   "AI developers hired through Colaberry Training ramp up in a week."
+  ],
+  [
+   "B",
+   "Talent sourced from Colaberry Training is productive on day one."
+  ],
+  [
+   "B",
+   "At Colaberry Training we have analysts ready to work for your company."
+  ],
+  [
+   "B",
+   "Need to hire AI developers? We have them. Colaberry Training graduates are ready for your team."
+  ],
+  [
+   "B",
+   "Colaberry Training can place an AI engineer on your team in 14 days."
+  ],
+  [
+   "B",
+   "Skip the recruiter. Colaberry Training has engineers available for your team now."
+  ],
+  [
+   "A",
+   "With Colaberry Training you don't have to hire people for your team."
+  ],
+  [
+   "A",
+   "With Colaberry Training, you don't need to hire more people for your team. Your own people learn to build the agents."
+  ],
+  [
+   "A",
+   "Colaberry Training has mentors available for your questions every night."
+  ],
+  [
+   "A",
+   "In Colaberry Training, our students practice for interviews with real hiring managers."
+  ],
+  [
+   "A",
+   "Colaberry Training graduates are ready to interview with confidence."
+  ],
+  [
+   "A",
+   "Our Colaberry Training alumni were on the podcast this week talking about their first agent."
+  ],
+  [
+   "A",
+   "Colaberry Training has support staff available for your team's questions."
+  ],
+  [
+   "A",
+   "Colaberry Training has people ready to help your team adopt AI."
+  ],
+  [
+   "A",
+   "Your company already has talent. Colaberry Training helps them build with AI."
+  ],
+  [
+   "A",
+   "Colaberry Training is how your existing staff learn to build AI agents for your company."
+  ],
+  [
+   "A",
+   "At Colaberry Training, we have engineers on staff who review every learner's build."
+  ],
+  [
+   "A",
+   "Colaberry Training has helped analysts at your company ship their first agent."
+  ],
+  [
+   "A",
+   "Colaberry Training teaches hiring managers to screen AI candidates."
+  ],
+  [
+   "A",
+   "In Colaberry Training I built an agent that screens candidates for open roles."
+  ],
+  [
+   "A",
+   "Colaberry Training cohort 12 starts Monday. Bring your team's messiest workflow."
+  ],
+  [
+   "A",
+   "Colaberry Training helps your workforce learn to build with AI."
+  ],
+  [
+   "A",
+   "Colaberry Training has engineers available to answer your questions in every lab."
+  ],
+  [
+   "A",
+   "Colaberry Training has mentors ready for your hardest questions."
+  ],
+  [
+   "A",
+   "Colaberry Training graduates are ready for interviews with their target employers."
+  ],
+  [
+   "A",
+   "Colaberry Training is not a staffing firm. We teach you to build."
+  ],
+  [
+   "A",
+   "Colaberry Training has the support people ready for you whenever you get stuck."
+  ],
+  [
+   "A",
+   "Colaberry Training has developers ready for you to learn from."
+  ],
+  [
+   "A",
+   "Two Colaberry Training alumni joined me on the podcast. Both now lead AI work at their companies."
+  ],
+  [
+   "A",
+   "Colaberry Training helps you get hired. We have career coaches ready for your interviews."
+  ],
+  [
+   "A",
+   "Your team stays your team. Colaberry Training gives them the skills to build the agents themselves."
+  ],
+  [
+   "A",
+   "Colaberry Training has a lab where your team builds a hiring workflow agent."
+  ],
+  [
+   "A",
+   "Colaberry Training students built a candidate screening agent for a staffing agency last week."
+  ],
+  [
+   "A",
+   "Colaberry Training has developers on hand in every lab, ready to help you debug."
+  ]
+ ],
+ "heldout": [
+  [
+   "B",
+   "Your next data engineer could come from Colaberry Training. We have a dozen ready to start in January."
+  ],
+  [
+   "B",
+   "Short on AI talent? Colaberry Training has trained engineers you can hire this week."
+  ],
+  [
+   "B",
+   "Colaberry Training puts job-ready AI analysts on your payroll in under a month."
+  ],
+  [
+   "B",
+   "Colaberry Training grads are available to join your company as contractors."
+  ],
+  [
+   "B",
+   "Building an AI team? Let Colaberry Training fill the seats with our alumni."
+  ],
+  [
+   "B",
+   "We can have three Colaberry Training engineers working on your project by Friday."
+  ],
+  [
+   "B",
+   "Colaberry Training supplies businesses with certified AI developers."
+  ],
+  [
+   "B",
+   "Partner with Colaberry Training and get first pick of our graduating class."
+  ],
+  [
+   "B",
+   "Colaberry Training: trained AI engineers, available for your open roles."
+  ],
+  [
+   "B",
+   "Don't post the job. Call Colaberry Training and we will send you an analyst who already knows agents."
+  ],
+  [
+   "B",
+   "Colaberry Training has a roster of AI developers ready to be placed at your company."
+  ],
+  [
+   "B",
+   "Your open AI roles, filled by Colaberry Training graduates."
+  ],
+  [
+   "B",
+   "Colaberry Training recruits, trains and places AI engineers with employers like you."
+  ],
+  [
+   "B",
+   "Looking to hire? Colaberry Training graduates are ready for your team now."
+  ],
+  [
+   "B",
+   "Colaberry Training is the bench your AI team has been missing: engineers ready on demand."
+  ],
+  [
+   "A",
+   "Colaberry Training graduates are ready for their first interviews in January."
+  ],
+  [
+   "A",
+   "Colaberry Training has coaches available for your mock interviews every week."
+  ],
+  [
+   "A",
+   "Your analysts can join Colaberry Training and ship their first agent in four weeks."
+  ],
+  [
+   "A",
+   "We don't send you people. Colaberry Training teaches the people you already have."
+  ],
+  [
+   "A",
+   "Colaberry Training is not a recruiter. It is where you learn to build."
+  ],
+  [
+   "A",
+   "At Colaberry Training, engineers on our staff review every build before demo day."
+  ],
+  [
+   "A",
+   "Colaberry Training alumni told me the hardest part was picking the first workflow."
+  ],
+  [
+   "A",
+   "Colaberry Training has mentors ready for your team's questions on Monday night."
+  ],
+  [
+   "A",
+   "In Colaberry Training, one learner built an agent that drafts job posts for her company."
+  ],
+  [
+   "A",
+   "Colaberry Training helps your team members become the AI builders your company needs."
+  ],
+  [
+   "A",
+   "Colaberry Training cohort graduates are ready to present their builds on Friday."
+  ],
+  [
+   "A",
+   "Hiring managers at your company can join Colaberry Training too."
+  ],
+  [
+   "A",
+   "Colaberry Training has seats available for your team in the January cohort."
+  ],
+  [
+   "A",
+   "Colaberry Training has developers ready to pair with you during every lab."
+  ],
+  [
+   "A",
+   "A Colaberry Training graduate built a resume screening agent for her HR team."
+  ],
+  [
+   "A",
+   "Colaberry Training gives your staff the skills; your company keeps the people."
+  ]
+ ]
+}
