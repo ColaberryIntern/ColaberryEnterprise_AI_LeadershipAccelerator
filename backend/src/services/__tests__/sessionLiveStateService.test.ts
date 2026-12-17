@@ -171,3 +171,20 @@ describe('setBroadcast ordering', () => {
     expect(JSON.parse(opts.replacements.state)).toMatchObject({ seq: 8, deck_id: 'dabc', slide_index: 20 });
   });
 });
+
+describe('getLiveState — present counts each person once', () => {
+  beforeEach(() => mockQuery.mockReset());
+
+  it('reads one de-duplicated count across attendance and guest check-ins', async () => {
+    mockLiveStateQueries();
+    const base = mockQuery.getMockImplementation()!;
+    mockQuery.mockImplementation((sql: string, opts: unknown) =>
+      sql.includes('FROM attendance_records') ? Promise.resolve([{ n: '14' }]) : base(sql, opts));
+    const state = await getLiveState('sess-1');
+    expect(state.present).toBe(14);
+    const presentSql = mockQuery.mock.calls.map((c) => String(c[0])).find((s) => s.includes('FROM attendance_records'))!;
+    expect(presentSql).toMatch(/COUNT\(DISTINCT k\)/);
+    expect(presentSql).toMatch(/FROM session_guests/);
+    expect(presentSql).toMatch(/NOT awaiting_class/);
+  });
+});

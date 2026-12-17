@@ -311,6 +311,44 @@ describe('the Builder pulse', () => {
   });
 });
 
+describe('prompts on a phone (2026-12-17)', () => {
+  const OUTLOOK = { ...PROMPT_STATE, prompt: { label: 'Who is waiting on me', prompt: 'Use my Outlook connector. List who is waiting on me.', pasteWhere: 'the Claude app', runHere: false } };
+  const setWidth = (w: number) => Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
+  beforeEach(() => { localStorage.clear(); setWidth(400); });
+  afterEach(() => setWidth(1024));
+
+  it('a prompt that needs your own Claude leads with Open in Claude (card typed in), never Run it here', async () => {
+    mockState.mockResolvedValue(OUTLOOK);
+    await renderCheckedIn();
+    expect(find('run-here')).toBeNull();
+    const open = find('open-in-claude') as HTMLAnchorElement;
+    expect(open).not.toBeNull();
+    expect(open.className).toContain('cbck-btn');
+    expect(open.getAttribute('href')).toMatch(/^https:\/\/claude\.ai\/new\?q=/);
+    expect(container.querySelectorAll('[data-testid="open-in-claude"]').length).toBe(1);
+    expect(find('prompt-copy')!.className).toContain('cbck-btn-ghost');
+    expect(text()).toContain('paste into the Claude app');
+  });
+
+  it('an ordinary prompt still runs on the page', async () => {
+    mockState.mockResolvedValue(PROMPT_STATE);
+    await renderCheckedIn();
+    expect(find('run-here')).not.toBeNull();
+    expect(find('open-in-claude')).toBeNull();
+  });
+
+  it('keeps earlier prompts stacked on the page once the class moves on', async () => {
+    mockState.mockResolvedValue(OUTLOOK);
+    await renderCheckedIn();
+    expect(find('earlier-prompts')).toBeNull();
+    mockState.mockResolvedValue(STATUS_STATE);
+    await act(async () => { await new Promise((r) => setTimeout(r, 2600)); });
+    await flush();
+    expect(container.querySelectorAll('[data-testid="earlier-prompt"]').length).toBe(1);
+    expect(text()).toContain('1. Who is waiting on me');
+  });
+});
+
 describe('asking a question', () => {
   it('sends the question on the guest pass and clears the box', async () => {
     await renderCheckedIn();
