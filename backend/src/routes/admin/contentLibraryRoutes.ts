@@ -5,7 +5,7 @@ import { requireAdmin } from '../../middlewares/authMiddleware';
 import { adminTenantScope, scopeAllows } from '../../modules/tenancy/adminScopeBridge';
 import { WorkflowError } from '../../services/content/contentWorkflowService';
 import { MediaStoreError, MAX_VIDEO_BYTES } from '../../services/media/mediaStore';
-import { attachExistingAsset } from '../../services/media/mediaAssetService';
+import { attachExistingAsset, IMAGE_ALT_TEXT_MAX } from '../../services/media/mediaAssetService';
 import {
   archiveLibraryAsset,
   createLinkAsset,
@@ -103,7 +103,7 @@ const LinkBody = z.object({
 
 const FileBody = z.object({
   brand_id: UUID,
-  alt_text: z.string().trim().min(3).max(300),
+  alt_text: z.string().trim().min(3).max(IMAGE_ALT_TEXT_MAX), // the service applies the lower limit for PDFs and videos
   // multipart/form-data carries everything as strings, so tags arrive JSON-encoded.
   tags: z.string().optional(),
   rights_holder: z.string().trim().max(300).optional(),
@@ -111,7 +111,7 @@ const FileBody = z.object({
 }).strict();
 
 const PatchBody = z.object({
-  alt_text: z.string().trim().min(3).max(300).optional(),
+  alt_text: z.string().trim().min(3).max(IMAGE_ALT_TEXT_MAX).optional(),
   tags: Tags.optional(),
   rights_holder: z.string().trim().max(300).nullable().optional(),
   rights_expires_at: IsoDate.optional(),

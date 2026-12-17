@@ -1,7 +1,7 @@
 import { Op, UniqueConstraintError, type WhereOptions } from 'sequelize';
 import { MediaAsset } from '../../models';
 import { WorkflowError } from '../content/contentWorkflowService';
-import { findOrCreateLibraryAsset, ingestFileBytes } from './mediaAssetService';
+import { altTextMax, findOrCreateLibraryAsset, ingestFileBytes } from './mediaAssetService';
 import { signedUrl } from './mediaStore';
 import { mediaPublicBaseUrl } from '../publishing/adapterRegistry';
 import { NOT_RECORDED, resolveUploaders, type UploaderLabel, type UploaderSource } from './uploaderLabels';
@@ -335,7 +335,7 @@ export interface CreateLinkInput {
  */
 export async function createLinkAsset(input: CreateLinkInput): Promise<MediaAsset> {
   const url = assertSafeAssetUrl(input.url);
-  const altText = assertLibraryAltText(input.altText);
+  const altText = assertLibraryAltText(input.altText, 'text/uri-list');
   const tags = normaliseTags(input.tags);
   try {
     return await MediaAsset.create({
@@ -381,9 +381,10 @@ export async function uploadLibraryFile(input: {
   rightsExpiresAt?: Date | null;
   uploadedBy?: string | null;
 }): Promise<{ asset: MediaAsset; reused: boolean }> {
-  const altText = assertLibraryAltText(input.altText);
+  const altText = assertLibraryAltText(input.altText, input.claimedMimeType);
   const tags = normaliseTags(input.tags);
   const ingest = await ingestFileBytes(input.brandId, input.bytes, input.claimedMimeType);
+  assertLibraryAltText(altText, ingest.mimeType); // the real type decides, not the one the browser claimed
   const { asset, reused } = await findOrCreateLibraryAsset({
     tenantId: input.tenantId,
     brandId: input.brandId,
@@ -413,7 +414,7 @@ export interface UpdateAssetInput {
 /** Edit the fields an operator owns. Never the bytes, the URL, the checksum or the kind. */
 export async function updateLibraryAsset(asset: MediaAsset, input: UpdateAssetInput): Promise<MediaAsset> {
   const patch: Record<string, unknown> = {};
-  if (input.altText !== undefined) patch.alt_text = assertLibraryAltText(input.altText);
+  if (input.altText !== undefined) patch.alt_text = assertLibraryAltText(input.altText, asset.mime_type ?? '');
   if (input.tags !== undefined) patch.tags = normaliseTags(input.tags);
   if (input.rightsHolder !== undefined) patch.rights_holder = input.rightsHolder;
   if (input.rightsExpiresAt !== undefined) patch.rights_expires_at = input.rightsExpiresAt;
@@ -437,13 +438,14 @@ export async function archiveLibraryAsset(asset: MediaAsset): Promise<MediaAsset
 }
 
 /** Alt text rules for the library. Same floor as the composer's, and the same reason. */
-export function assertLibraryAltText(raw: string): string {
+export function assertLibraryAltText(raw: string, mimeType: string): string {
   const altText = String(raw ?? '').trim();
   if (altText.length < 3) {
     throw new WorkflowError('Describe this for people who cannot see it (a short description is required).', 400, 'AltTextRequired');
   }
-  if (altText.length > 300) {
-    throw new WorkflowError('That description is limited to 300 characters.', 400, 'AltTextTooLong');
+  const max = altTextMax(mimeType);
+  if (altText.length > max) {
+    throw new WorkflowError(`That description is limited to ${max} characters for this type of file.`, 400, 'AltTextTooLong');
   }
   return altText;
 }

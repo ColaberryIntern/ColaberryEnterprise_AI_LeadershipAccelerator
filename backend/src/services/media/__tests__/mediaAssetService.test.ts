@@ -86,8 +86,21 @@ describe('attach', () => {
   it('REQUIRES alt text, before any decoding happens', async () => {
     await expect(attachMedia({ contentItemId: itemId, bytes: await jpeg(), claimedMimeType: 'image/jpeg', originalFilename: null, altText: '  ', uploadedBy: null }))
       .rejects.toMatchObject({ errorClass: 'AltTextRequired', status: 400 });
-    await expect(attachMedia({ contentItemId: itemId, bytes: await jpeg(), claimedMimeType: 'image/jpeg', originalFilename: null, altText: 'x'.repeat(301), uploadedBy: null }))
+    await expect(attachMedia({ contentItemId: itemId, bytes: await jpeg(), claimedMimeType: 'image/jpeg', originalFilename: null, altText: 'x'.repeat(1001), uploadedBy: null }))
       .rejects.toMatchObject({ errorClass: 'AltTextTooLong' });
+    expect(models.MediaAsset.rows).toHaveLength(0);
+  });
+
+  it('keeps a full 1,000 character picture description, the size of the column', async () => {
+    await attachMedia({ contentItemId: itemId, bytes: await jpeg(), claimedMimeType: 'image/jpeg', originalFilename: null, altText: 'x'.repeat(1000), uploadedBy: null });
+    expect(models.MediaAsset.rows[0].alt_text).toHaveLength(1000);
+  });
+
+  it('a video or PDF stays at 300, because LinkedIn shows that text as the title', async () => {
+    for (const claimedMimeType of ['video/mp4', 'application/pdf']) {
+      await expect(attachMedia({ contentItemId: itemId, bytes: Buffer.from('x'), claimedMimeType, originalFilename: null, altText: 'x'.repeat(301), uploadedBy: null }))
+        .rejects.toMatchObject({ errorClass: 'AltTextTooLong' });
+    }
     expect(models.MediaAsset.rows).toHaveLength(0);
   });
 
