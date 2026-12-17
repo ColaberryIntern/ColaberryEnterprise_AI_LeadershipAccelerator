@@ -12,7 +12,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import QRCode from 'qrcode';
 import { requireAdmin } from '../middlewares/authMiddleware';
-import { LIVE_BUILD_QUESTIONS, QUESTION_COUNT, offerEndsAt, winnerOf } from '../services/openHouseLiveBuild/liveBuildQuestions';
+import { QUESTION_COUNT, offerEndsAt, questionsFor, winnerOf } from '../services/openHouseLiveBuild/liveBuildQuestions';
 import { getState, getTallies, recordVote, resetSession, saveState } from '../services/openHouseLiveBuild/liveBuildStore';
 import { liveBuildStatus, startLiveBuild } from '../services/openHouseLiveBuild/liveBuildRunner';
 
@@ -42,7 +42,8 @@ async function snapshot(sessionId: string, offerDate: string) {
   return {
     phase: state.phase,
     current_q: state.current_q,
-    questions: LIVE_BUILD_QUESTIONS.map((q) => ({ key: q.key, short: q.short, question: q.question, options: q.options })),
+    question_set: state.question_set,
+    questions: questionsFor(state.question_set).map((q) => ({ key: q.key, short: q.short, question: q.question, options: q.options })),
     tallies,
     winners: tallies.map(winnerOf),
     chosen: state.chosen,

@@ -5,6 +5,9 @@ export interface LiveBuildBuild {
   project_id: string | null;
   command_center_url: string | null;
   demo_url: string | null;
+  /** Optional: older backends do not send these. */
+  product_demo_url?: string | null;
+  walkthrough_video_url?: string | null;
   link_expires_at: string | null;
 }
 

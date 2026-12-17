@@ -15,7 +15,8 @@ export interface LiveBuildQuestion {
   options: [string, string, string, string];
 }
 
-export const LIVE_BUILD_QUESTIONS: LiveBuildQuestion[] = [
+/** The Dec 3, 2026 set (the first Open House live build). Kept: that session's recorded choices index into it. */
+export const DEC3_QUESTIONS: LiveBuildQuestion[] = [
   {
     key: "q1", short: "What it's for", question: "In one sentence, what business are we building, and who pays for it?",
     label: "What it should produce, and for whom",
@@ -118,6 +119,136 @@ export const LIVE_BUILD_QUESTIONS: LiveBuildQuestion[] = [
   },
 ];
 
+/**
+ * The Dec 17, 2026 set: fresh questions for anyone who came on Dec 3. Same ten outline sections and labels
+ * (the build spine reads the labels), new businesses and answers. The deck's polls carry the same text,
+ * from session-decks/openhouse-dec17-deck/questions.json; a unit test fails if the two ever differ.
+ */
+export const DEC17_QUESTIONS: LiveBuildQuestion[] = [
+  {
+    key: "q1", short: "What it's for", question: "Pick tonight's business. Who is the customer, and who pays?",
+    label: "What it should produce, and for whom",
+    options: [
+      "An AI front desk that answers every call, books appointments and collects payments for 20,000 dental and medical clinics, paid monthly by the clinics",
+      "An AI freight broker that matches loads to trucks and negotiates the rate for regional trucking companies, paid a fee on every load",
+      "An AI wedding planner that plans the whole day, books every vendor and guards the budget, paid by the couple",
+      "An AI pet care network that books walkers, sitters and vet visits for busy pet owners in every big city, paid by subscription",
+    ],
+  },
+  {
+    key: "q2", short: "Who uses it", question: "Who uses it every day, and how much patience do they have?",
+    label: "Who uses it",
+    options: [
+      "Front desk and office staff juggling phones, walk-ins and a calendar all day",
+      "Dispatchers and account managers working from email and a dozen browser tabs",
+      "Stressed customers on their phones who want an answer in one tap",
+      "Small business owners who only get to it late at night",
+    ],
+  },
+  {
+    key: "q3", short: "What starts it", question: "What sets it in motion?",
+    label: "What starts it",
+    options: [
+      "A request comes in: a call, an email or a web form, hundreds an hour",
+      "Something changes: a cancellation, a late delivery or a price swing",
+      "A customer sends a photo",
+      "A big date gets close: a wedding, a renewal or an appointment",
+    ],
+  },
+  {
+    key: "q4", short: "Tools it works with", question: "What does it connect to on day one?",
+    label: "Tools it works with",
+    options: [
+      "Google Calendar, phone and text, Stripe and a CRM like HubSpot",
+      "Email, a load board, Google Maps and QuickBooks",
+      "Instagram, Pinterest and a shared Google Drive",
+      "Voice calls, text and WhatsApp, with nothing for the customer to install",
+    ],
+  },
+  {
+    key: "q5", short: "The call it makes", question: "What's the big call it makes on its own?",
+    label: "The call it makes",
+    options: [
+      "Who to schedule first, and when to double book to cover no-shows",
+      "Which deal to take, and the price to offer",
+      "Which vendor fits the budget and the style, before the customer even asks",
+      "Which customers need a check-in today before they cancel",
+    ],
+  },
+  {
+    key: "q6", short: "What you'd check", question: "What must a person approve before it happens?",
+    label: "What I would check before it goes out",
+    options: [
+      "Any charge, refund or discount over $250",
+      "Any quote, contract or promise with a date on it",
+      "Anything that gives a customer bad news",
+      "Anything it says about health, safety or the law",
+    ],
+  },
+  {
+    key: "q7", short: "When it isn't sure", question: "When it gets stuck, what is its move?",
+    label: "When it isn't sure",
+    options: [
+      "Stop and hand it to the right person, with a one-line summary",
+      "Offer two options with its confidence on each, and let a person pick",
+      "Call the customer and simply ask, like a great assistant would",
+      "Wait an hour, gather more information, then decide",
+    ],
+  },
+  {
+    key: "q8", short: "Running on its own", question: "What proof do you need before it runs with nobody watching?",
+    label: "What I need before it runs on its own",
+    options: [
+      "A month of its decisions matching our best employee's",
+      "A live screen of every decision, with an undo button",
+      "Our toughest customer says it beat talking to a person",
+      "It runs a whole holiday weekend alone without a single mistake",
+    ],
+  },
+  {
+    key: "q9", short: "How you'll measure it", question: "What number tells us it is a hit?",
+    label: "How I will measure it",
+    options: [
+      "Response time drops from hours to under a minute",
+      "Every customer stays for a second year",
+      "Revenue doubles without hiring anyone",
+      "The owner gets every Friday off",
+    ],
+  },
+  {
+    key: "q10", short: "The standout, and the cut", question: "What makes it stand out, and what do we leave out of version one?",
+    label: "The standout, and the cut",
+    options: [
+      "Standout: it shows its reasoning for every decision. Cut: every tool beyond the first three",
+      "Standout: it learns each customer's preferences. Cut: the admin settings screens",
+      "Standout: it sounds like your best employee on the phone. Cut: the mobile app",
+      "Standout: it works in any language. Cut: everything except the first workflow",
+    ],
+  },
+];
+
+export type QuestionSetId = 'dec3' | 'dec17';
+export const QUESTION_SETS: Record<QuestionSetId, LiveBuildQuestion[]> = { dec3: DEC3_QUESTIONS, dec17: DEC17_QUESTIONS };
+
+/** The set a NEW session gets. A session keeps the set it started with (liveBuildStore pins it). */
+export const CURRENT_QUESTION_SET: QuestionSetId = 'dec17';
+
+/** Sessions recorded before sets existed carry no set id; they ran on the Dec 3 set. */
+export const LEGACY_QUESTION_SET: QuestionSetId = 'dec3';
+
+export function isQuestionSetId(v: unknown): v is QuestionSetId {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(QUESTION_SETS, v);
+}
+
+/** The questions for a set id; an unknown id falls back to the legacy set rather than throwing. */
+export function questionsFor(setId: string | null | undefined): LiveBuildQuestion[] {
+  return isQuestionSetId(setId) ? QUESTION_SETS[setId] : QUESTION_SETS[LEGACY_QUESTION_SET];
+}
+
+/** Back-compatible name: the current set. */
+export const LIVE_BUILD_QUESTIONS: LiveBuildQuestion[] = QUESTION_SETS[CURRENT_QUESTION_SET];
+
+/** Every set has the same number of questions (the vote routes and polls oh-lb-q1..q10 rely on it). */
 export const QUESTION_COUNT = LIVE_BUILD_QUESTIONS.length;
 
 /** Votes per option for one question, always 4 long. */
@@ -142,16 +273,16 @@ export function winnerOf(tally: Tally): number {
  * systems), taken from the room's answers to q2 (who uses it), q4 (tools) and q9 (how we'll measure it).
  * Without these the hero reads "No definition recorded in the project intake yet" (seen in the 5 PM rehearsal).
  */
-export function liveBuildIntakeFields(chosen: number[]): { users: string; dataSources: string; doneDefinition: string } {
+export function liveBuildIntakeFields(chosen: number[], questions: LiveBuildQuestion[] = LIVE_BUILD_QUESTIONS): { users: string; dataSources: string; doneDefinition: string } {
   const pick = (i: number) => {
     const c = Number.isInteger(chosen[i]) && chosen[i] >= 0 && chosen[i] < 4 ? chosen[i] : 0;
-    return LIVE_BUILD_QUESTIONS[i].options[c];
+    return questions[i].options[c];
   };
   return { users: pick(1), dataSources: pick(3), doneDefinition: pick(8) };
 }
 
-export function composeLiveBuildIdea(chosen: number[]): string {
-  const lines = LIVE_BUILD_QUESTIONS.map((q, i) => {
+export function composeLiveBuildIdea(chosen: number[], questions: LiveBuildQuestion[] = LIVE_BUILD_QUESTIONS): string {
+  const lines = questions.map((q, i) => {
     const c = Number.isInteger(chosen[i]) && chosen[i] >= 0 && chosen[i] < 4 ? chosen[i] : 0;
     return `${q.label}: ${q.options[c]}`;
   });

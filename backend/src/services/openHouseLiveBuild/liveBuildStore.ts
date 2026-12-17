@@ -10,7 +10,7 @@
  */
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database';
-import { QUESTION_COUNT, Tally } from './liveBuildQuestions';
+import { CURRENT_QUESTION_SET, LEGACY_QUESTION_SET, QUESTION_COUNT, QuestionSetId, Tally, isQuestionSetId } from './liveBuildQuestions';
 
 export type LiveBuildPhase = 'lobby' | 'voting' | 'review' | 'building';
 
@@ -21,7 +21,19 @@ export interface LiveBuildState {
   /** Presenter-approved choice per question (option index), set when the presenter approves. */
   chosen: number[] | null;
   project_id: string | null;
+  /**
+   * Which question set this session votes on. Pinned on the session's first write, so a later set never
+   * changes what an earlier session's recorded `chosen` indexes into. A row written before sets existed
+   * has no value and ran on the legacy (Dec 3) set; a session with no row yet gets the current set.
+   */
+  question_set: QuestionSetId;
   updated_at: string;
+}
+
+/** The set a stored row belongs to: its own if valid, else legacy (rows from before sets existed). */
+export function resolveQuestionSet(stored: unknown, hasRow: boolean): QuestionSetId {
+  if (isQuestionSetId(stored)) return stored;
+  return hasRow ? LEGACY_QUESTION_SET : CURRENT_QUESTION_SET;
 }
 
 let ready: Promise<void> | null = null;
@@ -42,6 +54,8 @@ function ensureTables(): Promise<void> {
         option_idx integer NOT NULL,
         created_at timestamptz NOT NULL DEFAULT NOW(),
         PRIMARY KEY (session_id, question_idx, voter_id))`);
+      // Additive and nullable: existing rows keep NULL, which reads as the legacy set.
+      await sequelize.query(`ALTER TABLE open_house_live_build_state ADD COLUMN IF NOT EXISTS question_set varchar(32)`);
     })().catch((e) => { ready = null; throw e; });
   }
   return ready;
@@ -49,23 +63,28 @@ function ensureTables(): Promise<void> {
 
 export async function getState(sessionId: string): Promise<LiveBuildState> {
   await ensureTables();
-  const rows = await sequelize.query<LiveBuildState>(
-    `SELECT session_id, phase, current_q, chosen, project_id, updated_at::text updated_at
+  const rows = await sequelize.query<Omit<LiveBuildState, 'question_set'> & { question_set: string | null }>(
+    `SELECT session_id, phase, current_q, chosen, project_id, question_set, updated_at::text updated_at
      FROM open_house_live_build_state WHERE session_id = :s`,
     { type: QueryTypes.SELECT, replacements: { s: sessionId } },
   );
-  return rows[0] || { session_id: sessionId, phase: 'lobby', current_q: 0, chosen: null, project_id: null, updated_at: new Date().toISOString() };
+  const row = rows[0];
+  if (!row) {
+    return { session_id: sessionId, phase: 'lobby', current_q: 0, chosen: null, project_id: null, question_set: CURRENT_QUESTION_SET, updated_at: new Date().toISOString() };
+  }
+  return { ...row, question_set: resolveQuestionSet(row.question_set, true) };
 }
 
-export async function saveState(sessionId: string, patch: Partial<Omit<LiveBuildState, 'session_id' | 'updated_at'>>): Promise<LiveBuildState> {
+export async function saveState(sessionId: string, patch: Partial<Omit<LiveBuildState, 'session_id' | 'updated_at' | 'question_set'>>): Promise<LiveBuildState> {
   const cur = await getState(sessionId);
-  const next = { ...cur, ...patch };
+  // The set is never patched: it is whatever getState resolved (pinned row, legacy row, or current for a new one).
+  const next = { ...cur, ...patch, question_set: cur.question_set };
   await sequelize.query(
-    `INSERT INTO open_house_live_build_state (session_id, phase, current_q, chosen, project_id, updated_at)
-     VALUES (:s, :phase, :q, CAST(:chosen AS jsonb), :pid, NOW())
+    `INSERT INTO open_house_live_build_state (session_id, phase, current_q, chosen, project_id, question_set, updated_at)
+     VALUES (:s, :phase, :q, CAST(:chosen AS jsonb), :pid, :qs, NOW())
      ON CONFLICT (session_id) DO UPDATE SET phase = EXCLUDED.phase, current_q = EXCLUDED.current_q,
-       chosen = EXCLUDED.chosen, project_id = EXCLUDED.project_id, updated_at = NOW()`,
-    { replacements: { s: sessionId, phase: next.phase, q: next.current_q, chosen: next.chosen ? JSON.stringify(next.chosen) : null, pid: next.project_id } },
+       chosen = EXCLUDED.chosen, project_id = EXCLUDED.project_id, question_set = EXCLUDED.question_set, updated_at = NOW()`,
+    { replacements: { s: sessionId, phase: next.phase, q: next.current_q, chosen: next.chosen ? JSON.stringify(next.chosen) : null, pid: next.project_id, qs: next.question_set } },
   );
   return getState(sessionId);
 }
