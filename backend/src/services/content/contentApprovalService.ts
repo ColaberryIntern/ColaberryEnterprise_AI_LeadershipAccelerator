@@ -9,6 +9,7 @@ import { framingRefusal } from '../brandContent/businessFraming';
 import { crossPostRefusal } from '../brandContent/crossPostRule';
 import { linkPlacementRefusal } from '../brandContent/linkPlacement';
 import { postedTexts } from '../brandContent/postedText';
+import { talentRefusal } from '../brandContent/talentReview';
 
 /**
  * contentApprovalService — the reviewer's half of the approval loop.
@@ -82,6 +83,13 @@ export async function decideApproval(
       if (crossPost) throw new WorkflowError(crossPost, 409, 'CrossPostRule');
       const placement = linkPlacementRefusal(text, item.metadata);
       if (placement) throw new WorkflowError(placement, 409, 'LinkPlacement');
+    }
+    // BE7.6 (Ali, 2026-12-18): an AI review holds an engine draft that offers Colaberry's people to employers, on the
+    // post's text and every network's copy. A failure to review is a hold too (talentReview.ts). Runs last: it is the
+    // only check here that calls out, and it is asked once per version of the text.
+    if (engineDraft) {
+      const talent = await talentRefusal(item, [item.canonical_body ?? '', ...posted], async (metadata) => { await item.update({ metadata }); });
+      if (talent) throw new WorkflowError(talent, 409, 'TalentReview');
     }
   }
 

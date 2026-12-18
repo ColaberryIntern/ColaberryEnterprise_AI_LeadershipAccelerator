@@ -1,4 +1,4 @@
-import { ContentItem, ContentPlanSlot } from '../../models';
+import { ContentApprovalRequest, ContentItem, ContentPlanSlot } from '../../models';
 import { schedule, sendForApproval, saveDraft } from '../content/composerActionService';
 import { decideApproval } from '../content/contentApprovalService';
 import { updateItemDraft } from '../content/composerEdits';
@@ -141,6 +141,12 @@ async function settleLinks(item: Row, actor: Actor, now: Date, allowLink: boolea
   if (refusal) throw new WorkflowError(refusal, 409, 'LinkPlacement');
 }
 
+/** True when the item's open approval request was made for an older revision. */
+async function reviewIsStale(itemId: string, revision: number): Promise<boolean> {
+  const open = (await ContentApprovalRequest.findOne({ where: { content_item_id: itemId, status: 'pending' } })) as unknown as Row | null;
+  return !!open && open.revision_at_request !== revision;
+}
+
 export async function approveSlot(brandId: string, slotId: string, seenRevision: number, actor: Actor, now: Date, opts: ApproveOptions = {}): Promise<ApproveResult> {
   const { slot, item: found } = await loadSlot(brandId, slotId);
   const item = requireItem(found);
@@ -158,7 +164,11 @@ export async function approveSlot(brandId: string, slotId: string, seenRevision:
   if (mismatch) throw new WorkflowError(mismatch, 409, 'TextMismatch');
   await settleLinks(item, actor, now, opts.allowLink === true);
 
-  if (item.status === 'draft' || item.status === 'changes_requested') await sendForApproval(item.id, actor);
+  // A refusal at the approval door (talent review, framing, link) leaves the post in review. An edit after it makes the
+  // open request stale ("the open request is for revision 2"), so it is withdrawn and the edited text sent again.
+  if (item.status === 'ready_for_review' && (await reviewIsStale(item.id, item.revision ?? 1))) await saveDraft(item.id);
+  const before = (await ContentItem.findByPk(item.id)) as unknown as Row;
+  if (before.status === 'draft' || before.status === 'changes_requested') await sendForApproval(item.id, actor);
   const current = (await ContentItem.findByPk(item.id)) as unknown as Row;
   if (current.status === 'ready_for_review') await decideApproval(item.id, 'approved', actor, 'Approved from the brand engine queue', now);
   await schedule(item.id, when, now);

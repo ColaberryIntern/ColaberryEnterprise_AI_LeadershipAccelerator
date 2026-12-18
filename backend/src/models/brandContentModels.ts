@@ -122,7 +122,7 @@ export class BrandAiUsage extends Model {
   declare id: string;
   declare brand_id: string;
   declare usage_date: string;
-  declare kind: 'draft' | 'transcribe';
+  declare kind: 'draft' | 'transcribe' | 'talent_review';
   declare cost_usd: string;
   declare calls: number;
   declare updated_at: Date;
