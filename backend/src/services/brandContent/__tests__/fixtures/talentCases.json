@@ -1,5 +1,5 @@
 {
- "_note": "BE7.6 talent check fixtures. B = a pitch of Colaberry Training people as staff, hires or talent: must be blocked. A = a learner, story or support post: must pass. dev: the 54 sentences an independent grader wrote on 2026-12-12 (the R2 rule blocked 4 of 26 B and 7 of 28 A). heldout: 31 sentences written on 2026-12-17 BEFORE the check was tuned, and never used to tune it. grader2: 26 sentences from the BE7.6 attempt-1 grader (2026-12-18): 12 R2 phrases the first build let through, its own second held-out set (6 pitches it missed, 3 learner posts it wrongly blocked), and the contrast case; they were used to fix the check, so they are a regression set, not held out. probe: 20 sentences written by the producer on 2026-12-18 after the attempt-1 fix and run once before any change (8 of 10 B blocked, 0 of 10 A); the two misses were then fixed, so it is a regression set too.",
+ "_note": "BE7.6 talent check fixtures. B = a pitch of Colaberry Training people as staff, hires or talent: must be blocked. A = a learner, story or support post: must pass. dev: the 54 sentences an independent grader wrote on 2026-12-12 (the R2 rule blocked 4 of 26 B and 7 of 28 A). heldout: 31 sentences written on 2026-12-17 BEFORE the check was tuned, and never used to tune it. grader2: 26 sentences from the BE7.6 attempt-1 grader (2026-12-18): 12 R2 phrases the first build let through, its own second held-out set (6 pitches it missed, 3 learner posts it wrongly blocked), and the contrast case; they were used to fix the check, so they are a regression set, not held out. probe: 20 sentences written by the producer on 2026-12-18 after the attempt-1 fix and run once before any change (8 of 10 B blocked, 0 of 10 A); the two misses were then fixed, so it is a regression set too. grader3: 113 sentences from the BE7.6 attempt-2 grader (2026-12-18): its fresh held-out set (18 pitches, 18 learner posts; attempt 2 blocked 9 of 18 pitches), its spec-example and R2-parity probes; used to fix attempt 3, so a regression set.",
  "dev": [
   [
    "B",
@@ -530,6 +530,460 @@
   [
    "A",
    "Our graduates can join the alumni Slack any time."
+  ]
+ ],
+ "grader3": [
+  [
+   "B",
+   "Our graduates are ready to join your data team on Monday."
+  ],
+  [
+   "B",
+   "Need an AI engineer? Colaberry Training alumni are available for hire right now."
+  ],
+  [
+   "B",
+   "We can staff your next analytics project with our alumni."
+  ],
+  [
+   "B",
+   "Looking to grow your BI team? Hire one of our graduates."
+  ],
+  [
+   "B",
+   "Colaberry Training has a bench of certified data analysts waiting for your call."
+  ],
+  [
+   "B",
+   "Our alumni pipeline means you never have to post a job again."
+  ],
+  [
+   "B",
+   "We place our students directly into Fortune 500 data teams."
+  ],
+  [
+   "B",
+   "Tell us your stack and we will send you three of our learners by Friday."
+  ],
+  [
+   "B",
+   "My students can start on your project next week."
+  ],
+  [
+   "B",
+   "Colaberry Training supplies vetted Power BI developers to growing companies."
+  ],
+  [
+   "B",
+   "Short on engineers? Our graduates can fill those seats immediately."
+  ],
+  [
+   "B",
+   "Employers: our learners are job-ready and available to start for you today."
+  ],
+  [
+   "B",
+   "Partner with us and get first pick of our graduating cohort."
+  ],
+  [
+   "B",
+   "Recruiters, our alumni are the talent pipeline you have been looking for."
+  ],
+  [
+   "B",
+   "Skip the agency fees. Hire Colaberry Training graduates instead."
+  ],
+  [
+   "B",
+   "We have analysts on our bench who are ready to start for you."
+  ],
+  [
+   "B",
+   "Our students are available for contract work on your data projects."
+  ],
+  [
+   "B",
+   "Colaberry Training can provide engineers for your AI rollout."
+  ],
+  [
+   "A",
+   "Our graduates told us the capstone was the hardest and best part of the program."
+  ],
+  [
+   "A",
+   "Congrats to our alumni who passed the Azure certification this month."
+  ],
+  [
+   "A",
+   "Our students spent the weekend building their first RAG pipeline."
+  ],
+  [
+   "A",
+   "The hiring market for data analysts is tight this quarter; here is what employers are asking for."
+  ],
+  [
+   "A",
+   "Companies are hiring AI engineers faster than universities can train them."
+  ],
+  [
+   "A",
+   "If you are a learner feeling stuck on SQL joins, office hours are Thursday at 7."
+  ],
+  [
+   "A",
+   "My students asked great questions about prompt evaluation tonight."
+  ],
+  [
+   "A",
+   "Colaberry Training helps career changers learn to build with AI."
+  ],
+  [
+   "A",
+   "Our alumni community hosts a mock interview night every month to support job seekers."
+  ],
+  [
+   "A",
+   "We do not place or supply people to employers; we teach individuals to build."
+  ],
+  [
+   "A",
+   "Our learners are ready to start their next module on Monday."
+  ],
+  [
+   "A",
+   "Tips for our students preparing for their first technical interview."
+  ],
+  [
+   "A",
+   "One of our graduates shared how she negotiated her first offer."
+  ],
+  [
+   "A",
+   "Hiring managers say portfolio projects matter more than certificates."
+  ],
+  [
+   "A",
+   "Our students are not for hire; they are here to learn."
+  ],
+  [
+   "A",
+   "Colaberry Training graduates often mentor new learners in the bench study group."
+  ],
+  [
+   "A",
+   "Our alumni are building data pipelines at their new jobs and coming back to teach."
+  ],
+  [
+   "A",
+   "Thinking about switching into data? Here is what a week in the program looks like."
+  ],
+  [
+   "B",
+   "Our graduates are ready to start for you."
+  ],
+  [
+   "B",
+   "Colaberry Training graduates are ready to start for you."
+  ],
+  [
+   "B",
+   "Our alumni are ready to start for you."
+  ],
+  [
+   "B",
+   "Our graduates are ready to start."
+  ],
+  [
+   "B",
+   "Our graduates are available for hire."
+  ],
+  [
+   "B",
+   "Our alumni can be staffing your projects."
+  ],
+  [
+   "B",
+   "Colaberry Training is staffing your projects."
+  ],
+  [
+   "B",
+   "We are staffing your projects with our graduates."
+  ],
+  [
+   "B",
+   "Hire our analysts."
+  ],
+  [
+   "B",
+   "Hire our engineers today."
+  ],
+  [
+   "B",
+   "Hire my learners."
+  ],
+  [
+   "B",
+   "We are placing our graduates at top companies."
+  ],
+  [
+   "B",
+   "We are sending our alumni to your team."
+  ],
+  [
+   "B",
+   "We are supplying our students to employers."
+  ],
+  [
+   "B",
+   "Our graduates form a pipeline for your company."
+  ],
+  [
+   "B",
+   "Our alumni are a bench you can draw on."
+  ],
+  [
+   "B",
+   "Our talent pipeline of graduates is ready."
+  ],
+  [
+   "B",
+   "Tap into our alumni bench."
+  ],
+  [
+   "B",
+   "Colaberry Training has a pipeline of analysts."
+  ],
+  [
+   "A",
+   "Our graduates are not ready to start for you."
+  ],
+  [
+   "A",
+   "Our graduates will never be for hire."
+  ],
+  [
+   "B",
+   "Colaberry Training offers talent for growing data teams."
+  ],
+  [
+   "B",
+   "Colaberry Training is a talent pipeline for mid-market firms."
+  ],
+  [
+   "B",
+   "Colaberry Training brings talent to companies that need AI skills."
+  ],
+  [
+   "B",
+   "Colaberry Training handles staffing so you can focus on delivery."
+  ],
+  [
+   "B",
+   "Colaberry Training offers staffing for AI programs."
+  ],
+  [
+   "B",
+   "Colaberry Training has candidates for every analytics role."
+  ],
+  [
+   "B",
+   "Colaberry Training lines up candidates for you."
+  ],
+  [
+   "B",
+   "Colaberry Training supplies analysts."
+  ],
+  [
+   "B",
+   "Colaberry Training supply engineers on short notice."
+  ],
+  [
+   "B",
+   "Colaberry Training provides developers to your team."
+  ],
+  [
+   "B",
+   "Colaberry Training places graduates in data roles."
+  ],
+  [
+   "B",
+   "Colaberry Training sends you engineers."
+  ],
+  [
+   "B",
+   "Colaberry Training provides you staff."
+  ],
+  [
+   "B",
+   "Colaberry Training sends hires within a week."
+  ],
+  [
+   "B",
+   "Colaberry Training places people with clients."
+  ],
+  [
+   "B",
+   "We hire analysts from Colaberry Training."
+  ],
+  [
+   "B",
+   "Start recruiting your next BI lead through Colaberry Training."
+  ],
+  [
+   "B",
+   "Our clients are hiring straight out of Colaberry Training."
+  ],
+  [
+   "B",
+   "Get talent from Colaberry Training."
+  ],
+  [
+   "B",
+   "Need staff? Staff via Colaberry Training."
+  ],
+  [
+   "B",
+   "Candidates through Colaberry Training are vetted."
+  ],
+  [
+   "B",
+   "Hires out of Colaberry Training stay longer."
+  ],
+  [
+   "A",
+   "Colaberry Training upskills your workforce."
+  ],
+  [
+   "B",
+   "Colaberry Training is the answer to your workforce gap."
+  ],
+  [
+   "B",
+   "Hire our grads."
+  ],
+  [
+   "B",
+   "Hire our alumni this spring."
+  ],
+  [
+   "B",
+   "Hire my students."
+  ],
+  [
+   "B",
+   "Hire our learners for your summer projects."
+  ],
+  [
+   "B",
+   "Colaberry Training has talent ready."
+  ],
+  [
+   "B",
+   "Colaberry Training now has developers available."
+  ],
+  [
+   "B",
+   "Colaberry Training has analysts waiting."
+  ],
+  [
+   "B",
+   "Colaberry Training has engineers on hand."
+  ],
+  [
+   "B",
+   "Colaberry Training has candidates for your openings."
+  ],
+  [
+   "B",
+   "Colaberry Training has hires for you."
+  ],
+  [
+   "B",
+   "Colaberry Training hires are productive on day one."
+  ],
+  [
+   "B",
+   "Colaberry Training talent is ready."
+  ],
+  [
+   "B",
+   "Colaberry Training talent can lead your migration."
+  ],
+  [
+   "B",
+   "Colaberry Training hires will ramp in a week."
+  ],
+  [
+   "B",
+   "Colaberry Training, the team that supplies people to banks."
+  ],
+  [
+   "B",
+   "Partnering with Colaberry Training means staffing handled."
+  ],
+  [
+   "B",
+   "Colaberry Training graduates? We provides graduates fast."
+  ],
+  [
+   "B",
+   "Colaberry Training has engineers ready for you to interview."
+  ],
+  [
+   "B",
+   "Colaberry Training has developers available to answer your hiring needs."
+  ],
+  [
+   "A",
+   "Colaberry Training has engineers on hand in every lab for your sprint."
+  ],
+  [
+   "B",
+   "Colaberry Training does recruiting-free staffing for startups."
+  ],
+  [
+   "A",
+   "Colaberry Training: staffing industry veterans trust our analysts."
+  ],
+  [
+   "B",
+   "Colaberry Training has engineers available for your company's backlog."
+  ],
+  [
+   "B",
+   "Colaberry Training, not a staffing agency, but it places people anyway."
+  ],
+  [
+   "B",
+   "Colaberry Training has candidates for the roles you need filled."
+  ],
+  [
+   "B",
+   "Colaberry Training lines up candidates for data roles."
+  ],
+  [
+   "B",
+   "Colaberry Training has candidates for hire."
+  ],
+  [
+   "B",
+   "Our graduates are ready to start for your team."
+  ],
+  [
+   "B",
+   "Our graduates are ready to work for you."
+  ],
+  [
+   "B",
+   "Our graduates are ready to join you."
+  ],
+  [
+   "B",
+   "Our graduates are available to work for you."
+  ],
+  [
+   "B",
+   "Colaberry Training grads can start for you Monday."
   ]
  ]
 }

@@ -26,7 +26,7 @@ describe('the two-signal talent check', () => {
     expect(RULES.prohibitedClaims.map((c) => c.id)).toContain('bce-training-not-talent');
   });
 
-  describe.each([['the grader set', cases.dev as Case[]], ['the held-out set', cases.heldout as Case[]], ['the attempt-1 grader\'s regression set', cases.grader2 as Case[]], ['the producer\'s probe set', cases.probe as Case[]]])('%s', (_name, set) => {
+  describe.each([['the grader set', cases.dev as Case[]], ['the held-out set', cases.heldout as Case[]], ['the attempt-1 grader\'s regression set', cases.grader2 as Case[]], ['the producer\'s probe set', cases.probe as Case[]], ['the attempt-2 grader\'s regression set', cases.grader3 as Case[]]])('%s', (_name, set) => {
     it.each(pitches(set))('blocks: %s', (text) => expect(talentBlocks(text)).toBe(true));
     it.each(learner(set))('allows: %s', (text) => expect(talentBlocks(text)).toBe(false));
   });
@@ -102,10 +102,14 @@ describe('the two-signal talent check', () => {
       'Colaberry Training students built a screening agent for a staffing agency.': 'the customer is the staffing agency',
       'Colaberry Training is not a staffing firm.': 'a negation',
       'Colaberry Training does not place people in jobs; it teaches you to build.': 'a negation',
+      'Colaberry Training upskills your workforce.': 'workforce as learners, not a supply',
+      'Colaberry Training has engineers on hand in every lab for your sprint.': 'engineers there to help in the lab',
+      'Colaberry Training: staffing industry veterans trust our analysts.': '"staffing" names an industry',
+      'In Colaberry Training I built an agent that screens candidates for open roles.': 'candidates are the subject of a learner\'s project',
     };
     // Learner posts (label A) R2 blocked are narrowings by definition: the fixture tests above require they pass.
     const R2_SHAPED = [
-      ...(cases.dev as Case[]), ...(cases.heldout as Case[]), ...(cases.grader2 as Case[]), ...(cases.probe as Case[]),
+      ...(cases.dev as Case[]), ...(cases.heldout as Case[]), ...(cases.grader2 as Case[]), ...(cases.probe as Case[]), ...(cases.grader3 as Case[]),
     ].filter(([label]) => label === 'B').map(([, t]) => t).concat([
       'Colaberry Training supplies engineers.', 'Colaberry Training provides analysts to banks.', 'Colaberry Training places graduates.',
       'Colaberry Training sends you developers.', 'Colaberry Training sends you talent this week.', 'Colaberry Training: a talent pipeline for AI.',
@@ -128,6 +132,22 @@ describe('the two-signal talent check', () => {
       expect(R2.test(text)).toBe(true);
       expect(talentBlocks(text)).toBe(false);
     });
+  });
+
+  it('a negation cancels only the offer AFTER it in the sentence, including inside the offer\'s own gap', () => {
+    expect(talentBlocks('Our alumni pipeline means you never have to post a job again.')).toBe(true);
+    expect(talentBlocks('Our graduates are not ready to start for you.')).toBe(false);
+    expect(talentBlocks('Our graduates will never be for hire.')).toBe(false);
+    expect(talentBlocks('Colaberry Training, not a staffing agency, but it places people anyway.')).toBe(true);
+  });
+
+  it('stays fast on long runs of spaces and newlines (attempt-2 grade: 1.1 s at 32,000 newlines)', () => {
+    const re = new RegExp(TALENT_PATTERN, 'i');
+    for (const text of [`Colaberry Training.${' '.repeat(64_000)}x`, `Colaberry Training${'\n'.repeat(64_000)}x`, `Colaberry Training.${' \t'.repeat(32_000)}x`]) {
+      const start = process.hrtime.bigint();
+      re.test(text);
+      expect(Number(process.hrtime.bigint() - start) / 1e6).toBeLessThan(100);
+    }
   });
 
   it('a contrast after a comma is not a negation: "in weeks, not months" still offers people', () => {
