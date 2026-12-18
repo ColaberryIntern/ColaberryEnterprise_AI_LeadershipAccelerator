@@ -174,6 +174,81 @@
   .tourcard #tquit { margin-left:auto; }
   body.touring .bar { z-index:10; }
 
+  /* ---- how it flows: who does what, in order ---- */
+  .flow-back {
+    position:fixed; inset:0; z-index:80; background:rgba(15,23,42,.55);
+    display:flex; align-items:flex-start; justify-content:center; padding:28px 14px; overflow:auto;
+  }
+  /* ---- what Jamie and Will asked for beyond the first demo ---- */
+  .addtag { display:inline-block; margin-left:6px; font-size:10.5px; font-weight:700; color:#1d4ed8;
+            background:#e8efff; border:1px solid #1d4ed8; border-radius:4px; padding:0 5px; }
+  .addtag:empty { display:none; }
+  input.added { background:#e8efff; border-color:#1d4ed8; }
+  input.over { background:var(--badbg); border-color:var(--bad); }
+  .banner.warn { background:var(--watchbg); border-color:var(--watch); }
+  .banner.bad { background:var(--badbg); border-color:var(--bad); }
+  .banner[hidden] { display:none; }
+  .checks { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px 18px; font-size:13.5px; }
+  .checks b { display:block; color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; }
+  .tie-ok { color:var(--ok); font-weight:700; } .tie-bad { color:var(--bad); font-weight:700; }
+  .docs { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; }
+  .doc { border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:7px; padding:9px 11px; background:#fff; }
+  .doc .dt { font-weight:700; font-size:13px; } .doc .dv { font-size:13px; } .doc .dn { font-size:11.5px; color:var(--muted); }
+  .chain-sig { font-size:10.5px; color:var(--ok); font-weight:600; margin-top:3px; }
+  textarea.note-in, input.sig-in, .setup input[type=text], .setup input[type=number] {
+    font:inherit; font-size:13.5px; padding:6px 9px; border:1px solid var(--border); border-radius:6px; }
+  textarea.note-in { width:100%; min-height:54px; margin:6px 0; }
+  input.sig-in { width:240px; font-family:'Segoe Script', 'Brush Script MT', cursive; font-size:16px; }
+  .err { color:var(--bad); font-size:12.5px; font-weight:600; }
+  .err:empty { display:none; }
+  .remind td, .remind th { font-size:13px; }
+  .setup .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px; margin-bottom:10px; }
+  .setup label { font-size:12px; color:var(--muted); display:block; }
+  .setup .ticks label { display:flex; gap:7px; align-items:center; color:var(--ink); font-size:13.5px; margin:3px 0; }
+  .flow-back[hidden] { display:none; }   /* display:flex above would otherwise beat the hidden attribute */
+  .flow-panel {
+    background:var(--surface); border-radius:12px; width:1180px; max-width:100%;
+    box-shadow:0 14px 40px rgba(15,23,42,.3); padding:20px 22px;
+  }
+  .flow-head { display:flex; align-items:flex-start; gap:12px; margin-bottom:4px; }
+  .flow-head h2 { margin:0; font-size:20px; }
+  .flow-head .grow { flex:1; }
+  .flow-sub { color:var(--muted); font-size:13.5px; margin:0 0 14px; }
+  .flow-scroll { overflow-x:auto; padding-bottom:6px; }
+  .flow-grid {
+    position:relative; display:grid; min-width:900px;
+    grid-template-columns:190px repeat(7, minmax(100px, 1fr)); column-gap:16px; row-gap:0;
+  }
+  .flow-lane {
+    grid-column:1; padding:12px 12px 12px 0; border-top:1px solid var(--border);
+    display:flex; flex-direction:column; gap:3px; justify-content:center;
+  }
+  .flow-lane .lw { font-weight:700; font-size:14px; line-height:1.2; }
+  .flow-lane .lt { font-size:11.5px; color:var(--muted); line-height:1.3; }
+  .flow-lane .btn { align-self:flex-start; margin-top:5px; padding:4px 10px; font-size:12px; }
+  .flow-lane .you {
+    align-self:flex-start; font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+    color:#fff; background:#6b46c1; border-radius:4px; padding:1px 6px;
+  }
+  .flow-cell { border-top:1px solid var(--border); }
+  .flow-row-me { background:#f6f2fd; }
+  .flow-box {
+    position:relative; z-index:2; align-self:center; margin:12px 0;
+    background:var(--primary-bg); border:2px solid var(--primary); border-radius:9px; padding:8px 9px;
+  }
+  .flow-box .fn {
+    display:inline-flex; width:20px; height:20px; border-radius:50%; background:var(--primary); color:#fff;
+    font-size:11px; font-weight:700; align-items:center; justify-content:center; margin-bottom:3px;
+  }
+  .flow-box .ft { font-weight:700; font-size:13px; line-height:1.25; }
+  .flow-box .fx { font-size:11.5px; color:var(--ink); line-height:1.35; margin-top:2px; }
+  .flow-box .fb { font-size:11px; color:var(--watch); font-weight:600; margin-top:4px; }
+  .flow-box.me { background:#f3eefc; border-color:#6b46c1; }
+  .flow-box.me .fn { background:#6b46c1; }
+  .flow-svg { position:absolute; left:0; top:0; z-index:1; pointer-events:none; overflow:visible; }
+  .flow-legend { display:flex; gap:20px; flex-wrap:wrap; font-size:12.5px; color:var(--muted); margin-top:12px; }
+  .flow-legend span { display:inline-flex; align-items:center; gap:7px; }
+
   /* ---- the generated requisition, laid out to match their printed form ---- */
   .docwrap { background:#e9edf2; padding:14px; border-radius:8px; }
   .sheet {
@@ -276,6 +351,7 @@
     <select id="role"></select>
   </div>
   <div class="grow"></div>
+  <button class="btn ghost no-print" id="flowbtn">How it flows</button>
   <button class="btn no-print" id="tour">Show me how</button>
   <button class="btn quiet no-print" id="reset">Start over</button>
   <span class="byline"><img src="data:image/png;base64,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" alt="" width="16" height="16">built by Colaberry</span>
@@ -283,6 +359,7 @@
 
 <div class="wrap" id="app"></div>
 
+<div id="flow" class="flow-back no-print" hidden></div>
 <div id="spot" class="spot" hidden></div>
 <div id="tourcard" class="tourcard" hidden>
   <div class="tnum"></div>
@@ -851,15 +928,16 @@ const isApprover = (id) => APPROVER_IDS.indexOf(id) !== -1;
 // v3: the chain lost its unnamed third approver, so a v2 session can hold role 'ap3' or a job at
 // apprStep 3. The load() guards would repair both, but retiring the state is cleaner than relying
 // on them, and it is the same decision v2 made.
-const KEY = 'mgi-aia-proto-v3';
+// v4: jobs carry revisions, approver additions, a send-back note and pending change orders.
+const KEY = 'mgi-aia-proto-v4';
 let S = null;
 
 function fresh() {
   const jobs = JSON.parse(JSON.stringify(DATA.jobs));
   // Which of the approvers the job is sitting with, 1-based. Only meaningful while the
   // status is in_approval, but always present so nothing has to test for undefined.
-  for (const j of jobs) { j.apprStep = 1; j.apprLog = []; }
-  return { role:'acct', jobNo:null, tab:'board', jobs };
+  for (const j of jobs) { j.apprStep = 1; j.apprLog = []; extras(j); }
+  return { role:'acct', jobNo:null, tab:'board', jobs, newJobs:[] };
 }
 function load() {
   // Browser storage is a convenience here, never the source of truth: the demo must work in a
@@ -876,11 +954,20 @@ function load() {
       for (const j of s.jobs) {
         if (typeof j.apprStep !== 'number' || j.apprStep < 1 || j.apprStep > APPROVERS.length) j.apprStep = 1;
         if (!Array.isArray(j.apprLog)) j.apprLog = [];
+        extras(j);
       }
+      if (!Array.isArray(s.newJobs)) s.newJobs = [];
       return s;
     }
   } catch (e) {}
   return fresh();
+}
+/** Fields added after the first demo, filled in so an older saved state still renders. */
+function extras(j) {
+  if (!Array.isArray(j.revisions)) j.revisions = [];   // billed versions: the original, then each revision
+  if (!Array.isArray(j.adds)) j.adds = [];             // lines an approver added to, {lineId, who, pmValue, value}
+  if (j.sendBack === undefined) j.sendBack = null;     // {who, note, at} while it is back with the PM
+  if (typeof j.pendingCO !== 'number') j.pendingCO = 0;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
@@ -932,6 +1019,7 @@ const STATUS = {
   sent:        ['Submitted to the GC', 'c-sent'],
   rejected:    ['Rejected, line removed', 'c-rej'],
   no_billing:  ['No billing this month', 'c-none'],
+  revising:    ['Revision open', 'c-pm'],
 };
 /** `step` is the job's apprStep, so a job in approval says WHICH approver has it. */
 const chip = (s, step) => {
@@ -968,6 +1056,7 @@ function approvalChain(job) {
       + '<div class="chain-dot">' + mark + '</div>'
       + '<div class="chain-who">' + esc(st.who) + '</div>'
       + '<div class="chain-title">' + esc(st.title) + '</div>'
+      + (st.kind === 'appr' && i < reached ? sigLine(job, st.who) : '')
       + (st.kind === 'end' ? '<div class="chain-note">not an approver</div>' : '')
       + '</div>';
     if (i < steps.length - 1) h += '<div class="chain-arrow">&rarr;</div>';
@@ -975,6 +1064,19 @@ function approvalChain(job) {
   h += '</div>';
   return h;
 }
+
+function when(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-US', { month:'short', day:'numeric' }) + ', '
+    + d.toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' });
+}
+function sigLine(job, who) {
+  const e = (job.apprLog || []).filter((x) => x.who === who).pop();
+  return e ? '<div class="chain-sig">Signed ' + esc(when(e.at)) + '</div>' : '';
+}
+const overLines = (job) => job.lines.filter((l) => G(l) > l.scheduled + 0.005);
+const myTurnNow = (job) => isApprover(S.role) && job.status === 'in_approval'
+  && job.apprStep === APPROVER_IDS.indexOf(S.role) + 1;
 
 const myJobs = () => (S.role === 'pm'
   ? S.jobs.filter((j) => j.pm === 'Jack Stanwood')
@@ -1022,6 +1124,7 @@ function viewBoard() {
   }
   h += '</tbody></table>';
 
+  if (S.role === 'acct') h += remindersHtml() + setupHtml();
   if (S.role === 'acct') {
     h += '<h2>Close the month</h2>'
       + '<div class="panel"><div class="row">'
@@ -1034,11 +1137,76 @@ function viewBoard() {
   return h;
 }
 
+
+/** The reminder calendar from the research (5th, 10th, 12th, 13th, 17th), filled from where each job sits now. */
+function remindersHtml() {
+  const names = (js) => js.length ? js.map((j) => esc(j.projectName)).join(', ') : 'nobody, all clear';
+  const notIn = S.jobs.filter((j) => j.status === 'period_open' || j.status === 'with_pm');
+  const at = (n) => S.jobs.filter((j) => j.status === 'in_approval' && j.apprStep === n);
+  const left = S.jobs.filter((j) => j.status !== 'ready' && j.status !== 'sent' && j.status !== 'no_billing');
+  const pms = [...new Set(notIn.map((j) => j.pm))].join(', ') || 'project managers';
+  const rows = [
+    ['5th', 'Gentle reminder', pms, names(notIn)],
+    ['10th', 'Firm reminder', pms, names(notIn)],
+    ['12th', 'Digest', APPROVERS[0].who, names(at(1))],
+    ['13th', 'Push', APPROVERS[1].who, names(at(2))],
+    ['17th', 'Escalate', 'Jamie Morse', names(left)],
+    ['3 business days before each GC due date', 'Nudge', 'whoever has it', 'the 20th unless the GC sets another date'],
+  ];
+  return '<h2>Reminders this month</h2><div class="panel"><p class="note" style="margin:0 0 8px">'
+    + 'Who would be reminded, worked out from where each job is right now. Preview only: this demo sends nothing.</p>'
+    + '<table class="remind"><thead><tr><th>When</th><th>What</th><th>Goes to</th><th>About</th></tr></thead><tbody>'
+    + rows.map((r) => '<tr><td><strong>' + r[0] + '</strong></td><td>' + r[1] + '</td><td>' + esc(r[2]) + '</td><td>' + r[3] + '</td></tr>').join('')
+    + '</tbody></table></div>';
+}
+
+/** New job setup: the checklist accounting walks today, with the AIA held until the GC approves the schedule of values. */
+const SETUP_TICKS = [
+  ['contract', 'Contract on file'],
+  ['coi', 'Insurance certificate sent'],
+  ['sov', 'Schedule of values received from estimating'],
+  ['sovApproved', 'GC approved the schedule of values'],
+];
+function setupHtml() {
+  let h = '<h2>New jobs</h2><div class="panel setup">';
+  if (S.setupOpen) {
+    h += '<div class="grid">'
+      + '<div><label for="nj-no">Job number</label><input type="text" id="nj-no" placeholder="e.g. 1880"></div>'
+      + '<div><label for="nj-name">Project</label><input type="text" id="nj-name" placeholder="Project name"></div>'
+      + '<div><label for="nj-gc">General contractor</label><input type="text" id="nj-gc" placeholder="GC"></div>'
+      + '<div><label for="nj-val">Contract value</label><input type="number" id="nj-val" step="0.01" placeholder="0.00"></div>'
+      + '<div><label for="nj-ret">Retainage</label><select id="nj-ret"><option value="0">0%</option><option value="0.05" selected>5%</option>'
+      + '<option value="0.07">7%</option><option value="0.1">10%</option></select></div></div>'
+      + '<div class="row"><button class="btn" id="nj-add">Add the job</button><button class="btn quiet" id="nj-cancel">Cancel</button>'
+      + '<span class="err" id="nj-err"></span></div>';
+  } else {
+    h += '<div class="row"><button class="btn ghost" id="nj-open">Set up a new job</button>'
+      + '<span class="note" style="margin:0">One place for the contract, the insurance certificate and the schedule of values. '
+      + 'The AIA cannot be built until the GC has approved the schedule, so it is only built once.</span></div>';
+  }
+  for (let i = 0; i < S.newJobs.length; i++) {
+    const n = S.newJobs[i];
+    const done = SETUP_TICKS.filter((t) => n[t[0]]).length;
+    h += '<div class="panel" style="margin:12px 0 0"><div class="row" style="justify-content:space-between">'
+      + '<div><strong>' + esc(n.jobNo) + ' ' + esc(n.name) + '</strong> <span class="note">' + esc(n.gc) + ' &middot; '
+      + money(n.value) + ' &middot; ' + (n.ret * 100) + '% retainage</span></div>'
+      + '<span class="chip ' + (n.sovApproved ? 'c-ready">Ready to bill' : 'c-appr">Setting up, ' + done + ' of 4') + '</span></div>'
+      + '<div class="ticks">' + SETUP_TICKS.map((t) => '<label><input type="checkbox" data-nj="' + i + '" data-k="' + t[0] + '"'
+        + (n[t[0]] ? ' checked' : '') + '> ' + t[1] + '</label>').join('') + '</div>'
+      + (n.sovApproved ? '<p class="note" style="margin:4px 0 0">The schedule is approved, so the AIA is built from it once.</p>'
+        : '<p class="note" style="margin:4px 0 0;color:var(--watch)">AIA locked until the GC approves the schedule of values.</p>')
+      + '</div>';
+  }
+  return h + '</div>';
+}
+
 function viewJob() {
   const job = S.jobs.find((j) => j.jobNo === S.jobNo);
   if (!job) return viewBoard();
   const x = totals(job);
-  const editable = S.role === 'pm' || S.role === 'acct';
+  // Accounting can always correct; the PM fills it in; an approver can add what was missed, on their turn only.
+  const editable = (S.role === 'pm' && (job.status === 'period_open' || job.status === 'with_pm'))
+    || S.role === 'acct' || myTurnNow(job);
 
   let h = '<div class="row" style="justify-content:space-between;align-items:flex-start">'
     + '<div><h1>' + esc(job.projectName) + '</h1>'
@@ -1080,6 +1248,26 @@ function viewJob() {
   }
   h += '</div>';
 
+  if (job.sendBack && job.status === 'with_pm') {
+    h += '<div class="banner warn" id="sbbanner"><strong>Sent back by ' + esc(job.sendBack.who) + '</strong> ('
+      + esc(when(job.sendBack.at)) + '): ' + esc(job.sendBack.note) + '</div>';
+  }
+  if (myTurnNow(job)) {
+    h += '<div class="banner" id="addbanner">Something missing? Add it in <strong>This period</strong>, the way you would '
+      + 'write it in pen today. It is tagged with your name so everyone sees who added what, and it does not go back around.</div>';
+  }
+  if (job.status === 'revising') {
+    h += '<div class="banner warn">Revision ' + Math.max(1, job.revisions.length) + ' is open. Change what the GC asked for and resend. '
+      + 'The bill they rejected stays on record below.</div>';
+  }
+  const over = overLines(job);
+  // The gate: billing past a line's scheduled value is flagged to everyone, and accounting cannot send it to the GC
+  // until a change order covers it. The hard stop sits at the send, so the folder can still move while it is sorted out.
+  h += '<div class="banner warn" id="cogate"' + (over.length ? '' : ' hidden') + '><strong>Change order needed.</strong> <span id="cogatetxt">'
+    + over.length + ' line' + (over.length === 1 ? '' : 's') + ' bill more than the scheduled value</span>. '
+    + 'It cannot go to the GC until an approved change order covers it.</div>';
+  h += checkSheetHtml(job, x);
+
   if (S.role === 'pm') {
     h += '<div class="banner">Fill in <strong>completed this period</strong> and, if material is '
       + 'bought but not yet on site, <strong>stored materials</strong>. Everything else is worked '
@@ -1104,14 +1292,15 @@ function viewJob() {
     const g = G(l);
     const edited = l.thisPeriod > 0 || l.stored > 0;
     h += '<tr>'
-      + '<td>' + esc(l.description) + '</td>'
+      + '<td>' + esc(l.description) + '<span class="addtag" data-add="' + l.id + '">' + esc(addTag(job, l.id)) + '</span></td>'
       + '<td class="r money">' + money(l.scheduled) + '</td>'
       + '<td class="r money">' + money(l.prev) + '</td>'
       + '<td class="r">' + (editable
-        ? '<input type="number" step="0.01" class="' + (edited ? 'edited' : '') + '" '
+        ? '<input type="number" step="0.01" class="' + (edited ? 'edited' : '') + (g > l.scheduled + 0.005 ? ' over' : '')
+          + (job.adds.some((a) => a.lineId === l.id) ? ' added' : '') + '" '
           + 'data-f="thisPeriod" data-id="' + l.id + '" value="' + l.thisPeriod + '">'
         : '<span class="money">' + money(l.thisPeriod) + '</span>') + '</td>'
-      + '<td class="r">' + (editable
+      + '<td class="r">' + (editable && !isApprover(S.role)
         ? '<input type="number" step="0.01" class="' + (l.stored > 0 ? 'edited' : '') + '" '
           + 'data-f="stored" data-id="' + l.id + '" value="' + l.stored + '">'
         : '<span class="money">' + money(l.stored) + '</span>') + '</td>'
@@ -1134,6 +1323,7 @@ function viewJob() {
     + '<td class="r money"><strong data-t="retainage">' + money(x.retainage) + '</strong></td></tr>';
   h += '</tbody></table>';
 
+  h += backupDocsHtml(job, x) + historyHtml(job);
   h += '<div class="panel" style="margin-top:16px"><div class="row">';
   if (S.role === 'pm') {
     // It does not go to accounting from here. It goes into the approval chain, and only reaches
@@ -1143,9 +1333,15 @@ function viewJob() {
   } else if (S.role === 'acct') {
     // No approve button, deliberately. Jamie is the end recipient, not a gate: she packages what
     // the approvers have already signed and sends it to the general contractor.
-    h += '<button class="btn" data-tab2="aia">Generate the AIA</button>'
-      + '<button class="btn quiet" data-act="sent">Mark submitted to the GC</button>'
-      + '<button class="btn quiet" data-act="rejected">GC rejected a line</button>';
+    h += '<button class="btn" data-tab2="aia">Generate the AIA</button>';
+    if (job.status === 'revising') {
+      h += '<button class="btn" data-act="resubmit"' + (over.length ? ' disabled' : '') + '>Resend the revision</button>';
+    } else if (job.status === 'sent') {
+      h += '<button class="btn quiet" data-act="revise">GC rejected it: open a revision</button>';
+    } else {
+      h += '<button class="btn quiet" data-act="sent"' + (over.length ? ' disabled' : '') + '>Mark submitted to the GC</button>';
+    }
+    if (over.length) h += '<span class="note" style="margin:0;color:var(--watch)">Held: a line bills past its schedule without a change order.</span>';
   } else {
     const mine = APPROVER_IDS.indexOf(S.role) + 1;       // 1-based position in the chain
     if (job.status !== 'in_approval') {
@@ -1159,13 +1355,69 @@ function viewJob() {
         + APPROVERS.length + '. '
         + 'You are approver ' + mine + '.</p>';
     } else {
-      h += '<button class="btn" data-act="approve">Approve as '
-        + esc(APPROVERS[mine - 1].who) + '</button>'
-        + '<button class="btn quiet" data-act="with_pm">Send back to the project manager</button>';
+      h += '<div style="width:100%"><label class="note" for="signame" style="display:block;margin:0 0 4px">Sign: type your full name</label>'
+        + '<div class="row"><input class="sig-in" id="signame" autocomplete="off" placeholder="' + esc(APPROVERS[mine - 1].who) + '">'
+        + '<button class="btn" data-act="approve">Sign and approve</button><span class="err" id="signerr"></span></div>'
+        + '<label class="note" for="sbnote" style="display:block;margin:14px 0 0">Or send it back, and say what needs fixing</label>'
+        + '<textarea class="note-in" id="sbnote" placeholder="e.g. Line 4 looks high, please check the count"></textarea>'
+        + '<div class="row"><button class="btn quiet" data-act="with_pm">Send back to the project manager</button>'
+        + '<span class="err" id="sberr"></span></div></div>';
     }
   }
   h += '</div></div>';
   return h;
+}
+
+
+function addTag(job, lineId) {
+  // Only additions still in effect: if accounting later changes the line, the tag no longer claims it.
+  const line = job.lines.find((l) => l.id === lineId);
+  const a = job.adds.filter((x) => x.lineId === lineId && line && Math.abs(x.value - line.thisPeriod) < 0.005);
+  return a.length ? '+ ' + a.map((x) => x.who.split(' ')[0] + ' ' + money(x.value - x.pmValue)).join(', ') : '';
+}
+
+/** What Jamie staples to the back of the folder so the approvers can see the bill is right. */
+function checkSheetHtml(job, x) {
+  const ties = Math.abs(x.scheduled - x.contractSum) < 0.01;
+  return '<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px">'
+    + '<strong>Job check sheet</strong><span class="note" style="margin:0">What accounting attaches today so approvers can check the bill</span></div>'
+    + '<div class="checks">'
+    + '<div><b>Original contract</b>' + money(job.originalContract) + '</div>'
+    + '<div><b>Approved change orders</b>' + money(job.netChangeOrders) + '</div>'
+    + '<div><b>Contract to date</b>' + money(x.contractSum) + ' <span class="' + (ties ? 'tie-ok">&#10003; matches the schedule' : 'tie-bad">&#10007; schedule is ' + money(x.scheduled)) + '</span></div>'
+    + '<div><b>Pending change orders</b>' + (S.role === 'acct'
+      ? '<input type="number" step="0.01" id="pendco" value="' + job.pendingCO + '" style="width:120px">'
+      : money(job.pendingCO)) + '<div class="note" style="margin:2px 0 0">Not billable until approved</div></div>'
+    + '<div><b>Previously certified</b>' + money(x.prevCertificates) + '</div>'
+    + '<div><b>This bill</b><strong data-s="due">' + money(x.currentDue) + '</strong></div>'
+    + '</div></div>';
+}
+
+/** The forms that travel with a bill read their amounts from it, so a change to a figure changes every form. */
+function backupDocsHtml(job, x) {
+  const docs = [
+    ['Conditional lien waiver', x.currentDue, 'due', 'Amount of this payment'],
+    ['Payment application', x.currentDue, 'due', 'G702 cover and continuation pages'],
+  ];
+  if (x.stored > 0) {
+    docs.push(['Certificate of insurance', x.stored, 'stored', 'Covers material stored off site']);
+    docs.push(['Right of entry', x.stored, 'stored', 'Lets the GC inspect the stored material']);
+    docs.push(['Transfer of title', x.stored, 'stored', 'Title to the stored material']);
+  }
+  return '<div id="backupdocs"><h2>Backup documents</h2><p class="note" style="margin:-4px 0 8px">Every form reads these numbers. Change a figure '
+    + 'and they all change with it, instead of being redone by hand.' + (x.stored > 0 ? '' : ' Bill stored materials and three more forms appear.') + '</p>'
+    + '<div class="docs">' + docs.map((d) => '<div class="doc"><div class="dt">' + d[0] + '</div>'
+      + '<div class="dv money" data-s="' + d[2] + '">' + money(d[1]) + '</div><div class="dn">' + d[3] + '</div></div>').join('')
+    + '</div></div>';
+}
+
+/** Every version that went to the GC. A revision never overwrites what was sent. */
+function historyHtml(job) {
+  if (!job.revisions.length) return '';
+  return '<h2>Billing history</h2><div class="panel"><table><thead><tr><th>Version</th><th>When</th><th class="r">Amount</th><th>Note</th></tr></thead><tbody>'
+    + job.revisions.map((r) => '<tr><td><strong>' + esc(r.label) + '</strong></td><td>' + esc(when(r.at)) + '</td><td class="r money">'
+      + money(r.due) + '</td><td>' + esc(r.note || '') + '</td></tr>').join('')
+    + '</tbody></table></div>';
 }
 
 /** Group the cost lines into continuation pages, repeating the section heading after a break. */
@@ -1238,6 +1490,7 @@ function render() {
     .map((r) => '<option value="' + r.id + '"' + (S.role === r.id ? ' selected' : '') + '>'
       + esc(r.name) + '</option>').join('');
 
+  document.getElementById('tour').title = 'Walkthrough for ' + (WHO[S.role] || 'Jamie Morse');
   const app = document.getElementById('app');
   app.innerHTML = S.jobNo ? viewJob() : viewBoard();
   save();
@@ -1246,6 +1499,15 @@ function render() {
 document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.id === 'role') { S.role = t.value; S.jobNo = null; S.tab = 'entry'; return render(); }
+  if (t.id === 'pendco') {
+    const job = S.jobs.find((j) => j.jobNo === S.jobNo);
+    job.pendingCO = parseFloat(t.value) || 0;
+    return render();
+  }
+  if (t.dataset && t.dataset.nj !== undefined) {
+    S.newJobs[Number(t.dataset.nj)][t.dataset.k] = t.checked;
+    return render();
+  }
   if (t.id === 'retrate') {
     const job = S.jobs.find((j) => j.jobNo === S.jobNo);
     job.retainageWorkPct = parseFloat(t.value);
@@ -1268,10 +1530,28 @@ function patchEntry(input) {
   const line = job.lines.find((l) => l.id === input.dataset.id);
   if (!line) return;
   const v = parseFloat(input.value);
+  if (isApprover(S.role) && input.dataset.f === 'thisPeriod') {
+    // An approver's addition is recorded against what the PM entered, and shown to everyone.
+    const who = APPROVERS[APPROVER_IDS.indexOf(S.role)].who;
+    let a = job.adds.find((x) => x.lineId === line.id && x.who === who);
+    if (!a) { a = { lineId: line.id, who, pmValue: line.thisPeriod, value: line.thisPeriod }; job.adds.push(a); }
+    a.value = Number.isFinite(v) ? v : 0;
+    if (Math.abs(a.value - a.pmValue) < 0.005) job.adds = job.adds.filter((x) => x !== a);
+    input.classList.toggle('added', job.adds.some((x) => x.lineId === line.id));
+  }
   line[input.dataset.f] = Number.isFinite(v) ? v : 0;
   input.classList.toggle('edited', (line.thisPeriod || 0) > 0 || (line.stored || 0) > 0);
 
-  const set = (sel, text) => { const el = document.querySelector(sel); if (el) el.textContent = text; };
+  const set = (sel, text) => { document.querySelectorAll(sel).forEach((el) => { el.textContent = text; }); };
+  set('[data-add="' + CSS.escape(line.id) + '"]', addTag(job, line.id));
+  const isOver = G(line) > line.scheduled + 0.005;
+  document.querySelectorAll('input[data-f="thisPeriod"][data-id="' + CSS.escape(line.id) + '"]').forEach((el) => el.classList.toggle('over', isOver));
+  const over = overLines(job);
+  const gate = document.getElementById('cogate');
+  if (gate) { gate.hidden = !over.length; set('#cogatetxt', over.length + ' line' + (over.length === 1 ? '' : 's') + ' bill more than the scheduled value'); }
+  document.querySelectorAll('[data-act="sent"], [data-act="resubmit"]').forEach((b) => { b.disabled = over.length > 0; });
+  const bd = document.getElementById('backupdocs');
+  if (bd) bd.outerHTML = backupDocsHtml(job, totals(job));
   const q = (attr) => '[data-' + attr + '="' + CSS.escape(line.id) + '"]';
   const g = G(line);
   set(q('g'), g ? money(g) : '');
@@ -1291,6 +1571,7 @@ function patchEntry(input) {
   set('[data-s="period"]', money(x.thisPeriod + x.stored));
   set('[data-s="retainage"]', money(x.retainage));
   set('[data-s="due"]', money(x.currentDue));
+  set('[data-s="stored"]', money(x.stored));
   save();
 }
 
@@ -1302,6 +1583,16 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.id === 'reset') { S = fresh(); return render(); }
+  if (b.id === 'nj-open') { S.setupOpen = true; return render(); }
+  if (b.id === 'nj-cancel') { S.setupOpen = false; return render(); }
+  if (b.id === 'nj-add') {
+    const val = (id) => document.getElementById(id).value.trim();
+    if (!val('nj-no') || !val('nj-name')) { document.getElementById('nj-err').textContent = 'A job number and a project name are needed.'; return; }
+    S.newJobs.push({ jobNo: val('nj-no'), name: val('nj-name'), gc: val('nj-gc') || 'GC not set',
+      value: parseFloat(val('nj-val')) || 0, ret: parseFloat(val('nj-ret')) || 0, contract: false, coi: false, sov: false, sovApproved: false });
+    S.setupOpen = false;
+    return render();
+  }
   if (b.id === 'back') { S.jobNo = null; S.tab = 'entry'; return render(); }
   if (b.dataset.open) { S.jobNo = b.dataset.open; S.tab = 'entry'; return render(); }
   if (b.dataset.tab) { S.tab = b.dataset.tab; return render(); }
@@ -1314,20 +1605,44 @@ document.addEventListener('click', (e) => {
       // but the guard stays: a stale click after a state change must not advance the chain twice.
       const mine = APPROVER_IDS.indexOf(S.role) + 1;
       if (job.status !== 'in_approval' || job.apprStep !== mine) return render();
-      job.apprLog.push({ who: APPROVERS[mine - 1].who, at: new Date().toISOString() });
+      const typed = (document.getElementById('signame') || {}).value || '';
+      if (typed.trim().toLowerCase() !== APPROVERS[mine - 1].who.toLowerCase()) {
+        document.getElementById('signerr').textContent = 'Type your name exactly: ' + APPROVERS[mine - 1].who;
+        return;
+      }
+      job.apprLog.push({ who: APPROVERS[mine - 1].who, at: new Date().toISOString(), sig: typed.trim() });
       // The LAST approval (Nick's) is what delivers it to accounting. That is the whole correction.
       if (job.apprStep >= APPROVERS.length) job.status = 'ready';
       else job.apprStep += 1;
     } else if (act === 'to_approval') {
+      job.sendBack = null;
       job.status = 'in_approval';
       job.apprStep = 1;
       job.apprLog = [];
     } else if (act === 'with_pm') {
       // A send-back restarts the chain: an approval given against figures that then changed is
-      // not an approval of what finally goes out.
+      // not an approval of what finally goes out. It needs a note, so the PM knows what to fix.
+      const note = ((document.getElementById('sbnote') || {}).value || '').trim();
+      if (isApprover(S.role) && !note) {
+        document.getElementById('sberr').textContent = 'Say what needs fixing first.';
+        document.getElementById('sbnote').focus();
+        return;
+      }
+      if (isApprover(S.role)) job.sendBack = { who: APPROVERS[APPROVER_IDS.indexOf(S.role)].who, note, at: new Date().toISOString() };
       job.status = 'with_pm';
       job.apprStep = 1;
       job.apprLog = [];
+    } else if ((act === 'sent' || act === 'resubmit') && overLines(job).length) {
+      return render();
+    } else if (act === 'sent') {
+      if (!job.revisions.length) job.revisions.push({ label: 'Original', at: new Date().toISOString(), due: totals(job).currentDue });
+      job.status = 'sent';
+    } else if (act === 'revise') {
+      job.status = 'revising';
+    } else if (act === 'resubmit') {
+      job.revisions.push({ label: 'Revision ' + job.revisions.length, at: new Date().toISOString(), due: totals(job).currentDue,
+        note: 'Resent after the GC rejected it' });
+      job.status = 'sent';
     } else {
       job.status = act;
     }
@@ -1359,7 +1674,8 @@ document.addEventListener('click', (e) => {
  * it is talking about, spotlights the one control that matters, and says what to try. Nothing is
  * narrated that the screen is not showing.
  */
-const TOUR = [
+const TOURS = {};
+TOURS.acct = [
   { title: 'This replaces the spreadsheet you rebuild every month',
     body: 'You are signed in as Jamie, the accountant. Every job due to be billed this period is '
       + 'on one screen, with what each one is worth and what is owed right now.',
@@ -1402,17 +1718,17 @@ const TOUR = [
     act: () => { S.role = 'acct'; S.jobNo = '1807'; S.tab = 'aia'; },
     doThis: 'Scroll down to see the continuation sheets, then use Print or save as PDF.' },
 
-  { title: 'Brian, then Nick, and neither of them can change a figure',
-    body: 'Signed in as Brian Dempster, the first approver, there is nothing to type. This is the '
-      + 'red folder that walks the office today, except it moves in a fixed order and leaves a '
-      + 'record of who approved what and when. Until Brian signs, Nick does not get a button.',
+  { title: 'Brian, then Nick, in order, and both sign',
+    body: 'Signed in as Brian Dempster, the first approver. This is the red folder that walks the office '
+      + 'today, except it moves in a fixed order and records who signed what and when. If he adds a line the '
+      + 'project manager missed, it is tagged with his name. Until Brian signs, Nick does not get a button.',
     target: '#app .panel:last-of-type',
     act: () => {
       const j = S.jobs.find((x) => x.jobNo === '1807');
       j.status = 'in_approval'; j.apprStep = 1; j.apprLog = [];
       S.role = 'ap1'; S.jobNo = '1807'; S.tab = 'entry';
     },
-    doThis: 'Press Approve, then switch to Nick Arena and approve again.' },
+    doThis: 'Type Brian Dempster, press Sign and approve, then switch to Nick Arena and do the same.' },
 
   { title: 'It ends with you, not through you',
     body: 'The first build had you approving in the middle of this chain. You told us that was '
@@ -1452,11 +1768,151 @@ const TOUR = [
     act: () => { S.role = 'acct'; S.jobNo = null; } },
 ];
 
+/** Put one job into a known state, so a step shows what it describes whatever was clicked before. */
+function setJob(no, status, step, log) {
+  const j = S.jobs.find((x) => x.jobNo === no);
+  j.status = status; j.apprStep = step || 1; j.apprLog = log || [];
+}
+const PM_NAME = 'Jack Stanwood';
+const lastStep = (role) => ({
+  title: 'What this is, and what it is not yet',
+  body: 'This is a working model of the screens and the arithmetic, running on real October figures '
+    + 'from Fairfield and Porsche Boston. It does not yet have logins, a database or the other jobs in it. '
+    + 'Press Start over at any time to put it back as you found it.',
+  target: '#reset',
+  act: () => { S.role = role; S.jobNo = null; } });
+
+/* The project manager: the folder starts with him. */
+TOURS.pm = [
+  { title: 'Your jobs, and only yours',
+    body: 'You are signed in as ' + PM_NAME + ', a project manager. Only the jobs assigned to you are '
+      + 'listed. Other managers\' jobs are not hidden from you by habit; you simply cannot see them.',
+    target: '#app table',
+    act: () => { setJob('1807', 'with_pm'); S.role = 'pm'; S.jobNo = null; },
+    doThis: 'Fairfield is your job this month. The next step opens it.' },
+
+  { title: 'The folder starts with you',
+    body: 'You say what got built. Then ' + APPROVERS[0].who + ' approves, then ' + APPROVERS[1].who
+      + ', and then it goes to accounting to package and send. Nothing moves until you submit.',
+    target: '#app .chain',
+    act: () => { setJob('1807', 'with_pm'); S.role = 'pm'; S.jobNo = '1807'; S.tab = 'entry'; },
+    doThis: 'Press How it flows in the top bar any time to see the whole path.' },
+
+  { title: 'Fill in two columns, and only two',
+    body: 'This replaces the sheet that is printed blank and filled in by hand. The description and the '
+      + 'scheduled value are locked, the same as on paper. Last month\'s totals are already filled in.',
+    target: 'input[data-f="thisPeriod"]',
+    act: () => { setJob('1807', 'with_pm'); S.role = 'pm'; S.jobNo = '1807'; S.tab = 'entry'; },
+    doThis: 'Type what was completed this month on a line. The percent and balance work themselves out.' },
+
+  { title: 'Stored materials go in their own column',
+    body: 'Material that is bought and in the yard, not yet installed, is billed here rather than as '
+      + 'completed work. Accounting needs the two kept apart, so the screen keeps them apart.',
+    target: 'input[data-f="stored"]',
+    act: () => { S.role = 'pm'; S.jobNo = '1807'; S.tab = 'entry'; } },
+
+  { title: 'Submit it, or say there is nothing to bill',
+    body: 'Submit sends it to ' + APPROVERS[0].who + ' first. If the job had no work this month, say so '
+      + 'instead, and accounting knows not to wait for it.',
+    target: '[data-act="to_approval"]',
+    act: () => { setJob('1807', 'with_pm'); S.role = 'pm'; S.jobNo = '1807'; S.tab = 'entry'; },
+    doThis: 'Press Submit for approval. The status changes to awaiting approval, 1 of 2.' },
+
+  { title: 'If it comes back to you, it says why',
+    body: 'An approver cannot send it back without saying what needs fixing, and the note is the first thing '
+      + 'you see. Fix it and submit, and the approvals start over.',
+    target: '#sbbanner',
+    act: () => {
+      setJob('1807', 'with_pm');
+      S.jobs.find((x) => x.jobNo === '1807').sendBack = { who: APPROVERS[0].who, note: 'Line 4 looks high, please check the count.', at: new Date().toISOString() };
+      S.role = 'pm'; S.jobNo = '1807'; S.tab = 'entry';
+    } },
+
+  { title: 'Billing past the schedule needs a change order',
+    body: 'If a line would bill more than its scheduled value, it is flagged for everyone, and accounting cannot send '
+      + 'it to the GC until a change order covers it. Extra work is billed through its change order, never by stretching a line.',
+    target: '#app table',
+    act: () => { setJob('1807', 'with_pm'); S.role = 'pm'; S.jobNo = '1807'; S.tab = 'entry'; },
+    doThis: 'Fairfield is already fully billed, so any amount you type here raises the flag.' },
+
+  lastStep('pm'),
+];
+
+/* An approver's tour. `i` is 0 for the first approver, 1 for the second. */
+function approverTour(i) {
+  const me = APPROVERS[i], role = me.id, first = i === 0;
+  const other = APPROVERS[first ? 1 : 0];
+  const priorLog = first ? [] : [{ who: APPROVERS[0].who, at: new Date().toISOString() }];
+  const myTurn = () => setJob('1807', 'in_approval', i + 1, priorLog);
+  return [
+    { title: 'What is waiting for you',
+      body: 'You are signed in as ' + me.who + ', ' + me.title + '. You see every job in the period and '
+        + 'whose turn it is. A job marked awaiting approval, ' + (i + 1) + ' of ' + APPROVERS.length
+        + ', is waiting on you.',
+      target: '#app table',
+      act: () => { myTurn(); S.role = role; S.jobNo = null; },
+      doThis: 'Find Fairfield. Its status says it is your turn.' },
+
+    { title: first ? 'You approve first' : 'You approve last, then it goes to accounting',
+      body: first
+        ? 'The project manager has said what got built. You check it first, then ' + other.who
+          + ' approves, then it goes to accounting.'
+        : other.who + ' has already approved. Yours is the last approval, and it hands the requisition to '
+          + 'accounting to package and send.',
+      target: '#app .chain',
+      act: () => { myTurn(); S.role = role; S.jobNo = '1807'; S.tab = 'entry'; },
+      doThis: 'Press How it flows in the top bar any time to see the whole path.' },
+
+    { title: 'Check it against the job, add what was missed',
+      body: 'The check sheet shows the contract, approved and pending change orders, what was certified before and '
+        + 'this bill. If the project manager missed something, add it in This period, as you would in pen today. '
+        + 'It is tagged with your name for everyone, and it does not go back around.',
+      target: 'input[data-f="thisPeriod"]',
+      act: () => { myTurn(); S.role = role; S.jobNo = '1807'; S.tab = 'entry'; },
+      doThis: 'Add an amount to a line and watch your name appear beside it.' },
+
+    first
+      ? { title: 'Until it is your turn, there is no button',
+          body: 'Approvals go in order. While a job is still with the project manager, there is nothing '
+            + 'here for you to press, and ' + other.who + ' gets nothing until you approve.',
+          target: '#app .panel:last-of-type',
+          act: () => { setJob('1807', 'with_pm'); S.role = role; S.jobNo = '1807'; S.tab = 'entry'; } }
+      : { title: 'Until ' + other.who + ' signs, there is no button',
+          body: 'Approvals go in order. While the job is with ' + other.who + ', there is nothing for you '
+            + 'to press. It reaches you only after the first approval.',
+          target: '#app .panel:last-of-type',
+          act: () => { setJob('1807', 'in_approval', 1); S.role = role; S.jobNo = '1807'; S.tab = 'entry'; } },
+
+    { title: first ? 'Approve, and it moves to ' + other.who : 'Approve, and it goes to accounting',
+      body: 'Typing your name is your signature. It replaces initialing the folder and records who signed and when.',
+      target: '#signame',
+      act: () => { myTurn(); S.role = role; S.jobNo = '1807'; S.tab = 'entry'; },
+      doThis: first
+        ? 'Type ' + me.who + ' and press Sign and approve. The status moves to 2 of 2.'
+        : 'Type ' + me.who + ' and press Sign and approve. The status becomes delivered to accounting.' },
+
+    { title: 'Or send it back',
+      body: 'Send back returns it to the project manager with your note, and starts the approvals over, so an '
+        + 'approval never stands against figures that changed afterward. It will not go without a note.',
+      target: '#sbnote',
+      act: () => { myTurn(); S.role = role; S.jobNo = '1807'; S.tab = 'entry'; } },
+
+    lastStep(role),
+  ];
+}
+APPROVERS.forEach((a, i) => { TOURS[a.id] = approverTour(i); });
+
+const WHO = { pm: PM_NAME, acct: 'Jamie Morse' };
+APPROVERS.forEach((a) => { WHO[a.id] = a.who; });
+let tourRole = 'acct';
+const tourSteps = () => TOURS[tourRole] || TOURS.acct;
+
 let tourAt = -1;
 
 function tourShow() {
   const card = document.getElementById('tourcard');
   const spot = document.getElementById('spot');
+  const TOUR = tourSteps();
   if (tourAt < 0 || tourAt >= TOUR.length) {
     card.hidden = true; spot.hidden = true;
     document.body.classList.remove('touring');
@@ -1468,7 +1924,8 @@ function tourShow() {
   render();
 
   card.hidden = false;
-  card.querySelector('.tnum').textContent = 'Step ' + (tourAt + 1) + ' of ' + TOUR.length;
+  card.querySelector('.tnum').textContent = WHO[tourRole] + '\'s walkthrough \u00b7 Step '
+    + (tourAt + 1) + ' of ' + TOUR.length;
   card.querySelector('.ttitle').textContent = step.title;
   card.querySelector('.tbody').textContent = step.body;
   card.querySelector('.tdo').textContent = step.doThis || '';
@@ -1489,11 +1946,122 @@ function tourShow() {
   spot.style.height = (r.height + 12) + 'px';
 }
 
-document.getElementById('tour').addEventListener('click', () => { tourAt = 0; tourShow(); });
+
+/* ------------------------- how it flows -------------------------
+ * Who does what, in order, as swim lanes: one row per seat, one box per step, arrows in the order
+ * the folder travels. Each row has its own Show me how, so the diagram is also the way into each
+ * person's training.
+ */
+function flowLanes() {
+  return [{ role: 'pm', who: PM_NAME, title: 'Project Manager' }]
+    .concat(APPROVERS.map((a, i) => ({ role: a.id, who: a.who, title: a.title + ', approver ' + (i + 1) })))
+    .concat([{ role: 'acct', who: 'Jamie Morse', title: 'Accounting, packages and submits' }]);
+}
+function flowSteps() {
+  return [
+    { lane: 'acct', title: 'Opens the month', text: 'Last month\'s totals carry forward' },
+    { lane: 'pm', title: 'Enters this period', text: 'Completed work and stored materials' },
+    { lane: 'pm', title: 'Submits for approval', text: 'Or marks no billing this month' },
+    { lane: APPROVERS[0].id, title: 'Checks, signs', text: 'Can add a missed line', back: true },
+    { lane: APPROVERS[1].id, title: 'Signs last', text: 'Hands it to accounting', back: true },
+    { lane: 'acct', title: 'Builds the AIA', text: 'G702 cover and G703 pages' },
+    { lane: 'acct', title: 'Submits to the GC', text: 'Rejected? Revise and resend' },
+  ];
+}
+function flowHtml() {
+  const lanes = flowLanes(), steps = flowSteps();
+  let g = '';
+  lanes.forEach((l, r) => {
+    const me = S.role === l.role;
+    g += '<div class="flow-lane' + (me ? ' flow-row-me' : '') + '" style="grid-row:' + (r + 1) + '">'
+      + (me ? '<span class="you">You</span>' : '')
+      + '<span class="lw">' + esc(l.who) + '</span><span class="lt">' + esc(l.title) + '</span>'
+      + '<button class="btn ghost" data-flowtour="' + l.role + '">Show me how</button></div>';
+    for (let c = 0; c < steps.length; c++) {
+      g += '<div class="flow-cell' + (me ? ' flow-row-me' : '') + '" style="grid-row:' + (r + 1)
+        + ';grid-column:' + (c + 2) + '"></div>';
+    }
+  });
+  steps.forEach((st, c) => {
+    const r = lanes.findIndex((l) => l.role === st.lane);
+    g += '<div class="flow-box' + (S.role === st.lane ? ' me' : '') + '" data-fstep="' + c + '" style="grid-row:'
+      + (r + 1) + ';grid-column:' + (c + 2) + '">'
+      + '<div class="fn">' + (c + 1) + '</div><div class="ft">' + esc(st.title) + '</div>'
+      + '<div class="fx">' + esc(st.text) + '</div>'
+      + (st.back ? '<div class="fb">&#8617; or sends back, with a note</div>' : '') + '</div>';
+  });
+  return '<div class="flow-panel" role="dialog" aria-modal="true" aria-labelledby="flowtitle">'
+    + '<div class="flow-head"><div><h2 id="flowtitle">How a requisition flows</h2></div><div class="grow"></div>'
+    + '<button class="btn quiet" id="flowclose">Close</button></div>'
+    + '<p class="flow-sub">One row per person, in the order the red folder travels today. '
+    + 'Press Show me how on any row to learn the job from that seat.</p>'
+    + '<div class="flow-scroll"><div class="flow-grid" id="flowgrid">' + g
+    + '<svg class="flow-svg" id="flowsvg" aria-hidden="true"></svg></div></div>'
+    + '<div class="flow-legend"><span><svg width="34" height="10"><line x1="0" y1="5" x2="26" y2="5" '
+    + 'stroke="#0060a0" stroke-width="2"/><path d="M26 1 L33 5 L26 9 Z" fill="#0060a0"/></svg>moves on</span>'
+    + '<span><svg width="34" height="10"><line x1="0" y1="5" x2="33" y2="5" stroke="#b26a00" stroke-width="2" '
+    + 'stroke-dasharray="5 4"/></svg>sent back to the project manager; approvals start over</span></div></div>';
+}
+function flowArrows() {
+  const grid = document.getElementById('flowgrid'), svg = document.getElementById('flowsvg');
+  if (!grid || !svg) return;
+  const gr = grid.getBoundingClientRect();
+  svg.setAttribute('width', grid.scrollWidth); svg.setAttribute('height', grid.scrollHeight);
+  const box = (i) => {
+    const r = grid.querySelector('[data-fstep="' + i + '"]').getBoundingClientRect();
+    return { l: r.left - gr.left, r: r.right - gr.left, t: r.top - gr.top, b: r.bottom - gr.top,
+      cx: (r.left + r.right) / 2 - gr.left, cy: (r.top + r.bottom) / 2 - gr.top };
+  };
+  const steps = flowSteps();
+  let d = '<defs><marker id="fa" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" '
+    + 'orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#0060a0"/></marker>'
+    + '<marker id="fb" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto">'
+    + '<path d="M0 0 L8 4 L0 8 Z" fill="#b26a00"/></marker></defs>';
+  for (let i = 0; i < steps.length - 1; i++) {
+    const a = box(i), b = box(i + 1);
+    const mx = (a.r + b.l) / 2;
+    const path = Math.abs(a.cy - b.cy) < 2
+      ? 'M' + a.r + ' ' + a.cy + ' H' + (b.l - 2)
+      : 'M' + a.r + ' ' + a.cy + ' H' + mx + ' V' + b.cy + ' H' + (b.l - 2);
+    d += '<path d="' + path + '" fill="none" stroke="#0060a0" stroke-width="2" marker-end="url(#fa)"/>';
+  }
+  const pmBox = box(1);
+  steps.forEach((st, i) => {
+    if (!st.back) return;
+    const a = box(i), off = (i - 3) * 8;
+    d += '<path d="M' + (a.l + 14 + off) + ' ' + a.t + ' V' + (pmBox.b + 10 + off) + ' H' + (pmBox.cx + off)
+      + ' V' + (pmBox.b + 2) + '" fill="none" stroke="#b26a00" stroke-width="2" stroke-dasharray="5 4" '
+      + 'marker-end="url(#fb)"/>';
+  });
+  svg.innerHTML = d;
+}
+function flowOpen() {
+  const f = document.getElementById('flow');
+  f.innerHTML = flowHtml(); f.hidden = false;
+  requestAnimationFrame(flowArrows);
+  document.getElementById('flowclose').focus();
+}
+function flowClose() { const f = document.getElementById('flow'); f.hidden = true; f.innerHTML = ''; }
+function tourStart(role) { tourRole = TOURS[role] ? role : 'acct'; tourAt = 0; tourShow(); }
+
+document.getElementById('flowbtn').addEventListener('click', flowOpen);
+document.getElementById('flow').addEventListener('click', (e) => {
+  if (e.target.id === 'flow' || e.target.id === 'flowclose') return flowClose();
+  const b = e.target.closest('[data-flowtour]');
+  if (b) { flowClose(); S.role = b.dataset.flowtour; S.jobNo = null; render(); tourStart(S.role); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !document.getElementById('flow').hidden) flowClose();
+});
+
+document.getElementById('tour').addEventListener('click', () => tourStart(S.role));
 document.getElementById('tnext').addEventListener('click', () => { tourAt++; tourShow(); });
 document.getElementById('tback').addEventListener('click', () => { tourAt--; tourShow(); });
 document.getElementById('tquit').addEventListener('click', () => { tourAt = -1; tourShow(); });
-window.addEventListener('resize', () => { if (tourAt >= 0) tourShow(); });
+window.addEventListener('resize', () => {
+  if (tourAt >= 0) tourShow();
+  if (!document.getElementById('flow').hidden) flowArrows();
+});
 
 S = load();
 render();
