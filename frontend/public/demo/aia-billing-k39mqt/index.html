@@ -179,6 +179,32 @@
     position:fixed; inset:0; z-index:80; background:rgba(15,23,42,.55);
     display:flex; align-items:flex-start; justify-content:center; padding:28px 14px; overflow:auto;
   }
+  /* ---- what Jamie and Will asked for beyond the first demo ---- */
+  .addtag { display:inline-block; margin-left:6px; font-size:10.5px; font-weight:700; color:#1d4ed8;
+            background:#e8efff; border:1px solid #1d4ed8; border-radius:4px; padding:0 5px; }
+  .addtag:empty { display:none; }
+  input.added { background:#e8efff; border-color:#1d4ed8; }
+  input.over { background:var(--badbg); border-color:var(--bad); }
+  .banner.warn { background:var(--watchbg); border-color:var(--watch); }
+  .banner.bad { background:var(--badbg); border-color:var(--bad); }
+  .banner[hidden] { display:none; }
+  .checks { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px 18px; font-size:13.5px; }
+  .checks b { display:block; color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; }
+  .tie-ok { color:var(--ok); font-weight:700; } .tie-bad { color:var(--bad); font-weight:700; }
+  .docs { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; }
+  .doc { border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:7px; padding:9px 11px; background:#fff; }
+  .doc .dt { font-weight:700; font-size:13px; } .doc .dv { font-size:13px; } .doc .dn { font-size:11.5px; color:var(--muted); }
+  .chain-sig { font-size:10.5px; color:var(--ok); font-weight:600; margin-top:3px; }
+  textarea.note-in, input.sig-in, .setup input[type=text], .setup input[type=number] {
+    font:inherit; font-size:13.5px; padding:6px 9px; border:1px solid var(--border); border-radius:6px; }
+  textarea.note-in { width:100%; min-height:54px; margin:6px 0; }
+  input.sig-in { width:240px; font-family:'Segoe Script', 'Brush Script MT', cursive; font-size:16px; }
+  .err { color:var(--bad); font-size:12.5px; font-weight:600; }
+  .err:empty { display:none; }
+  .remind td, .remind th { font-size:13px; }
+  .setup .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px; margin-bottom:10px; }
+  .setup label { font-size:12px; color:var(--muted); display:block; }
+  .setup .ticks label { display:flex; gap:7px; align-items:center; color:var(--ink); font-size:13.5px; margin:3px 0; }
   .flow-back[hidden] { display:none; }   /* display:flex above would otherwise beat the hidden attribute */
   .flow-panel {
     background:var(--surface); border-radius:12px; width:1180px; max-width:100%;
@@ -902,15 +928,16 @@ const isApprover = (id) => APPROVER_IDS.indexOf(id) !== -1;
 // v3: the chain lost its unnamed third approver, so a v2 session can hold role 'ap3' or a job at
 // apprStep 3. The load() guards would repair both, but retiring the state is cleaner than relying
 // on them, and it is the same decision v2 made.
-const KEY = 'mgi-aia-proto-v3';
+// v4: jobs carry revisions, approver additions, a send-back note and pending change orders.
+const KEY = 'mgi-aia-proto-v4';
 let S = null;
 
 function fresh() {
   const jobs = JSON.parse(JSON.stringify(DATA.jobs));
   // Which of the approvers the job is sitting with, 1-based. Only meaningful while the
   // status is in_approval, but always present so nothing has to test for undefined.
-  for (const j of jobs) { j.apprStep = 1; j.apprLog = []; }
-  return { role:'acct', jobNo:null, tab:'board', jobs };
+  for (const j of jobs) { j.apprStep = 1; j.apprLog = []; extras(j); }
+  return { role:'acct', jobNo:null, tab:'board', jobs, newJobs:[] };
 }
 function load() {
   // Browser storage is a convenience here, never the source of truth: the demo must work in a
@@ -927,11 +954,20 @@ function load() {
       for (const j of s.jobs) {
         if (typeof j.apprStep !== 'number' || j.apprStep < 1 || j.apprStep > APPROVERS.length) j.apprStep = 1;
         if (!Array.isArray(j.apprLog)) j.apprLog = [];
+        extras(j);
       }
+      if (!Array.isArray(s.newJobs)) s.newJobs = [];
       return s;
     }
   } catch (e) {}
   return fresh();
+}
+/** Fields added after the first demo, filled in so an older saved state still renders. */
+function extras(j) {
+  if (!Array.isArray(j.revisions)) j.revisions = [];   // billed versions: the original, then each revision
+  if (!Array.isArray(j.adds)) j.adds = [];             // lines an approver added to, {lineId, who, pmValue, value}
+  if (j.sendBack === undefined) j.sendBack = null;     // {who, note, at} while it is back with the PM
+  if (typeof j.pendingCO !== 'number') j.pendingCO = 0;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
@@ -983,6 +1019,7 @@ const STATUS = {
   sent:        ['Submitted to the GC', 'c-sent'],
   rejected:    ['Rejected, line removed', 'c-rej'],
   no_billing:  ['No billing this month', 'c-none'],
+  revising:    ['Revision open', 'c-pm'],
 };
 /** `step` is the job's apprStep, so a job in approval says WHICH approver has it. */
 const chip = (s, step) => {
@@ -1019,6 +1056,7 @@ function approvalChain(job) {
       + '<div class="chain-dot">' + mark + '</div>'
       + '<div class="chain-who">' + esc(st.who) + '</div>'
       + '<div class="chain-title">' + esc(st.title) + '</div>'
+      + (st.kind === 'appr' && i < reached ? sigLine(job, st.who) : '')
       + (st.kind === 'end' ? '<div class="chain-note">not an approver</div>' : '')
       + '</div>';
     if (i < steps.length - 1) h += '<div class="chain-arrow">&rarr;</div>';
@@ -1026,6 +1064,19 @@ function approvalChain(job) {
   h += '</div>';
   return h;
 }
+
+function when(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-US', { month:'short', day:'numeric' }) + ', '
+    + d.toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' });
+}
+function sigLine(job, who) {
+  const e = (job.apprLog || []).filter((x) => x.who === who).pop();
+  return e ? '<div class="chain-sig">Signed ' + esc(when(e.at)) + '</div>' : '';
+}
+const overLines = (job) => job.lines.filter((l) => G(l) > l.scheduled + 0.005);
+const myTurnNow = (job) => isApprover(S.role) && job.status === 'in_approval'
+  && job.apprStep === APPROVER_IDS.indexOf(S.role) + 1;
 
 const myJobs = () => (S.role === 'pm'
   ? S.jobs.filter((j) => j.pm === 'Jack Stanwood')
@@ -1073,6 +1124,7 @@ function viewBoard() {
   }
   h += '</tbody></table>';
 
+  if (S.role === 'acct') h += remindersHtml() + setupHtml();
   if (S.role === 'acct') {
     h += '<h2>Close the month</h2>'
       + '<div class="panel"><div class="row">'
@@ -1085,11 +1137,76 @@ function viewBoard() {
   return h;
 }
 
+
+/** The reminder calendar from the research (5th, 10th, 12th, 13th, 17th), filled from where each job sits now. */
+function remindersHtml() {
+  const names = (js) => js.length ? js.map((j) => esc(j.projectName)).join(', ') : 'nobody, all clear';
+  const notIn = S.jobs.filter((j) => j.status === 'period_open' || j.status === 'with_pm');
+  const at = (n) => S.jobs.filter((j) => j.status === 'in_approval' && j.apprStep === n);
+  const left = S.jobs.filter((j) => j.status !== 'ready' && j.status !== 'sent' && j.status !== 'no_billing');
+  const pms = [...new Set(notIn.map((j) => j.pm))].join(', ') || 'project managers';
+  const rows = [
+    ['5th', 'Gentle reminder', pms, names(notIn)],
+    ['10th', 'Firm reminder', pms, names(notIn)],
+    ['12th', 'Digest', APPROVERS[0].who, names(at(1))],
+    ['13th', 'Push', APPROVERS[1].who, names(at(2))],
+    ['17th', 'Escalate', 'Jamie Morse', names(left)],
+    ['3 business days before each GC due date', 'Nudge', 'whoever has it', 'the 20th unless the GC sets another date'],
+  ];
+  return '<h2>Reminders this month</h2><div class="panel"><p class="note" style="margin:0 0 8px">'
+    + 'Who would be reminded, worked out from where each job is right now. Preview only: this demo sends nothing.</p>'
+    + '<table class="remind"><thead><tr><th>When</th><th>What</th><th>Goes to</th><th>About</th></tr></thead><tbody>'
+    + rows.map((r) => '<tr><td><strong>' + r[0] + '</strong></td><td>' + r[1] + '</td><td>' + esc(r[2]) + '</td><td>' + r[3] + '</td></tr>').join('')
+    + '</tbody></table></div>';
+}
+
+/** New job setup: the checklist accounting walks today, with the AIA held until the GC approves the schedule of values. */
+const SETUP_TICKS = [
+  ['contract', 'Contract on file'],
+  ['coi', 'Insurance certificate sent'],
+  ['sov', 'Schedule of values received from estimating'],
+  ['sovApproved', 'GC approved the schedule of values'],
+];
+function setupHtml() {
+  let h = '<h2>New jobs</h2><div class="panel setup">';
+  if (S.setupOpen) {
+    h += '<div class="grid">'
+      + '<div><label for="nj-no">Job number</label><input type="text" id="nj-no" placeholder="e.g. 1880"></div>'
+      + '<div><label for="nj-name">Project</label><input type="text" id="nj-name" placeholder="Project name"></div>'
+      + '<div><label for="nj-gc">General contractor</label><input type="text" id="nj-gc" placeholder="GC"></div>'
+      + '<div><label for="nj-val">Contract value</label><input type="number" id="nj-val" step="0.01" placeholder="0.00"></div>'
+      + '<div><label for="nj-ret">Retainage</label><select id="nj-ret"><option value="0">0%</option><option value="0.05" selected>5%</option>'
+      + '<option value="0.07">7%</option><option value="0.1">10%</option></select></div></div>'
+      + '<div class="row"><button class="btn" id="nj-add">Add the job</button><button class="btn quiet" id="nj-cancel">Cancel</button>'
+      + '<span class="err" id="nj-err"></span></div>';
+  } else {
+    h += '<div class="row"><button class="btn ghost" id="nj-open">Set up a new job</button>'
+      + '<span class="note" style="margin:0">One place for the contract, the insurance certificate and the schedule of values. '
+      + 'The AIA cannot be built until the GC has approved the schedule, so it is only built once.</span></div>';
+  }
+  for (let i = 0; i < S.newJobs.length; i++) {
+    const n = S.newJobs[i];
+    const done = SETUP_TICKS.filter((t) => n[t[0]]).length;
+    h += '<div class="panel" style="margin:12px 0 0"><div class="row" style="justify-content:space-between">'
+      + '<div><strong>' + esc(n.jobNo) + ' ' + esc(n.name) + '</strong> <span class="note">' + esc(n.gc) + ' &middot; '
+      + money(n.value) + ' &middot; ' + (n.ret * 100) + '% retainage</span></div>'
+      + '<span class="chip ' + (n.sovApproved ? 'c-ready">Ready to bill' : 'c-appr">Setting up, ' + done + ' of 4') + '</span></div>'
+      + '<div class="ticks">' + SETUP_TICKS.map((t) => '<label><input type="checkbox" data-nj="' + i + '" data-k="' + t[0] + '"'
+        + (n[t[0]] ? ' checked' : '') + '> ' + t[1] + '</label>').join('') + '</div>'
+      + (n.sovApproved ? '<p class="note" style="margin:4px 0 0">The schedule is approved, so the AIA is built from it once.</p>'
+        : '<p class="note" style="margin:4px 0 0;color:var(--watch)">AIA locked until the GC approves the schedule of values.</p>')
+      + '</div>';
+  }
+  return h + '</div>';
+}
+
 function viewJob() {
   const job = S.jobs.find((j) => j.jobNo === S.jobNo);
   if (!job) return viewBoard();
   const x = totals(job);
-  const editable = S.role === 'pm' || S.role === 'acct';
+  // Accounting can always correct; the PM fills it in; an approver can add what was missed, on their turn only.
+  const editable = (S.role === 'pm' && (job.status === 'period_open' || job.status === 'with_pm'))
+    || S.role === 'acct' || myTurnNow(job);
 
   let h = '<div class="row" style="justify-content:space-between;align-items:flex-start">'
     + '<div><h1>' + esc(job.projectName) + '</h1>'
@@ -1131,6 +1248,26 @@ function viewJob() {
   }
   h += '</div>';
 
+  if (job.sendBack && job.status === 'with_pm') {
+    h += '<div class="banner warn" id="sbbanner"><strong>Sent back by ' + esc(job.sendBack.who) + '</strong> ('
+      + esc(when(job.sendBack.at)) + '): ' + esc(job.sendBack.note) + '</div>';
+  }
+  if (myTurnNow(job)) {
+    h += '<div class="banner" id="addbanner">Something missing? Add it in <strong>This period</strong>, the way you would '
+      + 'write it in pen today. It is tagged with your name so everyone sees who added what, and it does not go back around.</div>';
+  }
+  if (job.status === 'revising') {
+    h += '<div class="banner warn">Revision ' + Math.max(1, job.revisions.length) + ' is open. Change what the GC asked for and resend. '
+      + 'The bill they rejected stays on record below.</div>';
+  }
+  const over = overLines(job);
+  // The gate: billing past a line's scheduled value is flagged to everyone, and accounting cannot send it to the GC
+  // until a change order covers it. The hard stop sits at the send, so the folder can still move while it is sorted out.
+  h += '<div class="banner warn" id="cogate"' + (over.length ? '' : ' hidden') + '><strong>Change order needed.</strong> <span id="cogatetxt">'
+    + over.length + ' line' + (over.length === 1 ? '' : 's') + ' bill more than the scheduled value</span>. '
+    + 'It cannot go to the GC until an approved change order covers it.</div>';
+  h += checkSheetHtml(job, x);
+
   if (S.role === 'pm') {
     h += '<div class="banner">Fill in <strong>completed this period</strong> and, if material is '
       + 'bought but not yet on site, <strong>stored materials</strong>. Everything else is worked '
@@ -1155,14 +1292,15 @@ function viewJob() {
     const g = G(l);
     const edited = l.thisPeriod > 0 || l.stored > 0;
     h += '<tr>'
-      + '<td>' + esc(l.description) + '</td>'
+      + '<td>' + esc(l.description) + '<span class="addtag" data-add="' + l.id + '">' + esc(addTag(job, l.id)) + '</span></td>'
       + '<td class="r money">' + money(l.scheduled) + '</td>'
       + '<td class="r money">' + money(l.prev) + '</td>'
       + '<td class="r">' + (editable
-        ? '<input type="number" step="0.01" class="' + (edited ? 'edited' : '') + '" '
+        ? '<input type="number" step="0.01" class="' + (edited ? 'edited' : '') + (g > l.scheduled + 0.005 ? ' over' : '')
+          + (job.adds.some((a) => a.lineId === l.id) ? ' added' : '') + '" '
           + 'data-f="thisPeriod" data-id="' + l.id + '" value="' + l.thisPeriod + '">'
         : '<span class="money">' + money(l.thisPeriod) + '</span>') + '</td>'
-      + '<td class="r">' + (editable
+      + '<td class="r">' + (editable && !isApprover(S.role)
         ? '<input type="number" step="0.01" class="' + (l.stored > 0 ? 'edited' : '') + '" '
           + 'data-f="stored" data-id="' + l.id + '" value="' + l.stored + '">'
         : '<span class="money">' + money(l.stored) + '</span>') + '</td>'
@@ -1185,6 +1323,7 @@ function viewJob() {
     + '<td class="r money"><strong data-t="retainage">' + money(x.retainage) + '</strong></td></tr>';
   h += '</tbody></table>';
 
+  h += backupDocsHtml(job, x) + historyHtml(job);
   h += '<div class="panel" style="margin-top:16px"><div class="row">';
   if (S.role === 'pm') {
     // It does not go to accounting from here. It goes into the approval chain, and only reaches
@@ -1194,9 +1333,15 @@ function viewJob() {
   } else if (S.role === 'acct') {
     // No approve button, deliberately. Jamie is the end recipient, not a gate: she packages what
     // the approvers have already signed and sends it to the general contractor.
-    h += '<button class="btn" data-tab2="aia">Generate the AIA</button>'
-      + '<button class="btn quiet" data-act="sent">Mark submitted to the GC</button>'
-      + '<button class="btn quiet" data-act="rejected">GC rejected a line</button>';
+    h += '<button class="btn" data-tab2="aia">Generate the AIA</button>';
+    if (job.status === 'revising') {
+      h += '<button class="btn" data-act="resubmit"' + (over.length ? ' disabled' : '') + '>Resend the revision</button>';
+    } else if (job.status === 'sent') {
+      h += '<button class="btn quiet" data-act="revise">GC rejected it: open a revision</button>';
+    } else {
+      h += '<button class="btn quiet" data-act="sent"' + (over.length ? ' disabled' : '') + '>Mark submitted to the GC</button>';
+    }
+    if (over.length) h += '<span class="note" style="margin:0;color:var(--watch)">Held: a line bills past its schedule without a change order.</span>';
   } else {
     const mine = APPROVER_IDS.indexOf(S.role) + 1;       // 1-based position in the chain
     if (job.status !== 'in_approval') {
@@ -1210,13 +1355,69 @@ function viewJob() {
         + APPROVERS.length + '. '
         + 'You are approver ' + mine + '.</p>';
     } else {
-      h += '<button class="btn" data-act="approve">Approve as '
-        + esc(APPROVERS[mine - 1].who) + '</button>'
-        + '<button class="btn quiet" data-act="with_pm">Send back to the project manager</button>';
+      h += '<div style="width:100%"><label class="note" for="signame" style="display:block;margin:0 0 4px">Sign: type your full name</label>'
+        + '<div class="row"><input class="sig-in" id="signame" autocomplete="off" placeholder="' + esc(APPROVERS[mine - 1].who) + '">'
+        + '<button class="btn" data-act="approve">Sign and approve</button><span class="err" id="signerr"></span></div>'
+        + '<label class="note" for="sbnote" style="display:block;margin:14px 0 0">Or send it back, and say what needs fixing</label>'
+        + '<textarea class="note-in" id="sbnote" placeholder="e.g. Line 4 looks high, please check the count"></textarea>'
+        + '<div class="row"><button class="btn quiet" data-act="with_pm">Send back to the project manager</button>'
+        + '<span class="err" id="sberr"></span></div></div>';
     }
   }
   h += '</div></div>';
   return h;
+}
+
+
+function addTag(job, lineId) {
+  // Only additions still in effect: if accounting later changes the line, the tag no longer claims it.
+  const line = job.lines.find((l) => l.id === lineId);
+  const a = job.adds.filter((x) => x.lineId === lineId && line && Math.abs(x.value - line.thisPeriod) < 0.005);
+  return a.length ? '+ ' + a.map((x) => x.who.split(' ')[0] + ' ' + money(x.value - x.pmValue)).join(', ') : '';
+}
+
+/** What Jamie staples to the back of the folder so the approvers can see the bill is right. */
+function checkSheetHtml(job, x) {
+  const ties = Math.abs(x.scheduled - x.contractSum) < 0.01;
+  return '<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px">'
+    + '<strong>Job check sheet</strong><span class="note" style="margin:0">What accounting attaches today so approvers can check the bill</span></div>'
+    + '<div class="checks">'
+    + '<div><b>Original contract</b>' + money(job.originalContract) + '</div>'
+    + '<div><b>Approved change orders</b>' + money(job.netChangeOrders) + '</div>'
+    + '<div><b>Contract to date</b>' + money(x.contractSum) + ' <span class="' + (ties ? 'tie-ok">&#10003; matches the schedule' : 'tie-bad">&#10007; schedule is ' + money(x.scheduled)) + '</span></div>'
+    + '<div><b>Pending change orders</b>' + (S.role === 'acct'
+      ? '<input type="number" step="0.01" id="pendco" value="' + job.pendingCO + '" style="width:120px">'
+      : money(job.pendingCO)) + '<div class="note" style="margin:2px 0 0">Not billable until approved</div></div>'
+    + '<div><b>Previously certified</b>' + money(x.prevCertificates) + '</div>'
+    + '<div><b>This bill</b><strong data-s="due">' + money(x.currentDue) + '</strong></div>'
+    + '</div></div>';
+}
+
+/** The forms that travel with a bill read their amounts from it, so a change to a figure changes every form. */
+function backupDocsHtml(job, x) {
+  const docs = [
+    ['Conditional lien waiver', x.currentDue, 'due', 'Amount of this payment'],
+    ['Payment application', x.currentDue, 'due', 'G702 cover and continuation pages'],
+  ];
+  if (x.stored > 0) {
+    docs.push(['Certificate of insurance', x.stored, 'stored', 'Covers material stored off site']);
+    docs.push(['Right of entry', x.stored, 'stored', 'Lets the GC inspect the stored material']);
+    docs.push(['Transfer of title', x.stored, 'stored', 'Title to the stored material']);
+  }
+  return '<div id="backupdocs"><h2>Backup documents</h2><p class="note" style="margin:-4px 0 8px">Every form reads these numbers. Change a figure '
+    + 'and they all change with it, instead of being redone by hand.' + (x.stored > 0 ? '' : ' Bill stored materials and three more forms appear.') + '</p>'
+    + '<div class="docs">' + docs.map((d) => '<div class="doc"><div class="dt">' + d[0] + '</div>'
+      + '<div class="dv money" data-s="' + d[2] + '">' + money(d[1]) + '</div><div class="dn">' + d[3] + '</div></div>').join('')
+    + '</div></div>';
+}
+
+/** Every version that went to the GC. A revision never overwrites what was sent. */
+function historyHtml(job) {
+  if (!job.revisions.length) return '';
+  return '<h2>Billing history</h2><div class="panel"><table><thead><tr><th>Version</th><th>When</th><th class="r">Amount</th><th>Note</th></tr></thead><tbody>'
+    + job.revisions.map((r) => '<tr><td><strong>' + esc(r.label) + '</strong></td><td>' + esc(when(r.at)) + '</td><td class="r money">'
+      + money(r.due) + '</td><td>' + esc(r.note || '') + '</td></tr>').join('')
+    + '</tbody></table></div>';
 }
 
 /** Group the cost lines into continuation pages, repeating the section heading after a break. */
@@ -1298,6 +1499,15 @@ function render() {
 document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.id === 'role') { S.role = t.value; S.jobNo = null; S.tab = 'entry'; return render(); }
+  if (t.id === 'pendco') {
+    const job = S.jobs.find((j) => j.jobNo === S.jobNo);
+    job.pendingCO = parseFloat(t.value) || 0;
+    return render();
+  }
+  if (t.dataset && t.dataset.nj !== undefined) {
+    S.newJobs[Number(t.dataset.nj)][t.dataset.k] = t.checked;
+    return render();
+  }
   if (t.id === 'retrate') {
     const job = S.jobs.find((j) => j.jobNo === S.jobNo);
     job.retainageWorkPct = parseFloat(t.value);
@@ -1320,10 +1530,28 @@ function patchEntry(input) {
   const line = job.lines.find((l) => l.id === input.dataset.id);
   if (!line) return;
   const v = parseFloat(input.value);
+  if (isApprover(S.role) && input.dataset.f === 'thisPeriod') {
+    // An approver's addition is recorded against what the PM entered, and shown to everyone.
+    const who = APPROVERS[APPROVER_IDS.indexOf(S.role)].who;
+    let a = job.adds.find((x) => x.lineId === line.id && x.who === who);
+    if (!a) { a = { lineId: line.id, who, pmValue: line.thisPeriod, value: line.thisPeriod }; job.adds.push(a); }
+    a.value = Number.isFinite(v) ? v : 0;
+    if (Math.abs(a.value - a.pmValue) < 0.005) job.adds = job.adds.filter((x) => x !== a);
+    input.classList.toggle('added', job.adds.some((x) => x.lineId === line.id));
+  }
   line[input.dataset.f] = Number.isFinite(v) ? v : 0;
   input.classList.toggle('edited', (line.thisPeriod || 0) > 0 || (line.stored || 0) > 0);
 
-  const set = (sel, text) => { const el = document.querySelector(sel); if (el) el.textContent = text; };
+  const set = (sel, text) => { document.querySelectorAll(sel).forEach((el) => { el.textContent = text; }); };
+  set('[data-add="' + CSS.escape(line.id) + '"]', addTag(job, line.id));
+  const isOver = G(line) > line.scheduled + 0.005;
+  document.querySelectorAll('input[data-f="thisPeriod"][data-id="' + CSS.escape(line.id) + '"]').forEach((el) => el.classList.toggle('over', isOver));
+  const over = overLines(job);
+  const gate = document.getElementById('cogate');
+  if (gate) { gate.hidden = !over.length; set('#cogatetxt', over.length + ' line' + (over.length === 1 ? '' : 's') + ' bill more than the scheduled value'); }
+  document.querySelectorAll('[data-act="sent"], [data-act="resubmit"]').forEach((b) => { b.disabled = over.length > 0; });
+  const bd = document.getElementById('backupdocs');
+  if (bd) bd.outerHTML = backupDocsHtml(job, totals(job));
   const q = (attr) => '[data-' + attr + '="' + CSS.escape(line.id) + '"]';
   const g = G(line);
   set(q('g'), g ? money(g) : '');
@@ -1343,6 +1571,7 @@ function patchEntry(input) {
   set('[data-s="period"]', money(x.thisPeriod + x.stored));
   set('[data-s="retainage"]', money(x.retainage));
   set('[data-s="due"]', money(x.currentDue));
+  set('[data-s="stored"]', money(x.stored));
   save();
 }
 
@@ -1354,6 +1583,16 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.id === 'reset') { S = fresh(); return render(); }
+  if (b.id === 'nj-open') { S.setupOpen = true; return render(); }
+  if (b.id === 'nj-cancel') { S.setupOpen = false; return render(); }
+  if (b.id === 'nj-add') {
+    const val = (id) => document.getElementById(id).value.trim();
+    if (!val('nj-no') || !val('nj-name')) { document.getElementById('nj-err').textContent = 'A job number and a project name are needed.'; return; }
+    S.newJobs.push({ jobNo: val('nj-no'), name: val('nj-name'), gc: val('nj-gc') || 'GC not set',
+      value: parseFloat(val('nj-val')) || 0, ret: parseFloat(val('nj-ret')) || 0, contract: false, coi: false, sov: false, sovApproved: false });
+    S.setupOpen = false;
+    return render();
+  }
   if (b.id === 'back') { S.jobNo = null; S.tab = 'entry'; return render(); }
   if (b.dataset.open) { S.jobNo = b.dataset.open; S.tab = 'entry'; return render(); }
   if (b.dataset.tab) { S.tab = b.dataset.tab; return render(); }
@@ -1366,20 +1605,44 @@ document.addEventListener('click', (e) => {
       // but the guard stays: a stale click after a state change must not advance the chain twice.
       const mine = APPROVER_IDS.indexOf(S.role) + 1;
       if (job.status !== 'in_approval' || job.apprStep !== mine) return render();
-      job.apprLog.push({ who: APPROVERS[mine - 1].who, at: new Date().toISOString() });
+      const typed = (document.getElementById('signame') || {}).value || '';
+      if (typed.trim().toLowerCase() !== APPROVERS[mine - 1].who.toLowerCase()) {
+        document.getElementById('signerr').textContent = 'Type your name exactly: ' + APPROVERS[mine - 1].who;
+        return;
+      }
+      job.apprLog.push({ who: APPROVERS[mine - 1].who, at: new Date().toISOString(), sig: typed.trim() });
       // The LAST approval (Nick's) is what delivers it to accounting. That is the whole correction.
       if (job.apprStep >= APPROVERS.length) job.status = 'ready';
       else job.apprStep += 1;
     } else if (act === 'to_approval') {
+      job.sendBack = null;
       job.status = 'in_approval';
       job.apprStep = 1;
       job.apprLog = [];
     } else if (act === 'with_pm') {
       // A send-back restarts the chain: an approval given against figures that then changed is
-      // not an approval of what finally goes out.
+      // not an approval of what finally goes out. It needs a note, so the PM knows what to fix.
+      const note = ((document.getElementById('sbnote') || {}).value || '').trim();
+      if (isApprover(S.role) && !note) {
+        document.getElementById('sberr').textContent = 'Say what needs fixing first.';
+        document.getElementById('sbnote').focus();
+        return;
+      }
+      if (isApprover(S.role)) job.sendBack = { who: APPROVERS[APPROVER_IDS.indexOf(S.role)].who, note, at: new Date().toISOString() };
       job.status = 'with_pm';
       job.apprStep = 1;
       job.apprLog = [];
+    } else if ((act === 'sent' || act === 'resubmit') && overLines(job).length) {
+      return render();
+    } else if (act === 'sent') {
+      if (!job.revisions.length) job.revisions.push({ label: 'Original', at: new Date().toISOString(), due: totals(job).currentDue });
+      job.status = 'sent';
+    } else if (act === 'revise') {
+      job.status = 'revising';
+    } else if (act === 'resubmit') {
+      job.revisions.push({ label: 'Revision ' + job.revisions.length, at: new Date().toISOString(), due: totals(job).currentDue,
+        note: 'Resent after the GC rejected it' });
+      job.status = 'sent';
     } else {
       job.status = act;
     }
@@ -1455,17 +1718,17 @@ TOURS.acct = [
     act: () => { S.role = 'acct'; S.jobNo = '1807'; S.tab = 'aia'; },
     doThis: 'Scroll down to see the continuation sheets, then use Print or save as PDF.' },
 
-  { title: 'Brian, then Nick, and neither of them can change a figure',
-    body: 'Signed in as Brian Dempster, the first approver, there is nothing to type. This is the '
-      + 'red folder that walks the office today, except it moves in a fixed order and leaves a '
-      + 'record of who approved what and when. Until Brian signs, Nick does not get a button.',
+  { title: 'Brian, then Nick, in order, and both sign',
+    body: 'Signed in as Brian Dempster, the first approver. This is the red folder that walks the office '
+      + 'today, except it moves in a fixed order and records who signed what and when. If he adds a line the '
+      + 'project manager missed, it is tagged with his name. Until Brian signs, Nick does not get a button.',
     target: '#app .panel:last-of-type',
     act: () => {
       const j = S.jobs.find((x) => x.jobNo === '1807');
       j.status = 'in_approval'; j.apprStep = 1; j.apprLog = [];
       S.role = 'ap1'; S.jobNo = '1807'; S.tab = 'entry';
     },
-    doThis: 'Press Approve, then switch to Nick Arena and approve again.' },
+    doThis: 'Type Brian Dempster, press Sign and approve, then switch to Nick Arena and do the same.' },
 
   { title: 'It ends with you, not through you',
     body: 'The first build had you approving in the middle of this chain. You told us that was '
@@ -1555,11 +1818,22 @@ TOURS.pm = [
     act: () => { setJob('1807', 'with_pm'); S.role = 'pm'; S.jobNo = '1807'; S.tab = 'entry'; },
     doThis: 'Press Submit for approval. The status changes to awaiting approval, 1 of 2.' },
 
-  { title: 'If it comes back to you',
-    body: 'If an approver sends it back, it lands with you again. Fix it and submit, and the approvals '
-      + 'start over, so nobody signs off on figures that changed after they looked.',
-    target: '#app .chain',
-    act: () => { setJob('1807', 'with_pm'); S.role = 'pm'; S.jobNo = '1807'; S.tab = 'entry'; } },
+  { title: 'If it comes back to you, it says why',
+    body: 'An approver cannot send it back without saying what needs fixing, and the note is the first thing '
+      + 'you see. Fix it and submit, and the approvals start over.',
+    target: '#sbbanner',
+    act: () => {
+      setJob('1807', 'with_pm');
+      S.jobs.find((x) => x.jobNo === '1807').sendBack = { who: APPROVERS[0].who, note: 'Line 4 looks high, please check the count.', at: new Date().toISOString() };
+      S.role = 'pm'; S.jobNo = '1807'; S.tab = 'entry';
+    } },
+
+  { title: 'Billing past the schedule needs a change order',
+    body: 'If a line would bill more than its scheduled value, it is flagged for everyone, and accounting cannot send '
+      + 'it to the GC until a change order covers it. Extra work is billed through its change order, never by stretching a line.',
+    target: '#app table',
+    act: () => { setJob('1807', 'with_pm'); S.role = 'pm'; S.jobNo = '1807'; S.tab = 'entry'; },
+    doThis: 'Fairfield is already fully billed, so any amount you type here raises the flag.' },
 
   lastStep('pm'),
 ];
@@ -1589,12 +1863,13 @@ function approverTour(i) {
       act: () => { myTurn(); S.role = role; S.jobNo = '1807'; S.tab = 'entry'; },
       doThis: 'Press How it flows in the top bar any time to see the whole path.' },
 
-    { title: 'Check the figures, you do not retype them',
-      body: 'Every line the project manager billed is here, with the percent complete and the balance '
-        + 'left. You cannot change a number. If something is wrong or missing, send it back with what '
-        + 'needs fixing.',
-      target: '#app table',
-      act: () => { myTurn(); S.role = role; S.jobNo = '1807'; S.tab = 'entry'; } },
+    { title: 'Check it against the job, add what was missed',
+      body: 'The check sheet shows the contract, approved and pending change orders, what was certified before and '
+        + 'this bill. If the project manager missed something, add it in This period, as you would in pen today. '
+        + 'It is tagged with your name for everyone, and it does not go back around.',
+      target: 'input[data-f="thisPeriod"]',
+      act: () => { myTurn(); S.role = role; S.jobNo = '1807'; S.tab = 'entry'; },
+      doThis: 'Add an amount to a line and watch your name appear beside it.' },
 
     first
       ? { title: 'Until it is your turn, there is no button',
@@ -1609,17 +1884,17 @@ function approverTour(i) {
           act: () => { setJob('1807', 'in_approval', 1); S.role = role; S.jobNo = '1807'; S.tab = 'entry'; } },
 
     { title: first ? 'Approve, and it moves to ' + other.who : 'Approve, and it goes to accounting',
-      body: 'One press replaces the folder walking to the next desk. It records who approved and when.',
-      target: '[data-act="approve"]',
+      body: 'Typing your name is your signature. It replaces initialing the folder and records who signed and when.',
+      target: '#signame',
       act: () => { myTurn(); S.role = role; S.jobNo = '1807'; S.tab = 'entry'; },
       doThis: first
-        ? 'Press Approve as ' + me.who + '. The status moves to 2 of 2.'
-        : 'Press Approve as ' + me.who + '. The status becomes delivered to accounting.' },
+        ? 'Type ' + me.who + ' and press Sign and approve. The status moves to 2 of 2.'
+        : 'Type ' + me.who + ' and press Sign and approve. The status becomes delivered to accounting.' },
 
     { title: 'Or send it back',
-      body: 'Send back returns it to the project manager and starts the approvals over, so an approval '
-        + 'never stands against figures that changed afterward.',
-      target: '[data-act="with_pm"]',
+      body: 'Send back returns it to the project manager with your note, and starts the approvals over, so an '
+        + 'approval never stands against figures that changed afterward. It will not go without a note.',
+      target: '#sbnote',
       act: () => { myTurn(); S.role = role; S.jobNo = '1807'; S.tab = 'entry'; } },
 
     lastStep(role),
@@ -1687,10 +1962,10 @@ function flowSteps() {
     { lane: 'acct', title: 'Opens the month', text: 'Last month\'s totals carry forward' },
     { lane: 'pm', title: 'Enters this period', text: 'Completed work and stored materials' },
     { lane: 'pm', title: 'Submits for approval', text: 'Or marks no billing this month' },
-    { lane: APPROVERS[0].id, title: 'Checks and approves', text: 'Cannot change a figure', back: true },
-    { lane: APPROVERS[1].id, title: 'Approves', text: 'Hands it to accounting', back: true },
+    { lane: APPROVERS[0].id, title: 'Checks, signs', text: 'Can add a missed line', back: true },
+    { lane: APPROVERS[1].id, title: 'Signs last', text: 'Hands it to accounting', back: true },
     { lane: 'acct', title: 'Builds the AIA', text: 'G702 cover and G703 pages' },
-    { lane: 'acct', title: 'Submits to the GC', text: 'Portal or email' },
+    { lane: 'acct', title: 'Submits to the GC', text: 'Rejected? Revise and resend' },
   ];
 }
 function flowHtml() {
@@ -1713,7 +1988,7 @@ function flowHtml() {
       + (r + 1) + ';grid-column:' + (c + 2) + '">'
       + '<div class="fn">' + (c + 1) + '</div><div class="ft">' + esc(st.title) + '</div>'
       + '<div class="fx">' + esc(st.text) + '</div>'
-      + (st.back ? '<div class="fb">&#8617; or sends it back</div>' : '') + '</div>';
+      + (st.back ? '<div class="fb">&#8617; or sends back, with a note</div>' : '') + '</div>';
   });
   return '<div class="flow-panel" role="dialog" aria-modal="true" aria-labelledby="flowtitle">'
     + '<div class="flow-head"><div><h2 id="flowtitle">How a requisition flows</h2></div><div class="grow"></div>'
