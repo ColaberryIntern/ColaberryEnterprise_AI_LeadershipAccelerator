@@ -21,3 +21,24 @@ export interface AdmissionsPayload {
 export async function getAdmissions(): Promise<AdmissionsPayload> {
   return (await api.get<AdmissionsPayload>('/api/admin/admissions-ops/admissions')).data;
 }
+
+/** Everyone registered for the current Open House, both rosters, with contact details (board request a7cc9323).
+ *  Admin role AND admissions_ops section on the API; a 403 means this login lacks one of them. */
+export interface OpenHouseRegistrant {
+  name: string | null;
+  email: string;
+  phone: string | null;
+  registered_via: 'our_form' | 'eventbrite' | 'both';
+  registered_at: string | null;
+}
+export interface OpenHouseRegistrantList {
+  generated_at: string;
+  event: { event_id: string; name: string; starts_at: string | null } | null;
+  eventbrite_status: 'ok' | 'unavailable' | 'not_configured';
+  phones_status: 'ok' | 'unavailable';
+  registrants: OpenHouseRegistrant[];
+}
+
+export async function getOpenHouseRegistrants(): Promise<OpenHouseRegistrantList> {
+  return (await api.get<OpenHouseRegistrantList>('/api/admin/admissions-ops/open-house/registrants')).data;
+}

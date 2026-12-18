@@ -3,10 +3,11 @@ import { act } from 'react-dom/test-utils';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import AdmissionsScreen from '../AdmissionsScreen';
-import { getAdmissions, type AdmissionsPayload } from '../../../../../services/admissionsOpsAdmissionsApi';
+import { getAdmissions, getOpenHouseRegistrants, type AdmissionsPayload, type OpenHouseRegistrantList } from '../../../../../services/admissionsOpsAdmissionsApi';
 
-jest.mock('../../../../../services/admissionsOpsAdmissionsApi', () => ({ getAdmissions: jest.fn() }));
+jest.mock('../../../../../services/admissionsOpsAdmissionsApi', () => ({ getAdmissions: jest.fn(), getOpenHouseRegistrants: jest.fn() }));
 const get = getAdmissions as unknown as jest.Mock;
+const getRegs = getOpenHouseRegistrants as unknown as jest.Mock;
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const AT = '2026-12-02T16:00:00.000Z';
@@ -29,8 +30,16 @@ const DATA: AdmissionsPayload = {
   not_read: [{ what: 'Lost reasons', why: 'No system records why a lead was lost', needs: 'A place to record it' }],
   sources: { app_colaberry: AT },
 };
+const REGS: OpenHouseRegistrantList = {
+  generated_at: AT, event: { event_id: 'oh-1217', name: 'Open House', starts_at: '2026-12-18T00:00:00.000Z' },
+  eventbrite_status: 'ok', phones_status: 'ok',
+  registrants: [
+    { name: 'Ada Lane', email: 'ada@example.test', phone: '(555) 010-1000', registered_via: 'both', registered_at: AT },
+    { name: null, email: 'eb@example.test', phone: null, registered_via: 'eventbrite', registered_at: null },
+  ],
+};
 let host: HTMLDivElement; let root: Root;
-beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); get.mockResolvedValue(DATA); });
+beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); get.mockResolvedValue(DATA); getRegs.mockResolvedValue(REGS); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 const mount = async () => { await act(async () => { root.render(<MemoryRouter><AdmissionsScreen /></MemoryRouter>); }); for (let i = 0; i < 3; i++) await act(async () => { await Promise.resolve(); }); };
 const q = (id: string) => host.querySelector(`[data-testid="${id}"]`);
@@ -52,8 +61,11 @@ describe('AO6.1 Admissions screen', () => {
     ]);
     expect(q('admissions-not-read')?.textContent).toContain('Lost reasons.');
     expect(host.querySelector('a[href="/admin/pipeline"]')).not.toBeNull();
-    expect(q('admissions-open-house-source')?.textContent).toMatch(/^app\.colaberry, pulled .+\. Attendance and no-shows are on the attendees page\.$/);
-    expect(host.querySelector('a[href="/admin/marketing/open-house-attendees"]')).not.toBeNull();
+    expect(q('admissions-open-house-source')?.textContent).toMatch(/^app\.colaberry, pulled .+\.$/);
+    // a7cc9323: the link no longer leaves for the Marketing page (gated to a section Admissions holders may lack)
+    expect(host.querySelector('a[href="/admin/marketing/open-house-attendees"]')).toBeNull();
+    expect(q('admissions-open-house-registrants-link')?.getAttribute('href')).toBe('#open-house-registrants');
+    expect(host.querySelector('#open-house-registrants')).not.toBeNull();
     expect(q('admissions-open-house')?.textContent).toContain('ev-1');
     expect(q('admissions-lifecycle')?.textContent).toMatch(/Paid \(app\.colaberry\): 22 \(pulled /);
   });
@@ -76,5 +88,48 @@ describe('AO6.1 Admissions screen', () => {
     get.mockRejectedValue(new Error('x'));
     await mount();
     expect(q('admissions-error')).not.toBeNull();
+  });
+});
+
+describe('Open House registrants (board request a7cc9323)', () => {
+  const remount = async () => { act(() => root.unmount()); root = createRoot(host); await mount(); };
+  it('lists name, email and phone with mailto and tel links; a missing name or phone says so', async () => {
+    await mount();
+    const rows = [...host.querySelectorAll('[data-testid="oh-registrant"]')];
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('Ada Lane');
+    expect(rows[0].querySelector('a[href="mailto:ada@example.test"]')).not.toBeNull();
+    expect(rows[0].querySelector('a[href="tel:5550101000"]')?.textContent).toBe('(555) 010-1000');
+    expect(rows[1].textContent).toContain('Not given');
+    expect(rows[1].textContent).toContain('Not on file');
+    expect(rows[1].textContent).toContain('Eventbrite');
+    expect(q('oh-registrants-event')?.textContent).toContain('2 registered');
+  });
+  it('a 403 says the login lacks access and shows no table; the rest of the screen still renders', async () => {
+    getRegs.mockRejectedValue({ response: { status: 403 } });
+    await mount();
+    expect(q('oh-registrants-denied')).not.toBeNull();
+    expect(q('oh-registrants')).toBeNull();
+    expect(q('ops-admissions')).not.toBeNull();
+  });
+  it('any other failure offers a retry, and the retry loads the list', async () => {
+    getRegs.mockRejectedValueOnce(new Error('boom'));
+    await mount();
+    expect(q('oh-registrants-error')).not.toBeNull();
+    await act(async () => { (q('oh-registrants-error')?.querySelector('button') as HTMLButtonElement).click(); });
+    for (let i = 0; i < 3; i++) await act(async () => { await Promise.resolve(); });
+    expect(host.querySelectorAll('[data-testid="oh-registrant"]')).toHaveLength(2);
+  });
+  it('an unread Eventbrite roster or phone lookup is said plainly; no event and no registrants say so', async () => {
+    getRegs.mockResolvedValue({ ...REGS, eventbrite_status: 'unavailable', phones_status: 'unavailable' });
+    await mount();
+    expect(q('oh-registrants-eb-unavailable')).not.toBeNull();
+    expect(q('oh-registrants-phones-unavailable')).not.toBeNull();
+    getRegs.mockResolvedValue({ ...REGS, event: null, registrants: [] });
+    await remount();
+    expect(q('oh-registrants-no-event')).not.toBeNull();
+    getRegs.mockResolvedValue({ ...REGS, registrants: [] });
+    await remount();
+    expect(q('oh-registrants-none')).not.toBeNull();
   });
 });
