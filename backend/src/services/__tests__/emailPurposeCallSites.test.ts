@@ -111,6 +111,7 @@ const PINNED_NON_AUTOMATED: Record<string, string> = {
   'services/govStudio/studioBugReport.ts::handleGovStudioBugReport::guardedSendMail': "'staff'",
   'services/incidentSubscriberBootstrap.ts::registerCognitiveIncidentSubscriber::sendRawEmail': "'staff'",
   'services/placement/clientAuth.ts::deliver::guardedSendMail': "'login'",
+  'services/privateCohort/checkinAccountEmail.ts::sendCheckinAccountEmail::guardedSendMail': "'login'",
   'services/weeklyLive/buzzWatch/buzzWatchJob.ts::sendAlert::guardedSendMail': "'staff'",
   // Nightly recap nudge to Ali (WEEKLY_LIVE_ALERT_TO, default ali@colaberry.com), like buzzWatchJob.
   'services/weeklyLive/recap/recapNudgeJob.ts::sendNudge::guardedSendMail': "'staff'",

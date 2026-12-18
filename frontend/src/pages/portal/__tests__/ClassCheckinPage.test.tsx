@@ -161,6 +161,23 @@ describe('name and email, never a login', () => {
     expect(find('checkin-enter')).toBeNull();
   });
 
+  it('a class that makes accounts says so up front, lets them straight in, and points them at the email', async () => {
+    mockInfo.mockResolvedValue({ ...INFO, creates_account: true, meeting_link: 'https://zoom.us/j/1', meeting_is_remote_option: true });
+    mockCheckin.mockResolvedValue({ pass: 'pass-1', name: 'Ana Ruiz', matched: true, class_window: 'open', account_email: true });
+    await render();
+    expect(text()).toContain('work email');
+    expect(text()).not.toContain('No account');
+    expect(find('checkin-join-meeting')!.textContent).toBe('Not in the room? Join on Zoom');
+    await checkIn();
+    expect(find('pulse-grid')).not.toBeNull();
+    expect(find('checkin-account-email')!.textContent).toContain('ana@example.com');
+  });
+
+  it('every other class mentions no email', async () => {
+    await renderCheckedIn();
+    expect(find('checkin-account-email')).toBeNull();
+  });
+
   it('wears Colaberry Training branding: tab title and footer', async () => {
     mockInfo.mockResolvedValue({ ...INFO, program_name: 'Forward Deployed AI Engineer Accelerator' });
     await render();
@@ -291,6 +308,64 @@ describe('the Builder pulse', () => {
     await click('pulse-stuck');
 
     expect(find('pulse-stuck')!.getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe('prompts on a phone (2026-12-17)', () => {
+  const OUTLOOK = { ...PROMPT_STATE, prompt: { label: 'Who is waiting on me', prompt: 'Use my Outlook connector. List who is waiting on me.', pasteWhere: 'the Claude app', runHere: false } };
+  const setWidth = (w: number) => Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
+  beforeEach(() => { localStorage.clear(); setWidth(400); });
+  afterEach(() => setWidth(1024));
+
+  it('a prompt that needs your own Claude leads with Open in Claude (card typed in), never Run it here', async () => {
+    mockState.mockResolvedValue(OUTLOOK);
+    await renderCheckedIn();
+    expect(find('run-here')).toBeNull();
+    const open = find('open-in-claude') as HTMLAnchorElement;
+    expect(open).not.toBeNull();
+    expect(open.className).toContain('cbck-btn');
+    expect(open.getAttribute('href')).toMatch(/^https:\/\/claude\.ai\/new\?q=/);
+    expect(container.querySelectorAll('[data-testid="open-in-claude"]').length).toBe(1);
+    expect(find('prompt-copy')!.className).toContain('cbck-btn-ghost');
+    expect(text()).toContain('paste into the Claude app');
+  });
+
+  it('an ordinary prompt still runs on the page', async () => {
+    mockState.mockResolvedValue(PROMPT_STATE);
+    await renderCheckedIn();
+    expect(find('run-here')).not.toBeNull();
+    expect(find('open-in-claude')).toBeNull();
+  });
+
+  it('keeps earlier prompts stacked on the page once the class moves on', async () => {
+    mockState.mockResolvedValue(OUTLOOK);
+    await renderCheckedIn();
+    expect(find('earlier-prompts')).toBeNull();
+    mockState.mockResolvedValue(STATUS_STATE);
+    await act(async () => { await new Promise((r) => setTimeout(r, 2600)); });
+    await flush();
+    expect(container.querySelectorAll('[data-testid="earlier-prompt"]').length).toBe(1);
+    expect(text()).toContain('1. Who is waiting on me');
+  });
+
+  const seedRun = () => localStorage.setItem('class-run-history-sess-1', JSON.stringify({
+    p1: { label: 'Card 1', turns: [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'an old answer' }], at: 1 },
+  }));
+
+  it('shows the last Run it here answer in a class that runs on the page', async () => {
+    seedRun();
+    mockState.mockResolvedValue(STATUS_STATE);
+    await renderCheckedIn();
+    expect(find('last-result')).not.toBeNull();
+  });
+
+  it('never shows an old Run it here answer in a class that runs in your own Claude', async () => {
+    seedRun();
+    localStorage.setItem('class-run-history-sess-1-prompts', JSON.stringify([{ label: 'Card 1', prompt: 'x', runHere: false }]));
+    mockState.mockResolvedValue(STATUS_STATE);
+    await renderCheckedIn();
+    expect(find('last-result')).toBeNull();
+    expect(text()).not.toContain('Your result from');
   });
 });
 

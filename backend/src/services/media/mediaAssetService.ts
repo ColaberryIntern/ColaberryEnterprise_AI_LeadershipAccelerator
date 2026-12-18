@@ -114,17 +114,26 @@ function probeDocument(bytes: Buffer): PdfFacts {
 }
 
 /**
+ * The longest description we keep, by file type. These are OUR limits, not LinkedIn's: its Posts API takes 4,086
+ * characters of altText. A picture may use the whole media_assets.alt_text column. A PDF or a video stays at 300,
+ * because LinkedIn shows that same text as the post's title (linkedInAdapter postContent).
+ */
+export const IMAGE_ALT_TEXT_MAX = 1000;
+export const OTHER_ALT_TEXT_MAX = 300;
+export const altTextMax = (mimeType: string): number => (mimeType.startsWith('image/') ? IMAGE_ALT_TEXT_MAX : OTHER_ALT_TEXT_MAX);
+
+/**
  * Alt text rules, shared. Extracted so the library upload cannot drift from the composer
  * upload: a rule enforced in one place and not the other is the same as not enforced.
  */
-export function assertAltText(raw: string): string {
+export function assertAltText(raw: string, mimeType: string): string {
   const altText = String(raw ?? '').trim();
   if (altText.length < 3) {
     throw new WorkflowError('Describe the image for people who cannot see it (alt text is required).', 400, 'AltTextRequired');
   }
-  if (altText.length > 300) {
-    // LinkedIn's cap; the smallest among the providers we target, so it is the one to enforce.
-    throw new WorkflowError('Alt text is limited to 300 characters.', 400, 'AltTextTooLong');
+  const max = altTextMax(mimeType);
+  if (altText.length > max) {
+    throw new WorkflowError(`Alt text is limited to ${max} characters for this type of file.`, 400, 'AltTextTooLong');
   }
   return altText;
 }
@@ -257,7 +266,7 @@ export async function findOrCreateLibraryAsset(
 }
 
 export async function attachMedia(input: AttachInput): Promise<AttachedMedia> {
-  const altText = assertAltText(input.altText);
+  const altText = assertAltText(input.altText, input.claimedMimeType);
 
   const item = await ContentItem.findByPk(input.contentItemId);
   if (!item) throw new WorkflowError('Content item not found', 404, 'NotFound');
@@ -275,6 +284,7 @@ export async function attachMedia(input: AttachInput): Promise<AttachedMedia> {
   // which has no content item. Everything below reads exactly as it did before the split.
   const ingest = await ingestFileBytes(item.brand_id, input.bytes, input.claimedMimeType);
   const { mimeType, width, height, durationMs, document } = ingest;
+  assertAltText(altText, mimeType); // the real type decides, not the one the browser claimed
   const stored = { key: ingest.storageKey, byteSize: ingest.byteSize, sha256: ingest.sha256 };
 
   const { asset, reused } = await findOrCreateLibraryAsset({

@@ -18,6 +18,7 @@ import { CampusProvider } from '../components/campus/CampusContext';
 const PortalHandoffPage = lazy(() => import('../pages/portal/PortalHandoffPage'));
 const SynapseConnectPage = lazy(() => import('../pages/portal/SynapseConnectPage'));
 const ClassCheckinPage = lazy(() => import('../pages/portal/ClassCheckinPage'));
+const JoinClassPage = lazy(() => import('../pages/portal/JoinClassPage'));
 const ClassRecapPage = lazy(() => import('../pages/portal/ClassRecapPage'));
 const ClassroomPage = lazy(() => import('../pages/portal/ClassroomPage'));
 const ShowcaseGalleryPage = lazy(() => import('../pages/portal/showcase/ShowcaseGalleryPage'));
@@ -135,6 +136,8 @@ const portalRoutes = (
     {/* Live-class check-in — PUBLIC: a student may scan the room QR before signing
         in. Records attendance if signed in, else routes them to log in. */}
     <Route path="/portal/class-checkin/:sessionId" element={<ClassCheckinPage />} />
+    {/* The same page by a link short enough to type: one code per cohort, always its next class. */}
+    <Route path="/join/:code" element={<JoinClassPage />} />
     {/* Weekly Live recap (WL1.2) — PUBLIC like check-in: the link in the recap email carries a
         personal token, and attendees from the livestream have no account. */}
     <Route path="/portal/class-recap/:sessionId" element={<ClassRecapPage />} />

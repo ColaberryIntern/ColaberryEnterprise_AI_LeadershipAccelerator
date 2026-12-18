@@ -99,6 +99,7 @@ export async function handleSetBroadcast(req: Request, res: Response, next: Next
         expectedResult: p.expectedResult ? String(p.expectedResult) : undefined,
         stopCondition: p.stopCondition ? String(p.stopCondition) : undefined,
         rescue: p.rescue ? String(p.rescue) : undefined,
+        runHere: p.runHere === false ? false : undefined,
       };
     }
     const state: BroadcastState = {

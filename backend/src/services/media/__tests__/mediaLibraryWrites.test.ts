@@ -107,10 +107,14 @@ describe('tags', () => {
 
 describe('alt text', () => {
   it('requires something a person could read, and caps it', () => {
-    expect(assertLibraryAltText('  a photo  ')).toBe('a photo');
-    expect(() => assertLibraryAltText('ab')).toThrow(/required/);
-    expect(() => assertLibraryAltText('x'.repeat(301))).toThrow(/300 characters/);
-    expect(assertLibraryAltText('x'.repeat(300))).toHaveLength(300);
+    expect(assertLibraryAltText('  a photo  ', 'image/png')).toBe('a photo');
+    expect(() => assertLibraryAltText('ab', 'image/png')).toThrow(/required/);
+    expect(assertLibraryAltText('x'.repeat(1000), 'image/png')).toHaveLength(1000);
+    expect(() => assertLibraryAltText('x'.repeat(1001), 'image/png')).toThrow(/1000 characters/);
+    for (const mime of ['video/mp4', 'application/pdf', 'text/uri-list']) {
+      expect(assertLibraryAltText('x'.repeat(300), mime)).toHaveLength(300);
+      expect(() => assertLibraryAltText('x'.repeat(301), mime)).toThrow(/300 characters/);
+    }
   });
 });
 

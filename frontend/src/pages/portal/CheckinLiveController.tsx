@@ -47,6 +47,17 @@ interface Props {
 
 type RunHistory = Record<string, SavedRun>;
 
+/** A prompt this device has seen during the class, kept so earlier prompts stay on the page. */
+interface SeenPrompt { label: string; prompt: string; pasteWhere?: string; runHere?: boolean }
+
+function loadSeen(key?: string): SeenPrompt[] {
+  if (!key) return [];
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(v) ? v.filter((p) => p && typeof p.prompt === 'string' && typeof p.label === 'string') : [];
+  } catch { return []; }
+}
+
 function loadHistory(key?: string): RunHistory {
   if (!key) return {};
   try {
@@ -116,7 +127,16 @@ const CheckinLiveController: React.FC<Props> = ({ title, meta, eyebrow, client, 
       return next;
     });
   }, [historyKey]);
-  const lastRun = Object.values(runs).filter((r) => r.turns.some((t) => t.role === 'assistant')).sort((a, b) => b.at - a.at)[0] || null;
+  // Every prompt shown this class, in order, so a phone that missed one (or wants to run it again
+  // in a new chat) still has it. Ali, 2026-12-17: on a phone each prompt is its own new chat, so
+  // they should stack on the page one after another.
+  const seenKey = historyKey ? `${historyKey}-prompts` : undefined;
+  const [seen, setSeen] = useState<SeenPrompt[]>(() => loadSeen(seenKey));
+  // A class whose prompts are run in the attendee's own Claude (runHere:false) has no result on this
+  // page to show, so an old Run it here answer must not resurface (Ali, 2026-12-17: "your result
+  // from Card 1" made no sense on the phone edition).
+  const ownClaudeClass = seen.some((p) => p.runHere === false);
+  const lastRun = ownClaudeClass ? null : Object.values(runs).filter((r) => r.turns.some((t) => t.role === 'assistant')).sort((a, b) => b.at - a.at)[0] || null;
   const [question, setQuestion] = useState('');
   const [qState, setQState] = useState<'idle' | 'sending' | 'sent'>('idle');
 
@@ -183,6 +203,22 @@ const CheckinLiveController: React.FC<Props> = ({ title, meta, eyebrow, client, 
     return () => { alive = false; window.clearInterval(id); };
   }, [client]);
 
+  const current = companion?.phase === 'prompt' ? companion.prompt : null;
+  useEffect(() => {
+    if (!current?.prompt) return;
+    setSeen((prev) => {
+      if (prev.some((p) => p.prompt === current.prompt)) return prev;
+      const next = [...prev, { label: current.label, prompt: current.prompt, pasteWhere: current.pasteWhere, runHere: current.runHere }];
+      if (seenKey) { try { localStorage.setItem(seenKey, JSON.stringify(next)); } catch { /* convenience only */ } }
+      return next;
+    });
+  }, [current?.prompt, current?.label, current?.pasteWhere, current?.runHere, seenKey]);
+  // Run it here only when the prompt allows it: a prompt that needs the attendee's own connectors
+  // (runHere false) must go to their Claude, where the connector is.
+  const runsHere = !!client.run && current?.runHere !== false;
+  const earlier = seen.filter((p) => p.prompt !== current?.prompt);
+  const [copiedEarlier, setCopiedEarlier] = useState<string | null>(null);
+
   const answerPoll = useCallback((key: string, choice: number) => {
     setCompanion((c) => (c && c.question ? { ...c, question: { ...c.question, my_choice: choice } } : c));
     client.vote(key, choice).catch(() => { /* best-effort; a locked vote simply won't be counted server-side */ });
@@ -212,7 +248,7 @@ const CheckinLiveController: React.FC<Props> = ({ title, meta, eyebrow, client, 
       {companion?.follow && <FollowCard follow={companion.follow} />}
       {/* Phones run prompts here (Run it here), so they never need the Claude app: no install help
           on a phone when Run it here is available (Ali, 2026-11-23). Computers keep it for claude.ai. */}
-      {!(client.run && isNarrow()) && <GetClaudeHelp openByDefault={!!companion?.follow?.install} />}
+      {!(client.run && isNarrow() && (!current || runsHere)) && <GetClaudeHelp openByDefault={!!companion?.follow?.install} />}
 
       {/* ── CONNECTION — only ever shown when something is actually wrong ── */}
       {link !== 'live' && (
@@ -287,21 +323,38 @@ const CheckinLiveController: React.FC<Props> = ({ title, meta, eyebrow, client, 
             <pre>{companion.prompt.prompt}</pre>
           </div>
           {/* Run on this page first: the answer appears right here, nobody leaves the class. */}
-          {client.run && (
+          {runsHere && (
             <CheckinRunHere
               key={companion.prompt.prompt}
               prompt={companion.prompt.prompt}
-              run={client.run}
+              run={client.run!}
               initial={runs[companion.prompt.prompt]?.turns}
               onChange={(t) => saveRun(companion.prompt!.prompt, companion.prompt!.label, t)}
             />
           )}
-          <button type="button" className={`cbck-btn cbck-copy-btn${client.run ? ' cbck-btn-ghost' : ''}`} onClick={() => copyPrompt(companion.prompt!.prompt)}>
+          {/* No Run it here (the slide said runHere: false): one tap opens Claude with the card typed
+              in. It copies too, so if the app opens on an empty box the attendee pastes (Ali, 2026-12-17). */}
+          {!runsHere && (
+            <>
+              <a
+                className="cbck-btn cbck-open-primary"
+                href={claudePromptUrl(companion.prompt.prompt)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => copyPrompt(companion.prompt!.prompt)}
+                data-testid="open-in-claude"
+              >
+                Open in Claude
+              </a>
+              <p className="cbck-prompt-meta">Opens Claude with this card typed in. If the box is empty, paste: the card is already copied.</p>
+            </>
+          )}
+          <button type="button" className="cbck-btn cbck-copy-btn cbck-btn-ghost" onClick={() => copyPrompt(companion.prompt!.prompt)} data-testid="prompt-copy">
             {copyState === 'copied' ? 'Copied ✓' : `Copy · paste into ${companion.prompt.pasteWhere || 'Claude Code'}`}
           </button>
           {/* Opens Claude on the web with the prompt typed in. Not on a phone when Run it here exists:
               there it would take the attendee off the class page (Ali, 2026-11-23). */}
-          {!(client.run && isNarrow()) && (
+          {runsHere && !isNarrow() && (
             <a
               className="cbfa-open"
               href={claudePromptUrl(companion.prompt.prompt)}
@@ -352,6 +405,35 @@ const CheckinLiveController: React.FC<Props> = ({ title, meta, eyebrow, client, 
           </div>
           <p className="cbck-text cbck-text-sub">Your instructor sees this on screen, so no need to interrupt.</p>
           {lastRun && <LastResult run={lastRun} openByDefault={false} />}
+        </div>
+      )}
+
+      {earlier.length > 0 && (
+        <div className="cbck-controller" data-testid="earlier-prompts">
+          <p className="cbck-ctl-label">Earlier prompts</p>
+          {earlier.map((p, k) => (
+            <details key={p.prompt} className="cbfa-help" data-testid="earlier-prompt">
+              <summary>{k + 1}. {p.label}</summary>
+              <div className="cbck-prompt-box"><pre>{p.prompt}</pre></div>
+              <a className="cbck-btn cbck-open-primary" href={claudePromptUrl(p.prompt)} target="_blank" rel="noopener noreferrer"
+                onClick={() => { navigator.clipboard?.writeText(p.prompt).catch(() => { /* still readable on screen */ }); }}
+                data-testid="earlier-open">
+                Open in Claude
+              </a>
+              <button
+                type="button"
+                className="cbck-btn cbck-btn-ghost"
+                onClick={() => {
+                  navigator.clipboard?.writeText(p.prompt).then(() => {
+                    setCopiedEarlier(p.prompt);
+                    setTimeout(() => setCopiedEarlier(null), 1600);
+                  }).catch(() => { /* still readable on screen */ });
+                }}
+              >
+                {copiedEarlier === p.prompt ? 'Copied ✓' : `Copy · paste into ${p.pasteWhere || 'Claude'}`}
+              </button>
+            </details>
+          ))}
         </div>
       )}
 

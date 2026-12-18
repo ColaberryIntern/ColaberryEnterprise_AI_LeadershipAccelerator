@@ -29,7 +29,8 @@ import { AUTONOMY_LEVELS, AUTONOMY_NAMESPACE } from '../autonomyLadder';
 import { AUTONOMY_RELEASES } from '../agentDomainReleaseLadder';
 import { GATE_SIZE_BY_RUNG } from '../builderPath';
 import { CANDIDATE_STAGES } from '../candidateStages';
-import { planForAllDomains, planForDomain } from '../agentDomainStoryTemplates';
+import { liveCapabilityIds, planForAllDomains, planForDomain } from '../agentDomainStoryTemplates';
+import { loadDomainMatrix } from '../capabilityRecord';
 import { planProvision } from '../agentDomainProvisionPlan';
 import {
   NEW_STAGE_SUFFIXES,
@@ -112,21 +113,22 @@ describe('every story id emitted before this change is still emitted', () => {
   });
 
   /**
-   * 40 across the fixture's ten, plus 57 for the two domains AF12.27 added, is 655.
+   * 40 across the fixture's ten, plus 57 for the two domains AF12.27 added, is 655. Platform's second capability makes it 662.
    *
    * The two addends are stated separately on purpose. `FIXTURE.total + 40` is the claim this file
    * exists to make, that the restructure ADDED to the ten existing boards and took nothing away.
    * `NEW_DOMAIN_STORIES` is a different claim about two boards nobody has worked on yet. Summing
    * them into one literal would let a loss on an existing board be hidden by a gain on a new one.
    */
-  it('adds exactly 40 stories to the existing ten, and 57 for the two new domains', () => {
+  it('adds exactly 47 stories to the existing ten, and 57 for the two new domains', () => {
     const total = PLANS.reduce((n, p) => n + p.stories.length, 0);
     const onFixtureDomains = PLANS
       .filter((p) => FIXTURE_DOMAINS.includes(p.domain_key))
       .reduce((n, p) => n + p.stories.length, 0);
-    expect(onFixtureDomains).toBe(FIXTURE.total + 40);
+    // +40 for the builder path, then +7 on 2026-12-15 for platform's second capability in flight.
+    expect(onFixtureDomains).toBe(FIXTURE.total + 40 + 7);
     expect(total - onFixtureDomains).toBe(NEW_DOMAIN_STORIES);
-    expect(total).toBe(655);
+    expect(total).toBe(662);
   });
 });
 
@@ -143,12 +145,13 @@ describe('every stage has a decision about its story', () => {
     expect(STAGES_WITHOUT_A_STORY).toEqual(['tool_requested']);
   });
 
-  it('three suffixes are new and all three are emitted for the live capability', () => {
+  it('three suffixes are new and all three are emitted for each live capability', () => {
     expect(NEW_STAGE_SUFFIXES).toHaveLength(3);
     for (const d of AGENT_DOMAIN_KEYS) {
       const ids = (BY_DOMAIN.get(d) ?? []).map((s) => s.story_id);
       for (const suffix of NEW_STAGE_SUFFIXES) {
-        expect(ids.filter((id) => id.endsWith(`.${suffix}`))).toHaveLength(1);
+        expect(ids.filter((id) => id.endsWith(`.${suffix}`)))
+          .toHaveLength(liveCapabilityIds(loadDomainMatrix(d)).size);
       }
     }
   });

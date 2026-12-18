@@ -87,6 +87,16 @@ export function repoLine(repos: PromptContext['repos']): string {
   return `Read the story text in my Enterprise project before doing anything. My repo${repos.length > 1 ? 's' : ''}: ${list}. Work in ${repos.length > 1 ? 'the one this story belongs to' : 'it'}: if it is not open in this window, clone it and open it first.`;
 }
 
+/**
+ * Pure: where an agent story's full text and the progress.json format live. The platform commits both to the project's repo
+ * (renderDocs: docs/stories/<story id>.md) on Sync, so the prompt points at them instead of carrying them. Null
+ * when no repo is known: a path in a repo nobody can name helps no one.
+ */
+export function storyFilesLine(storyId: string, repos: PromptContext['repos']): string | null {
+  if (!repos?.length) return null;
+  return `The full story and its acceptance criteria are in docs/stories/${storyId}.md in that repo, and .colaberry/progress.json there already has the required format. If either is missing, have me press Sync on my Enterprise project and pull; do not write them from memory.`;
+}
+
 const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Pure: the prompt a "Start a story tab" button hands Claude Code. Short on purpose; see the file header. */
@@ -95,9 +105,11 @@ export function storyPrompt(story: BoardStory, ctx: PromptContext): string {
   const where = ctx.program === 'agent'
     ? `the capability ladder for the ${ctx.projectLabel} agent domain`
     : `the proposal-readiness stories for ${ctx.projectLabel}`;
+  const filesLine = ctx.program === 'agent' && story.storyId ? storyFilesLine(story.storyId, ctx.repos) : null;
   const lines = [
     `Story ${id}: ${clip(story.title, 160)} (${where}).`,
     repoLine(ctx.repos),
+    ...(filesLine ? [filesLine] : []),
     `Done means: a commit whose message names ${id}, and .colaberry/progress.json updated, then push or Sync so Enterprise verifies it.`,
     story.isTurn ? 'Whose turn: mine. Help me finish it.' : 'This is not my turn yet; tell me what it waits on before we start.',
   ];

@@ -54,6 +54,7 @@ import { emitRoomEvent } from './roomOutboxService';
 import { ROOM_EVENTS } from './roomEvents';
 import { log, truncated } from './roomShared';
 import { BATCH_COHORT_TYPE, isBatchCohort } from '../batch/batchCohort';
+import { isPrivateCohort } from '../privateCohort/privateCohort';
 
 /**
  * The batch definition is re-exported, not re-declared.
@@ -124,7 +125,7 @@ export function sessionRoomPrivacy(session: { title?: string | null; session_dat
  * for an existing cohort to backfill.
  */
 export async function ensureRoomForCohort(cohort: BatchRoomCohort): Promise<CommunityRoom | null> {
-  if (!isBatchCohort(cohort)) return null;
+  if (!isBatchCohort(cohort) && !isPrivateCohort(cohort)) return null;
 
   const slug = cohortRoomSlug(cohort.id);
   const [room, created] = await CommunityRoom.findOrCreate({
@@ -136,7 +137,7 @@ export async function ensureRoomForCohort(cohort: BatchRoomCohort): Promise<Comm
       room_type: 'persistent',
       privacy: 'cohort',
       status: 'active',
-      topic: truncated(`Private to the ${cohort.name} batch and staff.`, 255),
+      topic: truncated(`Private to the ${cohort.name} ${isPrivateCohort(cohort) ? 'team' : 'batch'} and staff.`, 255),
       linked_cohort_id: cohort.id,
       is_system: true,
       created_by: 'system',

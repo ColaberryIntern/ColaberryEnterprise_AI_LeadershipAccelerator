@@ -26,6 +26,8 @@ import type { Sequelize } from 'sequelize';
  *      connection (it has its own BEGIN and COMMIT); ensurePlacementSchema(); ensureAdmissionsOpsIdentitySchema();
  *      ensureToolRequestMessageSchema() (ADDED under D8's rule: the queue's reply and request reads use
  *      agent_domain_tool_request_messages, which no loaded model creates; CI run 2 recorded 42P01);
+ *      ensureToolRequestBuildEventSchema() (ADDED under D8's rule: the request list reads whether an approved request was
+ *      handed over from agent_domain_tool_request_build_events; CI 49626997749 recorded 42P01);
  *      ensureGovProposalDocumentGapsSchema(); ensureGovOpportunityDismissalSchema() (ADDED under D8's rule after main's
  *      vetted bids: the gov queue reads gov_opportunity_dismissals, which no loaded model creates; CI recorded 42P01);
  *      ensureGovSourceBundleSchema() (the same, for gov_source_bundles; every other table on that path was checked);
@@ -69,7 +71,7 @@ export const REQUIRED: Record<string, string[]> = {
   board_sessions: ['id', 'email'], board_signin_codes: ['id', 'email'], community_members: ['enrollment_id', 'display_name'],
   delivery_project_members: ['platform_identity_id', 'status'], agent_domain_projects: ['domain_key'], agent_domain_build_authorizations: [],
   project_lifecycle_states: [], ai_agents: [], student_task_lists: [], student_tasks: ['story_id', 'verified_at'],
-  agent_domain_change_requests: [], agent_domain_tool_request_messages: ['change_request_id', 'author_identity', 'posted_at'],
+  agent_domain_change_requests: [], agent_domain_tool_request_messages: ['change_request_id', 'author_identity', 'posted_at'], agent_domain_tool_request_build_events: ['change_request_id', 'event'],
   runtime_mentor_turns: ['enrollment_id', 'mode', 'question'], runtime_portfolio_artifacts: ['enrollment_id', 'kind', 'title'], tenants: [], organizations: [], delivery_engagements: [], gov_qualifications: ['delivery_project_id', 'canonical_opportunity_id'], gov_ai_vettings: [],
   contract_tracks: [], projects: [], gov_proposal_document_gaps: ['need', 'need_key', 'resolution_payload', 'delivery_project_id', 'resolved_at'], gov_proposal_documents: ['id', 'delivery_project_id'],
   gov_proposal_document_versions: ['document_id', 'author_kind', 'created_at'], gov_proposal_gate_reviews: [], cohort_memberships: [], cohorts: [],
@@ -236,8 +238,11 @@ async function runSetupSteps(sequelize: Sequelize, step: (name: string) => void)
   const { ensureAdmissionsOpsIdentitySchema } = await import('../../ensureAdmissionsOpsIdentitySchema');
   await ensureAdmissionsOpsIdentitySchema();
   step('ensureToolRequestMessageSchema');
+  step('ensureToolRequestBuildEventSchema');
   const { ensureToolRequestMessageSchema } = await import('../../ensureToolRequestMessageSchema');
+  const { ensureToolRequestBuildEventSchema } = await import('../../ensureToolRequestBuildEventSchema');
   await ensureToolRequestMessageSchema();
+  await ensureToolRequestBuildEventSchema();
   step('ensureGovProposalDocumentGapsSchema');
   const { ensureGovProposalDocumentGapsSchema } = await import('../../ensureGovProposalDocumentGapsSchema');
   await ensureGovProposalDocumentGapsSchema();

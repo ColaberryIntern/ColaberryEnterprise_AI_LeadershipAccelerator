@@ -31,6 +31,8 @@ const mockRecordAttendance = jest.fn();
 jest.mock('../liveSessionAttendanceService', () => ({
   recordAttendanceRow: (...a: unknown[]) => mockRecordAttendance(...a),
 }));
+const mockProvision = jest.fn();
+jest.mock('../privateCohort/checkinAccounts', () => ({ provisionOnCheckin: (...a: unknown[]) => mockProvision(...a) }));
 const mockMyAnswer = jest.fn();
 jest.mock('../weeklyLive/survey/surveyStore', () => ({ myAnswer: (...a: unknown[]) => mockMyAnswer(...a) }));
 jest.mock('../sessionPresenceService', () => ({
@@ -233,6 +235,27 @@ describe('joinAsGuest via the class check-in', () => {
     const r = await joinAsGuest(S1, 'Ana R', 'ana@x.com', { via: 'checkin', now: DURING });
     expect(r.matched).toBe(true);
     expect(mockRecordAttendance).toHaveBeenCalledWith('e1', expect.objectContaining({ id: S1, session_date: '2026-11-24' }), DURING);
+  });
+
+  it('makes the account before the guest row, so attendance lands on it, and says an email is coming', async () => {
+    const order: string[] = [];
+    mockFindByPk.mockResolvedValue(classSession());
+    mockProvision.mockImplementationOnce(async () => { order.push('account'); return true; });
+    store.upsertGuest.mockImplementationOnce(async () => { order.push('guest'); return { id: 'g1', name: 'Ana R', enrollment_id: 'e1' }; });
+    const r = await joinAsGuest(S1, 'Ana R', 'ana@x.com', { via: 'checkin', now: DURING });
+    expect(order).toEqual(['account', 'guest']);
+    expect(r.account_email).toBe(true);
+    expect(mockRecordAttendance).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing about an email for a class that does not make accounts, or after it has ended', async () => {
+    mockFindByPk.mockResolvedValue(classSession());
+    mockProvision.mockResolvedValue(false);
+    store.upsertGuest.mockResolvedValue({ id: 'g1', name: 'Ana R', enrollment_id: null });
+    expect(await joinAsGuest(S1, 'Ana R', 'ana@x.com', { via: 'checkin', now: DURING })).not.toHaveProperty('account_email');
+    mockProvision.mockClear();
+    await expect(joinAsGuest(S1, 'Ana', 'ana@x.com', { via: 'checkin', now: AFTER })).rejects.toMatchObject({ status: 410 });
+    expect(mockProvision).not.toHaveBeenCalled();
   });
 
   it('a non-matching email is a guest of the session and touches no attendance row', async () => {

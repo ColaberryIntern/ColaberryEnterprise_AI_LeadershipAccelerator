@@ -17,6 +17,7 @@ import { useDeepDiveHost } from './useDeepDiveHost';
 import { useBlogReadGate } from './useBlogReadGate';
 import { useDwellGate, isDwellGatedCard } from './useDwellGate';
 import { useWatchVerdict, isWatchBlocked, watchGateLabel } from './useWatchVerdict';
+import { useWatchBeatOwner } from './watchOwnership';
 import { useAutoCollectOnWatchMet } from './useAutoCollectOnWatchMet';
 import VideoWinCelebration, { type NextLesson } from './VideoWinCelebration';
 
@@ -171,7 +172,12 @@ const CardDetailBody: React.FC<Props> = ({ card, preview, onComplete, onEnterWor
   // unlock threshold rather than measured. Preview is still excluded: admin
   // previews must never write progress.
   const reportBeats = !preview;
-  const handleWatchBeat = reportBeats
+  // PF2.1: the key this surface SAVES against, which is deliberately not `watchKey`. `watchKey`
+  // goes null once the card is done, because the gate UI has nothing left to unlock; beats keep
+  // going (see the paragraph above), so ownership has to keep being claimed after completion or
+  // the tile underneath would take the key back mid-playback.
+  const beatKey = preview ? null : (ambientMedia ? `${ambientMedia.kind}:${ambientMedia.id}` : (isVideo && source ? card.id : null));
+  const saveWatchBeat = reportBeats
     ? (beat: WatchBeatPayload, meta?: WatchBeatMeta) => {
         const exiting = !!meta?.exiting;   // C119: leaving the page, so the beat goes out as keepalive
         const req = ambientMedia
@@ -188,6 +194,10 @@ const CardDetailBody: React.FC<Props> = ({ card, preview, onComplete, onEnterWor
         return req.then(setWatch);
       }
     : undefined;
+  // The drawer claims the card's watch key for as long as it is open: it is the surface the
+  // student deliberately opened, so it outranks a tile preview playing behind it. Closing it hands
+  // the key back to that tile rather than leaving it unowned.
+  const handleWatchBeat = useWatchBeatOwner('drawer', beatKey, true, saveWatchBeat);
   const completeSafely = onComplete
     ? async () => {
         setGateMsg(null);

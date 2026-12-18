@@ -74,7 +74,7 @@ function decisionHtml(d: DecisionLike, who: string): string | null {
 function ownerHtml(owner: string, dueOn: string, requester: string): string {
   const who = esc(owner);
   return `<p><strong>Owner: ${who}</strong>, due ${esc(dayLabel(dueOn))}. ${who} does this change from the Tab Board and posts progress here.`
-    + `${requester ? ` ${esc(requester)} follows this ticket and will see each update.` : ''}</p>`;
+    + `${requester ? ` ${esc(requester)}, who asked for it, stays on this ticket and will see each update.` : ''}</p>`;
 }
 
 /**

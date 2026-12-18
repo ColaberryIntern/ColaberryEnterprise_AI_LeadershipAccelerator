@@ -18,6 +18,8 @@ export interface ParticipantPayload {
   // attachCommunityStaffContext middleware (community_members.role === 'staff'),
   // so downstream handlers can read "is this participant staff" synchronously.
   isStaff?: boolean;
+  // Same middleware: the viewer's cohort is private (services/privateCohort).
+  privateCohort?: boolean;
 }
 
 // Safe (non-mutating) HTTP methods — the only ones a read-only viewer may use.

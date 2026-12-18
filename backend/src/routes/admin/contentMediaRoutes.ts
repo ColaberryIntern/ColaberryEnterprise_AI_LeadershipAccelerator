@@ -5,7 +5,7 @@ import { requireAdmin } from '../../middlewares/authMiddleware';
 import { adminTenantScope, scopeAllows } from '../../modules/tenancy/adminScopeBridge';
 import { WorkflowError } from '../../services/content/contentWorkflowService';
 import { MediaStoreError, MAX_VIDEO_BYTES } from '../../services/media/mediaStore';
-import { attachMedia, detachMedia, listItemMedia } from '../../services/media/mediaAssetService';
+import { attachMedia, detachMedia, IMAGE_ALT_TEXT_MAX, listItemMedia } from '../../services/media/mediaAssetService';
 
 /**
  * Attach media to a content item (ESC-003, Option A).
@@ -46,7 +46,7 @@ function uploadSingle(field: string) {
 }
 
 const AttachBody = z.object({
-  alt_text: z.string().trim().min(3).max(300),
+  alt_text: z.string().trim().min(3).max(IMAGE_ALT_TEXT_MAX), // the service applies the lower limit for PDFs and videos
 }).strict();
 
 function fail(res: Response, err: unknown, event: string): void {
