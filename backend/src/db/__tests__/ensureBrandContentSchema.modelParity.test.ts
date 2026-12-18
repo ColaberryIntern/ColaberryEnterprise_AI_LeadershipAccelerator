@@ -105,6 +105,8 @@ function fakeDb() {
       }
       return [found.map((indexname) => ({ indexname })), null];
     }
+    // The one DO block (BE7.6) replaces brand_ai_usage_kind_check; its content is pinned by the tests below.
+    if (sql.startsWith('DO $$') && sql.includes('brand_ai_usage_kind_check')) return [[], null];
     throw new Error(`unexpected SQL: ${sql.slice(0, 40)}`);
   };
   return { query, tables, indexes, calls };
