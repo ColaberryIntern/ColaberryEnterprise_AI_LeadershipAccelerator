@@ -41,6 +41,13 @@ export const SLOT_STATES = [
 
 const stateList = SLOT_STATES.map((s) => `'${s}'`).join(',');
 
+/**
+ * What brand_ai_usage.kind may hold. aiUsage.ts derives UsageKind from this list, so the code and the table cannot
+ * drift apart: 'talent_review' (BE7.6) was added to the code first and the table refused it (attempt-4 grade).
+ */
+export const BRAND_AI_USAGE_KINDS = ['draft', 'transcribe', 'talent_review'] as const;
+const usageKindList = BRAND_AI_USAGE_KINDS.map((k) => `'${k}'`).join(', ');
+
 export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS brand_content_programs (
      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -97,12 +104,20 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
      brand_id UUID NOT NULL REFERENCES brands(id),
      usage_date DATE NOT NULL,
-     kind VARCHAR(16) NOT NULL CHECK (kind IN ('draft', 'transcribe')),
+     kind VARCHAR(16) NOT NULL CONSTRAINT brand_ai_usage_kind_check CHECK (kind IN (${usageKindList})),
      cost_usd NUMERIC(10,4) NOT NULL DEFAULT 0,
      calls INTEGER NOT NULL DEFAULT 0,
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_ai_usage_brand_date_kind ON brand_ai_usage (brand_id, usage_date, kind)`,
+  // A table made before a kind was added keeps its old CHECK (CREATE IF NOT EXISTS leaves it alone), so the CHECK is
+  // replaced with the current list. One DO block: the drop and the add are one statement, so the table is never left
+  // without the check, and a re-run ends in the same state. Production's constraint is named brand_ai_usage_kind_check
+  // (read 2026-12-18), the name Postgres gives an inline CHECK on kind and the name the CREATE above now gives it.
+  `DO $$ BEGIN
+     ALTER TABLE brand_ai_usage DROP CONSTRAINT IF EXISTS brand_ai_usage_kind_check;
+     ALTER TABLE brand_ai_usage ADD CONSTRAINT brand_ai_usage_kind_check CHECK (kind IN (${usageKindList}));
+   END $$`,
   // BE4.1 (BCE-21): one-click email decisions. Only the sha256 of a token is stored; the token itself is in the email.
   // Bound to one slot, one post revision and one action, for one approver, until expires_at; used_at makes it single-use.
   `CREATE TABLE IF NOT EXISTS brand_content_action_tokens (

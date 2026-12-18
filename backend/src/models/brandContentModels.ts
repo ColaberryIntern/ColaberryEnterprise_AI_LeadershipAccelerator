@@ -1,4 +1,5 @@
 import { DataTypes, Model } from 'sequelize';
+import type { BRAND_AI_USAGE_KINDS } from '../db/ensureBrandContentSchema';
 import { sequelize } from '../config/database';
 
 /**
@@ -122,7 +123,8 @@ export class BrandAiUsage extends Model {
   declare id: string;
   declare brand_id: string;
   declare usage_date: string;
-  declare kind: 'draft' | 'transcribe' | 'talent_review';
+  /** The table's CHECK is built from the same list (ensureBrandContentSchema.ts). */
+  declare kind: (typeof BRAND_AI_USAGE_KINDS)[number];
   declare cost_usd: string;
   declare calls: number;
   declare updated_at: Date;

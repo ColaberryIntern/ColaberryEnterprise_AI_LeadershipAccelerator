@@ -91,6 +91,25 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     }
   });
 
+  it('BE7.6: an old table with the two-kind CHECK accepts talent_review after the schema runs, and a re-run changes nothing', async () => {
+    // Production's table was made before 'talent_review' existed (constraint read 2026-12-18): recreate that state.
+    await sequelize.query('ALTER TABLE brand_ai_usage DROP CONSTRAINT IF EXISTS brand_ai_usage_kind_check');
+    await sequelize.query("ALTER TABLE brand_ai_usage ADD CONSTRAINT brand_ai_usage_kind_check CHECK (kind IN ('draft', 'transcribe'))");
+    const [[brand]] = (await sequelize.query("SELECT id FROM brands WHERE slug = 'bystander-brand'")) as [Array<{ id: string }>, unknown];
+    const insert = (kind: string) => sequelize.query(
+      "INSERT INTO brand_ai_usage (brand_id, usage_date, kind, cost_usd, calls) VALUES (:brandId, '2026-12-18', :kind, 0.0001, 1) ON CONFLICT (brand_id, usage_date, kind) DO UPDATE SET calls = brand_ai_usage.calls + 1",
+      { replacements: { brandId: brand.id, kind } },
+    );
+    await expect(insert('talent_review')).rejects.toThrow(/brand_ai_usage_kind_check/);
+    expect(await ensureBrandContentSchema()).toEqual({ ok: true, missing: [], missingIndexes: [] });
+    expect(await ensureBrandContentSchema()).toEqual({ ok: true, missing: [], missingIndexes: [] });
+    await insert('talent_review');
+    await insert('draft');
+    await expect(insert('something_else')).rejects.toThrow(/brand_ai_usage_kind_check/);
+    expect(await count("SELECT count(*) AS n FROM pg_constraint WHERE conname = 'brand_ai_usage_kind_check'", {})).toBe(1);
+    await sequelize.query('DELETE FROM brand_ai_usage WHERE brand_id = :brandId', { replacements: { brandId: brand.id } });
+  });
+
   it('--dry writes nothing', async () => {
     const report = await runBrandContentSeed(repo, 'dry');
     expect(report.brand.action).toBe('would_create');

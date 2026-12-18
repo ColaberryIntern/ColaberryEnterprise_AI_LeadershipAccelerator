@@ -16,8 +16,10 @@
 import { BrandAiUsage } from '../../models/brandContentModels';
 import { sequelize } from '../../config/database';
 import { centralDateKey } from '../centralDate';
+import type { BRAND_AI_USAGE_KINDS } from '../../db/ensureBrandContentSchema';
 
-export type UsageKind = 'draft' | 'transcribe' | 'talent_review';
+/** The table's CHECK is built from the same list (ensureBrandContentSchema.ts). */
+export type UsageKind = (typeof BRAND_AI_USAGE_KINDS)[number];
 
 /** whisper-1 list price, USD per audio minute. Used to estimate a transcription's cost. */
 export const TRANSCRIBE_USD_PER_MINUTE = 0.006;
