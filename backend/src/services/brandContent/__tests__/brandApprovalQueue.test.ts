@@ -246,6 +246,22 @@ describe('BE2.1 approve', () => {
     expect((await approveSlot(brandId, s, await rev(p), ALI, NOW)).slot.state).toBe('scheduled');
   });
 
+  it('BE7.7: a post that failed to post is moved to a new time from the queue, re-approved, and queued once at that time', async () => {
+    const p = await post();
+    const s = await slot(MON_AM, p);
+    await approveSlot(brandId, s, await rev(p), ALI, NOW);
+    // The worker gave up near its time (dead-lettered) and BrandMissedSlot closed the slot.
+    await models.PublishingJob.update({ state: 'dead_lettered', dead_letter_reason: 'retry window closed: upstream' }, { where: { content_item_id: p } });
+    await (await item(p)).update({ status: 'publish_failed' });
+    await (await models.ContentPlanSlot.findByPk(s))!.update({ state: 'missed', reason: 'Approved, but posting failed and it stopped trying.' });
+    const to = new Date('2026-12-15T13:45:00Z');
+    const moved = await rescheduleSlot(brandId, s, await rev(p), to, ALI, NOW);
+    expect(moved.state).toBe('drafted');
+    expect((await item(p)).human_approved).toBe(false); // the new time needs a person's approval again
+    expect((await approveSlot(brandId, s, await rev(p), ALI, NOW)).slot.state).toBe('scheduled');
+    expect((await live(p)).map((j) => new Date(j.publish_at).toISOString())).toEqual([to.toISOString()]);
+  });
+
   it('BE4.3: a missed slot with no post reopens as open when moved', async () => {
     const s = await slot(MON_AM, null);
     await (await models.ContentPlanSlot.findByPk(s))!.update({ state: 'missed', reason: 'No post 30 minutes before its time.' });
