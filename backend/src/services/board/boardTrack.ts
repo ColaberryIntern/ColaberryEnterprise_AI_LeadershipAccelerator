@@ -49,8 +49,12 @@ export function turnFor(status: string, decisions: DecisionLike[], buildEvents: 
   return 'nobody';
 }
 
+const centralDay = (iso: string): string => new Date(iso).toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', year: 'numeric' });
+
 /** Pure: the sentence for a CHANGE request (tool requests use the platform's describeWhereItStands). */
-export function changeSentence(status: string, declinedReason: string | null): string {
+export function changeSentence(status: string, declinedReason: string | null, buildEvents: BuildEventLike[] = []): string {
+  const handed = status === 'approved' ? buildEvents.find((e) => e.event === 'handed_over') : undefined;
+  if (handed) return `Done. Closed ${centralDay(handed.occurred_at)}${handed.note ? `: ${handed.note}` : '.'}`;
   if (status === 'approved') return 'Approved. The change is Ali\'s team\'s to make.';
   if (status === 'declined') return declinedReason ? `Declined: ${declinedReason}` : 'Declined.';
   if (status === 'withdrawn') return 'Withdrawn by the requester.';
@@ -101,13 +105,13 @@ export async function trackAgentRequest(row: RowLike, opts: { withMessages: bool
   const { describeWhereItStands, listMessages } = await import('../agentDomain/toolRequestConversationService');
   const recorded = isTool ? await loadDecisions(row.id) : [];
   let views: Awaited<ReturnType<typeof import('../agentDomain/toolRequestBuildProgressService').listBuildEvents>> = [];
-  if (isTool && row.status === 'approved') {
+  if (row.status === 'approved') { // both kinds: a change request is closed the same way (requestClose.ts)
     const { listBuildEvents } = await import('../agentDomain/toolRequestBuildProgressService');
     views = await listBuildEvents(row.id);
   }
   const decisions: DecisionLike[] = recorded.map((d) => ({ verb: d.verb, reason: d.reason, missing_field: d.missing_field, assigned_tool_name: d.assigned_tool_name, decided_at: d.decided_at }));
   const buildEvents: BuildEventLike[] = views.map((e) => ({ event: String(e.event), occurred_at: e.occurred_at, note: e.note }));
-  const whereItStands = isTool ? describeWhereItStands(row.status, recorded, views) : changeSentence(row.status, row.declined_reason);
+  const whereItStands = isTool ? describeWhereItStands(row.status, recorded, views) : changeSentence(row.status, row.declined_reason, buildEvents);
   const messages = opts.withMessages
     ? (await listMessages(row.id)).map((m) => ({ author: m.author_identity, body: m.body, at: m.posted_at }))
     : [];

@@ -5,6 +5,7 @@ import { getPodcastMuted, setPodcastMuted } from '../../utils/podcastMutePrefere
 import { creditForTick } from './watchCredit';
 import { retryDelayMs } from './watchRetry';
 import { resumeTargetS, withStartAt } from './watchResume';
+import { pageHidden, creditableTick, useSilentPreview } from './watchSuppression';
 
 /**
  * VideoEmbed — plays a lesson video in-app from any supported link (YouTube,
@@ -22,6 +23,12 @@ import { resumeTargetS, withStartAt } from './watchResume';
  * and Vimeo (`timeupdate` postMessage) player channels for iframes; a
  * visibility-gated dwell timer for providers with no signal (Loom/Wistia).
  * When `onWatchBeat` is absent (admin previews) nothing is tracked.
+ *
+ * Two things never earn credit, whatever the provider (PF2.2, 16 Dec 2026). A HIDDEN TAB
+ * earns nothing — M0, answered by Ali on 15 Dec 2026 — where before only the dwell path
+ * checked, so a backgrounded YouTube tab passed a gate a backgrounded Loom tab did not. And
+ * a MUTED SCROLL-BY PREVIEW (`mutedPreview`) saves nothing at all until the learner unmutes
+ * it; a cross-origin iframe reports no unmute, so for those the whole mount stays silent.
  *
  * Exits (C119, 2026-11-10): closing the tab or app, switching away, or locking
  * the phone sends what is buffered right away, with `{ exiting: true }`, so
@@ -43,9 +50,6 @@ export interface WatchBeatPayload {
 export interface WatchBeatMeta {
   exiting: true;
 }
-
-/** True when the page is hidden (tab closed or switched, app backgrounded, phone locked). */
-const pageHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
 interface Props {
   source: VideoSource | null;
@@ -73,6 +77,10 @@ interface Props {
    *  resume is wanted at all (see watchResume.ts) when the player reports no
    *  duration of its own, which is every cross-origin iframe. */
   resumeDurationS?: number | null;
+  /** PF2.2: this player is a MUTED SCROLL-BY PREVIEW the learner never started — the tile began
+   *  playing because the card came into the viewport. Nothing is saved while that holds. The
+   *  caller decides; see watchSuppression.ts for why the player cannot work it out itself. */
+  mutedPreview?: boolean;
 }
 
 const PlayIcon = () => (
@@ -86,18 +94,22 @@ const MAX_REBUFFERED_S = 600;
 
 const addParam = (u: string, p: string) => u + (u.includes('?') ? '&' : '?') + p;
 
-const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, autoplay, onWatchBeat, fallbackDurationS, resumeAtS, resumeDurationS }) => {
+const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, autoplay, onWatchBeat, fallbackDurationS, resumeAtS, resumeDurationS, mutedPreview }) => {
   const [playing, setPlaying] = useState(!!autoplay);
+  const { silent: silentPreview, endIfUnmuted } = useSilentPreview(mutedPreview);
 
   // --- watch accumulation (refs so handlers/effects never go stale) ---
   const bufRef = useRef({ delta: 0, position: 0, duration: 0 });
   const lastPosRef = useRef<number | null>(null);
   // When the previous playhead sample arrived, so a gap can be measured against the clock.
   const lastTickAtRef = useRef<number | null>(null);
+  // PF2.2: ONE chokepoint for "may this mount save at all" — a suppressed preview is made
+  // indistinguishable from a caller that passed no `onWatchBeat`. See watchSuppression.ts.
+  const beatsOn = !!onWatchBeat && !silentPreview;
   const beatRef = useRef<Props['onWatchBeat']>(onWatchBeat);
-  beatRef.current = onWatchBeat;
+  beatRef.current = beatsOn ? onWatchBeat : undefined;
   // Whether tracking is on at all. Stable across the parent's re-renders, unlike the callback.
-  const hasBeat = !!onWatchBeat;
+  const hasBeat = beatsOn;
   const fallbackRef = useRef<number>(0);
   fallbackRef.current = Math.max(0, Number(fallbackDurationS) || 0);
 
@@ -219,9 +231,12 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
     const nowMs = Date.now();
     lastPosRef.current = pos;
     lastTickAtRef.current = nowMs;
-    if (last != null && isPlaying) {
+    // M0 (a hidden tab) and PF2.2 (a muted preview) are the same verdict: not credited. The
+    // playhead and duration below still advance either way. See watchSuppression.ts.
+    const creditable = creditableTick(isPlaying, beatsOn);
+    if (last != null && creditable) {
       // Credit the playhead advance, capped by the wall-clock time that really
-      // passed — so a throttled background tab still earns its minutes and a
+      // passed — so a visible but throttled tab still earns its minutes and a
       // scrub still earns nothing. See watchCredit.ts.
       bufRef.current.delta += creditForTick(pos - last, lastAt == null ? 0 : (nowMs - lastAt) / 1000);
     }
@@ -246,7 +261,7 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
   const provider = source?.provider;
   const kind = source?.kind;
   useEffect(() => {
-    if (!playing || kind !== 'iframe' || !onWatchBeat) return undefined;
+    if (!playing || kind !== 'iframe' || !beatsOn) return undefined;
 
     if (provider === 'youtube' || provider === 'vimeo') {
       const yt = provider === 'youtube';
@@ -327,11 +342,25 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
   // C119: leaving the page sends the buffered watch time now, as an exit beat. `pagehide` covers a closed tab,
   // `visibilitychange` to hidden covers a backgrounded app or locked phone (where pagehide may never fire). When both
   // fire, the second finds an empty buffer and sends nothing.
-  const tracking = playing && !!onWatchBeat;
+  // Suppression ENDING forgets the last sample too, and this is the path the visibility handler
+  // below cannot reach: while suppressed, it is never attached. See watchSuppression.ts.
+  useEffect(() => {
+    if (!beatsOn) return;
+    lastPosRef.current = null;
+    lastTickAtRef.current = null;
+  }, [beatsOn]);
+
+  const tracking = playing && beatsOn;
   useEffect(() => {
     if (!tracking) return undefined;
     const exit = () => flushRef.current(lastProviderRef.current, true);
-    const onVisibility = () => { if (pageHidden()) exit(); };
+    // Coming BACK forgets the last sample, which is what makes M0 hold when a provider stops
+    // sampling while hidden — gating the credit is not enough on its own. See watchSuppression.ts.
+    const onVisibility = () => {
+      if (pageHidden()) { exit(); return; }
+      lastPosRef.current = null;
+      lastTickAtRef.current = null;
+    };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', exit);
     return () => {
@@ -398,7 +427,11 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
               // drawer-open / per scroll-triggered preview, so a stale useState here
               // would silently re-mute an episode the student already unmuted.
               muted={getPodcastMuted()}
-              onVolumeChange={(e) => setPodcastMuted(e.currentTarget.muted)}
+              // PF2.2: this branch keys its OWN mute off a stored preference, so it can be
+              // unmuted from the very first frame while the caller still calls it a preview.
+              // It therefore needs the same escape the video branch has, or an audio-only source
+              // marked as a preview could never earn anything for the life of the mount.
+              onVolumeChange={(e) => { setPodcastMuted(e.currentTarget.muted); endIfUnmuted(e.currentTarget.muted); }}
               onTimeUpdate={mediaTimeUpdate('audio')}
               onPause={() => flushRef.current('audio')}
               onEnded={mediaEnded('audio')}
@@ -417,6 +450,10 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
           autoPlay
           muted={autoplay}
           playsInline
+          // PF2.2: unmuting ends the preview suppression, and saving starts from here. The muted
+          // attribute above is deliberately left alone — what the preview looks like and whether
+          // it autoplays are out of this ticket's scope.
+          onVolumeChange={(e) => endIfUnmuted(e.currentTarget.muted)}
           onLoadedMetadata={(e) => applyResume(e.currentTarget)}
           onTimeUpdate={mediaTimeUpdate('file')}
           onPause={() => flushRef.current('file')}

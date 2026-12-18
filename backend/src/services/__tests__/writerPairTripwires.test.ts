@@ -186,6 +186,8 @@ const PAID_FILES: Record<string, string> = {
     + 'are DERIVED from the domain key rather than written as literals, so the pinned '
     + 'AGENT_IDENTITY_EMAILS list cannot name them; the staff_email and staff_role exclusion '
     + 'terms are what keep them out of the T207 backfill.',
+  'services/privateCohort/checkinAccounts.ts':
+    'A WRITER. A cohort that opts in gives each person who checks in to its class an account. The organization funds the seat: paid is written at birth, with amount_paid 0, so it is never counted as money received. Nothing is moved off explorer: a new row is born standard.',
   'services/reese/reeseIdentitySeed.ts': 'AGENT IDENTITY, not a person. The row reeseWelcomeService refuses to greet.',
   'services/mayaIdentitySeed.ts':
     'AGENT IDENTITY, not a person (2026-10-27). Same posture and the identical '
@@ -266,6 +268,8 @@ const OFF_EXPLORER_FILES: Record<string, string> = {
   'services/agentBlueprint/agentIdentitySeed.ts': 'AGENT IDENTITY, not a person.',
   'services/agentBlueprint/ticketCreatorIdentitySeed.ts': 'AGENT IDENTITY, not a person.',
   'services/curriculum/daraIdentitySeed.ts': 'AGENT IDENTITY, not a person.',
+  'services/privateCohort/checkinAccounts.ts':
+    'BORN standard, never moved off explorer. A check-in account for an organization-funded private cohort; an existing explorer row for the same email is left exactly as it is.',
   'services/reese/reeseIdentitySeed.ts': 'AGENT IDENTITY, not a person.',
   'services/mayaIdentitySeed.ts':
     'AGENT IDENTITY, not a person (2026-10-27). Writes enrollment_type standard at CREATE, '

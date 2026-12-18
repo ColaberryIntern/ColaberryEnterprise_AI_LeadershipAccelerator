@@ -70,7 +70,7 @@ describe('the report covers every domain, with figures read from the data', () =
     expect(r.totals.legacy_rows_total).toBe(246);
   });
 
-  it('reports 558 stories and 130 releases, which is the corrected composition', () => {
+  it('reports 662 stories and 156 releases, which is the corrected composition', () => {
     // 503 + the ten Command Centers, one per domain = 513. Then Phase 2 projected the 964
     // `release_behaviour[]` entries into per-rung stories = 1,477, and gave each project the ten
     // rungs on top of its three kept originals = 130 releases.
@@ -90,7 +90,8 @@ describe('the report covers every domain, with figures read from the data', () =
     //
     // The release count does NOT move, again, and for the same reason it did not move on 13 Nov:
     // the ten rungs still exist as rungs. A gate story is one row ON a rung, not a new rung.
-    expect(r.totals.stories).toBe(655);
+    // 655 -> 662 on 2026-12-15: platform opened a second capability, seven path stories.
+    expect(r.totals.stories).toBe(662);
     expect(r.totals.releases).toBe(156);
     expect(r.rows.reduce((n, x) => n + x.implementation_stories, 0)).toBe(475);
   });

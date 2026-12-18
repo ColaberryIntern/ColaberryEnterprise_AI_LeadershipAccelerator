@@ -31,6 +31,8 @@ jest.mock('../../services/board/boardReplies', () => ({ loadLastMessages: (...a:
 jest.mock('../../services/board/boardTrack', () => ({ trackAgentRequest: (...a: unknown[]) => mockTrack(...a) }));
 const mockResubmit = jest.fn();
 jest.mock('../../services/board/requestResubmit', () => ({ resubmitRequest: (...a: unknown[]) => mockResubmit(...a) }));
+const mockClose = jest.fn();
+jest.mock('../../services/board/requestClose', () => ({ closeRequest: (...a: unknown[]) => mockClose(...a) }));
 jest.mock('../../controllers/toolRequestDraftController', () => ({ handleDraftToolRequest: fakeHandler('draft') }));
 jest.mock('../../controllers/toolRequestConversationController', () => ({
   handleListToolRequestMessages: fakeHandler('messages'), handlePostToolRequestMessage: fakeHandler('post_message') }));
@@ -75,7 +77,7 @@ describe('GET /api/board/builder: my domains, stories with one turn and a prompt
   it('IC1.4 + IC1.5: the prompt names my repo, and the L0 getting-ready steps of a capability come back as one row', async () => {
     mockOwnerIds.mockResolvedValue(['om1']);
     mockDomains.mockResolvedValue([{ domain_key: 'executive', student_project_id: 'sp1', stage: 'building' }]);
-    mockRepos.mockResolvedValue([{ name: 'bea/agent', url: 'https://github.com/bea/agent.git' }]);
+    mockProjectRepos.mockResolvedValue(new Map([['sp1', { name: 'bea/agent', url: 'https://github.com/bea/agent.git' }]]));
     const C = 'executive.CAP.daily_executive_briefing.';
     const r0 = (id: string, n: number) => ({ id: 't' + n, project_id: 'sp1', story_id: C + id, title: 'Daily executive briefing · 0.' + n, status: 'not_started', position: n, verified_at: null, blocked_by: null, due_on: null, release_key: null });
     mockStories.mockResolvedValue(new Map([['sp1', toStories([r0('L0-CHOOSE', 1), r0('L0-SCOPE-SHEET', 2), r0('L0-ASK-FOR-A-SCREEN', 3), r0('L1-BY-HAND', 4)])]]));
@@ -85,9 +87,8 @@ describe('GET /api/board/builder: my domains, stories with one turn and a prompt
     const st = r.body.domains[0].stories;
     expect(st.map((s: { title: string }) => s.title)).toEqual(['Get ready: Daily executive briefing (0 of 3 done)', 'Daily executive briefing · 0.4']);
     expect(st[0].prompt).toContain('My repo: https://github.com/bea/agent.git');
-    expect(mockRepos).toHaveBeenCalledWith('builder@x.com');
     // The repo read failing costs only the repo line, never the list.
-    mockRepos.mockRejectedValueOnce(new TypeError('db down'));
+    mockProjectRepos.mockRejectedValueOnce(new TypeError('db down'));
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const again = await request(app).get('/api/board/builder').set(as(BUILDER));
     expect(again.status).toBe(200);
@@ -106,6 +107,9 @@ describe('GET /api/board/builder: my domains, stories with one turn and a prompt
     expect(none.status).toBe(200);
     expect(mockProjectRepos).toHaveBeenCalledWith(['sp1']);
     expect(none.body.domains[0].repo).toBeNull();
+    // 2026-12-15: the builder's OTHER repo is never named for a project that has none of its own.
+    expect(JSON.stringify(none.body)).not.toContain('bea/other');
+    expect(none.body.domains[0].stories[0].prompt).toContain('No repo is on file for me yet: do not guess one');
     expect(none.body.domains[0].workTabs.find((t: { kind: string }) => t.kind === 'story000')).toMatchObject({ open: false, why: expect.stringContaining('no git repo') });
     mockProjectRepos.mockResolvedValue(new Map([['sp1', { name: 'bea/exec-agent', url: 'https://github.com/bea/exec-agent.git' }]]));
     const has = await request(app).get('/api/board/builder').set(as(BUILDER));
@@ -271,5 +275,35 @@ describe('POST /api/board/builder/requests/:id/resubmit (Update & resubmit, 2026
     mockResubmit.mockRejectedValue(new Error('pg 10.9.9.9 deadlock'));
     const r = await request(app).post(url).set(as(BUILDER)).send({ description: 'x' });
     expect(r.status).toBe(500); expect(JSON.stringify(r.body)).not.toContain('10.9.9.9');
+  });
+});
+
+describe('POST /api/board/builder/requests/:id/close (Basecamp 10604723940)', () => {
+  const url = `/api/board/builder/requests/${RID}/close`;
+  it('the requester closes their own; an approver closes anyone\'s; pressing again is the same answer', async () => {
+    mockFindRequest.mockResolvedValue({ id: RID, requested_by_identity: 'om-b' }); mockRecorded.mockResolvedValue(['om-b']);
+    mockClose.mockResolvedValueOnce({ kind: 'closed' }).mockResolvedValueOnce({ kind: 'already' }).mockResolvedValueOnce({ kind: 'closed' });
+    const a = await request(app).post(url).set(as(BUILDER)).send({ note: ' live since Dec 14 ' });
+    expect([a.status, a.body]).toEqual([200, { closed: true, already: false }]);
+    expect(mockClose).toHaveBeenCalledWith(RID, 'builder@x.com', 'live since Dec 14');
+    expect((await request(app).post(url).set(as(BUILDER)).send({})).body).toEqual({ closed: true, already: true });
+    expect((await request(app).post(url).set(as(ALI))).status).toBe(200);
+  });
+  it('someone else\'s request is a 404, no sign-in is a 401, a bad body is a 400: nothing is recorded', async () => {
+    mockFindRequest.mockResolvedValue({ id: RID, requested_by_identity: 'someone-else' }); mockRecorded.mockResolvedValue(['om-b']);
+    expect((await request(app).post(url).set(as(BUILDER)).send({})).status).toBe(404);
+    mockVerifyBoard.mockResolvedValue(null);
+    expect((await request(app).post(url).send({})).status).toBe(401);
+    expect((await request(app).post(url).set(as(ALI)).send({ event: 'started_build' })).status).toBe(400);
+    expect((await request(app).post(url).set(as(ALI)).send({ note: 'x'.repeat(501) })).status).toBe(400);
+    expect(mockClose).not.toHaveBeenCalled();
+  });
+  it('not approved is a 409 with the reason; a failure is a 500 without its details', async () => {
+    mockClose.mockResolvedValueOnce({ kind: 'not_approved', message: 'Only an approved request can be closed as done.' });
+    const r = await request(app).post(url).set(as(ALI)).send({});
+    expect([r.status, r.body.error]).toEqual([409, 'Only an approved request can be closed as done.']);
+    mockClose.mockRejectedValueOnce(new Error('db secret'));
+    const f = await request(app).post(url).set(as(ALI)).send({});
+    expect(f.status).toBe(500); expect(JSON.stringify(f.body)).not.toContain('secret');
   });
 });

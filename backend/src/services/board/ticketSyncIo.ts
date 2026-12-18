@@ -62,6 +62,8 @@ export async function syncDeps(): Promise<SyncDeps> {
   const ops = await import('../ops/internRequestTickets');
   const { isPricingNeed } = await import('../factory/proposal/aggregateNeeds');
   let lines: Promise<Map<string, import('./boardGovService').GovContractLine>> | null = null;
+  // The project's people, read at most once per run and only when some requester still needs checking.
+  let people: ReturnType<typeof ops.projectPeople> | null = null;
   const liveLines = () => (lines ??= (async () => {
     const { govContractsFor } = await import('./boardGovService');
     const { contracts } = await govContractsFor(SYNC_READER);
@@ -87,5 +89,12 @@ export async function syncDeps(): Promise<SyncDeps> {
     complete: (todoId) => ops.completeTodo(todoId),
     assign: (todoId, ownerEmail, dueOn, followerEmail) => ops.assignTodo(todoId, ownerEmail, dueOn, followerEmail ?? undefined),
     isCompleted: (todoId) => ops.isTodoCompleted(todoId),
+    follower: {
+      requesterOf: async (id) => {
+        const { default: ChangeRequest } = await import('../../models/AgentDomainChangeRequest');
+        return (await ChangeRequest.findByPk(id, { attributes: ['requested_by_identity'] }))?.requested_by_identity ?? null;
+      },
+      follow: async (todoId, email) => ops.followTodo(todoId, email, await (people ??= ops.projectPeople())),
+    },
   };
 }

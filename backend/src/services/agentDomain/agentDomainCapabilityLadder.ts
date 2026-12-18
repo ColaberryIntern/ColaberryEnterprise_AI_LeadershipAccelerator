@@ -46,7 +46,7 @@
  */
 
 import type { AgentDomain } from './agentDomainRegistry';
-import type { CapabilityRecord, DomainCapabilityMatrix } from './capabilityRecord';
+import type { CapabilityRecord, DomainCapabilityMatrix, ReleaseBehaviour } from './capabilityRecord';
 import { bullets, promptFor } from './agentDomainCapabilityPrompt';
 import { bareLevel, rungOf } from './agentDomainReleaseLadder';
 import type { AutonomyStage } from './autonomyLadder';
@@ -212,8 +212,22 @@ function toolRequestBody(d: AgentDomain, m: DomainCapabilityMatrix, c: Capabilit
   ].join('\n');
 }
 
+/**
+ * What step 4 asks the agent to do: the agreed task when there is one, otherwise the capability's
+ * first recorded behaviour.
+ */
+function watchedBehaviour(c: CapabilityRecord): ReleaseBehaviour | undefined {
+  const task = c.agent_watched_task;
+  if (!task) return c.release_behaviour[0];
+  return {
+    autonomy: c.starting_autonomy,
+    behaviour: `${task.name}\n${task.behaviour}`,
+    acceptance_criteria: task.acceptance_criteria.map((a, i) => `${i + 1}. ${a}`).join('\n'),
+  };
+}
+
 function agentWatchedBody(c: CapabilityRecord, stage: AutonomyStage): string {
-  const first = c.release_behaviour[0];
+  const first = watchedBehaviour(c);
   const level = bareLevel(stage);
   return [
     `**${STEP_INTENT.agent_watched}**`,
@@ -262,7 +276,7 @@ export function capabilityLadderStories(
 ): LadderStory[] {
   const stage = rungOf(c.capability_id, 'starting_autonomy', c.starting_autonomy);
   const base = `${d.domain_key}.CAP.${c.capability_id.split('.').slice(1).join('.')}`;
-  const first = c.release_behaviour[0];
+  const first = watchedBehaviour(c);
 
   const spec: Readonly<Record<LadderStep, { title: string; body: string; acceptance: string[] }>> = {
     by_hand: {
@@ -301,7 +315,9 @@ export function capabilityLadderStories(
     agent_watched: {
       title: `${c.name} · 4 · agent does it, watched`,
       body: agentWatchedBody(c, stage),
-      acceptance: [
+      // Agreed criteria stand alone. Adding the generic ones would hold the builder to terms
+      // their manager never agreed to.
+      acceptance: c.agent_watched_task ? [...c.agent_watched_task.acceptance_criteria] : [
         ...(first ? [first.acceptance_criteria] : []),
         'The agent produced the same outcome as the step 1 run log, on the same inputs, including '
           + 'the exceptions recorded there.',

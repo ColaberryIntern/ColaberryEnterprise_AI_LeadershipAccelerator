@@ -3,12 +3,16 @@
  *   /open-house/live/:sessionId               the audience votes on their phones
  *   /open-house/live/:sessionId?view=screen   the presenter screen (embedded in the deck); controls
  *                                              appear only for a signed-in admin
+ *   ...?view=screen&show=video|product-demo|command-center
+ *                                              ONE built surface, full frame, for its own deck slide:
+ *                                              a waiting card until it exists, then the surface itself
  * The room answers the ten guided-outline questions, the presenter approves, and the platform builds a
  * real Command Center and Demo. Polls every 2 s; no "Sharpen it" step.
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { ControlAction, LiveBuildSnapshot, absolute, controlLiveBuild, readLiveBuild, voteLiveBuild, voterId } from './liveBuildApi';
+import { SurfaceKey, parseSurface, surfaceView } from './liveBuildSurface';
 
 const RED = '#e8212e';
 const INK = '#191919';
@@ -30,10 +34,30 @@ function Bar({ label, n, total, win, onClick, active }: { label: string; n: numb
   );
 }
 
+/** One surface filling the frame. The iframe keeps its src across polls (React keeps the element), so it never reloads mid-demo. */
+function SurfaceFrame({ snap, show, error }: { snap: LiveBuildSnapshot | null; show: SurfaceKey; error: string }) {
+  const view = snap ? surfaceView(snap.build, show) : { kind: 'waiting' as const, headline: error || 'Connecting to the live build...', detail: '' };
+  if (view.kind === 'ready') {
+    const src = absolute(view.url) as string;
+    return <iframe title={`Live build ${show}`} src={src} style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', border: 0, background: '#fff' }} allow="autoplay; fullscreen" allowFullScreen />;
+  }
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff', color: INK, fontFamily: '"Segoe UI", system-ui, Arial, sans-serif', padding: 32, textAlign: 'center' }}>
+      <div style={{ maxWidth: 760 }}>
+        <div style={{ color: RED, fontWeight: 800, letterSpacing: 2, fontSize: 14 }}>{view.kind === 'failed' ? 'LIVE BUILD' : 'LIVE · BUILDING NOW'}</div>
+        {view.kind === 'waiting' && <div className="spinner-border" role="status" aria-label="Building" style={{ color: RED, width: 48, height: 48, margin: '22px auto' }} />}
+        <h1 style={{ fontSize: 34, fontWeight: 800, margin: '10px 0' }}>{view.headline}</h1>
+        {view.detail && <p style={{ fontSize: 20, color: MUTED }}>{view.detail}</p>}
+      </div>
+    </div>
+  );
+}
+
 export default function OpenHouseLiveBuildPage() {
   const { sessionId = '' } = useParams();
   const [params] = useSearchParams();
   const screen = params.get('view') === 'screen';
+  const show = screen ? parseSurface(params.get('show')) : null;
   const isAdmin = screen && !!localStorage.getItem('admin_token');
   const [snap, setSnap] = useState<LiveBuildSnapshot | null>(null);
   const [error, setError] = useState('');
@@ -59,6 +83,7 @@ export default function OpenHouseLiveBuildPage() {
     try { await voteLiveBuild(sessionId, voterId(), q, o); load(); } catch { setError('Your vote did not go through. Tap again.'); }
   };
 
+  if (show) return <SurfaceFrame snap={snap} show={show} error={error} />;
   if (!snap) return <div style={{ padding: 40, fontSize: 18, color: MUTED }}>{error || 'Loading the live build...'}</div>;
 
   const q = snap.questions[snap.current_q];
@@ -136,7 +161,7 @@ export default function OpenHouseLiveBuildPage() {
         {snap.build.state !== 'none' && (
           <div style={{ marginTop: 18 }}>
             {snap.build.state === 'planning' && <p style={{ fontSize: 20 }}>Writing the build plan from your answers...</p>}
-            {snap.build.state === 'building' && <p style={{ fontSize: 20 }}>Building the Command Center and the Demo...</p>}
+            {snap.build.state === 'building' && <p style={{ fontSize: 20 }}>Building the Command Center, the Product Demo and the Video...</p>}
             {snap.build.state === 'failed' && <p style={{ fontSize: 20, color: RED }}>The build stopped. The team will finish it and share the link after the session.</p>}
             {snap.build.state === 'ready' && (
               <div>

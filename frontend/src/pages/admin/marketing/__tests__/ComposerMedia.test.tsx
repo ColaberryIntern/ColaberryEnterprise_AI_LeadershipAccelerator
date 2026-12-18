@@ -100,6 +100,53 @@ describe('ComposerMedia attach rule', () => {
   });
 });
 
+describe('ComposerMedia chosen but not attached', () => {
+  // Reported 2026-12-15: a chosen video with no description looked uploaded and was not.
+  const notice = () => container.querySelector('[data-testid="media-unattached"]')!.textContent;
+  const clip = () => new File(['mp4'], 'Promo video_.mp4', { type: 'video/mp4' });
+
+  it('says nothing until a file is chosen', () => {
+    render();
+    expect(notice()).toBe('');
+  });
+
+  it('names the file and the missing description, then points at Attach', () => {
+    render();
+    act(() => { pickFile(fileInput(), clip()); });
+    expect(notice()).toBe('Promo video_.mp4 is not on this post yet. Add a description (at least 3 characters), then click Attach.');
+    expect(attachButton().disabled).toBe(true);
+
+    act(() => { setNativeValue(altInput(), '   a '); }); // spaces do not count
+    expect(notice()).toMatch(/Add a description/);
+
+    act(() => { setNativeValue(altInput(), 'Weekly Live promo'); });
+    expect(notice()).toBe('Promo video_.mp4 is not on this post yet. Click Attach to upload it.');
+    expect(attachButton().disabled).toBe(false);
+  });
+
+  it('clears once Attach is clicked, and a second click sends nothing more', () => {
+    const onAttach = jest.fn();
+    render({ onAttach });
+    act(() => { pickFile(fileInput(), clip()); });
+    act(() => { setNativeValue(altInput(), 'Weekly Live promo'); });
+    act(() => { attachButton().click(); });
+    act(() => { attachButton().click(); });
+    expect(onAttach).toHaveBeenCalledTimes(1);
+    expect(notice()).toBe('');
+  });
+
+  it('asks for a title when the file is a PDF', () => {
+    render();
+    act(() => { pickFile(fileInput(), new File(['%PDF'], 'deck.pdf', { type: 'application/pdf' })); });
+    expect(notice()).toMatch(/Add a document title/);
+  });
+
+  it('labels the description as required, outside the box where it cannot be cut off', () => {
+    render();
+    expect(container.querySelector('label[for="composer-media-alt"]')!.textContent).toMatch(/Description.*required/);
+  });
+});
+
 describe('ComposerMedia documents', () => {
   it('accepts PDF, asks for a TITLE rather than a description when a PDF is picked, and lists page counts', () => {
     render({ media: [{ mediaAssetId: 'a1a1a1a1-0000-4000-8000-000000000003', mimeType: 'application/pdf', byteSize: 4_000_000, width: null, height: null, altText: 'Five AI habits', position: 0, originalFilename: 'deck.pdf', durationMs: null, pages: 12, url: null }] });

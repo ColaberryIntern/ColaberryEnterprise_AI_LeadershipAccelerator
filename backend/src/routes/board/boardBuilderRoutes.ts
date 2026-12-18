@@ -11,7 +11,7 @@ import { handleListToolRequestDecisions } from '../../controllers/toolRequestDec
 import { loadMyDomains, resolveOwnerIdentityIds } from '../../services/agentDomain/agentDomainProvisionedReader';
 import { listCandidates } from '../../services/agentDomain/candidateService';
 import { resolveRecordedHumans } from '../../services/agentDomain/recordedHumans';
-import { foldReadySteps, loadStories, myRepos, storyPrompt } from '../../services/board/boardStories';
+import { foldReadySteps, loadStories, storyPrompt } from '../../services/board/boardStories';
 import { buildWorkTabs, commandCenterLink, gateOnRepo, type CapabilityLike, type ProjectRepo } from '../../services/board/workTabs';
 import { ToolRequestPayloadSchema } from '../../schemas/agentToolRequestSchema';
 import { sendValidated } from '../campusRoutes';
@@ -66,19 +66,20 @@ router.get('/api/board/builder', requireBuilder, async (req, res) => {
   try {
     const email = req.board!.email;
     const rows = await loadMyDomains(sequelize, email, await resolveOwnerIdentityIds(sequelize, email));
-    const [stories, cands, repos, caps, ccUrls, projectRepos] = await Promise.all([
+    const [stories, cands, caps, ccUrls, projectRepos] = await Promise.all([
       loadStories(rows.map((r) => String(r.student_project_id))),
       listCandidates(rows.map((r) => String(r.domain_key))),
-      myRepos(email),
       capabilitiesOrNone(rows.map((r) => String(r.domain_key))),
       commandCentersOrNone(rows.map((r) => String(r.student_project_id))),
       projectReposOrUnknown(rows.map((r) => String(r.student_project_id))),
     ]);
-    // IC1.4: the prompt names the builder's repo; IC1.5: the L0 getting-ready steps of a capability show as one row.
+    // IC1.4: the prompt names the project's repo; IC1.5: the L0 getting-ready steps of a capability show as one row.
     const domains = rows.map((r) => {
       const key = String(r.domain_key), list = stories.get(String(r.student_project_id)) ?? [];
       const repo: ProjectRepo = projectRepos === 'unknown' ? 'unknown' : projectRepos.get(String(r.student_project_id)) ?? 'none';
-      const own = typeof repo === 'object' ? [repo] : repos; // the prompt names the project's own repo when it has one
+      // Only the project's OWN repo is ever named. The builder's other repos are never a fallback: an unlinked project used
+      // to send Claude to an unrelated one (board request d62e4cbe, 2026-12-15).
+      const own = typeof repo === 'object' ? [repo] : repo === 'none' ? [] : undefined;
       const workTabs = gateOnRepo(buildWorkTabs(key, list, caps.filter((c) => c.domainKey === key), own, (s) => storyPrompt(s, { program: 'agent', projectLabel: key, repos: own })), repo);
       const s000 = workTabs.find((t) => t.kind === 'story000');
       return {
@@ -241,6 +242,25 @@ router.post('/api/board/builder/requests/:id/resubmit', requireOwnRequestOrAppro
     const status = { not_found: 404, not_requester: 403, not_waiting: 409, nothing_changed: 400, invalid: 400 }[out.kind];
     res.status(status).json({ error: out.message, error_class: 'ResubmitRefused' });
   } catch (err) { fail(res, err, 'board_request_resubmit_failed'); }
+});
+
+/**
+ * POST /api/board/builder/requests/:id/close (Basecamp 10604723940): an approved request whose work is live stops reading
+ * "Being built". The person who filed it, or an approver. services/board/requestClose records the hand-over.
+ *
+ *   200 { closed: true, already }   400 bad body   404 not yours or no such request   409 not approved   500 logged
+ */
+const CloseBody = z.object({ note: z.string().trim().max(500).optional() }).strict();
+const CloseOut = z.object({ closed: z.literal(true), already: z.boolean() }).strict();
+router.post('/api/board/builder/requests/:id/close', requireOwnRequestOrApprover, async (req, res) => {
+  const body = CloseBody.safeParse(req.body ?? {});
+  if (!body.success) { res.status(400).json({ error: 'Send at most a note (500 characters).', error_class: 'ValidationError' }); return; }
+  try {
+    const { closeRequest } = await import('../../services/board/requestClose');
+    const out = await closeRequest(String(req.params.id), req.board!.email, body.data.note || null);
+    if (out.kind === 'closed' || out.kind === 'already') { sendValidated(res, CloseOut, { closed: true, already: out.kind === 'already' }, 'board_request_close'); return; }
+    res.status({ not_found: 404, not_approved: 409, refused: 400 }[out.kind]).json({ error: out.message, error_class: 'CloseRefused' });
+  } catch (err) { fail(res, err, 'board_request_close_failed'); }
 });
 
 export default router;

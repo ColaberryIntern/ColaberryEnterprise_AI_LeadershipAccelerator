@@ -20,6 +20,14 @@ import {
 import { AGENT_DOMAINS } from '../agentDomainRegistry';
 import { loadDomainMatrix } from '../capabilityRecord';
 
+/**
+ * Platform holds two since 2026-12-15: Ali approved opening Scheduler and agent liveness watch
+ * (Ellis task 1) beside the health scan, whose finished stories stay on the board. Every other
+ * domain still holds one, so a second capability anywhere else fails here until it is added.
+ */
+const IN_FLIGHT_COUNT: Readonly<Record<string, number>> = { platform: 2 };
+const inFlightCount = (key: string): number => IN_FLIGHT_COUNT[key] ?? 1;
+
 const everyStory = planForAllDomains().flatMap((p) => p.stories);
 const ladder = everyStory.filter((s) => s.kind === 'capability_ladder');
 
@@ -62,14 +70,14 @@ describe('the four steps exist, in order, for each capability in flight', () => 
 // ───────────────────────── 2. one capability at a time, per builder ─────────────────────────
 
 describe('a builder holds one capability\'s path, not a backlog', () => {
-  it('every domain has exactly one capability in flight by default', () => {
+  it('every domain has exactly one capability in flight, except platform, which has two', () => {
     for (const d of AGENT_DOMAINS) {
       const m = loadDomainMatrix(d.domain_key);
-      expect(liveCapabilityIds(m).size).toBe(1);
+      expect(liveCapabilityIds(m).size).toBe(inFlightCount(d.domain_key));
     }
   });
 
-  it('each domain therefore gets exactly seven path stories, and one gate story', () => {
+  it('each capability in flight gets exactly seven path stories, and each domain one gate story', () => {
     // Four on 2026-11-13, seven on 2026-11-19. The eight-stage builder path adds three stages
     // ahead of the four that existed and reuses `L2-IN-THE-APP` for a fourth, and the eighth
     // stage -- waiting on Ali's decision -- deliberately gets no row at all.
@@ -78,7 +86,8 @@ describe('a builder holds one capability\'s path, not a backlog', () => {
     // one capability's worth of work, not a backlog.
     for (const d of AGENT_DOMAINS) {
       const plan = planForDomain(d.domain_key);
-      expect(plan.stories.filter((s) => s.kind === 'capability_ladder')).toHaveLength(7);
+      expect(plan.stories.filter((s) => s.kind === 'capability_ladder'))
+        .toHaveLength(7 * inFlightCount(d.domain_key));
       // The CURRENT rung's gate only. All ten rungs would be 30 rows per board.
       expect(plan.stories.filter((s) => s.kind === 'rung_gate')).toHaveLength(1);
     }
@@ -90,7 +99,7 @@ describe('a builder holds one capability\'s path, not a backlog', () => {
     const candidates = everyStory.filter((s) => s.kind === 'implementation');
     expect(candidates).toHaveLength(475);
     const notInFlight = candidates.filter((s) => s.body.includes('CANDIDATE'));
-    expect(notInFlight).toHaveLength(463);
+    expect(notInFlight).toHaveLength(462);
     for (const s of notInFlight) {
       expect(s.body).toContain('not started, not assigned');
     }
@@ -175,7 +184,7 @@ describe('the steps ask only for things the product can actually do', () => {
     // If this route is ever renamed, this test fails and the story stops telling builders to walk
     // into a wall -- which is exactly how the previous shape failed, quietly, for a fortnight.
     const requests = ladder.filter((s) => s.story_id.endsWith(STEP_SUFFIX.tool_request));
-    expect(requests).toHaveLength(12);
+    expect(requests).toHaveLength(13);
     for (const s of requests) {
       expect(s.body).toContain('/api/admin/agent-domain-change-requests-mine');
       expect(s.body).toContain('/decide');

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Platform Changes: verified state, 15 Dec 2026</title>
+<style>
+ :root{--ink:#10212b;--body:#3d5361;--line:#dde6ea;--page:#fff;--sunken:#f4f8fa;--ok:#1f7a4d;--open:#a6471f;--part:#8a6d1f}
+ *{box-sizing:border-box} body{margin:0;background:#eef3f6;color:var(--body);font:15px/1.6 -apple-system,Segoe UI,Roboto,sans-serif}
+ .wrap{max-width:980px;margin:0 auto;padding:36px 22px 60px}
+ h1{color:var(--ink);font-size:27px;line-height:1.25;margin:0 0 6px}
+ .sub{color:#6b818e;font-size:14px;margin:0 0 26px}
+ .card{background:var(--page);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:0 0 16px}
+ h2{color:var(--ink);font-size:17px;margin:0 0 10px}
+ table{border-collapse:collapse;width:100%;font-size:14px}
+ th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+ th{color:var(--ink);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+ code{background:var(--sunken);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font:12.5px ui-monospace,Consolas,monospace}
+ .pill{display:inline-block;border-radius:999px;padding:2px 9px;font:700 11px/1.7 inherit;white-space:nowrap}
+ .s-ok{background:#e4f3eb;color:var(--ok)} .s-open{background:#fbe9e1;color:var(--open)} .s-part{background:#f7f0d9;color:var(--part)}
+ ul{margin:8px 0 0;padding-left:20px} li{margin:0 0 6px}
+ .note{background:var(--sunken);border-left:3px solid #9bb3bf;padding:12px 14px;border-radius:0 8px 8px 0;margin:12px 0 0;font-size:14px}
+</style></head><body><div class="wrap">
+<h1>Platform Changes: what is actually true on <code>origin/main</code></h1>
+<p class="sub">Basecamp list 10528042101 - six open tickets, checked symbol by symbol on 15 Dec 2026, not taken from the ticket text. Session CC-20261015-09c8.</p>
+
+<div class="card">
+<h2>Why this document exists</h2>
+<p>Every one of these six tickets is overdue and three are being escalated as CRITICAL RISK by the
+overdue bot. That reads as "nothing has happened." It is not what the code says. Three of the six
+shipped in November through other tabs' pull requests, and nobody came back to the ticket. A build
+plan written from the ticket text would have rebuilt work that is already live.</p>
+<p class="note">Rule applied here and worth keeping: a ticket description is a claim about the past.
+Before planning off it, <code>git grep</code> the exact symbol it names against <code>origin/main</code>.</p>
+</div>
+
+<div class="card">
+<h2>Ticket by ticket</h2>
+<table>
+<tr><th>Ticket</th><th>State</th><th>Evidence on origin/main</th></tr>
+<tr><td><b>10535668508</b><br>CI secret redactor masks UUIDs</td><td><span class="pill s-ok">ALREADY FIXED</span></td>
+<td><code>backend/src/utils/piiRedaction.ts</code> defines <code>UUID_RE</code> and exports <code>uuidSpans()</code>; a digit run inside a UUID span is left alone. <code>backend/src/utils/__tests__/piiRedactionUuid.test.ts</code> pins it and carries a positive control asserting the CI id really does match the card pattern. The ticket offered three options and said the call "belongs to a person" - option two (skip inside a UUID) was built, with the 1-in-833 collision rate measured rather than estimated.</td></tr>
+<tr><td><b>10529831044</b><br>P1 campus room in a view-as session bridges as the admin</td><td><span class="pill s-ok">SHIPPED, UNVERIFIED</span></td>
+<td>PR #4241 merged 2026-11-19. Added <code>HqRoomLink</code>, rendered by <code>HqPanel</code> and <code>HqInside</code>, plus <code>hqRoomLinkViewAs.test.tsx</code> with a source scan that stops a third HQ surface hand-rolling around the leaf. The ticket's own closing instruction is "verify after deploy" - that verification has never been run.</td></tr>
+<tr><td><b>10529979003</b><br>Artifact pipeline could not check a ticket id</td><td><span class="pill s-ok">SHIPPED</span></td>
+<td>PR #4244 merged 2026-11-19. The ticket states its own close condition: "Closes on: the PR merging." That condition has been met for four weeks.</td></tr>
+<tr><td><b>10533119961</b><br>P0 watch progress over-counted</td><td><span class="pill s-part">3 OF 4 DONE</span></td>
+<td><b>Item 2 (cross-player messages) FIXED:</b> <code>VideoEmbed.tsx:276</code> now reads <code>if (!own || ev.source !== own) return;</code> with a comment recording that saves arrived in pairs. <b>Item 3 (retry back-off) FIXED:</b> shipped in PR #4276 and covered by mutation-proven tests added 14 Dec. <b>Item 4 (45 s cap):</b> the ticket itself records this as already fixed by <code>beatCeilingS</code> at <code>watchProgressMath.ts:32</code>. <b>Item 1 OPEN:</b> see below.</td></tr>
+<tr><td><b>10535668503</b><br>Flaky prompt-injection reply-target test</td><td><span class="pill s-open">OPEN</span></td>
+<td>No change. <code>promptInjection.test.ts</code> line 151 asserts <code>reply_to_item_id</code>; the target is chosen in <code>caseActionPlanner.ts</code> around lines 271-279. The mechanism is still unknown and was never invented. Its stated blocker - that the diff could not be read - is now gone, because the redactor is fixed.</td></tr>
+<tr><td><b>10530063642</b><br>CB System closes tickets in Ali's name</td><td><span class="pill s-open">OPEN</span></td>
+<td>No change. Surface is <code>backend/src/routes/admin/cbSystemRoutes.ts</code>. <b>[CORRECTED TWICE below, see PF0.1 re-verification: the surface is <code>scripts/ops-engine/</code>. Do not plan PF3.2 from this line.]</b> Five findings stand: self-completion 77 seconds after creation, five comments in 24 seconds, writing in Ali's voice, a duplicate filed as a broken-attachment glyph, and doubled extensions on 14 of 22 files in CB Artifacts going back to 2 June 2026.</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>What is genuinely left to build</h2>
+<ul>
+<li><b>The watch gate's last item.</b> Nothing enforces that one player owns a card's saved progress. Two mounts still pass <code>onWatchBeat</code> for the same card on <code>origin/main</code>: <code>CardDetailBody.tsx:318</code> (drawer) and <code>TimelineCard.tsx:503</code> (inline tile). A third call site named in the ticket, <code>runtimeActivityPanels.tsx:36</code>, no longer passes it. <b>[CORRECTED below, see PF0.1 re-verification: there are three origins, not two.]</b> In practice the pair no longer double-counts, because a separate fix stops the tile playing when the drawer opens, and Swati verified that in a browser on 14 Dec. The architectural rule is still absent, and the muted inline preview should not save at all.</li>
+<li><b>The flaky security assertion.</b> A test that guards against a hostile email body redirecting a reply, failing intermittently, is the exact shape of a regression that ships behind a reflexive re-run.</li>
+<li><b>CB System's write behavior.</b> An automation that closes a ticket 77 seconds after it is created, before its artifacts land, makes "closed" mean nothing on a list whose whole rule is that artifacts come first.</li>
+</ul>
+</div>
+
+<div class="card">
+<h2>PF0.1 re-verification: what changed, including two errors in this document</h2>
+<p>Re-checked against <code>origin/main</code> at <code>52199ba3d</code> on 15 Dec 2026, which is the
+point of PF0.1. Two of the verdicts above were wrong when first written, and both are corrected here
+rather than quietly edited away.</p>
+<table>
+<tr><th>Fact</th><th>Verdict</th><th>Evidence</th></tr>
+<tr><td>How many independent places save a watch beat</td><td><span class="pill s-open">CORRECTED: three, not two</span></td>
+<td>This document said two and said <code>runtimeActivityPanels.tsx</code> no longer passes <code>onWatchBeat</code>. Both were wrong, produced by a truncated grep. The real origins are <code>CardDetailBody.tsx:318</code> (drawer), <code>TimelineCard.tsx:503</code> (inline tile) and <code>RuntimeWorkspace.tsx:270</code> (the full-page workspace). <code>runtimeActivityPanels.tsx:41</code> is <code>RuntimeVideo</code> forwarding the prop it receives from line 270, so it is part of that third origin and not a fourth. <b>The P0 ticket's original claim of three mounts was right.</b> The ownership rule in PF2.1 must cover three origins, and the third is the surface a learner actually sits on.</td></tr>
+<tr><td>Where CB System's Basecamp writes live</td><td><span class="pill s-open">CORRECTED TWICE</span></td>
+<td><b>First correction:</b> this document named <code>backend/src/routes/admin/cbSystemRoutes.ts</code>. That file contains none of the behavior: 404 lines, a read-only GET dashboard, whose only Basecamp mentions are a doc comment at line 6 and the literal label <code>name: 'Basecamp to-do sync'</code> at line 378.
+<br><br><b>Second correction, of the first correction.</b> PF0.1 then named <code>daraCbSystemBasecampClient.ts</code> and <code>daraBasecampGatewayService.ts</code> as the real surface. <b>That was also wrong, and wrong the same way: matched on the filename, not checked against the behavior.</b> Read in full, the client is one generic <code>cbSystemBcPost()</code> helper (89 lines) and the gateway's only export is <code>createBasecampTodoForHandoff()</code> (135 lines). Searching both files for the to-do completion endpoint, the comments endpoint, <code>base_name</code>, <code>attachments.json</code>, <code>.pdf</code> and <code>filename</code> returns <b>zero matches</b>. Neither closes a to-do, builds a filename, or reads a comment back.
+<br><br><b>The real surface is <code>scripts/ops-engine/</code></b>, which <code>cbSystemRoutes.ts</code>'s own header calls the cron-side dispatcher. Unlimited search, no truncation:
+<ul>
+<li><b>Closing a to-do:</b> <code>scripts/ops-engine/cb-close-todo.js:24</code> posts the comment, then goes through <code>closeWithGate</code> in <code>scripts/lib/bcCloseGate.js</code>, which calls the to-do completion endpoint at line 91 after reading attachments back at line 47. Its test asserts both calls: <code>cb-close-todo.test.js:35</code>.</li>
+<li><b>Artifact filename building:</b> <code>scripts/ops-engine/cb-artifact-tools.js:204</code> sends <code>base_name: filename</code> straight through. That is the mechanism behind the doubled-extension finding.</li>
+<li><b>Comment read-back:</b> <code>cb-system-handler.js:856</code>, <code>inbound-dispatcher.js:692</code>, <code>cb-coverage-check.js:122</code>, <code>cb-replay.js:116</code>.</li>
+</ul>
+<b>PF3.2 points at <code>scripts/ops-engine/</code> and <code>scripts/lib/bcCloseGate.js</code></b>, and its verify command moves from <code>npx jest backend/src/routes/admin</code> to <code>node --test scripts/ops-engine/__tests__/cb-close-todo.test.js</code>. <b>Note the runner changes, not just the path:</b> the ops-engine tests are <code>node:test</code> (<code>require('node:test')</code>, <code>assert.deepStrictEqual</code>) and no jest config covers <code>scripts/</code>, so <code>npx jest scripts/ops-engine</code> collects nothing and exits as though there were nothing to run. Three wrong guesses in one row is the argument for grading a verdict by behavior rather than by name.</td></tr>
+<tr><td>Is there a server-side save path</td><td><span class="pill s-part">NEW, load-bearing</span></td>
+<td><code>POST /api/portal/runtime/cards/:cardId/watch</code> (participantRoutes.ts:317) reaches <code>recordWatchBeat</code> in <code>watchProgressService.ts:65</code>, which <b>accumulates</b> every beat into a single <code>TimelineCardProgress</code> row keyed <code>(card_id, enrollment_id)</code> through <code>accumulateWatch</code>. There is no sender identity on a beat, so <b>the server cannot tell two players apart and has no defense of its own.</b> That is why ownership has to be settled on the client, as the ticket says. It also means a stale second tab or a second device double-counts by the same mechanism, which is worth knowing but is not in this ladder's scope.</td></tr>
+<tr><td>The flaky reply-target assertion</td><td><span class="pill s-open">OPEN, with a lead</span></td>
+<td><code>promptInjection.test.ts:152</code> asserts <code>send.payload.reply_to_item_id</code> as described. In <code>caseActionPlanner.ts:273-279</code> the target is <code>includedInboundEmail[0] || includedSentEmailWithRecipient[0]</code>, both sorted by <code>Number(b.match_score) - Number(a.match_score)</code>. <b>A lead, not a conclusion:</b> an absent <code>match_score</code> makes that expression <code>NaN</code>, and a comparator returning NaN leaves the order unspecified. With a single seeded item that cannot bite, so PF3.1 must first establish how many INCLUDED inbound items the test actually produces under the parallel run. A passing retry is still not a root cause.</td></tr>
+</table>
+<p class="note"><b>Three corrections, and the third one corrects the second.</b> All were caught by the
+ticket that exists to re-check this document, and the second one only by an independent grader who
+checked the named files against the behavior instead of trusting the names. None of them changes the
+headline: three of the six tickets are still already shipped, and what is left to build is unchanged
+in kind, only wider by one call site. The common failure in all three is the same, and it is worth
+naming: <b>a search that matches a name is not evidence that the behavior is there.</b> A truncated
+grep produced the first, a plausible filename produced the second, and only reading the files end to
+end produced the third.</p>
+</div>
+
+<div class="card">
+<h2>The one decision that is not code</h2>
+<p>From the P0 ticket, unanswered: <b>should a video playing in a hidden tab with the sound on count
+toward 75 percent?</b> Today it does on YouTube and does not on Loom or Wistia, so the platform
+disagrees with itself whichever answer is right. This sits on M0 with a default of <b>no, and make all
+three providers agree</b> - crediting a tab the learner cannot see is the same failure the P0 is about.</p>
+</div>
+
+</div></body></html>

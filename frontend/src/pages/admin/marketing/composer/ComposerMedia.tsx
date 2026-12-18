@@ -31,6 +31,9 @@ export interface ComposerMediaProps {
   onDetach: (mediaAssetId: string) => void;
 }
 
+/** The server's own minimum for alt text (contentMediaRoutes AttachBody). */
+const MIN_ALT = 3;
+
 const ACCEPT = 'image/png,image/jpeg,image/gif,video/mp4,application/pdf';
 
 function durationLabel(ms: number): string {
@@ -67,6 +70,21 @@ function UploadBar({ upload }: { upload: UploadState }) {
   );
 }
 
+/**
+ * What still has to happen to a file that is chosen but not attached. Null when none is chosen.
+ *
+ * Choosing a file looks finished: the browser prints its name in the box. Nothing has been sent,
+ * though, and a grey Attach button did not say so. Reported 2026-12-15: a video was chosen, the
+ * description left empty, and the post went on with "Media: none".
+ */
+export function unattachedNotice(file: File | null, altText: string): string | null {
+  if (!file) return null;
+  const need = file.type === 'application/pdf' ? 'a document title' : 'a description';
+  return altText.trim().length >= MIN_ALT
+    ? `${file.name} is not on this post yet. Click Attach to upload it.`
+    : `${file.name} is not on this post yet. Add ${need} (at least ${MIN_ALT} characters), then click Attach.`;
+}
+
 export default function ComposerMedia({ media, busy, enabled, upload = null, onAttach, onDetach }: ComposerMediaProps) {
   const [altText, setAltText] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -76,7 +94,8 @@ export default function ComposerMedia({ media, busy, enabled, upload = null, onA
   // as a broken control: pick `video`, see a file picker, click it, nothing. The page now
   // creates the draft when a file is attached, so what remains is the operator's own two
   // requirements - a file, and alt text for someone who cannot see it.
-  const canAttach = !busy && file !== null && altText.trim().length >= 3;
+  const canAttach = !busy && file !== null && altText.trim().length >= MIN_ALT;
+  const notice = busy ? null : unattachedNotice(file, altText);
 
   const submit = () => {
     if (!file || !canAttach) return;
@@ -120,10 +139,14 @@ export default function ComposerMedia({ media, busy, enabled, upload = null, onA
             accept={ACCEPT}
             disabled={busy}
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            aria-label="Choose a file to attach"
             data-testid="media-file"
           />
         </div>
-        <div className="flex-grow-1" style={{ minWidth: '16rem' }}>
+        <div className="flex-grow-1" style={{ minWidth: 'min(16rem, 100%)' }}>
+          <label className="form-label small mb-1" htmlFor="composer-media-alt">
+            {file?.type === 'application/pdf' ? 'Document title' : 'Description'} <span className="text-danger" aria-hidden="true">*</span> <span className="text-muted">required</span>
+          </label>
           <input
             id="composer-media-alt"
             className="form-control form-control-sm"
@@ -132,12 +155,16 @@ export default function ComposerMedia({ media, busy, enabled, upload = null, onA
             maxLength={300}
             disabled={busy}
             onChange={(e) => setAltText(e.target.value)}
+            aria-describedby={notice ? 'composer-media-notice' : undefined}
             data-testid="media-alt"
           />
         </div>
-        <button type="button" className="btn btn-sm btn-outline-primary" disabled={!canAttach} onClick={submit} data-testid="media-attach">
+        <button type="button" className={`btn btn-sm ${canAttach ? 'btn-primary' : 'btn-outline-primary'}`} disabled={!canAttach} onClick={submit} data-testid="media-attach">
           Attach
         </button>
+      </div>
+      <div id="composer-media-notice" role="status" className={notice ? 'small fw-semibold text-warning-emphasis mt-2' : ''} data-testid="media-unattached">
+        {notice}
       </div>
       <div className="form-text">
         PNG, JPEG or GIF up to 10 MB; MP4 up to 200 MB; PDF up to 100 MB (LinkedIn document posts).

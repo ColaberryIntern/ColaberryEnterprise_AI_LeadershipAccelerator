@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useParticipantAuth } from '../../contexts/ParticipantAuthContext';
 import portalApi from '../../utils/portalApi';
 import { safeNextPath } from '../../utils/safeNextPath';
+import { rememberForCheckin } from '../../services/guestCheckinApi';
 import { fetchSettings } from '../../services/portalSettingsApi';
 import { defaultLanding } from './portalLanding';
 import { resolveVerifyBrand } from './loginBrand';
@@ -58,6 +59,7 @@ function PortalVerifyPage() {
         // the user explicitly starts a project from Projects.
         // W45: an Enterprise Client (booked a demo pilot) lands on their build dashboard instead.
         const next = safeNextPath(searchParams.get('next'));
+        rememberForCheckin(next, res.data.enrollment);
         if (next) { navigate(next, { replace: true }); return undefined; }
         return fetchSettings()
           .then((s) => navigate(defaultLanding(s), { replace: true }))

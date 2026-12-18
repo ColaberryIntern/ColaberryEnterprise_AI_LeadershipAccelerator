@@ -14,6 +14,10 @@
       "proposed_new": 11
     }
   },
+  "in_flight": [
+    "platform.orchestration_health_watch",
+    "platform.scheduler_liveness_watch"
+  ],
   "capabilities": [
     {
       "capability_id": "platform.orchestration_health_watch",
@@ -209,6 +213,16 @@
         "manager_has_no_admin_login: Kesetebirhan Delele cannot reach /api/admin/ai-ops/* to confirm scope, because every route there is gated by requireAdmin (backend/src/routes/admin/aiOpsRoutes.ts:44-82)",
         "tolerance_undefined: what counts as late is not recorded anywhere for any agent, so the check cannot be specified until an owner sets it per cadence"
       ],
+      "agent_watched_task": {
+        "name": "Ellis task 1: is this timer watched?",
+        "behaviour": "For each timer, answers 'is this timer watched by the 15-minute failure check?' with one of three answers: watched, not watched with the reason, or cannot tell. Each answer names the schedule it was judged against. Where a production override exists the override wins, and if the override and the registry differ, both are named. Answers come from the code and the registry rows, not from run history, so a 'watched' answer carries its limit: a timer that has never run cannot be caught late until it runs once. Whether a timer actually ran is a separate, later task.",
+        "acceptance_criteria": [
+          "Every timer in the platform source at the commit of the run day gets one answer: each registry timer, each named call site and each unnamed call site. The run records the commit. Each named timer is read with one read_timer_registry_entry run, and timers that share a row share that run. Unnamed timers are answered without a tool call.",
+          "All 10 timers in the answer key match, with zero wrong. Kes and Ali hold the key.",
+          "The totals are compared with the Operations page's 8 December 2026 figures (134 sites, 91 watched by nothing), and every difference is explained."
+        ],
+        "source": "Change request 9c94b4dd-5813-4738-ae92-7c84ec0b6802, filed by Quincy Ninying, criteria agreed by Kesetebirhan Delele and approved by Ali Muwwakkil on 2026-12-14."
+      },
       "release_behaviour": [
         {
           "autonomy": "autonomy:R2",

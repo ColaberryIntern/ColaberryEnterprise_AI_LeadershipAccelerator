@@ -18,7 +18,8 @@
  *
  * Failure: Basecamp errors propagate to the caller (logged there, reported to the board). Following is best effort: an
  * intern who is not a person in the project is reported as `follower: false` and the ticket still stands, because a ticket
- * without a follower is recoverable and a missing ticket is not. No retries here: the board button is the retry.
+ * without a follower is recoverable and a missing ticket is not. No retries here: the board button is the retry, and the
+ * sync job recovers a missing follower (followTodo, services/board/ticketFollower.ts).
  *
  * This file lives in services/ops because services/agentDomain may not reach an outbound client (see toolBuildHandoffTicket).
  */
@@ -127,15 +128,15 @@ export async function findTicket(kind: TicketKind, requestId: string): Promise<s
   return findTodoIn(groups[kind], requestId);
 }
 
-type Person = { id: number; email_address?: string };
+export type Person = { id: number; email_address?: string };
 const norm = (e: string): string => e.trim().toLowerCase();
 const warn = (event: string, err: unknown, context: Record<string, unknown>): void => {
   console.warn(JSON.stringify({ level: 'warn', service: 'backend', event,
     error_class: (err as Error)?.constructor?.name ?? 'UnknownError', context }));
 };
 
-/** The internship project's people, read once per ticket. */
-async function projectPeople(): Promise<Person[]> {
+/** The internship project's people, read once per ticket (once per run by the sync job). */
+export async function projectPeople(): Promise<Person[]> {
   return bcGetAll<Person>(`/projects/${BUCKET()}/people.json`);
 }
 
@@ -150,6 +151,19 @@ export function idIn(people: Person[], email: string): number | null {
 export async function personIdFor(email: string): Promise<number | null> {
   if (!norm(email)) return null;
   return idIn(await projectPeople(), email);
+}
+
+/**
+ * Subscribes one person (by email) to a ticket, keeping everyone already following it (CC-20261215-f7qn). Basecamp answers
+ * with the resulting followers; when it does, the person must be among them, so a subscribe that did nothing is an error
+ * and not a success. Idempotent. Basecamp errors propagate (the sync logs them and tries again next run).
+ */
+export async function followTodo(todoId: string, email: string, people: Person[]): Promise<'following' | 'not_in_project'> {
+  const id = idIn(people, email);
+  if (id === null) return 'not_in_project';
+  const res = await bcPut<{ subscribers?: Array<{ id: number }> }>(`/buckets/${BUCKET()}/recordings/${todoId}/subscription.json`, { subscriptions: [id] });
+  if (res?.subscribers && !res.subscribers.some((s) => s.id === id)) throw new Error('Basecamp did not add the follower.');
+  return 'following';
 }
 
 /** The project every intern-request and gov ticket lives in (stored on board_tickets.bucket). */
@@ -272,32 +286,39 @@ interface FullTodo {
 }
 
 /**
- * Makes ONE person the owner of a ticket: the only assignee, with a due date, and the requester kept as a follower
- * (CC-20261212-knae; Ali, 2026-12-12: the approver owns an approved change request).
+ * Makes ONE person the owner of a ticket, with a due date, and keeps the person who FILED the request assigned beside
+ * them (CC-20261212-knae; Ali, 2026-12-12: the approver owns an approved change request; Ali, 2026-12-14: "whoever put
+ * the request should be added to the bc tickets ... so they know what's going on"). The owner is named in the ticket's
+ * owner comment; the requester is an assignee so the ticket shows on their own Basecamp assignments, and is also
+ * subscribed so every comment reaches them.
  *
  * Basecamp's to-do PUT clears any field it is not sent, so the content, description, start date and completion
  * subscribers are read first and sent back unchanged. A completed to-do is left alone ('completed', no write): the work
  * is done and a new owner would only notify people about nothing. Same input, same end state, so a retry is safe.
  *
  * Failure: an owner who is not in the project throws OwnerNotInProjectError (never silently someone else's ticket);
- * Basecamp errors propagate. Re-following the requester is best effort (logged), as when the ticket opened.
+ * a requester who is not in the project is simply not added (logged, the ticket stands with its owner); Basecamp errors
+ * propagate. Subscribing the requester is best effort (logged), as when the ticket opened.
  */
-export async function assignTodo(todoId: string, ownerEmail: string, dueOn: string, followerEmail?: string): Promise<'assigned' | 'completed'> {
+export async function assignTodo(todoId: string, ownerEmail: string, dueOn: string, requesterEmail?: string): Promise<'assigned' | 'completed'> {
   const path = `/buckets/${BUCKET()}/todos/${todoId}.json`;
   const todo = await bcGet<FullTodo>(path);
   if (todo.completed) return 'completed';
   const people = await projectPeople();
   const ownerId = idIn(people, ownerEmail);
   if (ownerId === null) throw new OwnerNotInProjectError(ownerEmail);
+  const requesterId = idIn(people, requesterEmail ?? '');
+  if (requesterEmail && requesterId === null) {
+    warn('intern_ticket_requester_not_in_project', new Error('not in project'), { todoId });
+  }
   await bcPut(path, {
     content: todo.content ?? '', description: todo.description ?? '', starts_on: todo.starts_on ?? null,
     completion_subscriber_ids: (todo.completion_subscribers ?? []).map((p) => p.id),
-    assignee_ids: [ownerId], due_on: dueOn, notify: true,
+    assignee_ids: [...new Set([ownerId, ...(requesterId !== null ? [requesterId] : [])])], due_on: dueOn, notify: true,
   });
-  const followerId = idIn(people, followerEmail ?? '');
-  if (followerId !== null) {
+  if (requesterId !== null) {
     try {
-      await bcPut(`/buckets/${BUCKET()}/recordings/${todoId}/subscription.json`, { subscriptions: [followerId] });
+      await bcPut(`/buckets/${BUCKET()}/recordings/${todoId}/subscription.json`, { subscriptions: [requesterId] });
     } catch (err) { warn('intern_ticket_follower_failed', err, { todoId }); }
   }
   return 'assigned';

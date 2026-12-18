@@ -3,6 +3,8 @@
  * real code (roomEntitlementService.roomVisibility, roomService.listRoomsForViewer and getRoomForViewer), not a rule of ours.
  * The first build used privacy 'private', which the portal lists to every student as a locked shell with "Request access".
  */
+// Nobody here is in a private cohort; the viewer lookup reads the cohort through the model index.
+jest.mock('../../../models', () => ({ Cohort: { findByPk: jest.fn().mockResolvedValue(null), findAll: jest.fn().mockResolvedValue([]) } }));
 jest.mock('../../communityRooms/roomOutboxService', () => ({ emitRoomEvent: jest.fn() }));
 jest.mock('../../../models/CommunityRoom', () => ({ __esModule: true, default: { findAll: jest.fn(), findByPk: jest.fn() } }));
 jest.mock('../../../models/RoomMembership', () => ({ __esModule: true, default: { findAll: jest.fn(), findOne: jest.fn() } }));

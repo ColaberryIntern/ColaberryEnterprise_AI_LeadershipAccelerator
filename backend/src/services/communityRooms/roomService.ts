@@ -16,6 +16,7 @@ import {
   canUploadResource,
 } from './roomEntitlementService';
 import { sessionRoomPrivacy } from './cohortRoomService';
+import { isPrivateCohortId } from '../privateCohort/privateCohort';
 import { getMeetingProvider } from './meetingProvider';
 import { reserveRoomHost } from '../zoom/roomHostAllocator';
 import { extractZoomMeetingId } from '../zoomService';
@@ -28,6 +29,11 @@ import { log, slugify, shortToken, truncated, notFoundError, forbiddenError, val
 
 export async function getMembership(roomId: string, enrollmentId: string): Promise<RoomMembership | null> {
   return RoomMembership.findOne({ where: { room_id: roomId, enrollment_id: enrollmentId } });
+}
+
+/** The rooms routes set `privateCohort` already; callers elsewhere (the classroom rail, the campus hallway) do not. */
+async function withPrivateCohort(ctx: RoomAccessContext): Promise<RoomAccessContext> {
+  return ctx.privateCohort === undefined ? { ...ctx, privateCohort: await isPrivateCohortId(ctx.cohortId) } : ctx;
 }
 
 // Idempotent linked cohort room for an official LiveSession (acceptance #1).
@@ -48,7 +54,8 @@ export async function ensureRoomForSession(session: LiveSession): Promise<Commun
       // combined monthly class that all batches attend. See
       // cohortRoomService.sessionRoomPrivacy for why this is read off the title
       // rather than session_number.
-      privacy: sessionRoomPrivacy(session),
+      // A private cohort's classes are never combined, so all of its rooms are its own.
+      privacy: (await isPrivateCohortId(session.cohort_id)) ? 'cohort' : sessionRoomPrivacy(session),
       linked_cohort_id: session.cohort_id,
       linked_live_session_id: session.id,
       is_system: true,
@@ -155,7 +162,8 @@ export interface RoomView {
 // Returns the viewer-appropriate projection of a room, or throws 404 when the
 // room is hidden to this viewer (so a hidden cohort room is indistinguishable
 // from a non-existent one).
-export async function getRoomForViewer(ctx: RoomAccessContext, roomId: string): Promise<RoomView> {
+export async function getRoomForViewer(viewer: RoomAccessContext, roomId: string): Promise<RoomView> {
+  const ctx = await withPrivateCohort(viewer);
   const room = await CommunityRoom.findByPk(roomId);
   if (!room) throw notFoundError('Room not found');
   const membership = await getMembership(roomId, ctx.enrollmentId);
@@ -173,9 +181,10 @@ export interface ListRoomsFilter {
 // projection; hidden rooms are dropped, private/invite-only rooms collapse to a
 // shell. Never leaks a private room's details in a list payload.
 export async function listRoomsForViewer(
-  ctx: RoomAccessContext,
+  viewer: RoomAccessContext,
   filter: ListRoomsFilter = {},
 ): Promise<Array<{ visibility: 'full' | 'shell'; room: CommunityRoom | RoomShell }>> {
+  const ctx = await withPrivateCohort(viewer);
   const where: Record<string, unknown> = {
     status: { [Op.in]: ['active', 'locked'] },
     // The Global Library is reached via its own page + GET .../library, never

@@ -16,6 +16,8 @@ import { Cohort, CommunityRoom, Enrollment, LiveSession } from '../models';
 import { CANONICAL_COURSE } from '../data/canonicalCourse';
 import { classWindowAt, ClassWindow } from './classCheckinWindow';
 import { formatCentralClock } from './centralDate';
+import { isPrivateCohort } from './privateCohort/privateCohort';
+import { readCheckinAccountSettings } from './privateCohort/checkinAccounts';
 
 /**
  * Absolute app origin for building QR/deep-link URLs. Mirrors
@@ -121,15 +123,16 @@ export interface CheckinInfo {
  */
 export async function getCheckinInfo(sessionId: string, now: Date = new Date()): Promise<CheckinInfo | null> {
   const session = await LiveSession.findByPk(sessionId, {
-    attributes: ['title', 'session_date', 'start_time', 'end_time', 'status', 'cohort_id', 'guest_access', 'meeting_link'],
+    attributes: ['title', 'session_date', 'start_time', 'end_time', 'status', 'cohort_id', 'guest_access', 'meeting_link', 'meeting_provider'],
   });
   if (!session) return null;
 
   const [cohort, room] = await Promise.all([
-    Cohort.findByPk(session.cohort_id, { attributes: ['name'] }),
+    Cohort.findByPk(session.cohort_id, { attributes: ['name', 'cohort_type', 'settings_json'] }),
     CommunityRoom.findOne({ where: { linked_live_session_id: sessionId }, attributes: ['id'] }),
   ]);
 
+  const remote = isPrivateCohort(cohort) && session.meeting_provider === 'zoom' && !!session.meeting_link;
   return {
     title: session.title,
     session_date: session.session_date,
@@ -149,6 +152,10 @@ export async function getCheckinInfo(sessionId: string, now: Date = new Date()):
     // An Open House is a public event whose Zoom link already goes to every
     // registrant, so its check-in page shows a "Join on Zoom" button. A regular
     // class keeps the link behind login, as documented above.
-    meeting_link: /open house/i.test(String(session.title || '')) ? (session.meeting_link || null) : null,
+    // A private class is taught in the client's own room, with a few people joining from elsewhere.
+    // Its check-in page is only reached by the link they were given, so they get the button too.
+    meeting_link: /open house/i.test(String(session.title || '')) || remote ? (session.meeting_link || null) : null,
+    ...(remote ? { meeting_is_remote_option: true } : {}),
+    ...(readCheckinAccountSettings(cohort?.settings_json) ? { creates_account: true } : {}),
   };
 }
