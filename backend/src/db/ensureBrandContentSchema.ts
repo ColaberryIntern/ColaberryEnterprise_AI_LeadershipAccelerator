@@ -20,6 +20,8 @@ import { sequelize } from '../config/database';
    BE6.4 the YouTube record (youtube_url, youtube_video_id, who and when, status 'published'), unique per brand and video.
  * - brand_youtube_channels (BE6.4): the brand's own YouTube channel, one per brand. A pasted YouTube URL is accepted
    only when the video is on this channel. A table of its own for the same reason as the producers.
+ * - content_performance_snapshots (BE7.3): LinkedIn and YouTube's own numbers per post or video, with where each came from.
+ * - brand_content_scorecards (BE7.3): the Monday scorecards that were sent, one per brand per week, with their numbers.
  * - brand_content_producers (BE6.2): who produces a brand's videos, one row per (brand, admin). A table of its own, not a
  *   column on brand_content_programs, because that table is live and the Build Contract forbids altering it.
  *
@@ -38,6 +40,13 @@ export const SLOT_STATES = [
 ] as const;
 
 const stateList = SLOT_STATES.map((s) => `'${s}'`).join(',');
+
+/**
+ * What brand_ai_usage.kind may hold. aiUsage.ts derives UsageKind from this list, so the code and the table cannot
+ * drift apart: 'talent_review' (BE7.6) was added to the code first and the table refused it (attempt-4 grade).
+ */
+export const BRAND_AI_USAGE_KINDS = ['draft', 'transcribe', 'talent_review'] as const;
+const usageKindList = BRAND_AI_USAGE_KINDS.map((k) => `'${k}'`).join(', ');
 
 export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS brand_content_programs (
@@ -95,12 +104,20 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
      brand_id UUID NOT NULL REFERENCES brands(id),
      usage_date DATE NOT NULL,
-     kind VARCHAR(16) NOT NULL CHECK (kind IN ('draft', 'transcribe')),
+     kind VARCHAR(16) NOT NULL CONSTRAINT brand_ai_usage_kind_check CHECK (kind IN (${usageKindList})),
      cost_usd NUMERIC(10,4) NOT NULL DEFAULT 0,
      calls INTEGER NOT NULL DEFAULT 0,
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_ai_usage_brand_date_kind ON brand_ai_usage (brand_id, usage_date, kind)`,
+  // A table made before a kind was added keeps its old CHECK (CREATE IF NOT EXISTS leaves it alone), so the CHECK is
+  // replaced with the current list. One DO block: the drop and the add are one statement, so the table is never left
+  // without the check, and a re-run ends in the same state. Production's constraint is named brand_ai_usage_kind_check
+  // (read 2026-12-18), the name Postgres gives an inline CHECK on kind and the name the CREATE above now gives it.
+  `DO $$ BEGIN
+     ALTER TABLE brand_ai_usage DROP CONSTRAINT IF EXISTS brand_ai_usage_kind_check;
+     ALTER TABLE brand_ai_usage ADD CONSTRAINT brand_ai_usage_kind_check CHECK (kind IN (${usageKindList}));
+   END $$`,
   // BE4.1 (BCE-21): one-click email decisions. Only the sha256 of a token is stored; the token itself is in the email.
   // Bound to one slot, one post revision and one action, for one approver, until expires_at; used_at makes it single-use.
   `CREATE TABLE IF NOT EXISTS brand_content_action_tokens (
@@ -240,6 +257,46 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_youtube_channels_brand ON brand_youtube_channels (brand_id)`,
+  // BE7.3 (BCE-30): the network's own numbers for one post or one video. A missing number is NULL, never 0. period_days 0 is
+  // a total to date; otherwise the numbers cover that many days ending captured_on. The unique key lets an import run twice.
+  `CREATE TABLE IF NOT EXISTS content_performance_snapshots (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     brand_id UUID NOT NULL REFERENCES brands(id),
+     content_item_id UUID REFERENCES content_items(id) ON DELETE CASCADE,
+     video_brief_id UUID REFERENCES video_briefs(id) ON DELETE CASCADE,
+     provider VARCHAR(16) NOT NULL CHECK (provider IN ('linkedin', 'youtube')),
+     source VARCHAR(8) NOT NULL CHECK (source IN ('api', 'import', 'manual')),
+     captured_on DATE NOT NULL,
+     period_days INTEGER NOT NULL DEFAULT 0 CHECK (period_days >= 0),
+     impressions BIGINT CHECK (impressions >= 0),
+     engagements BIGINT CHECK (engagements >= 0),
+     reactions BIGINT CHECK (reactions >= 0),
+     comments BIGINT CHECK (comments >= 0),
+     shares BIGINT CHECK (shares >= 0),
+     clicks BIGINT CHECK (clicks >= 0),
+     views BIGINT CHECK (views >= 0),
+     watch_minutes BIGINT CHECK (watch_minutes >= 0),
+     subscribers_gained BIGINT CHECK (subscribers_gained >= 0),
+     external_ref VARCHAR(80),
+     entered_by UUID,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     CONSTRAINT ck_content_performance_snapshots_subject CHECK ((content_item_id IS NULL) <> (video_brief_id IS NULL))
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_content_performance_snapshots_key ON content_performance_snapshots ((COALESCE(content_item_id, video_brief_id)), provider, source, captured_on, period_days)`,
+  `CREATE INDEX IF NOT EXISTS idx_content_performance_snapshots_brand ON content_performance_snapshots (brand_id, captured_on)`,
+  // BE7.3 (BCE-31): one row per Monday scorecard, written after the mail was handed over. numbers keeps every figure with the
+  // ids of the rows it was counted from.
+  `CREATE TABLE IF NOT EXISTS brand_content_scorecards (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     brand_id UUID NOT NULL REFERENCES brands(id),
+     week_start DATE NOT NULL,
+     sent_at TIMESTAMPTZ NOT NULL,
+     message_ref VARCHAR(255),
+     numbers JSONB NOT NULL DEFAULT '{}'::jsonb,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_content_scorecards_brand_week ON brand_content_scorecards (brand_id, week_start)`,
 ];
 
 const REQUIRED_COLUMNS: Record<string, string[]> = {
@@ -254,21 +311,16 @@ const REQUIRED_COLUMNS: Record<string, string[]> = {
   video_briefs: ['id', 'brand_id', 'slot_id', 'local_date', 'slot_key', 'host', 'script', 'script_hash', 'status', 'script_approved_hash', 'due_date', 'master_asset_id', 'delivered_at', 'package', 'youtube_url', 'youtube_video_id', 'youtube_published_at'],
   brand_content_producers: ['id', 'brand_id', 'admin_id', 'created_at'],
   brand_youtube_channels: ['id', 'brand_id', 'handle', 'channel_url'],
+  content_performance_snapshots: ['id', 'brand_id', 'content_item_id', 'video_brief_id', 'provider', 'source', 'captured_on', 'period_days', 'impressions', 'engagements', 'views', 'external_ref'],
+  brand_content_scorecards: ['id', 'brand_id', 'week_start', 'sent_at', 'numbers'],
 };
 
-export const REQUIRED_INDEXES = [
-  'uq_brand_content_programs_brand',
-  'uq_content_plan_slots_brand_date_slot',
-  'uq_brand_ai_usage_brand_date_kind',
-  'uq_brand_content_action_tokens_hash',
-  'uq_content_approval_digests_brand_date',
-  'uq_media_transcripts_asset',
-  'uq_clip_suggestions_source_range',
-  'uq_video_briefs_brand_date_slot',
-  'uq_brand_content_producers_brand_admin',
-  'uq_video_briefs_brand_youtube',
-  'uq_brand_youtube_channels_brand',
-];
+/**
+ * Every unique index above, read from the statements themselves. Each one is an idempotency key, so a new one is checked at
+ * boot without anyone remembering to list it here.
+ */
+export const REQUIRED_INDEXES: readonly string[] = BRAND_CONTENT_SCHEMA_STATEMENTS
+  .flatMap((sql) => /^CREATE UNIQUE INDEX IF NOT EXISTS (\w+)/.exec(sql)?.[1] ?? []);
 
 export interface BrandContentSchemaResult {
   ok: boolean;

@@ -48,6 +48,7 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
   beforeAll(async () => {
     ({ sequelize } = await import('../../config/database'));
     const { ensureMultiTenantSchema } = await import('../ensureMultiTenantSchema');
+    const { ensureMarketingTrackingSchema } = await import('../ensureMarketingTrackingSchema');
     const { ensureContentOsSchema } = await import('../ensureContentOsSchema');
     const { ensureBrandGovernanceSchema } = await import('../ensureBrandGovernanceSchema');
     ({ ensureBrandContentSchema } = await import('../ensureBrandContentSchema'));
@@ -55,8 +56,9 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     ({ ENGINE_BRAND } = await import('../../services/brandContent/brandContentSeedPlan'));
     ({ sequelizeSeedRepo: repo } = await import('../../seeds/seedBrandContentEngine'));
 
-    // The boot order in server.ts: tenants and brands, content, governance, then this engine.
+    // The boot order in server.ts: tenants and brands, tracked links, content, governance, then this engine.
     await ensureMultiTenantSchema();
+    await ensureMarketingTrackingSchema();
     await ensureContentOsSchema();
     await ensureBrandGovernanceSchema();
 
@@ -87,6 +89,25 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     for (const t of ['brand_content_programs', 'brand_content_program_edits', 'content_plan_slots', 'brand_ai_usage', 'brand_content_action_tokens', 'content_approval_digests']) {
       expect(await count(`SELECT count(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = :t`, { t })).toBe(1);
     }
+  });
+
+  it('BE7.6: an old table with the two-kind CHECK accepts talent_review after the schema runs, and a re-run changes nothing', async () => {
+    // Production's table was made before 'talent_review' existed (constraint read 2026-12-18): recreate that state.
+    await sequelize.query('ALTER TABLE brand_ai_usage DROP CONSTRAINT IF EXISTS brand_ai_usage_kind_check');
+    await sequelize.query("ALTER TABLE brand_ai_usage ADD CONSTRAINT brand_ai_usage_kind_check CHECK (kind IN ('draft', 'transcribe'))");
+    const [[brand]] = (await sequelize.query("SELECT id FROM brands WHERE slug = 'bystander-brand'")) as [Array<{ id: string }>, unknown];
+    const insert = (kind: string) => sequelize.query(
+      "INSERT INTO brand_ai_usage (brand_id, usage_date, kind, cost_usd, calls) VALUES (:brandId, '2026-12-18', :kind, 0.0001, 1) ON CONFLICT (brand_id, usage_date, kind) DO UPDATE SET calls = brand_ai_usage.calls + 1",
+      { replacements: { brandId: brand.id, kind } },
+    );
+    await expect(insert('talent_review')).rejects.toThrow(/brand_ai_usage_kind_check/);
+    expect(await ensureBrandContentSchema()).toEqual({ ok: true, missing: [], missingIndexes: [] });
+    expect(await ensureBrandContentSchema()).toEqual({ ok: true, missing: [], missingIndexes: [] });
+    await insert('talent_review');
+    await insert('draft');
+    await expect(insert('something_else')).rejects.toThrow(/brand_ai_usage_kind_check/);
+    expect(await count("SELECT count(*) AS n FROM pg_constraint WHERE conname = 'brand_ai_usage_kind_check'", {})).toBe(1);
+    await sequelize.query('DELETE FROM brand_ai_usage WHERE brand_id = :brandId', { replacements: { brandId: brand.id } });
   });
 
   it('--dry writes nothing', async () => {
@@ -125,7 +146,16 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     const brandId = (await runBrandContentSeed(repo, 'dry')).brand.id;
     // BE4.2: a sent evening email points at the brand; undo must clear it, not fail on the foreign key.
     await sequelize.query("INSERT INTO content_approval_digests (brand_id, digest_date, sent_at) VALUES (:brandId, '2026-12-14', NOW())", { replacements: { brandId } });
+    // BE7.1: a minted link nobody clicked goes with the brand.
+    const { mintProfileLink } = await import('../../services/brandContent/trackedLinks');
+    const { BrandDomain } = await import('../../models');
+    const { brandLandingUrl } = await import('../../services/brandContent/trackedLinks');
+    const [other] = (await sequelize.query("SELECT id FROM brands WHERE slug = 'bystander-brand'"))[0];
+    await BrandDomain.create({ tenant_id: tenantId, brand_id: other.id, hostname: new URL(brandLandingUrl()).hostname, purpose: 'web' } as never);
+    (await import('../../services/journeyLinkRewriter')).__resetLinkableHostnameCache();
+    await mintProfileLink({ tenantId, brandId });
     const report = await runBrandContentSeed(repo, 'undo');
+    expect(report.removed).toMatchObject({ tracked_links: 1 });
     expect(report.brand.action).toBe('removed');
     expect(report.removed).toMatchObject({ content_approval_digests: 1 });
     expect(report.otherBrands.unchanged).toBe(true);

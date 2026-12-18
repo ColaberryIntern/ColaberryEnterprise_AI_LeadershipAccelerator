@@ -36,7 +36,7 @@ const MasterIn = z.union([
 const PackageOut = z.object({
   title: z.string(), description: z.string(), tags: z.array(z.string()), playlist: z.string().nullable(), thumbnail_brief: z.string(),
   altered_or_synthetic: z.boolean(), made_for_kids: z.literal(false), chapters: z.array(z.object({ at: z.string(), title: z.string() }).strict()),
-  tracked_link: z.string().nullable(),
+  tracked_link: z.string().nullable(), pinned_link: z.string().nullish(), pinned_comment: z.string().nullish(),
 }).strict();
 const BriefOut = z.object({
   id: z.string(), local_date: z.string(), slot_key: z.string(), series_name: z.string(), host: z.enum(['real', 'avatar']),

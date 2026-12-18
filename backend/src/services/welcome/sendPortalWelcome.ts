@@ -125,9 +125,9 @@ export interface SendPortalWelcomeInput {
    * `explorer` is for the landing-page / Open House door, whose reader never
    * enrolled in anything and needs a different message rather than a restyled one.
    * The template owns its own subject, so a caller passing this usually passes no
-   * subjectOverride.
+   * subjectOverride. `monday_build` is the same welcome for a Monday build sign-up (BE7.2), which must not say Open House.
    */
-  template?: 'standard' | 'explorer';
+  template?: 'standard' | 'explorer' | 'monday_build';
   /**
    * Which event name to WRITE. Defaults to `portal_welcome`.
    *
@@ -277,7 +277,7 @@ export async function sendPortalWelcome(
   // actually sent - a log saying one subject while the inbox shows another is worse
   // than no log.
   const subject = subjectOverride
-    || (template === 'explorer' ? EXPLORER_WELCOME_SUBJECT : 'Welcome to Colaberry: your AI journey starts now');
+    || (template && template !== 'standard' ? EXPLORER_WELCOME_SUBJECT : 'Welcome to Colaberry: your AI journey starts now');
 
   // COPY SCREEN, REPORT-ONLY. This email carries the recipient's sign-in link, so
   // nothing here may refuse to send it: a person locked out of an account they

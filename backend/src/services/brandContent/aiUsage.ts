@@ -2,7 +2,7 @@
  * aiUsage - what the Brand Content Engine spent on AI today, per brand, and whether the
  * program's daily cap (brand_content_programs.daily_ai_cap_usd, default $5) is reached.
  *
- * One cap per brand per CENTRAL day, shared by every kind ('draft', 'transcribe'), because the
+ * One cap per brand per CENTRAL day, shared by every kind ('draft', 'transcribe', 'talent_review'), because the
  * program states one number. Rows live in brand_ai_usage, unique on (brand_id, usage_date, kind).
  *
  * WHY RAW SQL FOR THE WRITE. The increment must be atomic: two transcriptions finishing together
@@ -16,8 +16,10 @@
 import { BrandAiUsage } from '../../models/brandContentModels';
 import { sequelize } from '../../config/database';
 import { centralDateKey } from '../centralDate';
+import type { BRAND_AI_USAGE_KINDS } from '../../db/ensureBrandContentSchema';
 
-export type UsageKind = 'draft' | 'transcribe';
+/** The table's CHECK is built from the same list (ensureBrandContentSchema.ts). */
+export type UsageKind = (typeof BRAND_AI_USAGE_KINDS)[number];
 
 /** whisper-1 list price, USD per audio minute. Used to estimate a transcription's cost. */
 export const TRANSCRIBE_USD_PER_MINUTE = 0.006;

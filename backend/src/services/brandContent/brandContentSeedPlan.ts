@@ -1,5 +1,6 @@
 import brandProfile from './seedData/brand_profile.json';
 import weeklySlots from './seedData/weekly_slots.json';
+import { ENGINE_BRAND } from './engineBrand';
 import { brandContentRuleSet } from './brandContentRules';
 import type { RuleSetDraft } from '../content/brandGovernanceSeed';
 import type { GridSlotSpec } from './slotGrid';
@@ -12,17 +13,7 @@ import type { GridSlotSpec } from './slotGrid';
  * pins them byte for byte, so the two cannot drift silently.
  */
 
-/**
- * THE ONE PLACE THE BRAND'S NAME LIVES (M0 Q1). Ali chose "Split the Work" on 2026-12-11, named
- * after his Human / Agent Split method; it replaced the placeholder "The Workflow Architect".
- * Nothing else in the engine hard-codes the name.
- */
-export const ENGINE_BRAND = {
-  slug: 'split-the-work',
-  name: 'Split the Work',
-  timezone: 'America/Chicago',
-  tenantSlug: 'colaberry',
-} as const;
+export { ENGINE_BRAND } from './engineBrand';
 
 /** Values from the kit that are still open decisions are stored as null, never as the word DECIDE. */
 const DECIDE = 'DECIDE';

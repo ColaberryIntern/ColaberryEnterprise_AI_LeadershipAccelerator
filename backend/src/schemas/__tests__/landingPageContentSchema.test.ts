@@ -123,6 +123,10 @@ describe('every section type in the union actually parses', () => {
     details: { type: 'details', rows: [{ label: 'Starts', value: 'Nov 3' }] },
     faq: { type: 'faq', items: [{ question: 'Is it live?', answer: 'Yes, every session.' }] },
     cta: { type: 'cta', headline: 'Apply', cta: { label: 'Apply', href: '/apply' } },
+    doors: { type: 'doors', doors: [
+      { who: 'For you', title: 'Learn it', body: 'A class.', cta: { label: 'Join', href: '/open-house' } },
+      { who: 'For your company', title: 'Have it built', body: 'A pilot.', cta: { label: 'Start', href: '/demo-pilot' } },
+    ] },
   };
 
   const UNION_TYPES = landingPageSectionSchema.options.map((o: any) => o.shape.type.value as string);
@@ -134,6 +138,12 @@ describe('every section type in the union actually parses', () => {
   it.each(Object.entries(EXAMPLES))('%s parses', (_type, example) => {
     expect(parseLandingPageContent({ sections: [example] }).ok).toBe(true);
   });
+});
+
+describe('a link to a recording (BE7.2)', () => {
+  const watch = (href?: string) => parseLandingPageContent({ sections: [{ type: 'text', paragraphs: ['Watch.'], watch: { label: 'Watch', ...(href ? { href } : {}) } }] }).ok;
+  it.each([[undefined], ['https://www.linkedin.com/feed/update/urn:li:share:1/'], ['https://youtu.be/abc'], ['https://www.youtube.com/watch?v=abc']])('accepts %s', (href) => { expect(watch(href)).toBe(true); });
+  it.each([['http://www.youtube.com/watch?v=abc'], ['https://youtube.com.evil.example/x'], ['https://evilyoutube.com/x'], ['javascript:alert(1)'], ['/demo-pilot']])('refuses %s', (href) => { expect(watch(href)).toBe(false); });
 });
 
 describe('the social card, which is what a post actually shows', () => {

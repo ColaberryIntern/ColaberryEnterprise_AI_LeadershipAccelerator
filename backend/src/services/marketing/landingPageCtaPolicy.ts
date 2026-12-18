@@ -25,6 +25,8 @@
  */
 export const PHONE_REQUIRING_CTA_ROUTES: ReadonlyArray<{ path: string; prefix?: boolean }> = [
   { path: '/open-house' },
+  // The Monday build session (BE7.2): its form requires a phone number, like every route here.
+  { path: '/monday-build' },
   { path: '/portal/signup' },
   { path: '/enroll' },
   { path: '/ai-pilot', prefix: true },

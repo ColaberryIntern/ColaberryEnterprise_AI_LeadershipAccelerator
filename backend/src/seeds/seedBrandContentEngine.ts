@@ -95,6 +95,8 @@ export const sequelizeSeedRepo: SeedRepo = {
         const [, meta] = await sequelize.query(sql, { replacements: { brandId }, transaction });
         removed[key] = (meta as { rowCount?: number })?.rowCount ?? 0;
       };
+      await del('content_performance_snapshots', 'DELETE FROM content_performance_snapshots WHERE brand_id = :brandId'); // BE7.3, before the posts and videos it points at
+      await del('brand_content_scorecards', 'DELETE FROM brand_content_scorecards WHERE brand_id = :brandId'); // BE7.3
       await del('video_briefs', 'DELETE FROM video_briefs WHERE brand_id = :brandId'); // BE6.1, before the slots it points at
       await del('content_plan_slots', 'DELETE FROM content_plan_slots WHERE brand_id = :brandId');
       await del('brand_content_program_edits', 'DELETE FROM brand_content_program_edits WHERE program_id IN (SELECT id FROM brand_content_programs WHERE brand_id = :brandId)');
@@ -106,6 +108,8 @@ export const sequelizeSeedRepo: SeedRepo = {
       await del('clip_suggestions', 'DELETE FROM clip_suggestions WHERE brand_id = :brandId'); // BE5.3
       await del('media_transcripts', 'DELETE FROM media_transcripts WHERE brand_id = :brandId'); // BE5.2
       await del('brand_governance_rules', 'DELETE FROM brand_governance_rules WHERE brand_id = :brandId');
+      // BE7.1. The minted links only; link_clicks has a foreign key to them, so undo fails (and removes nothing) once one was clicked.
+      await del('tracked_links', "DELETE FROM tracked_links WHERE brand_id = :brandId AND metadata->>'source' = 'brand_content'");
       await del('brands', 'DELETE FROM brands WHERE id = :brandId');
       return removed;
     });

@@ -32,7 +32,11 @@ jest.mock('../../models', () => ({
   LandingPage: fakeLandingPage,
 }));
 
+jest.mock('../../services/mondayBuild/nextMondayBuild', () => ({ nextMondayBuild: jest.fn(async () => null) }));
+jest.mock('../../config/database', () => ({ sequelize: { query: jest.fn(async () => []) } }));
+
 import publicLandingPageRoutes from '../publicLandingPageRoutes';
+import { LANDING_PAGE_COPY } from '../../services/brandContent/landingPageCopy';
 
 const PUBLISHED_CONTENT = {
   title: 'Six-week AI build',
@@ -131,6 +135,41 @@ describe('a published hosted page', () => {
   it('is cacheable, but briefly - a fixed typo must not wait an hour', async () => {
     const res = await request(app).get(URL);
     expect(res.headers['cache-control']).toBe('public, max-age=60, s-maxage=300');
+  });
+});
+
+describe('GET /split-the-work (BE7.2)', () => {
+  const brandPage = (status: string) => {
+    brands.push({ id: 'b-split', slug: 'split-the-work', name: 'Split the Work', default_theme_key: 'split-the-work' });
+    pages.push({ id: 'lp-s', brand_id: 'b-split', slug: 'home', kind: 'hosted', status, site_slug: 'enterprise', content: LANDING_PAGE_COPY });
+  };
+
+  it('serves the published page with no sign-in, recorded as the enterprise site, and cacheable', async () => {
+    brandPage('published');
+    const res = await request(app).get('/split-the-work');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('data-site="enterprise"');
+    expect(res.text).toContain('href="/demo-pilot?from=split-the-work"');
+    expect(res.headers['cache-control']).toContain('public');
+  });
+
+  it('never lets a shared cache hand one visitor\'s link to another', async () => {
+    brandPage('published');
+    const res = await request(app).get('/split-the-work?tl=AB2C');
+    expect(res.text).toContain('tl=AB2C');
+    expect(res.headers['cache-control']).toBe('private, no-store');
+  });
+
+  it('404s a draft at both addresses', async () => {
+    brandPage('draft');
+    expect((await request(app).get('/split-the-work')).status).toBe(404);
+    expect((await request(app).get('/lp/split-the-work/home')).status).toBe(404);
+  });
+
+  it('leaves every other page exactly as stored, query or not', async () => {
+    const res = await request(app).get(`${URL}?tl=AB2C`);
+    expect(res.text).not.toContain('from=split-the-work');
+    expect(res.headers['cache-control']).toContain('public');
   });
 });
 

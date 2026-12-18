@@ -8,6 +8,7 @@ import { isProviderKey, makeAdapterFactory, transportFromEnv, type AdapterFactor
 import { dueJobsWhere, nextRetryDelayMs, RUNNABLE_STATES, shouldDeadLetter, type PublishingJobState } from './publishingQueueQuery';
 import { ProviderPublishError, type PublishPayload, type PublishReceipt, type SocialProviderAdapter } from './socialProviderAdapter';
 import { pollFromMetadata } from '../content/pollSpec';
+import { brandRetryDeadline } from '../content/brandSlotGuard';
 
 /**
  * publishingWorker — takes due jobs off the queue, hands each to an adapter, records what
@@ -32,6 +33,14 @@ import { pollFromMetadata } from '../content/pollSpec';
  * on it only delays the human who has to fix it. Everything else backs off exponentially with
  * jitter (T005's `nextRetryDelayMs`) until `max_attempts`, then dead-letters.
  *
+ * A BRAND SLOT'S POST IS RETRIED NEAR ITS TIME ONLY (BE7.7, Ali 2026-12-15). Backoff runs up to
+ * 6 hours, so a 7:45 AM post could otherwise go out in the afternoon. For an item on a brand
+ * slot, `retryDeadline` is the slot's time plus the retry window: a retry that would land past
+ * it dead-letters instead (`retry window closed`), and a retry that comes due past it (the
+ * worker was down) is dead-lettered without being sent. The item then reads publish_failed,
+ * and BrandMissedSlot tells the approver and points them at the queue to pick a new time.
+ * Posts on no slot keep the usual backoff (deadline null).
+ *
  * DUPLICATES ARE PREVENTED AT THREE LAYERS: the claim is an optimistic conditional update
  * (a second worker finds zero rows); the adapter is given the job's idempotency key; and the
  * publication row is `findOrCreate` on (provider, external_id), the unique index T005 put
@@ -48,6 +57,8 @@ export interface WorkerDeps {
   workerId: string;
   batchSize: number;
   random: () => number;
+  /** Last moment an automatic retry may run for this item, or null for no limit (BE7.7). */
+  retryDeadline: (itemId: string) => Promise<Date | null>;
 }
 
 export interface WorkerRunResult {
@@ -69,6 +80,7 @@ export function defaultWorkerDeps(overrides: Partial<WorkerDeps> = {}): WorkerDe
     workerId: `publishing-${process.pid}`,
     batchSize: 25,
     random: Math.random,
+    retryDeadline: (itemId) => brandRetryDeadline(itemId),
     ...overrides,
   };
 }
@@ -175,7 +187,17 @@ async function permanentFailure(job: PublishingJob, message: string, errorClass:
   await recordEvent(job, 'internal', 'publish_failed_permanent', { message, providerCode: errorClass }, now);
 }
 
-async function transientFailure(job: PublishingJob, message: string, errorClass: string, now: Date, random: () => number): Promise<'retried' | 'deadLettered'> {
+/** BE7.7: stop retrying a brand slot's post once its retry window has closed. */
+async function closeRetryWindow(job: PublishingJob, message: string, errorClass: string, attempts: number, now: Date, deadline: Date): Promise<'deadLettered'> {
+  await job.update({
+    state: 'dead_lettered' as PublishingJobState, attempts, last_error: message.slice(0, 2000), last_error_class: errorClass,
+    dead_lettered_at: now, dead_letter_reason: `retry window closed: ${errorClass}`.slice(0, 200), claimed_by: null, next_retry_at: null,
+  });
+  await recordEvent(job, 'internal', 'publish_retry_window_closed', { message, providerCode: errorClass, payload: { attempt: attempts, deadline: deadline.toISOString() } }, now);
+  return 'deadLettered';
+}
+
+async function transientFailure(job: PublishingJob, message: string, errorClass: string, now: Date, random: () => number, deadline: Date | null): Promise<'retried' | 'deadLettered'> {
   const attempts = job.attempts + 1;
   if (shouldDeadLetter({ attempts, max_attempts: job.max_attempts })) {
     await job.update({
@@ -186,6 +208,8 @@ async function transientFailure(job: PublishingJob, message: string, errorClass:
     return 'deadLettered';
   }
   const delay = nextRetryDelayMs(attempts, random);
+  // BE7.7: a retry that would land after a brand slot's retry window is not scheduled.
+  if (deadline && now.getTime() + delay > deadline.getTime()) return closeRetryWindow(job, message, errorClass, attempts, now, deadline);
   await job.update({
     state: 'retrying' as PublishingJobState, attempts, last_error: message.slice(0, 2000), last_error_class: errorClass,
     next_retry_at: new Date(now.getTime() + delay), claimed_by: null,
@@ -243,6 +267,12 @@ async function publishOne(job: PublishingJob, adapter: SocialProviderAdapter, de
     await permanentFailure(job, 'No reviewer has approved this item. Send it for approval, then schedule it again.', 'NotApproved', now);
     return 'failed';
   }
+  // BE7.7: a retry that comes due after a brand slot's retry window (the worker was down, or
+  // slow) is not sent late. A first attempt is never stopped here: its time is the slot's time.
+  const deadline = await deps.retryDeadline(item.id);
+  if (deadline && job.attempts > 0 && now.getTime() > deadline.getTime()) {
+    return closeRetryWindow(job, job.last_error ?? 'Retry came due after the retry window.', job.last_error_class ?? 'RetryWindowClosed', job.attempts, now, deadline);
+  }
 
   const variant = job.content_variant_id ? await ContentVariant.findByPk(job.content_variant_id) : null;
 
@@ -259,7 +289,7 @@ async function publishOne(job: PublishingJob, adapter: SocialProviderAdapter, de
   if (!verdict.ok) {
     const message = verdict.reasons.join(' ');
     if (verdict.permanent) { await permanentFailure(job, message, 'ProviderValidationError', now); return 'failed'; }
-    return transientFailure(job, message, 'ProviderValidationError', now, deps.random);
+    return transientFailure(job, message, 'ProviderValidationError', now, deps.random, deadline);
   }
 
   let receipt: PublishReceipt;
@@ -270,7 +300,7 @@ async function publishOne(job: PublishingJob, adapter: SocialProviderAdapter, de
     const errorClass = err instanceof ProviderPublishError ? (e.providerCode ?? e.name) : (e?.name ?? 'Error');
     await recordEvent(job, 'response', 'publish_error', { httpStatus: e?.httpStatus ?? null, providerCode: e?.providerCode ?? null, message: String(e?.message ?? err) }, now);
     if (err instanceof ProviderPublishError && err.permanent) { await permanentFailure(job, err.message, errorClass, now); return 'failed'; }
-    return transientFailure(job, String(e?.message ?? err), errorClass, now, deps.random);
+    return transientFailure(job, String(e?.message ?? err), errorClass, now, deps.random, deadline);
   }
 
   // The reconciliation guard: (provider, external_id) is unique. A retry after an ambiguous

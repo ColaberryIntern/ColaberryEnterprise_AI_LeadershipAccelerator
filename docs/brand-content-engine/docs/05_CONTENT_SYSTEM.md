@@ -68,7 +68,7 @@ The existing Monday promos speak to students. Reframed, the same footage speaks 
 3. **The split.** What the agent does, and what the person keeps. "The agent reads and files the form. A person approves anything over the limit."
 4. **One next step**, chosen by audience:
    - Learner: "We build one of these live every Monday. Join the next one."
-   - Business: "Want this mapped for your own workflow? Book a 15 minute Split."
+   - Business: "Want this mapped for your own workflow? Start with our AI interview."
 
 Template for the caption:
 

@@ -6,6 +6,7 @@ import { bridgeExplorerProfileAtRegistration } from './explorerGrowth/explorerPr
 // Constants only, no models and no database handle, so this is safe as a top-level
 // import in a file whose GHL import is deliberately dynamic.
 import { EXPLORER_SIGNUP_TAGS } from './leads/explorerSignupTag';
+import { signupDoor, type SignupDoor } from './leads/signupDoor';
 import {
   enrollInPaymentCampaignIfUnpaid,
   exitPaymentCampaign,
@@ -18,9 +19,9 @@ import { recountCohortSeats } from './cohortSeatCounter';
 // top-level import pulls settingsService -> SystemSetting -> config/database and
 // constructs Sequelize at module load, which breaks any consumer that does not
 // have a DATABASE_URL - including this service's own unit tests.
-async function pushLeadToGhl(lead: unknown): Promise<void> {
+export async function pushLeadToGhl(lead: unknown): Promise<void> {
   const { syncNewLeadToGhl } = await import('./ghlService');
-  // Called from exactly one place, `createExplorerEnrollment`, so every contact
+  // Called from `createExplorerEnrollment` and the Monday build door, so every contact
   // this pushes is an Explorer sign-up and carries the tag that keeps Cora's
   // outbound dialer off them. See `leads/explorerSignupTag.ts`.
   await syncNewLeadToGhl(lead as never, EXPLORER_SIGNUP_TAGS);
@@ -380,6 +381,8 @@ export async function createExplorerEnrollment(input: {
    * attribution cannot later be told apart from a real measurement.
    */
   sourceSlug?: string;
+  /** BE7.2: which event they signed up for. Sets the lead's source and the welcome's wording. Default: the Open House. */
+  door?: SignupDoor;
   /**
    * Stop guard R5: what the welcome email is. Defaults to 'login' (the person just
    * registered and the email carries their sign-in link). The admin bulk Open House
@@ -493,8 +496,8 @@ export async function createExplorerEnrollment(input: {
         name: enrollment.full_name,
         email,
         phone: input.phone || '',
-        source: 'open_house',
-        form_type: 'open_house',
+        source: signupDoor(input.door).leadSource,
+        form_type: signupDoor(input.door).leadSource,
         status: 'new',
         // The one column origin brand is derivable from. In `defaults` with the
         // rest: an existing lead keeps the attribution it already has, so a
@@ -580,7 +583,7 @@ export async function createExplorerEnrollment(input: {
       // path: "This is not the right message."
       //
       // No subjectOverride: the template carries its own.
-      template: 'explorer',
+      template: signupDoor(input.door).template,
       // Release 5: sent the moment the person registers and carries their sign-in link.
       // The bulk admin sync passes 'automated' (see `welcomePurpose`).
       purpose: input.welcomePurpose ?? 'login',

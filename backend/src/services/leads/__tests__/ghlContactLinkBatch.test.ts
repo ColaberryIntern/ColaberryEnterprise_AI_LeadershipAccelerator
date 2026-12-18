@@ -293,3 +293,9 @@ describe('the single-lead convenience form', () => {
     expect(await ghlContactUrlForOneLead({ id: 6, source: 'open_house', ghl_contact_id: null })).toBeNull();
   });
 });
+
+it('BE7.2: a Monday build lead links into the Open House account, which production has no separate entry for', async () => {
+  useSettings();
+  const urls = await ghlContactUrlsForLeads([{ id: 1, source: 'monday_build', ghl_contact_id: CONTACT }]);
+  expect([...(urls as Map<number, string | null>).values()][0]).toContain(SCHOOL);
+});

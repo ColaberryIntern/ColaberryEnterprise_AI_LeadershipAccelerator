@@ -4,6 +4,7 @@ import SeoV2 from '../../components/publicV2/SeoV2';
 import Icon from '../../components/publicV2/Icon';
 import { getUTMParams } from '../../services/utmService';
 import { identifyVisitor, trackEvent } from '../../utils/tracker';
+import { fromBrandPage, HEARD_FROM_CHOICES } from '../../services/brandPage';
 import { createIntake } from '../../services/enterpriseIntakeApi';
 import { PHONE_CONSENT_TEXT } from '../../config/consentText';
 import DemoPilotIntake from './DemoPilotIntake';
@@ -50,6 +51,7 @@ export function DemoPilotV2(): React.ReactElement {
   const [form, setForm] = useState<PilotForm>(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [askHeardFrom] = useState(() => fromBrandPage());
   const [serverError, setServerError] = useState('');
   // W50: funnel events, each once per visit (see demoPilotFunnel).
   const started = useRef(false);
@@ -340,6 +342,18 @@ export function DemoPilotV2(): React.ReactElement {
                 />
                 <label htmlFor="dp-phone-consent">{PHONE_CONSENT_TEXT}</label>
               </div>
+
+              {askHeardFrom ? (
+                <div className="cbv2-field5">
+                  <label htmlFor="dp-heard">What brought you here? <small>optional</small></label>
+                  <select id="dp-heard" name="heardFrom" value={form.heardFrom} onChange={change}>
+                    <option value="">Choose one</option>
+                    {HEARD_FROM_CHOICES.map((c) => (
+                      <option key={c.value} value={c.value}>{c.label}</option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
 
               <div className="cbv2-consent5">
                 <input

@@ -38,6 +38,8 @@ jest.mock('../../delivery/projectIntake', () => ({
   boundTurns: (t: any) => (Array.isArray(t) ? t.filter((x: any) => x && (x.role === 'user' || x.role === 'assistant')) : []),
 }));
 jest.mock('../../callbackRequestService', () => ({ requestInstantCallback: (...a: any[]) => mockCallback(...a) }));
+const mockNote = jest.fn();
+jest.mock('../../brandContent/contentAttribution', () => ({ noteLeadContentSoon: (...a: any[]) => mockNote(...a) }));
 const mockOpenList = jest.fn();
 const mockAccountSoon = jest.fn();
 jest.mock('../enterpriseClientAccount', () => ({ accountSoon: (...a: any[]) => mockAccountSoon(...a) }));
@@ -170,6 +172,15 @@ describe('the form arrives', () => {
     expect(mockOpenList).toHaveBeenCalledWith('tok-1');
     // W38: the business account is made from the same form, off the response.
     expect(mockAccountSoon).toHaveBeenCalledWith('tok-1');
+  });
+
+  it('BE7.2: passes on the address and the answer to "What brought you here?", and a long address never fails the form', async () => {
+    const pageUrl = `https://x.co/demo-pilot?from=split-the-work&tl=AB2C&fbclid=${'z'.repeat(900)}`;
+    const form = intakeFormSchema.parse({ ...FORM, pageUrl, heardFrom: 'youtube' });
+    expect(form.pageUrl).toHaveLength(500);
+    await createEnterpriseIntake(form, { ipAddress: null, userAgent: null } as any);
+    expect(mockNote).toHaveBeenCalledWith(expect.objectContaining({ leadId: 7, pageUrl: form.pageUrl, heardFrom: 'youtube' }));
+    expect(intakeFormSchema.parse({ ...FORM }).heardFrom).toBe('');
   });
 
   it('never grants a call without the tick', async () => {

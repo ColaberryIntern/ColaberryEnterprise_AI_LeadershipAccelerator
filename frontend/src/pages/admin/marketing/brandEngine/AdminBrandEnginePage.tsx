@@ -7,15 +7,21 @@ import QueuePostCard, { type QueueAction } from './QueuePostCard';
 import WeekGrid from './WeekGrid';
 import IdeasPanel from './IdeasPanel';
 import VideosPanel from './VideosPanel';
+import ResultsPanel from './ResultsPanel';
+import ProfileLinkCard from './ProfileLinkCard';
 import { errorClass, errorText, shiftWeek, statusOf } from './queueView';
 import './brandEngine.css';
 
 /**
- * Brand engine (BE2.2, BCE-19; Ideas tab BE3.1; Videos tab BE5.1): the phone-first approval page at /admin/marketing/brand-engine?brand=<id>.
+ * Brand engine (BE2.2, BCE-19; Ideas tab BE3.1; Videos tab BE5.1; Results tab BE7.3, opened by the Monday email with &tab=results): the phone-first approval page at /admin/marketing/brand-engine?brand=<id>.
  * Today = today's slots as full cards; This week = the Monday-to-Sunday grid, a tapped slot opens as a
  * card. Every action goes through the BE2.1 queue routes with the revision on screen, and the slot the
  * server answers with replaces the one shown. Nothing here decides anything the server does not.
  */
+
+const TABS = ['today', 'week', 'ideas', 'videos', 'results'] as const;
+type Tab = typeof TABS[number];
+const TAB_NAMES: Record<Exclude<Tab, 'today'>, string> = { week: 'This week', ideas: 'Ideas', videos: 'Videos', results: 'Results' };
 
 type Load = 'loading' | 'ready' | 'no_program' | 'off' | 'not_approver' | 'error';
 
@@ -32,10 +38,11 @@ export default function AdminBrandEnginePage() {
   const [brands, setBrands] = useState<Brand[] | null>(null);
   const [data, setData] = useState<QueueWeek | null>(null);
   const [load, setLoad] = useState<Load>('loading');
-  const [tab, setTab] = useState<'today' | 'week' | 'ideas' | 'videos'>('today');
+  const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t === params.get('tab')) ?? 'today');
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [linkRefused, setLinkRefused] = useState<string | null>(null);
   const [sentBack, setSentBack] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -71,10 +78,11 @@ export default function AdminBrandEnginePage() {
     const revision = slot.item?.revision ?? 1;
     setBusy(slot.id);
     setErrors((e) => ({ ...e, [slot.id]: '' }));
+    setLinkRefused(null);
     try {
       let next: QueueSlot;
       let back = false;
-      if (action.kind === 'approve') next = (await queue.approve(brandId, slot.id, revision)).slot;
+      if (action.kind === 'approve') next = (await (action.allowLink ? queue.approve(brandId, slot.id, revision, true) : queue.approve(brandId, slot.id, revision))).slot;
       else if (action.kind === 'edit') { const r = await queue.edit(brandId, slot.id, revision, action.body); next = r.slot; back = r.invalidated; }
       else if (action.kind === 'move') { next = (await queue.reschedule(brandId, slot.id, revision, action.scheduledFor)).slot; back = slot.state === 'scheduled' || slot.state === 'approved'; }
       else next = (await queue.skip(brandId, slot.id)).slot;
@@ -87,6 +95,7 @@ export default function AdminBrandEnginePage() {
       return true;
     } catch (err) {
       setErrors((e) => ({ ...e, [slot.id]: errorText(err, 'That did not go through. Reload and try again.') }));
+      if (errorClass(err) === 'LinkPlacement') setLinkRefused(slot.id);
       // The post changed under us: show the current version so the next tap is on what is really there.
       if (errorClass(err) === 'StaleRevision') await refresh();
       return false;
@@ -97,7 +106,7 @@ export default function AdminBrandEnginePage() {
 
   const brand = brands?.find((b) => b.id === brandId) ?? null;
   const card = (s: QueueSlot) => (
-    <QueuePostCard key={s.id} slot={s} sentBack={sentBack.has(s.id)} busy={busy === s.id} error={errors[s.id] || null} onAction={onAction} />
+    <QueuePostCard key={s.id} slot={s} sentBack={sentBack.has(s.id)} busy={busy === s.id} error={errors[s.id] || null} linkRefused={linkRefused === s.id} onAction={onAction} />
   );
 
   if (!brandId) {
@@ -135,10 +144,10 @@ export default function AdminBrandEnginePage() {
       {load === 'ready' && data && (
         <>
           <ul className="nav nav-tabs be-tabs mb-3" role="tablist">
-            {(['today', 'week', 'ideas', 'videos'] as const).map((t) => (
+            {TABS.map((t) => (
               <li className="nav-item flex-fill text-center" role="presentation" key={t}>
                 <button type="button" role="tab" aria-selected={tab === t} className={`nav-link w-100${tab === t ? ' active' : ''}`} data-tab={t} onClick={() => setTab(t)}>
-                  {t === 'today' ? `Today (${data.today_slots.length})` : t === 'week' ? 'This week' : t === 'ideas' ? 'Ideas' : 'Videos'}
+                  {t === 'today' ? `Today (${data.today_slots.length})` : TAB_NAMES[t]}
                 </button>
               </li>
             ))}
@@ -160,11 +169,13 @@ export default function AdminBrandEnginePage() {
               </div>
               <WeekGrid weekStart={data.week_start} today={data.today} slots={data.week} sentBack={sentBack} selected={selected} onSelect={setSelected} />
               {selectedSlot && <div className="mt-3">{card(selectedSlot)}</div>}
+              <ProfileLinkCard brandId={brandId} />
             </section>
           )}
 
           {tab === 'ideas' && <IdeasPanel brandId={brandId} />}
           {tab === 'videos' && <VideosPanel brandId={brandId} />}
+          {tab === 'results' && <ResultsPanel brandId={brandId} />}
         </>
       )}
     </div>

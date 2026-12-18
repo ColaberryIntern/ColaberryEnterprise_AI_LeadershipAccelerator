@@ -11,7 +11,7 @@ import { sendValidated, logFailure } from './campusRoutes';
  *   board  /api/board/brand-engine/queue             (requireBoard; routes/board/boardBrandEngineRoutes.ts)
  *
  *   GET  <base>?brandId=<uuid>[&week=YYYY-MM-DD]          -> QueueWeek
- *   POST <base>/:slotId/approve?brandId=   { revision }                     -> { slot, already }
+ *   POST <base>/:slotId/approve?brandId=   { revision, allow_link? }        -> { slot, already }
  *   POST <base>/:slotId/edit?brandId=      { revision, body }               -> { slot, invalidated, composer_url }
  *   POST <base>/:slotId/reschedule?brandId= { revision, scheduled_for }     -> { slot }
  *   POST <base>/:slotId/skip?brandId=      {}                               -> { slot, already }
@@ -29,7 +29,7 @@ export interface QueueAccess {
 const Query = z.object({ brandId: z.string().uuid(), week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).strict();
 const SlotId = z.string().uuid();
 const Revision = z.number().int().min(1);
-const Approve = z.object({ revision: Revision }).strict();
+const Approve = z.object({ revision: Revision, allow_link: z.boolean().optional() }).strict();
 const Edit = z.object({ revision: Revision, body: z.string().trim().min(1).max(3000) }).strict();
 const Reschedule = z.object({ revision: Revision, scheduled_for: z.string().datetime({ offset: true }) }).strict();
 const Skip = z.object({}).strict();
@@ -101,7 +101,7 @@ export function makeQueueRouter(
   }
 
   const b = (c: Ctx) => c.program.brand_id;
-  action('approve', Approve, ApproveOut, (c, s, x) => approveSlot(b(c), s, x.revision, c.actor, now()));
+  action('approve', Approve, ApproveOut, (c, s, x) => approveSlot(b(c), s, x.revision, c.actor, now(), ...(x.allow_link ? [{ allowLink: true }] : [])));
   action('edit', Edit, EditOut, (c, s, x) => editSlot(b(c), s, x.revision, x.body, c.actor));
   action('reschedule', Reschedule, RescheduleOut, async (c, s, x) => ({ slot: await rescheduleSlot(b(c), s, x.revision, new Date(x.scheduled_for), c.actor, now()) }));
   action('skip', Skip, ApproveOut, (c, s) => skipSlot(b(c), s, c.actor));

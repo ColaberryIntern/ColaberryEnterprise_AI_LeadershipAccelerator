@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import {
+  BRAND_AI_USAGE_KINDS,
   BRAND_CONTENT_SCHEMA_STATEMENTS,
   REQUIRED_INDEXES,
   SLOT_STATES,
@@ -18,6 +19,8 @@ import {
   ClipSuggestion,
   MediaTranscript,
   VideoBrief,
+  ContentPerformanceSnapshot,
+  BrandContentScorecard,
 } from '../../models/brandContentModels';
 
 /**
@@ -54,6 +57,9 @@ const BRIEFS = ['id', 'tenant_id', 'brand_id', 'slot_id', 'local_date', 'slot_ke
   'disclosure_line', 'blocked_topics', 'status', 'script_approved_hash', 'script_approved_by', 'script_approved_at', 'master_asset_id', 'delivered_by', 'delivered_at', 'package', 'youtube_url', 'youtube_video_id', 'youtube_published_by', 'youtube_published_at', 'created_at', 'updated_at'];
 const PRODUCERS = ['id', 'brand_id', 'admin_id', 'added_by', 'created_at'];
 const CHANNELS = ['id', 'brand_id', 'handle', 'channel_url', 'set_by', 'created_at', 'updated_at'];
+const SNAPSHOTS = ['id', 'brand_id', 'content_item_id', 'video_brief_id', 'provider', 'source', 'captured_on', 'period_days', 'impressions', 'engagements',
+  'reactions', 'comments', 'shares', 'clicks', 'views', 'watch_minutes', 'subscribers_gained', 'external_ref', 'entered_by', 'created_at', 'updated_at'];
+const SCORECARDS = ['id', 'brand_id', 'week_start', 'sent_at', 'message_ref', 'numbers', 'created_at'];
 
 const CASES: Array<[string, string[], { getAttributes(): Record<string, unknown> }]> = [
   ['brand_content_programs', PROGRAMS, BrandContentProgram],
@@ -67,6 +73,8 @@ const CASES: Array<[string, string[], { getAttributes(): Record<string, unknown>
   ['video_briefs', BRIEFS, VideoBrief],
   ['brand_content_producers', PRODUCERS, BrandContentProducer],
   ['brand_youtube_channels', CHANNELS, BrandYoutubeChannel],
+  ['content_performance_snapshots', SNAPSHOTS, ContentPerformanceSnapshot],
+  ['brand_content_scorecards', SCORECARDS, BrandContentScorecard],
 ];
 
 /** A tiny in-memory stand-in for Postgres: CREATE ... IF NOT EXISTS is a no-op the second time. */
@@ -97,6 +105,8 @@ function fakeDb() {
       }
       return [found.map((indexname) => ({ indexname })), null];
     }
+    // The one DO block (BE7.6) replaces brand_ai_usage_kind_check; its content is pinned by the tests below.
+    if (sql.startsWith('DO $$') && sql.includes('brand_ai_usage_kind_check')) return [[], null];
     throw new Error(`unexpected SQL: ${sql.slice(0, 40)}`);
   };
   return { query, tables, indexes, calls };
@@ -108,10 +118,19 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(Object.keys(model.getAttributes()).sort()).toEqual([...literal].sort());
   });
 
-  it('is additive: eleven CREATE TABLE IF NOT EXISTS (action tokens BE4.1, approval digests BE4.2, transcripts BE5.2, clips BE5.3, briefs BE6.1, producers BE6.2, YouTube channels BE6.4), every index IF NOT EXISTS, no ALTER or DROP', () => {
-    expect(SRC).not.toMatch(/ALTER TABLE|DROP TABLE|DROP INDEX/);
-    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(11);
-    for (const sql of BRAND_CONTENT_SCHEMA_STATEMENTS) expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
+  it('is additive: thirteen CREATE TABLE IF NOT EXISTS (action tokens BE4.1, approval digests BE4.2, transcripts BE5.2, clips BE5.3, briefs BE6.1, producers BE6.2, YouTube channels BE6.4, snapshots and scorecards BE7.3), every index IF NOT EXISTS, no ALTER or DROP', () => {
+    expect(SRC).not.toMatch(/DROP TABLE|DROP INDEX/);
+    // The only ALTERs allowed are the two that replace brand_ai_usage_kind_check (BE7.6: talent_review).
+    const alters = SRC.match(/ALTER TABLE[^;]*;/g) ?? [];
+    expect(alters).toEqual([
+      'ALTER TABLE brand_ai_usage DROP CONSTRAINT IF EXISTS brand_ai_usage_kind_check;',
+      expect.stringMatching(/^ALTER TABLE brand_ai_usage ADD CONSTRAINT brand_ai_usage_kind_check CHECK \(kind IN \(/),
+    ]);
+    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(13);
+    // Every statement is a CREATE ... IF NOT EXISTS, except the one idempotent CHECK replacement for brand_ai_usage.kind.
+    const others = BRAND_CONTENT_SCHEMA_STATEMENTS.filter((sql) => !sql.startsWith('DO $$'));
+    for (const sql of others) expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
+    expect(BRAND_CONTENT_SCHEMA_STATEMENTS.length - others.length).toBe(1);
   });
 
   it('pins the planner idempotency key UNIQUE (brand_id, local_date, slot_key) and the other unique keys', () => {
@@ -140,7 +159,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_video_briefs_brand_youtube ON video_briefs (brand_id, youtube_video_id) WHERE youtube_video_id IS NOT NULL');
     expect(DDL).toContain("CHECK (status <> 'published' OR (youtube_video_id IS NOT NULL AND youtube_url IS NOT NULL))");
     expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_youtube_channels_brand ON brand_youtube_channels (brand_id)');
-    expect(REQUIRED_INDEXES).toHaveLength(11);
+    expect(REQUIRED_INDEXES).toHaveLength(13);
   });
 
   it('limits slot states and autonomy levels in the database', () => {
@@ -157,7 +176,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(first).toEqual({ ok: true, missing: [], missingIndexes: [] });
     expect(second).toEqual(first);
     expect(JSON.stringify([...db.tables.entries()]) + [...db.indexes].sort().join(',')).toBe(snapshot);
-    expect(db.tables.size).toBe(11);
+    expect(db.tables.size).toBe(13);
   });
 
   it('failure path: a failed statement is skipped and the postcondition reports what is missing', async () => {
@@ -185,7 +204,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
       .map((sql) => /^CREATE UNIQUE INDEX IF NOT EXISTS (\w+) ON (\w+)/.exec(sql))
       .filter((m): m is RegExpExecArray => !!m && REQUIRED_INDEXES.includes(m[1]))
       .map((m) => m[2]));
-    expect([...owners].sort()).toEqual(['brand_ai_usage', 'brand_content_action_tokens', 'brand_content_programs', 'clip_suggestions', 'content_approval_digests', 'content_plan_slots', 'media_transcripts', 'video_briefs', 'brand_content_producers', 'brand_youtube_channels'].sort());
+    expect([...owners].sort()).toEqual(['brand_ai_usage', 'brand_content_action_tokens', 'brand_content_programs', 'clip_suggestions', 'content_approval_digests', 'content_plan_slots', 'media_transcripts', 'video_briefs', 'brand_content_producers', 'brand_youtube_channels', 'content_performance_snapshots', 'brand_content_scorecards'].sort());
     expect(REQUIRED_INDEXES.every((n) => BRAND_CONTENT_SCHEMA_STATEMENTS.some((s) => s.includes(`INDEX IF NOT EXISTS ${n} `)))).toBe(true);
   });
 
@@ -218,5 +237,19 @@ describe('BE1.1 ensureBrandContentSchema', () => {
       const at = seed.indexOf(`DELETE FROM ${viaSlot ? 'content_plan_slots' : table} WHERE`);
       expect({ table, cleared: at > 0 && at < brandsAt }).toEqual({ table, cleared: true });
     }
+  });
+
+  it('BE7.6: brand_ai_usage.kind allows exactly BRAND_AI_USAGE_KINDS, in the CREATE and in the replacement for old tables', () => {
+    const list = BRAND_AI_USAGE_KINDS.map((k) => `'${k}'`).join(', ');
+    expect(BRAND_AI_USAGE_KINDS).toEqual(['draft', 'transcribe', 'talent_review']);
+    expect(DDL).toContain(`kind VARCHAR(16) NOT NULL CONSTRAINT brand_ai_usage_kind_check CHECK (kind IN (${list}))`);
+    const replace = BRAND_CONTENT_SCHEMA_STATEMENTS.find((sql) => sql.startsWith('DO $$'))!;
+    expect(replace).toContain('ALTER TABLE brand_ai_usage DROP CONSTRAINT IF EXISTS brand_ai_usage_kind_check;');
+    expect(replace).toContain(`ALTER TABLE brand_ai_usage ADD CONSTRAINT brand_ai_usage_kind_check CHECK (kind IN (${list}));`);
+    // The replacement runs after the table exists.
+    const create = BRAND_CONTENT_SCHEMA_STATEMENTS.findIndex((sql) => sql.startsWith('CREATE TABLE IF NOT EXISTS brand_ai_usage'));
+    expect(BRAND_CONTENT_SCHEMA_STATEMENTS.indexOf(replace)).toBeGreaterThan(create);
+    // Every kind fits the column.
+    for (const k of BRAND_AI_USAGE_KINDS) expect(k.length).toBeLessThanOrEqual(16);
   });
 });

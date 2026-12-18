@@ -26,6 +26,15 @@ export const LITTLE_TEXT_RESERVED = ['\\', '|', '{', '}', '@', '[', ']', '(', ')
 const RESERVED_WITHOUT_BACKSLASH = LITTLE_TEXT_RESERVED.filter((c) => c !== '\\');
 
 /**
+ * A hashtag, after escaping: a `\#` that starts a word and is followed by letters or digits, at least one of them a letter.
+ *
+ * LinkedIn reads an unescaped `#word` as a hashtag and an escaped one as plain text, so escaping every `#` published every
+ * hashtag as text nobody could click (found on the first live post, 2026-12-15). Anything else with a `#` stays escaped:
+ * "#1", "C#", "a#b" and "# heading" are not hashtags and an unescaped one can fail the whole call with a 422.
+ */
+const ESCAPED_HASHTAG = /(^|[\s(,.;:!?"'])\\#((?=[\p{L}\p{N}]*\p{L})[\p{L}\p{N}]+)(?![\p{L}\p{N}]|\\_)/gu;
+
+/**
  * Escape text for LinkedIn's `commentary` field.
  *
  * The backslash is escaped FIRST. Doing it in the same pass as the others, or later, would
@@ -38,7 +47,7 @@ export function escapeLittleText(text: string): string {
   for (const char of RESERVED_WITHOUT_BACKSLASH) {
     out = out.split(char).join(`\\${char}`);
   }
-  return out;
+  return out.replace(ESCAPED_HASHTAG, '$1#$2');
 }
 
 /** Reverse of `escapeLittleText`, for showing a stored commentary back to a human. */

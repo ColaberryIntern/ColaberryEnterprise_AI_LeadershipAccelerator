@@ -88,6 +88,15 @@ describe('BE2.1 admin queue routes', () => {
     expect(mockQueue.readWeek).toHaveBeenCalledWith(BRAND, expect.any(Date), undefined);
   });
 
+  it('BE7.1: allow_link reaches the service only when it is true, and must be a boolean', async () => {
+    const go = (body: object) => request(adminApp()).post(`${ADMIN}/${SLOT}/approve?brandId=${BRAND}`).set('Authorization', ali()).send(body);
+    expect((await go({ revision: 2, allow_link: true })).status).toBe(200);
+    expect(mockQueue.approveSlot).toHaveBeenLastCalledWith(BRAND, SLOT, 2, expect.anything(), expect.any(Date), { allowLink: true });
+    await go({ revision: 2, allow_link: false });
+    expect(mockQueue.approveSlot.mock.calls[1]).toHaveLength(5);
+    expect((await go({ revision: 2, allow_link: 'yes' })).status).toBe(400);
+  });
+
   it('approve passes the revision and Ali as the actor (admin id and email)', async () => {
     const r = await request(adminApp()).post(`${ADMIN}/${SLOT}/approve?brandId=${BRAND}`).set('Authorization', ali()).send({ revision: 2 });
     expect(r.status).toBe(200);

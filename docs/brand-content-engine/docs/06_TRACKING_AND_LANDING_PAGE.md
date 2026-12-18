@@ -30,7 +30,7 @@ One page for the brand, built with the existing landing page builder.
 | Top | Who Ali is, the one line, a short video |
 | The method | Map, Split, Rebuild, Redeploy with the diagram |
 | Watch a build | The latest Monday session clip and the next session date |
-| Two doors | "Learn to build this" (Monday session) and "Have us build it" (15 minute Split) |
+| Two doors | "Learn to build this" (Monday session) and "Have us build it" (the AI interview at /demo-pilot) |
 | Form | Name, work email, company, role, the workflow they want to fix. Or the booking widget already in use. |
 | Proof | Only items cleared for public use |
 

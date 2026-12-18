@@ -485,6 +485,10 @@ describe('every section type renders something', () => {
     details: { type: 'details', rows: [{ label: 'Starts', value: 'Nov 3' }] },
     faq: { type: 'faq', items: [{ question: 'Is it live?', answer: 'Every session.' }] },
     cta: { type: 'cta', headline: 'Apply today', cta: { label: 'Apply', href: '/apply' } },
+    doors: { type: 'doors', doors: [
+      { who: 'For you', title: 'Learn it', body: 'A class.', cta: { label: 'Join', href: '/open-house' } },
+      { who: 'For your company', title: 'Have it built', body: 'A pilot.', cta: { label: 'Start', href: '/demo-pilot' } },
+    ] },
   };
 
   it('the examples cover the union exactly', () => {
@@ -501,6 +505,7 @@ describe('every section type renders something', () => {
     details: 'Nov 3',
     faq: 'Every session.',
     cta: 'Apply today',
+    doors: 'For your company',
   };
 
   it('the text map covers the union too, so no type is checked for its class alone', () => {

@@ -18,6 +18,7 @@ import type { FakeModel, FakeModelSet } from '../../../publishing/__tests__/fake
 import { generateItemVariants, validateItem } from '../../../content/composerService';
 import { runComposerAction } from '../../../content/composerActionService';
 import type { Actor } from '../../../content/contentWorkflowService';
+import type { ProviderKey } from '../../../publishing/providerCapabilities';
 
 export { SLOT_DEFAULTS } from './slotDefaults';
 
@@ -25,7 +26,7 @@ export type QueueModels = FakeModelSet & { ContentPlanSlot: FakeModel };
 
 export interface BrandQueueFixture {
   brandId: string;
-  /** A validated draft post on the brand (one X variant). Its revision is whatever composing left it at. */
+  /** A validated draft post on the brand (one variant, X unless the caller names another network). Its revision is whatever composing left it at. */
   post(body?: string): Promise<string>;
   /** A post sent for approval through the composer action, so it has a real pending request. */
   postInReview(body?: string): Promise<string>;
@@ -35,13 +36,13 @@ export interface BrandQueueFixture {
   revision(itemId: string): Promise<number>;
 }
 
-export async function makeBrandQueueFixture(models: QueueModels, author: Actor): Promise<BrandQueueFixture> {
+export async function makeBrandQueueFixture(models: QueueModels, author: Actor, provider: ProviderKey = 'x'): Promise<BrandQueueFixture> {
   const brand = await models.Brand.create({ tenant_id: 't-1', slug: 'workflow-architect', name: 'The Workflow Architect', status: 'active', timezone: 'America/Chicago' });
   const brandId = brand.id as string;
 
   async function post(body = 'Join us Thursday.'): Promise<string> {
     const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brandId, title: 'Post', canonical_body: body, content_type: 'text', status: 'draft', revision: 1 });
-    await generateItemVariants(item.id, ['x'], author);
+    await generateItemVariants(item.id, [provider], author);
     const v = await validateItem(item.id);
     if (!v.ok) throw new Error('fixture post failed validation');
     return item.id as string;

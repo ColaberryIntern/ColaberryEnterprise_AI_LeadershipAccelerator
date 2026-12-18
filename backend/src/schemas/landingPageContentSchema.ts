@@ -34,6 +34,18 @@ const safeUrl = z.string().trim().min(1).max(2000).refine((raw) => {
   }
 }, { message: 'Links must be http(s) or a site-relative path starting with "/".' });
 
+const WATCH_HOSTS = ['linkedin.com', 'youtube.com', 'youtu.be'];
+/** A recording on LinkedIn or YouTube, https only. */
+export function isWatchUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && WATCH_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith('.' + h));
+  } catch {
+    return false;
+  }
+}
+const watchUrl = z.string().trim().max(2000).refine(isWatchUrl, { message: 'A recording link must be https on LinkedIn or YouTube.' });
+
 const text = (max: number) => z.string().trim().min(1).max(max);
 
 /** A button. `label` is what it says; `href` is where it goes. */
@@ -176,6 +188,12 @@ const richTextSection = z.object({
   kicker: text(300).optional(),
   /** A phrase inside `heading` painted in the accent. Exact substring, like headlineAccent. */
   headingAccent: text(160).optional(),
+  /**
+   * A link to a recording, opened in a new tab. Not a button: it collects nobody, so the sign-up rule for buttons does not
+   * apply, and it may go only to LinkedIn or YouTube. Without an href it is not drawn; the brand's page fills in its latest
+   * published video (BE7.2).
+   */
+  watch: z.object({ label: text(80), href: watchUrl.optional() }).optional(),
   /** Phrases inside the paragraphs to set bold in the tertiary colour. Exact substrings. */
   emphasis: z.array(text(120)).max(4).optional(),
   cta: cta.optional(),
@@ -273,9 +291,22 @@ const ctaSection = z.object({
   ctaNote: text(200).optional(),
 });
 
+/**
+ * Two or three ways in, side by side, each with its own button (BE7.2): one page that speaks to two kinds of reader.
+ * Placed by hand, not by the generator: which audiences a brand has is a decision, not something a brief implies.
+ */
+const doorsSection = z.object({
+  type: z.literal('doors'),
+  eyebrow,
+  tone,
+  heading: text(160).optional(),
+  intro: text(600).optional(),
+  doors: z.array(z.object({ who: text(60), title: text(120), body: text(400), cta })).min(2).max(3),
+});
+
 export const landingPageSectionSchema = z.discriminatedUnion('type', [
   heroSection, richTextSection, bulletsSection, statsSection,
-  quoteSection, detailsSection, faqSection, ctaSection,
+  quoteSection, detailsSection, faqSection, ctaSection, doorsSection,
 ]);
 
 export const landingPageContentSchema = z.object({

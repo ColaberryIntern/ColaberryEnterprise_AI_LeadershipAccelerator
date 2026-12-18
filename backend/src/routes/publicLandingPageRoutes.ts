@@ -6,6 +6,8 @@ import { parseLandingPageContent } from '../schemas/landingPageContentSchema';
 import { metaPixelCspAdditions } from '../services/marketing/landingPagePixel';
 import { isSnackbarEnabled, parseSnackbarConfig } from '../services/marketing/landingPageSnackbar';
 import { randomBytes } from 'crypto';
+import { BRAND_PAGE_PATH, BRAND_PAGE_SLUG, brandPageContent } from '../services/brandContent/landingPage';
+import { ENGINE_BRAND } from '../services/brandContent/engineBrand';
 
 /**
  * GET /lp/:brand/:slug — a hosted landing page, served to strangers.
@@ -86,8 +88,15 @@ router.get('/lp/:brand/:slug', landingPageRateLimiter, async (req: Request, res:
     res.status(404).type('html').send('<!doctype html><title>Not found</title><p>Not found.');
     return;
   }
-  const { brand: brandSlug, slug } = parsedParams.data;
+  await servePage(req, res, parsedParams.data.brand, parsedParams.data.slug);
+});
 
+/** The brand's page at its own short address (BE7.2). Same row, same rules: a draft is a 404 here too. */
+router.get(BRAND_PAGE_PATH, landingPageRateLimiter, async (req: Request, res: Response) => {
+  await servePage(req, res, ENGINE_BRAND.slug, BRAND_PAGE_SLUG);
+});
+
+async function servePage(req: Request, res: Response, brandSlug: string, slug: string): Promise<void> {
   try {
     // Lazily imported inside the handler, like the tracked-link redirect, so this router can be
     // mounted (and its ordering tested) without pulling the model layer in at import time.
@@ -119,6 +128,11 @@ router.get('/lp/:brand/:slug', landingPageRateLimiter, async (req: Request, res:
       return;
     }
 
+    // The brand's page has live parts: the next Monday session, its latest video, and buttons that carry the visitor's
+    // tracked link to the form. Every other page is served exactly as stored.
+    const isBrandPage = brandSlug === ENGINE_BRAND.slug;
+    const shown = isBrandPage ? await brandPageContent(content.content, brand.id, req.query as Record<string, unknown>) : content.content;
+
     // One nonce per RESPONSE, minted here because the same string has to appear in both the
     // markup and the Content-Security-Policy header. 16 random bytes: a guessable nonce is the
     // same as no nonce, since an injected script could simply carry it.
@@ -131,7 +145,7 @@ router.get('/lp/:brand/:slug', landingPageRateLimiter, async (req: Request, res:
       : null;
 
     const { html, branded } = renderLandingPage({
-      content: content.content,
+      content: shown,
       brand: {
         name: brand.name,
         default_theme_key: brand.default_theme_key,
@@ -181,7 +195,9 @@ router.get('/lp/:brand/:slug', landingPageRateLimiter, async (req: Request, res:
     res.setHeader('X-Content-Type-Options', 'nosniff');
     // Short, shared cache: a campaign page gets hammered after a post goes out, but an operator
     // who fixes a typo should not wait an hour to see it.
-    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+    // Except when the address has a query on the brand's page: its buttons then belong to one visitor's link.
+    const personal = isBrandPage && Object.keys(req.query).length > 0;
+    res.setHeader('Cache-Control', personal ? 'private, no-store' : 'public, max-age=60, s-maxage=300');
     res.status(200).type('html').send(html);
 
     logJson('info', 'landing_page_served', { brand_slug: brandSlug, slug, branded, site_slug: page.site_slug });
@@ -193,6 +209,6 @@ router.get('/lp/:brand/:slug', landingPageRateLimiter, async (req: Request, res:
     });
     res.status(500).type('html').send('<!doctype html><title>Error</title><p>Something went wrong.');
   }
-});
+}
 
 export default router;

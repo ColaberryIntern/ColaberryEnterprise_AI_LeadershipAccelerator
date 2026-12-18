@@ -7,6 +7,9 @@ import { reviewedAccountByVariant } from './reviewedAccounts';
 import { assertBrandSlotOpen, assertNotBrandProducer } from './brandSlotGuard';
 import { framingRefusal } from '../brandContent/businessFraming';
 import { crossPostRefusal } from '../brandContent/crossPostRule';
+import { linkPlacementRefusal } from '../brandContent/linkPlacement';
+import { postedTexts } from '../brandContent/postedText';
+import { talentRefusal } from '../brandContent/talentReview';
 
 /**
  * contentApprovalService — the reviewer's half of the approval loop.
@@ -71,8 +74,23 @@ export async function decideApproval(
     if (refusal) throw new WorkflowError(refusal, 409, 'FramingIncomplete');
     // BCE-43/44 (BE6.3): an engine draft never links to YouTube, and an avatar video carries its disclosure line.
     // Leaf import: crossPostRule.ts imports nothing.
-    const crossPost = crossPostRefusal(item.canonical_body, item.metadata);
-    if (crossPost) throw new WorkflowError(crossPost, 409, 'CrossPostRule');
+    // BCE-25 (BE7.1): only an offer post carries a link, its own, at the end, unless Ali allowed it. Leaf import.
+    // Both run on the post's text AND on what each network will post: an edited variant can differ.
+    const engineDraft = Boolean((item.metadata as { draft?: unknown } | null)?.draft);
+    const posted = engineDraft ? (await postedTexts(itemId)).map((p) => p.text) : [];
+    for (const text of [item.canonical_body, ...posted]) {
+      const crossPost = crossPostRefusal(text, item.metadata);
+      if (crossPost) throw new WorkflowError(crossPost, 409, 'CrossPostRule');
+      const placement = linkPlacementRefusal(text, item.metadata);
+      if (placement) throw new WorkflowError(placement, 409, 'LinkPlacement');
+    }
+    // BE7.6 (Ali, 2026-12-18): an AI review holds an engine draft that offers Colaberry's people to employers, on the
+    // post's text and every network's copy. A failure to review is a hold too (talentReview.ts). Runs last: it is the
+    // only check here that calls out, and it is asked once per version of the text.
+    if (engineDraft) {
+      const talent = await talentRefusal(item, [item.canonical_body ?? '', ...posted], async (metadata) => { await item.update({ metadata }); });
+      if (talent) throw new WorkflowError(talent, 409, 'TalentReview');
+    }
   }
 
   // Approving vouches for the account too. Only approving: a reviewer can always ask for
