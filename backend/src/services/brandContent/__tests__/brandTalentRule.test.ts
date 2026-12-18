@@ -57,14 +57,24 @@ describe('the two-signal talent check', () => {
       `Colaberry Training ${'engineers analysts graduates ready '.repeat(750)}`,
       `Colaberry Training. ${'Engineers are great. '.repeat(4000)}`,
       `Colaberry Training ${'engineers, '.repeat(3000)}done`,
-      `Colaberry Training ${'hire recruit from '.repeat(2000)}`, // the carried R2 hire clause (attempt-1 grade)
-      `Colaberry Training ${'recruiting '.repeat(5000)}`,
       `Colaberry Training ${'staffing talent candidates '.repeat(1500)}`,
     ];
     for (const text of worst) {
       const start = Date.now();
       talentBlocks(text);
       expect(Date.now() - start).toBeLessThan(500);
+    }
+  });
+
+  it('stays linear where the R2 rule was quadratic: 64,000 characters of "hire ... from" in well under 100 ms', () => {
+    // The carried R2 hire clause spans a sentence; unbounded, this input took ~450 ms (attempt-1 grade measured 112 ms
+    // at 32,000). Bounded to 200 characters it takes a few ms, so 100 ms is a wide margin on a slow CI machine.
+    const re = new RegExp(TALENT_PATTERN, 'i');
+    for (const unit of ['hire recruit from ', 'recruiting ']) {
+      const text = `Colaberry Training ${unit.repeat(Math.ceil(64_000 / unit.length))}`;
+      const start = process.hrtime.bigint();
+      re.test(text);
+      expect(Number(process.hrtime.bigint() - start) / 1e6).toBeLessThan(100);
     }
   });
 

@@ -55,7 +55,6 @@ export const TALENT_OFFERS: readonly string[] = [
   `\\b${SUPPLY_VERB}\\s+(?:you\\s+)?${W}{0,2}${PEOPLE_ANY}\\b(?!\\s+with\\s+(?!${EMPLOYERS}))${NOT_A_CLASSROOM}`,
   `\\b${SUPPLY_VERB}\\s+${EMPLOYERS}\\s+with\\s+${W}{0,3}${PEOPLE_ANY}`,
   `${PEOPLE_ANY}${S}{0,30}?\\bplaced\\s+(?:on|at|with)\\b`,
-  `\\bsends?\\s+${W}{0,2}${PEOPLE_ANY}\\s+your\\s+way\\b`,
   `\\bmatch(?:es)?\\s+you\\s+with\\s+${W}{0,3}${PEOPLE_ANY}`,
   // staffing the employer's work
   `\\bstaff(?:s|ing)?\\s+(?:your\\s+)?${W}{0,2}(?:projects?|teams?|roles?)\\b`,
