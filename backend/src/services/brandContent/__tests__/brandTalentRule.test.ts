@@ -66,16 +66,34 @@ describe('the two-signal talent check', () => {
     }
   });
 
-  it('stays linear where the R2 rule was quadratic: 64,000 characters of "hire ... from" in well under 100 ms', () => {
-    // The carried R2 hire clause spans a sentence; unbounded, this input took ~450 ms (attempt-1 grade measured 112 ms
-    // at 32,000). Bounded to 200 characters it takes a few ms, so 100 ms is a wide margin on a slow CI machine.
-    const re = new RegExp(TALENT_PATTERN, 'i');
-    for (const unit of ['hire recruit from ', 'recruiting ']) {
-      const text = `Colaberry Training ${unit.repeat(Math.ceil(64_000 / unit.length))}`;
+  /**
+   * Time grows linearly, not quadratically. Measured as a ratio (best of three, after a warm-up) so a slow or busy CI
+   * machine cannot fail it: from 32,000 to 128,000 characters linear time grows about 4x, the quadratic bugs the
+   * grades found (an unbounded "hire ... from" span; a whitespace run at the sentence start) grow about 16x.
+   */
+  const re = new RegExp(TALENT_PATTERN, 'i');
+  const bestMs = (text: string): number => {
+    re.test(text);
+    let best = Infinity;
+    for (let i = 0; i < 3; i += 1) {
       const start = process.hrtime.bigint();
       re.test(text);
-      expect(Number(process.hrtime.bigint() - start) / 1e6).toBeLessThan(100);
+      best = Math.min(best, Number(process.hrtime.bigint() - start) / 1e6);
     }
+    return best;
+  };
+  it.each([
+    ['"hire recruit from" (the carried R2 hire clause)', 'Colaberry Training ', 'hire recruit from '],
+    ['"recruiting"', 'Colaberry Training ', 'recruiting '],
+    ['spaces after a period', 'Colaberry Training.', ' '],
+    ['newlines', 'Colaberry Training', '\n'],
+    ['spaces and tabs', 'Colaberry Training.', ' \t'],
+  ])('time grows linearly on %s', (_name, head, unit) => {
+    const make = (n: number) => `${head}${unit.repeat(Math.ceil(n / unit.length))}x`;
+    const small = Math.max(bestMs(make(32_000)), 0.5); // a floor, so timer noise on a tiny number cannot inflate the ratio
+    const large = bestMs(make(128_000));
+    expect(large / small).toBeLessThan(10);
+    expect(large).toBeLessThan(2_000);
   });
 
   /**
@@ -141,14 +159,6 @@ describe('the two-signal talent check', () => {
     expect(talentBlocks('Colaberry Training, not a staffing agency, but it places people anyway.')).toBe(true);
   });
 
-  it('stays fast on long runs of spaces and newlines (attempt-2 grade: 1.1 s at 32,000 newlines)', () => {
-    const re = new RegExp(TALENT_PATTERN, 'i');
-    for (const text of [`Colaberry Training.${' '.repeat(64_000)}x`, `Colaberry Training${'\n'.repeat(64_000)}x`, `Colaberry Training.${' \t'.repeat(32_000)}x`]) {
-      const start = process.hrtime.bigint();
-      re.test(text);
-      expect(Number(process.hrtime.bigint() - start) / 1e6).toBeLessThan(100);
-    }
-  });
 
   it('a contrast after a comma is not a negation: "in weeks, not months" still offers people', () => {
     expect(talentBlocks('Our grads are staffing your projects in weeks, not months.')).toBe(true);
