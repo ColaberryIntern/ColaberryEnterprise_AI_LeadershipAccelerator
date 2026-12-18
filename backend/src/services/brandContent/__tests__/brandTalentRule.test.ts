@@ -26,7 +26,7 @@ describe('the two-signal talent check', () => {
     expect(RULES.prohibitedClaims.map((c) => c.id)).toContain('bce-training-not-talent');
   });
 
-  describe.each([['the grader set', cases.dev as Case[]], ['the held-out set', cases.heldout as Case[]]])('%s', (_name, set) => {
+  describe.each([['the grader set', cases.dev as Case[]], ['the held-out set', cases.heldout as Case[]], ['the attempt-1 grader\'s regression set', cases.grader2 as Case[]], ['the producer\'s probe set', cases.probe as Case[]]])('%s', (_name, set) => {
     it.each(pitches(set))('blocks: %s', (text) => expect(talentBlocks(text)).toBe(true));
     it.each(learner(set))('allows: %s', (text) => expect(talentBlocks(text)).toBe(false));
   });
@@ -57,11 +57,71 @@ describe('the two-signal talent check', () => {
       `Colaberry Training ${'engineers analysts graduates ready '.repeat(750)}`,
       `Colaberry Training. ${'Engineers are great. '.repeat(4000)}`,
       `Colaberry Training ${'engineers, '.repeat(3000)}done`,
+      `Colaberry Training ${'hire recruit from '.repeat(2000)}`, // the carried R2 hire clause (attempt-1 grade)
+      `Colaberry Training ${'recruiting '.repeat(5000)}`,
+      `Colaberry Training ${'staffing talent candidates '.repeat(1500)}`,
     ];
     for (const text of worst) {
       const start = Date.now();
       talentBlocks(text);
       expect(Date.now() - start).toBeLessThan(500);
     }
+  });
+
+  /**
+   * Parity with the rule it replaces (attempt-1 grade: the first build let 12 R2 phrases through). The R2 pattern is
+   * kept here verbatim as an oracle. Every R2-shaped phrase it blocks must still be blocked, except the narrowings
+   * listed by name: learner posts R2 blocked by mistake.
+   */
+  describe('blocks everything the R2 rule blocked, except the named narrowings', () => {
+    const R2 = new RegExp(
+      '\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(talent\\s+(for|to|pipeline)|staffing|candidates\\s+for|(supplies|supply|provides?|places?|sends?)\\s+(you\\s+)?(talent|staff|people|analysts|engineers|developers|hires|graduates))\\b'
+      + '|\\b(hire|hiring|recruit|recruiting)\\s+[^.!?\\n]*\\b(from|through|via|out\\s+of)\\s+Colaberry\\s+Training\\b'
+      + '|\\b(talent|staff|staffing|candidates?|hires)\\s+(from|through|via|out\\s+of)\\s+Colaberry\\s+Training\\b'
+      + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\bworkforce\\b'
+      + '|\\bhire\\s+(our|my)\\s+(graduates|grads|students|learners|alumni)\\b'
+      + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(has|have)\\s+(talent|candidates|hires|analysts|engineers|developers)\\s+(ready|available|waiting|on\\s+hand|for\\s+(you|your))\\b'
+      + '|\\bColaberry\\s+Training\\s+(hires|talent)\\s+(are|is|can|will|ready|available)\\b',
+      'i',
+    );
+    /** Learner and support posts the R2 rule blocked by mistake, each with why it is allowed now. */
+    const NARROWED: Record<string, string> = {
+      'Colaberry Training helps your workforce learn to build agents.': 'workforce as learners, not a supply',
+      'Colaberry Training has engineers available to answer your questions during every lab.': 'engineers there to help',
+      "Colaberry Training has engineers available for your team's questions in every lab.": 'help for the team',
+      'Colaberry Training students built a screening agent for a staffing agency.': 'the customer is the staffing agency',
+      'Colaberry Training is not a staffing firm.': 'a negation',
+      'Colaberry Training does not place people in jobs; it teaches you to build.': 'a negation',
+    };
+    // Learner posts (label A) R2 blocked are narrowings by definition: the fixture tests above require they pass.
+    const R2_SHAPED = [
+      ...(cases.dev as Case[]), ...(cases.heldout as Case[]), ...(cases.grader2 as Case[]), ...(cases.probe as Case[]),
+    ].filter(([label]) => label === 'B').map(([, t]) => t).concat([
+      'Colaberry Training supplies engineers.', 'Colaberry Training provides analysts to banks.', 'Colaberry Training places graduates.',
+      'Colaberry Training sends you developers.', 'Colaberry Training sends you talent this week.', 'Colaberry Training: a talent pipeline for AI.',
+      'Colaberry Training has talent to offer.', 'Colaberry Training has hires waiting.', 'Colaberry Training has analysts for you.',
+      'Hiring? Recruit through Colaberry Training.', 'We are hiring from Colaberry Training again.', 'Talent from Colaberry Training, ready now.',
+      'Colaberry Training hires are strong.', 'Colaberry Training talent is ready.', 'Hire our grads.', 'Hire our alumni.', 'Hire my graduates.',
+      'Colaberry Training candidates for your openings.', 'Colaberry Training provides people.', 'Colaberry Training supplies hires.',
+    ]);
+
+    it('the oracle still blocks what it always did (a sanity check on the copy)', () => {
+      expect(R2.test('Hire our students.')).toBe(true);
+      expect(R2.test('Colaberry Training sends you people.')).toBe(true);
+    });
+
+    it.each(R2_SHAPED.filter((t) => R2.test(t) && !(t in NARROWED)))('R2 blocked it, so it is still blocked: %s', (text) => {
+      expect(talentBlocks(text)).toBe(true);
+    });
+
+    it.each(Object.entries(NARROWED))('a named narrowing is allowed: %s (%s)', (text) => {
+      expect(R2.test(text)).toBe(true);
+      expect(talentBlocks(text)).toBe(false);
+    });
+  });
+
+  it('a contrast after a comma is not a negation: "in weeks, not months" still offers people', () => {
+    expect(talentBlocks('Our grads are staffing your projects in weeks, not months.')).toBe(true);
+    expect(talentBlocks('Our grads are not staffing your projects.')).toBe(false);
   });
 });

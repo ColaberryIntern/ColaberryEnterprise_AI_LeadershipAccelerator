@@ -16,59 +16,84 @@
  * It is DATA for the existing engine: brandGovernance.ts compiles every prohibited claim with
  * new RegExp(pattern, 'i') and tests it once against the whole post, so the check is built here from named parts
  * and exported as ONE pattern string. It ships the same way every brand rule does, as a new rule version through
- * the seed re-run after deploy. Worst case measured: 7 ms on a 26,000-character post (LinkedIn's limit is 4,086).
+ * the seed re-run after deploy. It blocks everything the R2 rule blocked except the narrowings named below, and the
+ * test runs the R2 pattern as an oracle to prove it.
  */
 
 /** Stays inside one sentence. */
 const S = '[^.!?\\n]';
 /** One word and its space; a trailing comma is allowed ("engineers, available"). */
 const W = "(?:[\\w'’-]+,?\\s+)";
+/** Job-title words: people an employer would take on. */
 const PEOPLE = '(?:graduates?|grads?|alumni|alums?|engineers?|developers?|devs|analysts?|candidates?|talent|hires|professionals|data\\s+scientists?)';
+/**
+ * PEOPLE plus the words the R2 rule also read as a supply ("Hire our students", "sends you people"). Used where the
+ * verb itself is the offer (hire, place, send, supply), never with "ready", which learners are for many things.
+ */
+const PEOPLE_ANY = `(?:${PEOPLE}|students?|learners?|people|staff)`;
 /** The employer's side. "your team's questions" is NOT the employer receiving people, so a possessive is excluded. */
 const FOR_EMPLOYER = `(?:your|their)\\s+${W}{0,2}(?:team|company|business|firm|organi[sz]ation|roles?|openings?|positions?|projects?|payroll)s?(?!['’]s)`;
+/** When someone starts work: "ready to start Monday" is a pitch, "ready to start their next certification" is not. */
+const START_TIME = '(?:today|tomorrow|now|immediately|right\\s+away|on\\s+day\\s+one|this\\s+week|next\\s+week|(?:on\\s+)?(?:monday|tuesday|wednesday|thursday|friday))\\b';
+/** Learners are placed in cohorts and labs; that is teaching, not staffing. */
+const NOT_A_CLASSROOM = `(?!\\s+(?:in|into)\\s+${W}{0,2}(?:cohorts?|groups?|class(?:es)?|pods?|labs?|tracks?|sessions?|breakouts?)\\b)`;
+/** What engineers do for learners: "available to answer your questions", "ready for you to learn from". */
+const HELPING = '(?:help|answer|support|review|guide|chat|talk|mentor|coach|pair|learn|teach|debug|work\\s+with\\s+you)\\b';
+/** Who receives people. */
+const EMPLOYERS = '(?:you|your\\s+(?:team|company|business)|employers?|companies|businesses|clients?|firms?|teams?)\\b';
+/** A verb the R2 rule treated as a supply on its own. */
+const SUPPLY_VERB = '(?:supply|supplies|supplied|supplying|provides?|provided|providing|plac(?:e|es|ed|ing)|sends?|sending)';
 
 /** Each entry is one way a sentence can offer people to an employer. */
 export const TALENT_OFFERS: readonly string[] = [
-  // people ... ready or available ... to start, join, work, be hired or placed; for hire; on demand; for the employer
-  `${PEOPLE}${S}{0,40}?\\b(?:ready|available)\\s+(?:to\\s+(?:start|join|work|be\\s+(?:hired|placed|deployed))|for\\s+hire|on\\s+demand|for\\s+${FOR_EMPLOYER})`,
-  // placing people
-  `\\bplac(?:e|es|ed|ing)\\s+${W}{0,3}${PEOPLE}`,
-  `${PEOPLE}${S}{0,30}?\\bplaced\\s+(?:on|at|with|in)\\b`,
-  // supplying, sending, providing or matching people
-  `\\b(?:supply|supplies|supplied|provides?|providing)\\s+${W}{0,5}${PEOPLE}`,
-  `\\bsends?\\s+you\\s+${W}{0,3}${PEOPLE}`,
-  `\\bmatch(?:es)?\\s+you\\s+with\\s+${W}{0,3}${PEOPLE}`,
+  // people ... ready or available: to start, join or work FOR an employer (or at a start time); to be hired; for hire
+  `${PEOPLE_ANY}${S}{0,40}?\\b(?:ready|available)\\s+(?:to\\s+(?:start|join|work)\\s+(?:(?:at|for|with|on|in)\\s+)?(?:${FOR_EMPLOYER}|${START_TIME})|to\\s+be\\s+(?:hired|placed|deployed)|for\\s+hire|on\\s+demand|for\\s+${FOR_EMPLOYER})`,
+  `${PEOPLE}${S}{0,40}?\\b(?:ready|available)\\s+to\\s+(?:start|join|work)\\s*(?:[.!?\\n]|$)`,
+  '\\bfor\\s+hire\\b',
+  `${PEOPLE_ANY}${S}{0,30}?\\b(?:can|could|will)\\s+(?:join|start\\s+(?:on|with|at)|work\\s+(?:on|for|at))\\s+${FOR_EMPLOYER}`,
+  // placing, supplying or sending people (never "provides our students with labs"; never "placed in cohorts")
+  `\\b${SUPPLY_VERB}\\s+(?:you\\s+)?${W}{0,2}${PEOPLE_ANY}\\b(?!\\s+with\\s+(?!${EMPLOYERS}))${NOT_A_CLASSROOM}`,
+  `\\b${SUPPLY_VERB}\\s+${EMPLOYERS}\\s+with\\s+${W}{0,3}${PEOPLE_ANY}`,
+  `${PEOPLE_ANY}${S}{0,30}?\\bplaced\\s+(?:on|at|with)\\b`,
+  `\\bsends?\\s+${W}{0,2}${PEOPLE_ANY}\\s+your\\s+way\\b`,
+  `\\bmatch(?:es)?\\s+you\\s+with\\s+${W}{0,3}${PEOPLE_ANY}`,
   // staffing the employer's work
   `\\bstaff(?:s|ing)?\\s+(?:your\\s+)?${W}{0,2}(?:projects?|teams?|roles?)\\b`,
   // calling ourselves a staffing source (a customer that IS a staffing agency does not count)
   `\\b(?:is|as|be)\\s+(?:your|our|a|an|the)\\s+${W}{0,2}(?:staffing|recruiting|talent)\\s+(?:partner|agency|firm|solution|source)\\b`,
   // hiring Colaberry's people
-  `\\bhire\\s+(?:one\\s+of\\s+)?(?:our|my)\\s+${W}{0,2}${PEOPLE}`,
-  `${PEOPLE}\\s+(?:that\\s+|who\\s+)?you\\s+can\\s+hire\\b`,
+  `\\bhire\\s+(?:one\\s+of\\s+)?(?:our|my|Colaberry(?:\\s+Training)?(?:['’]s)?)\\s+${W}{0,2}${PEOPLE_ANY}`,
+  `${PEOPLE_ANY}\\s+(?:that\\s+|who\\s+)?you\\s+can\\s+hire\\b`,
   '\\b(?:hired|sourced|recruited)\\s+(?:through|from|via|out\\s+of)\\s+Colaberry\\b',
   `\\b(?:job|work|placement|hire)[-\\s]ready\\s+${W}{0,2}${PEOPLE}`,
   `${PEOPLE}${S}{0,30}?\\bcome\\s+from\\s+Colaberry\\b`,
   `${PEOPLE}\\s+working\\s+(?:on|for)\\s+your\\b`,
   // a supply of people
-  `\\b(?:pipeline|pool|bench|roster)\\s+(?:for|of)\\s+${W}{0,3}${PEOPLE}`,
+  `\\b(?:pipeline|pool|bench|roster)\\s+(?:for|of)\\s+${W}{0,3}${PEOPLE_ANY}`,
   '\\b(?:first\\s+)?pick\\s+of\\s+our\\s+(?:graduat\\w+|alumni|class)',
   // the employer's open roles, filled by people
   `\\b(?:roles?|seats?|positions?|openings?)${S}{0,30}?\\bfilled\\s+by\\b`,
   `\\bfill(?:s|ed)?\\s+(?:the\\s+|your\\s+)?${W}{0,2}(?:seats?|roles?|positions?|openings?)\\s+with\\b`,
   '\\bon\\s+your\\s+payroll\\b',
-  // Carried from the live R2 rule, so nothing it blocks today gets through (brandContentSeed.test.ts pins these).
-  `\\b(?:hire|hiring|recruit|recruiting)\\s+${S}*\\b(?:from|through|via|out\\s+of)\\s+Colaberry\\s+Training\\b`,
+  `${PEOPLE_ANY}${S}{0,30}?\\bopen\\s+to\\s+offers\\b`,
+  `\\bshortlist\\s+of\\s+${W}{0,2}${PEOPLE_ANY}`,
+  // The R2 rule's clauses, kept so that what it blocks is still blocked (brandTalentRule.test.ts runs R2 as an oracle).
+  // The one-sentence span is bounded (200 characters), which keeps the worst case linear.
+  `\\bColaberry\\s+Training\\b${S}{0,200}?\\b(?:talent\\s+(?:for|to|pipeline)|staffing\\b(?!\\s+(?:agenc(?:y|ies)|firms?|compan(?:y|ies)|industry|market))|candidates\\s+for\\s+(?:you|your|hire)\\b)`,
+  `\\b(?:hire|hiring|recruit|recruiting)\\s+${S}{0,200}?\\b(?:from|through|via|out\\s+of)\\s+Colaberry\\s+Training\\b`,
   '\\b(?:talent|staff|staffing|candidates?|hires)\\s+(?:from|through|via|out\\s+of)\\s+Colaberry\\s+Training\\b',
   '\\bColaberry\\s+Training\\s+(?:hires|talent)\\s+(?:are|is|can|will|ready|available)\\b',
-  // Narrowed from the R2 rule, whose broad forms blocked learner posts ("helps your workforce learn",
-  // "has engineers available to answer your questions"):
+  // R2 "has engineers available", kept except where the engineers are there to help ("available to answer your
+  // questions", "for your team's questions"): that is learner support.
+  `\\b(?:has|have)\\s+${W}{0,1}(?:talent|candidates|hires|analysts|engineers|developers|devs)\\s+(?:waiting|on\\s+hand(?!\\s+(?:in|during|for|at)\\s+${W}{0,2}(?:labs?|class(?:es)?|sessions?|cohorts?|office\\s+hours)\\b)|(?:ready|available)(?!\\s+(?:for\\s+you\\s+)?to\\s+${HELPING}|\\s+for\\s+(?:your|their)\\s+${W}{0,2}\\w+['’]s)|for\\s+(?:you\\b(?!['’]|\\s+to\\b)|${FOR_EMPLOYER}))`,
+  // Narrowed from the R2 rule's "Colaberry Training ... workforce", which blocked "helps your workforce learn":
   '\\b(?:builds?|supplies|provides?|staffs?)\\s+your\\s+workforce\\b',
-  '\\b(?:has|have)\\s+(?:talent|candidates|hires)\\s+(?:ready|available|waiting|on\\s+hand)\\b',
 ];
 
 /** Signal 1, anywhere in the post. */
 const OURS = '(?=[\\s\\S]*(?:\\bColaberry\\s+Training\\b|\\b(?:our|my)\\s+(?:graduates|grads|alumni|students|learners)\\b))';
-const NO_NEGATION = `(?!${S}*(?:\\b(?:not|never|no\\s+longer|instead\\s+of)\\b|n['’]t\\b))`;
+/** A negation cancels the sentence's offer; a contrast after a comma ("in weeks, not months") does not. */
+const NO_NEGATION = `(?!${S}*(?:(?<![,;]\\s)\\b(?:not|never|no\\s+longer|instead\\s+of)\\b|n['’]t\\b))`;
 const SENTENCE_START = '(?:^|[.!?\\n]\\s*)';
 
 /** The whole check as one pattern, for new RegExp(pattern, 'i'). */

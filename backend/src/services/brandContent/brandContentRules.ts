@@ -57,8 +57,9 @@ export const HASHTAG_CAP_RULE: ProhibitedClaim = {
 
 /**
  * Training is the consumer program. It is never talent, staff or hires for businesses (05_CONTENT_SYSTEM.md).
- * Release 4 (BE7.6): the two-signal check in talentRule.ts replaces the R2 phrase list, keeping every phrase the R2
- * rule blocked. Same rule id, so it ships as a new rule version through the seed re-run.
+ * Release 4 (BE7.6): the two-signal check in talentRule.ts replaces the R2 phrase list. It blocks everything the R2
+ * rule blocked except named narrowings (brandTalentRule.test.ts runs R2 as an oracle). Same rule id, so it ships as
+ * a new rule version through the seed re-run.
  */
 export const TRAINING_AS_TALENT_RULE: ProhibitedClaim = {
   id: 'bce-training-not-talent',
