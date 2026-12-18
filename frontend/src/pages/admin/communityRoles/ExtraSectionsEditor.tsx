@@ -20,6 +20,7 @@ export const SECTION_LABEL: Record<string, string> = {
   // AF12.29: split out of the Hub. The label says what it hands over, because this is the picker
   // where somebody grants it to a named person and "Registrants" alone would not warn them.
   comms_hub_registrants: 'Event registrants (names, emails, phone numbers)',
+  lead_queue: 'Lead Queue (read-only, prospect names)',
 };
 
 export interface ExtraSectionsEditorProps {
