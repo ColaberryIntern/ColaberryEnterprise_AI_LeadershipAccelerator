@@ -133,4 +133,14 @@ describe('brandRetryDeadline', () => {
     expect(await brandRetryDeadline(itemId)).toEqual(DEADLINE);
     expect(await brandRetryDeadline('other')).toBeNull();
   });
+
+  it('the worker uses it by default: a late retry of a slot\'s post is stopped with no deadline injected', async () => {
+    const itemId = await seed();
+    await models.ContentPlanSlot.create({ brand_id: 'b-1', slot_key: 'am', scheduled_for: SLOT, state: 'scheduled', content_item_id: itemId });
+    await job().update({ attempts: 1, state: 'retrying', next_retry_at: at(1), last_error_class: 'upstream' });
+    const x = new DryRunAdapter('x', () => at(60));
+    const r = await runDueJobs({ now: () => at(60), killSwitch: async () => false, adapterFor: factory(x), workerId: 'w', random: () => 0.5 });
+    expect(r.deadLettered).toBe(1);
+    expect(x.calls).toHaveLength(0);
+  });
 });
