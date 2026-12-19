@@ -114,7 +114,11 @@
   --text-strong:    var(--neutral-900);
   --text-body:      var(--neutral-800);
   --text-muted:     var(--neutral-600);
-  --text-subtle:    var(--neutral-500);
+  /* WCAG AA. --neutral-500 (#8C8C8C) is 3.36:1 on --neutral-0 and fails the 4.5:1 floor for
+     normal text, product-wide. Left at --neutral-500 in [data-theme="dark"], where the same
+     value measures 5.18:1 on --surface-card and already passes. NOTE: this makes --text-subtle
+     identical to --text-muted in light mode; see the PR for the alternative. */
+  --text-subtle:    var(--neutral-600);
   --text-on-accent: var(--neutral-0);
   --text-on-inverse:var(--neutral-0);
   --text-link:      var(--blue-600);
@@ -190,9 +194,13 @@
   --action-green-bg-hover: var(--green-400);
 
   --status-success:    var(--green-400);
+  --status-success-bg: color-mix(in srgb, var(--green-500) 14%, var(--neutral-950));
   --status-danger:     var(--red-400);
+  --status-danger-bg:  color-mix(in srgb, var(--red-500) 16%, var(--neutral-950));
   --status-info:       var(--blue-300);
+  --status-info-bg:    color-mix(in srgb, var(--blue-400) 16%, var(--neutral-950));
   --status-warning:    var(--amber-500);
+  --status-warning-bg: color-mix(in srgb, var(--amber-500) 16%, var(--neutral-950));
 
   /* Data-viz — brighter series for dark surfaces */
   --chart-1: #5AA8C4; --chart-2: #FF6B72; --chart-3: #8AC759; --chart-4: #F0A93A;
