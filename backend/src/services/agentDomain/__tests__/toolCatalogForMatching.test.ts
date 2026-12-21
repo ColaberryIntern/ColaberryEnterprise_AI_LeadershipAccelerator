@@ -88,12 +88,14 @@ describe('the three sources, each one proved to be load-bearing', () => {
     // 54: + read_curriculum_health_snapshots (2026-12-03, CC-20261203-q7dn), the first domain agent tool.
     // 55: + admissions_visitor_signals_reader (2026-12-04, CC-20261202-r1ws), the second.
     // 56: + read_timer_registry_entry (2026-12-10, CC-20261210-b9e0), the third.
-    expect(Object.keys(TOOL_CAPABILITIES).length).toBe(56);
+    // 58: + read_timer_run_history and read_run_failure (2026-12-21, CC-20261221-wbaz), Ellis tasks 2 and 3.
+    expect(Object.keys(TOOL_CAPABILITIES).length).toBe(58);
     // 57 measured 2026-11-04 + next_open_strategy_slots, admissions_knowledge (VS3.1) and transfer_to_human (VS3.2), all voice;
     // + read_curriculum_health_snapshots (2026-12-03); + admissions_visitor_signals_reader (2026-12-04).
     // The dictionary is one of the three sources, and the new name is in no other, so it is +1 here too.
     // + read_timer_registry_entry (2026-12-10).
-    expect(tools.length).toBe(63);
+    // + read_timer_run_history and read_run_failure (2026-12-21).
+    expect(tools.length).toBe(65);
   });
 });
 

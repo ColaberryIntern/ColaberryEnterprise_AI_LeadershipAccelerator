@@ -110,6 +110,8 @@ describe('domainToolsFor', () => {
     expect(tools.map((t) => [t.tool_name, t.required_inputs])).toEqual([
       ['read_curriculum_health_snapshots', []],
       ['read_timer_registry_entry', ['timer']],
+      ['read_timer_run_history', ['timer']],
+      ['read_run_failure', ['source', 'failure_id']],
     ]);
   });
 

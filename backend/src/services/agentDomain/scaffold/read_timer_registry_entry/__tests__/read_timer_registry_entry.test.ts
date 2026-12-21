@@ -196,7 +196,7 @@ describe('readTimerRegistryEntry (the tool)', () => {
 
 describe('registration', () => {
   it('is on PlatformDomainAgent\'s compiled tool list, after the health tool, and only there', () => {
-    expect(domainAgentToolNames('PlatformDomainAgent')).toEqual(['read_curriculum_health_snapshots', TOOL_NAME]);
+    expect(domainAgentToolNames('PlatformDomainAgent')).toEqual(['read_curriculum_health_snapshots', TOOL_NAME, 'read_timer_run_history', 'read_run_failure']);
     expect(domainAgentToolNames('AdmissionsDomainAgent')).not.toContain(TOOL_NAME);
     expect(DOMAIN_AGENT_TOOLS.PlatformDomainAgent).toContain(readTimerRegistryEntrySchema);
   });
