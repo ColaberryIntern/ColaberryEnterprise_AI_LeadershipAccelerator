@@ -65,6 +65,13 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     // ensureLandingPageSchema adds the brand columns (server.ts boot order); this database is built table by table.
     await (await import('../../models')).LandingPage.sync();
     await (await import('../ensureLandingPageSchema')).ensureLandingPageSchema();
+    // Production has landing_pages_brand_id_fkey (read 2026-12-21: FOREIGN KEY (brand_id) REFERENCES brands(id)) because the
+    // table predates the column; model sync makes the column first here, so the ALTER above skips it. Add it the same way.
+    await sequelize.query(`DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'landing_pages_brand_id_fkey') THEN
+        ALTER TABLE landing_pages ADD CONSTRAINT landing_pages_brand_id_fkey FOREIGN KEY (brand_id) REFERENCES brands(id);
+      END IF;
+    END $$`);
 
     await sequelize.query(
       `INSERT INTO tenants (slug, name) VALUES (:slug, 'Colaberry') ON CONFLICT (slug) DO NOTHING`,
@@ -169,9 +176,26 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     const { sequelizePageRepo } = await import('../../seeds/seedSplitTheWorkPage');
     await seedLandingPage(sequelizePageRepo, 'draft');
     const { BRAND_PAGE_SLUG } = await import('../../services/brandContent/landingPage');
-    expect(await count("SELECT count(*) AS n FROM landing_pages WHERE brand_id = :brandId AND slug = :slug", { brandId, slug: BRAND_PAGE_SLUG })).toBe(1);
+    const { LandingPage } = await import('../../models');
+    const pagesOf = (b: string, slug: string) => count('SELECT count(*) AS n FROM landing_pages WHERE brand_id = :b AND slug = :slug', { b, slug });
+    expect(await pagesOf(brandId, BRAND_PAGE_SLUG)).toBe(1);
+    const engine = await LandingPage.findOne({ where: { brand_id: brandId, slug: BRAND_PAGE_SLUG } });
+    const copyOf = (brand: string, slug: string) => LandingPage.create({
+      name: `${slug} page`, path: `/lp/test/${brand.slice(0, 8)}/${slug}`, kind: 'hosted', status: 'draft', slug, tenant_id: tenantId, brand_id: brand,
+      site_slug: `test-${brand.slice(0, 8)}`, snackbar_enabled: false, content: engine!.content,
+    } as never);
+    // A bystander brand's own 'home' page is not the engine's: it must survive the undo.
+    await copyOf(other.id, BRAND_PAGE_SLUG);
+    // Any other page on the engine brand still blocks the undo (production's foreign key), and nothing is removed.
+    const extra = await copyOf(brandId, 'other-page');
+    await expect(runBrandContentSeed(repo, 'undo')).rejects.toThrow(/landing_pages_brand_id_fkey/);
+    expect(await count('SELECT count(*) AS n FROM brands WHERE id = :brandId', { brandId })).toBe(1);
+    expect(await pagesOf(brandId, BRAND_PAGE_SLUG)).toBe(1);
+    await extra.destroy();
     const report = await runBrandContentSeed(repo, 'undo');
     expect(report.removed).toMatchObject({ tracked_links: 1, landing_pages: 1 });
+    expect(await pagesOf(brandId, BRAND_PAGE_SLUG)).toBe(0);
+    expect(await pagesOf(other.id, BRAND_PAGE_SLUG)).toBe(1);
     expect(report.brand.action).toBe('removed');
     expect(report.removed).toMatchObject({ content_approval_digests: 1 });
     expect(report.otherBrands.unchanged).toBe(true);
