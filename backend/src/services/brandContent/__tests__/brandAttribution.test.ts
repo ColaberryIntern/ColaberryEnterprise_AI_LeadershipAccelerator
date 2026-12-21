@@ -155,3 +155,27 @@ it('a deleted post is named as deleted, and a lead with no metadata is direct or
   expect(viewLead({ ...row, metadata: { content_attribution: { first: t, last: t, via_profile: false } } }, new Map()).tracked.first?.title).toBe('A post that was deleted');
   expect(viewLead({ ...row, metadata: null }, new Map()).tracked.label).toBe('direct or unknown');
 });
+
+describe('BE7.4 BREAK: the end state does not depend on which run comes first', () => {
+  // A post read after the sign-up (14:00, sign-up at 12:00) never takes the credit, whichever run sees it first.
+  const views = () => [visit('AAAA', '2026-12-20T10:00:00Z'), visit('BBBB', '2026-12-20T14:00:00Z')];
+  const FORM = { pageUrl: '/demo-pilot?from=split-the-work', form: 'demo_pilot' };
+
+  it('visitor match first, then the form: the same row as form first, then the visitor match', async () => {
+    const matchFirst = fakeStore(views());
+    await note(matchFirst);
+    await note(matchFirst, FORM);
+    const formFirst = fakeStore(views());
+    await note(formFirst, FORM);
+    await note(formFirst);
+    expect(attributionOf(matchFirst)).toEqual(attributionOf(formFirst));
+    expect(attributionOf(formFirst)).toMatchObject({ first: { content_item_id: 'item-AAAA' }, last: { content_item_id: 'item-AAAA' } });
+  });
+
+  it('a credit cut at the sign-up comes back from the page views, so the earlier post is still last', async () => {
+    const s = fakeStore([visit('AAAA', '2026-12-19T10:00:00Z'), visit('BBBB', '2026-12-20T09:00:00Z'), visit('AAAA', '2026-12-20T15:00:00Z')]);
+    await note(s);
+    await note(s, FORM);
+    expect(attributionOf(s)).toMatchObject({ first: { content_item_id: 'item-AAAA', at: '2026-12-19T10:00:00.000Z' }, last: { content_item_id: 'item-BBBB' } });
+  });
+});

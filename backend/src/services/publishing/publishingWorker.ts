@@ -276,8 +276,9 @@ async function publishOne(job: PublishingJob, adapter: SocialProviderAdapter, de
   }
   // BE7.7: a retry that comes due after a brand slot's retry window (the worker was down, or
   // slow) is not sent late. A first attempt is never stopped here: its time is the slot's time.
-  // A lookup that fails is never read as "no deadline" (that would allow a late send) and never strands the
-  // claimed job (nothing reclaims one): nothing is sent, and the job takes the usual bounded backoff. When its
+  // A lookup that fails is never read as "no deadline" (that would allow a late send) and does not strand the
+  // claimed job (nothing reclaims one) while the database still answers writes: nothing is sent, and the job takes the
+  // usual bounded backoff (in a full outage those writes fail too and the job stays claimed, as any write would). When its
   // attempts run out it dead-letters, the item reads publish_failed and Ali gets the "Did not post" email.
   let deadline: Date | null;
   try {

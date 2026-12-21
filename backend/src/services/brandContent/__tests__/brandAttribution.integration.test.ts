@@ -68,20 +68,24 @@ describeIfDb('Lead attribution (requires DATABASE_URL)', () => {
 
   afterAll(async () => { await sequelize?.close(); });
 
+  const SIGNED_UP = new Date('2027-01-21T10:00:00Z');
+
   it('two posts, then a form: first and last are right, one row, and a rerun changes nothing', async () => {
     const p = await person('two-posts');
     await view(p, `https://x.co/split-the-work?utm_source=linkedin&tl=${codes[1]}#doors`, '2027-01-20T10:00:00Z');
     await view(p, `https://x.co/split-the-work?tl=${codes[0]}`, '2027-01-18T10:00:00Z', p.leadId);
     await view(p, 'https://x.co/split-the-work?html=ABCD&tl=abcd', '2027-01-17T10:00:00Z');
     const note = () => attribution.noteLeadContent({ leadId: p.leadId });
-    const form = () => attribution.noteLeadContent({ leadId: p.leadId, pageUrl: '/demo-pilot?from=split-the-work', heardFrom: 'referral', form: 'demo_pilot' });
+    // The sign-up is dated after the views, not by the real clock: views dated after the real clock fell after a real-clock
+    // sign-up and were cut whenever the form won the row lock (BE7.4 grade: red once, green once on the same code).
+    const form = () => attribution.noteLeadContent({ leadId: p.leadId, pageUrl: '/demo-pilot?from=split-the-work', heardFrom: 'referral', form: 'demo_pilot' }, undefined, () => SIGNED_UP);
     await Promise.all([note(), form(), note()]);
     const [row, ...more] = await contexts(p.leadId);
     expect(more).toEqual([]);
     expect(row.metadata.content_attribution).toMatchObject({ first: { content_item_id: ITEMS[0], at: '2027-01-18T10:00:00.000Z' }, last: { content_item_id: ITEMS[1], at: '2027-01-20T10:00:00.000Z' } });
     expect(row.metadata.self_reported.answer).toBe('referral');
     expect(row.consent_contact ?? false).toBe(false);
-    await view(p, `https://x.co/split-the-work?tl=${codes[0]}`, new Date(Date.now() + 60_000).toISOString());
+    await view(p, `https://x.co/split-the-work?tl=${codes[0]}`, '2027-01-22T10:00:00Z');
     await note();
     expect((await contexts(p.leadId))[0].metadata).toEqual(row.metadata);
   });

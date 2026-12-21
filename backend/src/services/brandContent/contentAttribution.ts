@@ -81,13 +81,21 @@ export async function noteLeadContent(input: NoteInput, store: AttributionStore 
   for (const [brandId, b] of byBrand) {
     touches += b.touches.length;
     const mine = own?.brandId === brandId;
-    await store.merge({ leadId: input.leadId, tenantId: b.tenantId, brandId }, (meta) => ({
-      ...meta,
-      content_attribution: mergeTouches(meta.content_attribution as ContentAttribution | undefined, upTo(b.touches, input.form ? at.toISOString() : meta.signed_up_at)),
-      ...(input.form ? { signed_up_at: at.toISOString() } : {}),
-      ...(mine && answer ? { self_reported: { answer, form: input.form ?? null, at: at.toISOString() } } : {}),
-      ...(mine && input.signup ? { signup: { ...input.signup, at: at.toISOString() } } : {}),
-    }));
+    await store.merge({ leadId: input.leadId, tenantId: b.tenantId, brandId }, (meta) => {
+      const cutoff = input.form ? at.toISOString() : meta.signed_up_at;
+      // BE7.4: the stored first and last are cut at the sign-up too, not only what this run saw. Otherwise a visitor match
+      // that ran before the form keeps a post read after it, and the row depends on which run came first. A stored credit
+      // cut here comes back from this run's page views (every run reads all of them), so nothing earned is lost.
+      const stored = meta.content_attribution as ContentAttribution | undefined;
+      const kept = stored ? { ...stored, first: upTo(stored.first ? [stored.first] : [], cutoff)[0] ?? null, last: upTo(stored.last ? [stored.last] : [], cutoff)[0] ?? null } : stored;
+      return {
+        ...meta,
+        content_attribution: mergeTouches(kept, upTo(b.touches, cutoff)),
+        ...(input.form ? { signed_up_at: at.toISOString() } : {}),
+        ...(mine && answer ? { self_reported: { answer, form: input.form ?? null, at: at.toISOString() } } : {}),
+        ...(mine && input.signup ? { signup: { ...input.signup, at: at.toISOString() } } : {}),
+      };
+    });
   }
   return { brands: [...byBrand.keys()], touches };
 }
