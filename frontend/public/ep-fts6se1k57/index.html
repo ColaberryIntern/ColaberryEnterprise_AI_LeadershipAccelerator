@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta name="robots" content="noindex,nofollow,noarchive"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Colaberry Enterprise · Pricing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&family=Roboto+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1A1A1A;--body:#2B2B2B;--mute:#6B6B6B;--line:#E4E4E3;--line2:#D8D8D8;--bg:#fff;--bg2:#F8F8F7;--dark:#111;
+--red:#FB2832;--red2:#E5121D;--redbg:#FFF0F1;--berry:#2E6A86;--berry2:#6F9DB6;--berrydeep:#1A3947;--navy:#367895;--navybg:#EAF2F6;
+--leaf:#77BB4A;--green:#468A2E;--greenbg:#F1F9EA;--amber:#B5710A;--amberbg:#FDF4E6;
+--disp:'Space Grotesk V2','Space Grotesk','Roboto',system-ui,sans-serif;--sans:'Roboto',system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'Roboto Mono',ui-monospace,Menlo,monospace;
+--r:16px;--sh:0 3px 8px rgba(26,26,26,.06),0 1px 3px rgba(26,26,26,.04)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:var(--sans);color:var(--body);background:var(--bg2);line-height:1.5;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+.k{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);font-weight:500}
+h1,h2,h3{font-family:var(--disp);color:var(--ink);letter-spacing:-.02em;margin:0}
+.red{color:var(--red)}
+/* top bar */
+.top{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:18px;height:64px}
+.lockup{display:inline-flex;align-items:center;gap:10px;text-decoration:none}
+.lockup svg{width:30px;height:30px;color:var(--berry)}
+.lockup .w{font-family:'Roboto',sans-serif;font-weight:700;font-size:21px;color:var(--ink);letter-spacing:-.01em}
+.lockup .t{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;border:1.5px solid currentColor;color:var(--berry);border-radius:4px;padding:2px 6px;font-weight:700}
+.top nav{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap}
+.top nav a{font-size:14px;color:var(--body);text-decoration:none;padding:7px 11px;border-radius:8px}
+.top nav a:hover{background:var(--bg2)}
+.btn{display:inline-flex;align-items:center;gap:8px;font:600 14px var(--sans);border-radius:8px;padding:10px 16px;border:0;cursor:pointer;text-decoration:none}
+.btn--red{background:var(--red);color:#fff}.btn--red:hover{background:var(--red2)}
+.btn--ghost{background:#fff;color:var(--ink);border:1px solid var(--line2)}
+/* hero */
+.hero{background:var(--dark);color:#fff;padding:72px 0 64px}
+.hero .k{color:#7D8896}
+.hero h1{color:#fff;font-size:64px;line-height:1.02;font-weight:700;margin:18px 0 20px;max-width:960px}
+.hero p.lede{font-size:20px;color:#B8C1CC;max-width:780px;margin:0 0 34px}
+.hero .meta{display:flex;flex-wrap:wrap;gap:12px}
+.chip{font-family:var(--mono);font-size:12px;letter-spacing:.06em;border:1px solid #363636;border-radius:999px;padding:6px 12px;color:#cfd6de}
+.chip b{color:#fff;font-weight:700}
+/* sections */
+section.sec{padding:64px 0}
+section.sec.white{background:#fff}
+.head{display:flex;align-items:flex-end;gap:24px;margin-bottom:30px;flex-wrap:wrap}
+.head h2{font-size:40px;line-height:1.08;font-weight:700;max-width:760px}
+.head .k{display:block;margin-bottom:12px}
+.head p{margin:0 0 4px auto;max-width:400px;color:var(--mute);font-size:16px}
+/* flow strip */
+.flow{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:#fff;box-shadow:var(--sh)}
+.flow div{padding:22px 20px;border-right:1px solid var(--line);position:relative}
+.flow div:last-child{border-right:0}
+.flow .n{font-family:var(--mono);font-size:12px;color:var(--red);font-weight:700;letter-spacing:.1em}
+.flow b{display:block;font-family:var(--disp);font-size:20px;color:var(--ink);margin:6px 0 4px}
+.flow span{font-size:14px;color:var(--mute)}
+.flow div.on{background:var(--redbg)}
+/* ladder cards */
+.ladder{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;align-items:stretch}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:22px 20px;display:flex;flex-direction:column}
+.card .tier{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.card h3{font-size:26px;margin:6px 0 2px}
+.card .price{white-space:nowrap;font-family:var(--disp);font-size:31px;font-weight:700;color:var(--ink);letter-spacing:-.03em;line-height:1.1;margin-top:10px}
+.card .price small{font-family:var(--sans);font-size:14px;color:var(--mute);font-weight:500;letter-spacing:0}
+.card .dep{font-size:14px;color:var(--body);min-height:22px;margin-top:2px}
+.card .dep b{color:var(--red2)}
+.card .what{font-size:15px;color:var(--body);margin:12px 0 12px;min-height:46px}
+.card ul{list-style:none;margin:0;padding:12px 0 0;border-top:1px solid var(--line);font-size:14px}
+.card li{padding:4px 0 4px 22px;position:relative}
+.card li:before{content:"";position:absolute;left:2px;top:11px;width:10px;height:6px;border-left:2px solid var(--green);border-bottom:2px solid var(--green);transform:rotate(-45deg)}
+.card .yr{margin-top:auto;padding-top:14px;font-family:var(--mono);font-size:12px;color:var(--mute);letter-spacing:.04em}
+.card .yr b{color:var(--ink);font-size:14px}
+.card.door{border-top:5px solid var(--red)}
+.card.target{background:var(--berrydeep);border-color:var(--berrydeep);color:#dbe6ec}
+.card.target h3,.card.target .price{color:#fff}.card.target .tier,.card.target .yr,.card.target .price small{color:#9DB2CF}.card.target .what,.card.target li{color:#dbe6ec}.card.target ul{border-color:#2d5366}.card.target .yr b{color:#fff}.card.target .dep{color:#dbe6ec}.card.target .dep b{color:#FF7A80}
+.tag{display:inline-block;font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;padding:3px 8px;border-radius:999px}
+.tag--red{background:var(--redbg);color:var(--red2)}.tag--blue{background:var(--navybg);color:var(--berry)}.tag--green{background:var(--greenbg);color:var(--green)}.tag--amber{background:var(--amberbg);color:var(--amber)}.tag--dark{background:#2d5366;color:#fff}
+.bwu{margin-top:16px;display:grid;grid-template-columns:1.1fr 2fr;gap:0;background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden}
+.bwu .l{background:var(--navybg);padding:24px}
+.bwu .r{padding:24px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;font-size:15px}
+.bwu .r b{display:block;font-family:var(--disp);color:var(--ink);font-size:17px;margin-bottom:4px}
+/* tables */
+.tbl{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;box-shadow:var(--sh);font-size:15px}
+.tbl th{font-family:var(--mono);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);text-align:left;font-weight:500;padding:14px 18px;background:var(--bg2);border-bottom:1px solid var(--line)}
+.tbl td{padding:14px 18px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl tr:last-child td{border-bottom:0}
+.tbl td.p{font-family:var(--disp);font-weight:700;color:var(--ink);font-size:18px;white-space:nowrap}
+.tbl td.p small{font-family:var(--sans);font-weight:500;color:var(--mute);font-size:13px}
+.tbl td.n{font-weight:600;color:var(--ink)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.mini{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:var(--sh)}
+.mini h3{font-size:20px;margin:6px 0 6px}
+.mini .pp{font-family:var(--disp);font-weight:700;font-size:22px;color:var(--ink)}
+.mini p{margin:8px 0 0;font-size:14.5px}
+/* rules */
+.rules{display:grid;grid-template-columns:repeat(2,1fr);gap:0;background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;box-shadow:var(--sh)}
+.rules div{padding:18px 22px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);font-size:15px}
+.rules div:nth-child(2n){border-right:0}
+.rules b{display:block;font-family:var(--disp);color:var(--ink);font-size:17px;margin-bottom:2px}
+.rules .num{font-family:var(--mono);color:var(--red);font-size:12px;font-weight:700}
+/* examples */
+.ex{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:22px}
+.ex h3{font-size:21px;margin:6px 0 4px}
+.ex .who{font-size:14px;color:var(--mute);margin-bottom:12px}
+.ex table{width:100%;border-collapse:collapse;font-size:14.5px}
+.ex td{padding:6px 0;border-bottom:1px dashed var(--line)}
+.ex td:last-child{text-align:right;font-weight:600;color:var(--ink);white-space:nowrap}
+.ex tr.tot td{border-bottom:0;border-top:2px solid var(--ink);padding-top:10px;font-family:var(--disp);font-size:17px;font-weight:700;color:var(--ink)}
+/* dark band */
+.band{background:var(--dark);color:#cfd6de;padding:56px 0}
+.band h2{color:#fff;font-size:36px}
+.band .k{color:#7D8896}
+.band .g4 div{border-top:2px solid #363636;padding-top:14px;font-size:15px}
+.band .g4 b{display:block;color:#fff;font-family:var(--disp);font-size:19px;margin-bottom:4px}
+footer{background:var(--dark);border-top:1px solid #222;color:#7D8896;padding:28px 0;font-size:13px}
+footer .lockup .w{color:#fff}footer .lockup svg{color:var(--berry2)}footer .lockup .t{color:var(--berry2)}
+footer .wrap{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+.play{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;margin-bottom:16px}
+.formula{background:#111;color:#e9e9e9;border-radius:var(--r);padding:24px 26px}
+.formula .k{color:#9aa}
+.formula .eq{font-family:var(--disp);font-size:22px;font-weight:700;color:#fff;margin:10px 0 6px;line-height:1.35}
+.formula .eq span{color:#FB2832}
+.formula p{color:#bbb;margin:8px 0 0;font-size:14.5px}
+.worked{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:22px 24px;box-shadow:var(--sh)}
+.worked table{width:100%;border-collapse:collapse;font-size:15px;margin-top:8px}
+.worked td{padding:8px 0;border-bottom:1px dashed var(--line)}
+.worked td:last-child{text-align:right;font-weight:700;color:var(--ink);white-space:nowrap}
+.worked tr.tot td{border-bottom:0;border-top:2px solid var(--ink);font-size:16px}
+.cc{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.steps{counter-reset:s;list-style:none;margin:0;padding:0}
+.steps li{counter-increment:s;position:relative;padding:12px 0 12px 46px;border-bottom:1px solid var(--line);font-size:15px}
+.steps li:last-child{border-bottom:0}
+.steps li::before{content:counter(s,decimal-leading-zero);position:absolute;left:0;top:11px;font-family:var(--mono);font-size:12px;color:#fff;background:var(--navy,#367895);border-radius:6px;padding:3px 7px}
+.steps b{color:var(--ink)}
+.prompt{font-family:var(--mono);font-size:13px;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0;color:var(--ink);white-space:pre-wrap}
+.fde{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center;background:#fff;border:1px solid var(--line);border-left:4px solid #FB2832;border-radius:var(--r);padding:24px 28px;margin:18px 0;box-shadow:var(--sh)}
+.fde h3{font-size:24px;margin:8px 0}
+.fde p{margin:0;font-size:15px}
+.fr{display:grid;grid-template-columns:1.3fr 2fr 104px;gap:12px;align-items:center;margin:10px 0;font-size:14.5px}
+.fr .bar{height:16px;background:var(--bg2);border-radius:8px;overflow:hidden}
+.fr .bar i{display:block;height:100%;background:#9aa4ab;border-radius:8px}
+.fr.us .bar i{background:#2E6A86}
+.fr b{font-family:var(--disp);color:var(--ink);white-space:nowrap;text-align:right}
+@media print{.fde{box-shadow:none;break-inside:avoid}}
+@media (max-width:1100px){.play,.cc,.fde{grid-template-columns:1fr}}
+@media (max-width:640px){.fr{grid-template-columns:1fr auto}.fr .bar{grid-column:1/-1;grid-row:2}}
+@media (max-width:1100px){.ladder{grid-template-columns:repeat(2,1fr)}.flow{grid-template-columns:1fr 1fr}.flow div{border-bottom:1px solid var(--line)}.bwu{grid-template-columns:1fr}.bwu .r{grid-template-columns:1fr}.g4{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr}.hero h1{font-size:44px}.top nav{display:none}}
+@media (max-width:640px){.ladder,.g2,.g4,.rules,.flow{grid-template-columns:1fr}.wrap{padding:0 18px}.head h2{font-size:30px}.hero h1{font-size:36px}.tbl{font-size:14px}.tbl th,.tbl td{padding:10px}.tblx{overflow-x:auto}}
+@media print{
+  .top,.noprint{display:none !important}
+  body{background:#fff}
+  .hero{padding:28px 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .hero h1{font-size:40px}
+  section.sec{padding:24px 0;break-inside:avoid-page}
+  .card,.mini,.ex,.tbl,.rules,.bwu,.flow{box-shadow:none;break-inside:avoid}
+  .card.target,.band,footer{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .ladder{grid-template-columns:repeat(5,1fr)}
+}
+</style></head><body>
+
+<header class="top"><div class="wrap">
+  <a class="lockup" href="#top" aria-label="Colaberry Enterprise">
+    <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="34" cy="80" r="26" fill="currentColor"/><circle cx="94" cy="88" r="18" fill="currentColor"/><path d="M36 55 C40 34 50 21 62 15" stroke="currentColor" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M94 71 C92 48 78 24 62 15" stroke="currentColor" stroke-width="7" stroke-linecap="round" fill="none"/></svg>
+    <span class="w">Colaberry</span><span class="t">Enterprise</span></a>
+  <nav><a href="#how">How</a><a href="#plans">Plans</a><a href="#addons">Add-ons</a><a href="#data">Privacy</a><a href="#training">Training</a><a href="#examples">Examples</a></nav>
+  <button class="btn btn--red noprint" onclick="window.print()">Print / PDF</button>
+</div></header>
+
+<section class="hero" id="top"><div class="wrap">
+  <span class="k">Enterprise pricing · December 2026</span>
+  <h1>One door, five plans, <span class="red">no project without a monthly.</span></h1>
+  <p class="lede">Every client starts with a live demo and a $499 signature pilot. When the pilot proves its ROI, the savings fund the next plan. Pricing for new engagements. Every plan bills monthly and every build comes with a team that keeps improving it.</p>
+  <div class="meta">
+    
+    <span class="chip">Plans <b>$499 to $12,000 / month</b></span>
+    <span class="chip">Add-ons <b>10</b></span>
+    <span class="chip">Training seats from <b>$149 / month</b></span>
+  </div>
+</div></section>
+
+<!-- HOW IT WORKS -->
+<section class="sec white" id="how"><div class="wrap">
+  <div class="head"><div><span class="k">How every engagement works</span><h2>Demo, pilot, prove, expand, own.</h2></div><p>Even a client who buys the $2,500 readiness audit first still starts with one pilot, because the pilot is how ROI gets measured.</p></div>
+  <div class="flow">
+    <div><span class="n">01 · DOOR</span><b>Live demo</b><span>Demo pilot form and AI interview; their demo is ready in about 30 minutes.</span></div>
+    <div class="on"><span class="n">02 · LAND</span><b>$499 pilot</b><span>One workflow, built fast in our environment, so ROI is counted on their own numbers.</span></div>
+    <div><span class="n">03 · PROVE</span><b>ROI readout</b><span>Hours saved and cost avoided against the baseline set in week one.</span></div>
+    <div><span class="n">04 · EXPAND</span><b>Reinvest</b><span>Savings fund the next step: Deploy on their server, the next process, training seats.</span></div>
+    <div><span class="n">05 · OWN</span><b>Their AI department</b><span>Synapse runs the builds; we stay their eyes and ears as AI changes.</span></div>
+  </div>
+</div></section>
+
+<!-- PLANS -->
+<section class="sec" id="plans"><div class="wrap">
+  <div class="head"><div><span class="k">The plans · monthly retainers</span><h2>Five plans. Every one bills monthly, for as long as it runs.</h2></div><p>System and Application start with a down payment that covers the build; the monthly starts when it is live.</p></div>
+  <div class="ladder">
+    <div class="card door"><span class="tier">Plan 1 · <span class="tag tag--red">The door</span></span><h3>Pilot</h3>
+      <div class="price">$499<small> / month</small></div><div class="dep">No deposit · 3-month minimum</div>
+      <div class="what">One workflow built, proven and run for them in our environment.</div>
+      <ul><li>2 changes a month</li><li>Runs in our environment</li><li>Credits in full toward a project</li><li>No audit required</li></ul>
+      <div class="yr">Year one <b>$5,988</b></div></div>
+    <div class="card"><span class="tier">Plan 2 · <span class="tag tag--blue">In-house</span></span><h3>Deploy</h3>
+      <div class="price">$1,500<small> / month</small></div><div class="dep">No deposit · 12-month commitment</div>
+      <div class="what">The pilot, deployed on their own server and run there.</div>
+      <ul><li>Installed on their server or cloud</li><li>Their IT and security review</li><li>Access, sign-in and data connections</li><li>5 changes a month</li></ul>
+      <div class="yr">Year one <b>$18,000</b></div></div>
+    <div class="card"><span class="tier">Plan 3 · <span class="tag tag--blue">Connected</span></span><h3>System</h3>
+      <div class="price">$2,750<small> / month</small></div><div class="dep"><b>$12,500</b> down payment</div>
+      <div class="what">Three to five connected workflows, built and kept improving.</div>
+      <ul><li>Down payment covers the build</li><li>Monthly buys new work, not just upkeep</li></ul>
+      <div class="yr">Year one <b>$45,500</b> · then $33,000/yr</div></div>
+    <div class="card"><span class="tier">Plan 4 · <span class="tag tag--blue">Full app</span></span><h3>Application</h3>
+      <div class="price">$5,000<small> / month</small></div><div class="dep"><b>$30,000</b> down payment</div>
+      <div class="what">A whole application: their users, their brand, their data.</div>
+      <ul><li>Down payment covers the build</li><li>Improved every month</li></ul>
+      <div class="yr">Year one <b>$90,000</b> · then $60,000/yr</div></div>
+    <div class="card target"><span class="tier">Plan 5 · <span class="tag tag--dark">The target</span></span><h3>Department</h3>
+      <div class="price">$12,000<small> / month</small></div><div class="dep"><b>$2,500</b> audit <b>waived</b> when they sign</div>
+      <div class="what">One person's full capacity across every function they run.</div>
+      <ul><li>A full engineer's capacity, every month</li><li>No limit on change requests</li><li>No build fee: capacity instead</li><li>Everything in the plans below</li></ul>
+      <div class="yr">Year one <b>$144,000</b> · vs ~$200,000 salary</div></div>
+  </div>
+
+  <div class="fde">
+    <div><span class="k">Why Department is the target</span><h3>A Forward Deployed Engineer, for less than the salary.</h3>
+      <p>The median salary for a Forward Deployed Engineer is about $200,000, before benefits, recruiting and the months it takes to hire one. Department is $144,000 a year with the audit waived, starts in weeks, and comes with our whole bench behind it.</p></div>
+    <div class="fdebars" aria-label="Annual cost comparison">
+      <div class="fr"><span>Hire one Forward Deployed Engineer</span><div class="bar"><i style="width:100%"></i></div><b>~$200,000+</b></div>
+      <div class="fr us"><span>Colaberry Department plan</span><div class="bar"><i style="width:72%"></i></div><b>$144,000</b></div>
+      <p class="note" style="margin-top:10px">Salary only; benefits and recruiting cost make the gap wider. That is about $56,000 a year less, before benefits.</p>
+    </div>
+  </div>
+  <div class="bwu">
+    <div class="l"><span class="k">Training engagement · the one offer with no retainer</span><h3 style="font-size:30px;margin:8px 0 6px">Build With Us</h3>
+      <div class="price" style="font-family:var(--disp);font-size:36px;font-weight:700;color:var(--ink)">$4,500<small style="font-family:var(--sans);font-size:14px;color:var(--mute)"> / person</small></div>
+      <p style="margin:8px 0 0">We train their staff and build beside them for six months. Ten people is $45,000.</p></div>
+    <div class="r">
+      <div><b>Six months, one price</b>Per person enrolled, not per month. Includes the training seat.</div>
+      <div><b>Audit first</b>$2,500 readiness audit picks the builds worth doing.</div>
+      <div><b>We manage, they build</b>Weekly sessions and project management from us.</div>
+    </div>
+  </div>
+  <p class="note"><b>Why Deploy costs three times the pilot:</b> the pilot runs in our environment, where we control everything. Deploy moves it onto their server: their IT team, their security review, their access rules and their data connections. A client whose policy keeps all data off our systems can start at Deploy: the pilot, built on their server from day one.</p>
+</div></section>
+
+<!-- ADD-ONS -->
+<section class="sec white" id="addons"><div class="wrap">
+  <div class="head"><div><span class="k">Add-ons · any plan unless noted</span><h2>Ten add-ons. Each one is another reason to stay.</h2></div><p>Add-ons never replace a plan; they ride on one.</p></div>
+  <div class="tblx"><table class="tbl">
+    <tr><th style="width:28%">Add-on</th><th style="width:20%">Price</th><th>What it is · when to offer it</th><th style="width:14%">Applies to</th></tr>
+    <tr><td class="n">Readiness audit</td><td class="p">$2,500 <small>once</small></td><td>What is worth automating, in writing. Credits toward the first three months. Required before Build With Us. Waived when a client signs Department.</td><td>Any; waived at 5</td></tr>
+    <tr><td class="n">Named project manager</td><td class="p">$2,000 <small>/ month</small></td><td>We run the program, not just the build. Offer when the owner wants one person accountable.</td><td>Any plan</td></tr>
+    <tr><td class="n">Weekly classes</td><td class="p">$1,200 <small>/ month</small></td><td>A live session a week for up to 25 of their staff. Best after the first ROI readout.</td><td>Any plan</td></tr>
+    <tr><td class="n">Claude Code class</td><td class="p">$750 <small>/ seat</small></td><td>Two days, hands-on, for their technical or tech-curious staff.</td><td>Any plan</td></tr>
+    <tr><td class="n">Extra workflow, run only</td><td class="p">$500 <small>/ month</small></td><td>One more workflow we already built, kept running and improved.</td><td>Any plan</td></tr>
+    <tr><td class="n">Extra workflow, built and run</td><td class="p">$1,000 <small>/ month</small></td><td>A new small workflow beyond the plan, built and then kept running.</td><td>Any plan</td></tr>
+    <tr><td class="n">Data Protection Pack</td><td class="p">$1,500 <small>+ $250 / mo</small></td><td>The documents a security review asks for: data flow, processing agreement, their questionnaire answered, settings hardened.</td><td>Any plan</td></tr>
+    <tr><td class="n">Geospatial analytics</td><td class="p">Quoted</td><td>Per project: logistics, real estate, field service, government.</td><td>Any plan</td></tr>
+    <tr><td class="n">Share of savings</td><td class="p">20%</td><td>Of what we measure against a baseline set before work starts. An alternative to a higher fee.</td><td>Needs a baseline</td></tr>
+    <tr><td class="n">Model and hosting usage</td><td class="p">Cost + 15%</td><td>AI model and hosting passed through at cost plus 15 percent.</td><td>All builds</td></tr>
+  </table></div>
+</div></section>
+
+<!-- DATA -->
+<section class="sec" id="data"><div class="wrap">
+  <div class="head"><div><span class="k">Data &amp; privacy · four postures</span><h2>Answer the privacy question with a price, not a pause.</h2></div><p>About half of IT leaders name data privacy as their top AI worry. Every posture below has a price.</p></div>
+  <div class="g4">
+    <div class="mini"><span class="tag tag--green">Included</span><h3>Standard</h3><div class="pp">Every plan</div><p>Commercial terms: no training on their data, 30-day retention, encrypted in transit and at rest.</p></div>
+    <div class="mini"><span class="tag tag--blue">Add-on</span><h3>Data Protection Pack</h3><div class="pp">$1,500 + $250/mo</div><p>Data flow diagram, processing agreement, their security questionnaire answered, settings documented.</p></div>
+    <div class="mini"><span class="tag tag--blue">Deploy and up</span><h3>Private Deployment</h3><div class="pp">$3,500 setup</div><p>A private AI model endpoint in their own cloud account (Bedrock or Vertex): their keys, their region, telemetry off. Deploy puts the workflow on their server; this keeps the model there too.</p></div>
+    <div class="mini"><span class="tag tag--amber">Quoted</span><h3>Isolation</h3><div class="pp">Hardware at cost + 15%</div><p>An open model on hardware they control, plus management at $3,500 a month.</p></div>
+  </div>
+</div></section>
+
+<!-- TRAINING -->
+<section class="sec white" id="training"><div class="wrap">
+  <div class="head"><div><span class="k">Training seats · sold separately or into any account</span><h2>Seats for their people, priced by team size.</h2></div><p>Seats are reassignable annually.</p></div>
+  <div class="g2">
+    <table class="tbl">
+      <tr><th>Seat plan</th><th>Price</th><th>Per seat, per year</th></tr>
+      <tr><td class="n">One license, annual</td><td class="p">$149 <small>/ month</small></td><td>$1,788</td></tr>
+      <tr><td class="n">One license, monthly</td><td class="p">$199 <small>/ month</small></td><td>$2,388</td></tr>
+      <tr><td class="n">Team · 5 to 14 seats</td><td class="p">$1,200 <small>/ seat / yr</small></td><td>$1,200</td></tr>
+      <tr><td class="n">Department · 15 to 49 seats</td><td class="p">$950 <small>/ seat / yr</small></td><td>$950</td></tr>
+      <tr><td class="n">Enterprise · 50+ seats</td><td class="p">Custom</td><td>Quoted</td></tr>
+    </table>
+    <div class="mini" style="display:flex;flex-direction:column;justify-content:center">
+      <span class="k">Training inside a client account</span>
+      <table style="width:100%;border-collapse:collapse;font-size:15px;margin-top:10px">
+        <tr><td style="padding:9px 0;border-bottom:1px dashed var(--line)">8 Team seats</td><td style="text-align:right;font-weight:700;color:var(--ink)">$9,600 / yr</td></tr>
+        <tr><td style="padding:9px 0;border-bottom:1px dashed var(--line)">20 Department seats</td><td style="text-align:right;font-weight:700;color:var(--ink)">$19,000 / yr</td></tr>
+        <tr><td style="padding:9px 0;border-bottom:1px dashed var(--line)">Weekly classes, 25 staff</td><td style="text-align:right;font-weight:700;color:var(--ink)">$14,400 / yr</td></tr>
+        <tr><td style="padding:9px 0;border-bottom:1px dashed var(--line)">Claude Code class, 6 seats</td><td style="text-align:right;font-weight:700;color:var(--ink)">$4,500 once</td></tr>
+        <tr><td style="padding:9px 0">Build With Us, 10 people</td><td style="text-align:right;font-weight:700;color:var(--ink)">$45,000 · 6 months</td></tr>
+      </table></div>
+  </div>
+</div></section>
+
+<!-- EXAMPLES -->
+<section class="sec white" id="examples"><div class="wrap">
+  <div class="head"><div><span class="k">What a client spends · three typical paths</span><h2>From a 15-person shop to a 300-person company.</h2></div><p>Illustrations built from this sheet, not quotes. Every path starts at $499.</p></div>
+  <div class="g3">
+    <div class="ex"><span class="tag tag--red">10 to 25 people</span><h3>Owner-operator</h3><div class="who">One painful process, no IT staff.</div>
+      <table><tr><td>Pilot, months 1 to 3</td><td>$1,497</td></tr><tr><td>Deploy on their server, months 4 to 12</td><td>$13,500</td></tr><tr><td>2 annual licenses</td><td>$3,576</td></tr><tr class="tot"><td>Year one</td><td>$18,573</td></tr></table></div>
+    <div class="ex"><span class="tag tag--blue">25 to 150 people</span><h3>Growing operator</h3><div class="who">Ops and finance want several connected workflows.</div>
+      <table><tr><td>Pilot, months 1 to 3</td><td>$1,497</td></tr><tr><td>Deploy on their server, months 4 to 6</td><td>$4,500</td></tr><tr><td>System down payment</td><td>$12,500</td></tr><tr><td>System, months 7 to 12</td><td>$16,500</td></tr><tr><td>8 Team seats</td><td>$9,600</td></tr><tr class="tot"><td>Year one</td><td>$44,597</td></tr></table></div>
+    <div class="ex"><span class="tag tag--dark">150 to 400 people</span><h3>Mid-size company</h3><div class="who">Wants an AI department without hiring one.</div>
+      <table><tr><td>Readiness audit</td><td>$2,500</td></tr><tr><td>Pilot, months 1 to 3</td><td>$1,497</td></tr><tr><td>Application down payment</td><td>$30,000</td></tr><tr><td>Application, months 4 to 12</td><td>$45,000</td></tr><tr><td>Data Protection Pack</td><td>$3,750</td></tr><tr><td>Weekly classes, months 4 to 12</td><td>$10,800</td></tr><tr class="tot"><td>Year one</td><td>$93,547</td></tr></table></div>
+  </div>
+  <p class="note">Pilot credits are not netted in these examples. Model and hosting usage is billed separately, at cost plus 15 percent.</p>
+</div></section>
+
+
+<footer><div class="wrap">
+  <span class="lockup"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="34" cy="80" r="26" fill="currentColor"/><circle cx="94" cy="88" r="18" fill="currentColor"/><path d="M36 55 C40 34 50 21 62 15" stroke="currentColor" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M94 71 C92 48 78 24 62 15" stroke="currentColor" stroke-width="7" stroke-linecap="round" fill="none"/></svg><span class="w">Colaberry</span><span class="t">Enterprise</span></span>
+  <span>Colaberry Enterprise · pricing as of December 2026 · subject to a written proposal</span>
+  
+</div></footer>
+</body></html>
