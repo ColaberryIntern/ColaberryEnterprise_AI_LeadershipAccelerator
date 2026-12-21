@@ -251,8 +251,32 @@ describe('at the approval door, through the brand queue', () => {
 
   // Pre-deploy audit (2026-12-21): a composer edit while the AI review is out only bumps the revision and leaves the
   // request open. Approving then would vouch for text nobody checked.
-  it('a composer edit that lands during the AI review is refused, not approved, and the edited post stays held', async () => {
+  //
+  // The fake models hand every reader the SAME row object, so an edit would show up in decideApproval's own copy
+  // and a guard that never re-reads would still pass. Real Sequelize gives each read its own instance. These tests
+  // make reads behave that way: each findByPk/findOne returns a snapshot whose update writes through to the row.
+  function detachedReads(): void {
+    for (const model of [models.ContentItem, models.ContentApprovalRequest] as unknown as Array<{ findByPk: (id: string) => Promise<Record<string, unknown> | null>; findOne: (o?: unknown) => Promise<Record<string, unknown> | null> }>) {
+      const byPk = model.findByPk.bind(model);
+      const one = model.findOne.bind(model);
+      const snap = (row: Record<string, unknown> | null) => {
+        if (!row) return row;
+        const copy: Record<string, unknown> = { ...row };
+        Object.defineProperty(copy, 'update', { enumerable: false, value: async (patch: Record<string, unknown>) => { await (row.update as (p: unknown) => Promise<unknown>)(patch); Object.assign(copy, patch); return copy; } });
+        Object.defineProperty(copy, 'set', { enumerable: false, value: (patch: Record<string, unknown>) => { Object.assign(copy, patch); } });
+        Object.defineProperty(copy, 'toJSON', { enumerable: false, value: () => ({ ...copy }) });
+        return copy;
+      };
+      jest.spyOn(model, 'findByPk').mockImplementation(async (id: string) => snap(await byPk(id)));
+      jest.spyOn(model, 'findOne').mockImplementation(async (o?: unknown) => snap(await one(o)));
+    }
+  }
+  const pendingRequests = (p: string) => models.ContentApprovalRequest.findAll({ where: { content_item_id: p, status: 'pending' } });
+  const approvalEvents = (p: string) => models.ContentApprovalEvent.findAll({ where: { content_item_id: p } });
+
+  it('a composer edit that lands during the AI review is refused, and nothing is written for the old text', async () => {
     const { p, s } = await engineDraft(LEARNER);
+    detachedReads();
     mockCreate.mockImplementationOnce(async () => {
       await updateItemDraft(p, { canonical_body: PITCH }, ALI); // the edit lands while the AI is answering
       return openai(clear);
@@ -260,7 +284,10 @@ describe('at the approval door, through the brand queue', () => {
     await expect(approveSlot(brandId, s, await fx.revision(p), ALI, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'StaleRequest' });
     const held = (await models.ContentItem.findByPk(p))!;
     expect(held.human_approved).toBeFalsy();
+    expect(held.status).toBe('ready_for_review');
     expect(held.canonical_body).toBe(PITCH);
+    expect(await pendingRequests(p)).toHaveLength(1); // not decided
+    expect(await approvalEvents(p)).toHaveLength(0); // no approval event for text nobody checked
     expect(await models.PublishingJob.findAll({ where: { content_item_id: p } })).toHaveLength(0);
     // The next click is refused too: the composer edit changed the post text but not the LinkedIn copy, and the queue
     // never approves a post whose copies differ. Nothing was approved or queued on either click.
@@ -269,14 +296,33 @@ describe('at the approval door, through the brand queue', () => {
     expect(mockCreate).toHaveBeenCalledTimes(1);
   });
 
+  it('a post moved out of review during the AI review (same revision) is refused', async () => {
+    const { p, s } = await engineDraft(LEARNER);
+    detachedReads();
+    mockCreate.mockImplementationOnce(async () => {
+      await models.ContentItem.update({ status: 'changes_requested' }, { where: { id: p } }); // another reviewer decided first
+      return openai(clear);
+    });
+    await expect(approveSlot(brandId, s, await fx.revision(p), ALI, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'StaleRequest' });
+    const item = (await models.ContentItem.findByPk(p))!;
+    expect(item.status).toBe('changes_requested');
+    expect(item.human_approved).toBeFalsy();
+    expect(await approvalEvents(p)).toHaveLength(0);
+    expect(await models.PublishingJob.findAll({ where: { content_item_id: p } })).toHaveLength(0);
+  });
+
   it('a request withdrawn during the AI review is not decided', async () => {
     const { p, s } = await engineDraft(LEARNER);
+    detachedReads();
     mockCreate.mockImplementationOnce(async () => {
       await models.ContentApprovalRequest.update({ status: 'withdrawn' }, { where: { content_item_id: p, status: 'pending' } });
       return openai(clear);
     });
     await expect(approveSlot(brandId, s, await fx.revision(p), ALI, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'NoOpenRequest' });
-    expect((await models.ContentItem.findByPk(p))!.human_approved).toBeFalsy();
+    const item = (await models.ContentItem.findByPk(p))!;
+    expect(item.human_approved).toBeFalsy();
+    expect(item.status).toBe('ready_for_review');
+    expect(await approvalEvents(p)).toHaveLength(0);
     expect(await models.PublishingJob.findAll({ where: { content_item_id: p } })).toHaveLength(0);
   });
 
