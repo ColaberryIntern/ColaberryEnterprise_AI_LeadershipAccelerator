@@ -37,6 +37,7 @@ import * as mockedModels from '../../../models';
 import { resetAll } from '../../publishing/__tests__/fakeModels';
 import { makeBrandQueueFixture, type BrandQueueFixture, type QueueModels } from './fixtures/brandQueueFixture';
 import { approveSlot, editSlot } from '../approvalQueue';
+import { updateItemDraft } from '../../content/composerEdits';
 import {
   parseVerdict, reviewText, storedReviews, talentMessages, talentRefusal, textHash, TALENT_REVIEW_PROMPT_VERSION,
   type Completion, type ReviewDeps,
@@ -246,6 +247,37 @@ describe('at the approval door, through the brand queue', () => {
     const { p, s } = await engineDraft(LEARNER);
     await expect(approveSlot(brandId, s, await fx.revision(p), ALI, NOW)).rejects.toThrow('daily AI limit');
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  // Pre-deploy audit (2026-12-21): a composer edit while the AI review is out only bumps the revision and leaves the
+  // request open. Approving then would vouch for text nobody checked.
+  it('a composer edit that lands during the AI review is refused, not approved, and the edited post stays held', async () => {
+    const { p, s } = await engineDraft(LEARNER);
+    mockCreate.mockImplementationOnce(async () => {
+      await updateItemDraft(p, { canonical_body: PITCH }, ALI); // the edit lands while the AI is answering
+      return openai(clear);
+    });
+    await expect(approveSlot(brandId, s, await fx.revision(p), ALI, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'StaleRequest' });
+    const held = (await models.ContentItem.findByPk(p))!;
+    expect(held.human_approved).toBeFalsy();
+    expect(held.canonical_body).toBe(PITCH);
+    expect(await models.PublishingJob.findAll({ where: { content_item_id: p } })).toHaveLength(0);
+    // The next click is refused too: the composer edit changed the post text but not the LinkedIn copy, and the queue
+    // never approves a post whose copies differ. Nothing was approved or queued on either click.
+    await expect(approveSlot(brandId, s, await fx.revision(p), ALI, NOW)).rejects.toMatchObject({ errorClass: 'TextMismatch' });
+    expect((await models.ContentItem.findByPk(p))!.human_approved).toBeFalsy();
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('a request withdrawn during the AI review is not decided', async () => {
+    const { p, s } = await engineDraft(LEARNER);
+    mockCreate.mockImplementationOnce(async () => {
+      await models.ContentApprovalRequest.update({ status: 'withdrawn' }, { where: { content_item_id: p, status: 'pending' } });
+      return openai(clear);
+    });
+    await expect(approveSlot(brandId, s, await fx.revision(p), ALI, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'NoOpenRequest' });
+    expect((await models.ContentItem.findByPk(p))!.human_approved).toBeFalsy();
+    expect(await models.PublishingJob.findAll({ where: { content_item_id: p } })).toHaveLength(0);
   });
 
   it('a post Ali wrote himself (not an engine draft) is never sent to the AI', async () => {

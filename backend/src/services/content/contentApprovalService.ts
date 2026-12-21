@@ -51,6 +51,7 @@ export async function decideApproval(
   if (!request) throw new WorkflowError('No open approval request for this item.', 409, 'NoOpenRequest');
 
   const revision = item.revision ?? 1;
+  const checkedStatus = item.status;
   if (request.revision_at_request !== revision) {
     throw new WorkflowError(
       `The open request is for revision ${request.revision_at_request}; the item is now revision ${revision}. Ask the author to re-send.`,
@@ -97,6 +98,11 @@ export async function decideApproval(
   // changes or reject.
   if (decision === 'approved') await reviewedAccountByVariant(item);
 
+  // The checks above can take tens of seconds (the AI review: a 20 s timeout and one retry), and a composer edit
+  // during them only bumps the revision (recordEdit leaves a pending request open). Re-read both rows right before
+  // the writes, so a decision never lands on text that changed after it was checked (pre-deploy audit, 2026-12-21).
+  await assertUnchangedSinceChecked(itemId, request.id, revision, checkedStatus);
+
   const status: ContentApprovalStatus = decision;
   await request.update({
     status,
@@ -117,4 +123,23 @@ export async function decideApproval(
   } as any);
   await item.update(decision === 'approved' ? { status: target, human_approved: true } : { status: target });
   return { item, request };
+}
+
+/**
+ * Refuses when the item was edited, moved, or its request decided or withdrawn while the decision was being checked.
+ * Not handled: an edit in the few milliseconds between this read and the writes below it (no awaited call out sits
+ * there, as before BE7.6); the brand queue and the composer approve button also hold the slot lock around this.
+ */
+async function assertUnchangedSinceChecked(itemId: string, requestId: string, revision: number, status: ContentItemStatus): Promise<void> {
+  const [now, open] = await Promise.all([ContentItem.findByPk(itemId), ContentApprovalRequest.findByPk(requestId)]);
+  if (!now || (now.revision ?? 1) !== revision || now.status !== status) {
+    throw new WorkflowError(
+      `The post changed while it was being checked (it is now revision ${now?.revision ?? 'gone'}). Re-send it for approval and decide again.`,
+      409,
+      'StaleRequest',
+    );
+  }
+  if (!open || open.status !== 'pending') {
+    throw new WorkflowError('This request was decided or withdrawn while it was being checked.', 409, 'NoOpenRequest');
+  }
 }
