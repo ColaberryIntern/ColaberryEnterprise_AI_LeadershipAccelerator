@@ -26,6 +26,8 @@ const generateMeetLink = jest.fn();
 jest.mock('../../models', () => ({ LiveSession: { findByPk: (...a: unknown[]) => findByPk(...a) } }));
 jest.mock('../acceleratorService', () => ({ resolveRoomId: (...a: unknown[]) => resolveRoomId(...a) }));
 jest.mock('../meetingService', () => ({ generateMeetLink: (...a: unknown[]) => generateMeetLink(...a) }));
+const getStandingZoom = jest.fn();
+jest.mock('../openHouseStandingZoom', () => ({ getStandingZoom: () => getStandingZoom() }));
 
 import {
   ensureNextOpenHouseSession, ensureRoomAndMeeting, bookCountdownForEarlierRegistrants, syncOpenHouseCountdown,
@@ -36,7 +38,7 @@ const quiet = () => undefined;
 const EVENT = { announced: true, event_id: '2004289647289', name: 'Open House', starts_at: '2026-12-04T00:30:00Z', ends_at: null };
 const sqlCalls = () => query.mock.calls.map((c) => String(c[0]));
 
-beforeEach(() => { jest.clearAllMocks(); });
+beforeEach(() => { jest.clearAllMocks(); getStandingZoom.mockResolvedValue(null); });
 
 describe('ensureNextOpenHouseSession', () => {
   it('does nothing when no Open House is announced', async () => {
@@ -143,6 +145,27 @@ describe('ensureRoomAndMeeting (OH1v)', () => {
     expect(await ensureRoomAndMeeting('sess-1', quiet)).toEqual({ room_id: 'room-1', meeting: 'minted' });
     expect(resolveRoomId).toHaveBeenCalledWith(session);
     expect(generateMeetLink).toHaveBeenCalledWith(session);
+  });
+
+  it('puts a session with no link on the standing Open House Zoom instead of minting one (Ali, Dec 17)', async () => {
+    const update = jest.fn().mockResolvedValue(undefined);
+    const session = { id: 'sess-1', meeting_link: null, update };
+    findByPk.mockResolvedValue(session);
+    resolveRoomId.mockResolvedValue('room-1');
+    getStandingZoom.mockResolvedValue({ meetingId: '97320683688', joinUrl: 'https://zoom.us/j/97320683688' });
+    expect(await ensureRoomAndMeeting('sess-1', quiet)).toEqual({ room_id: 'room-1', meeting: 'standing' });
+    expect(update).toHaveBeenCalledWith({ meeting_link: 'https://zoom.us/j/97320683688', meeting_provider: 'zoom', zoom_meeting_id: '97320683688' });
+    expect(generateMeetLink).not.toHaveBeenCalled();
+  });
+
+  it('never replaces a link already set, even when a standing Zoom is configured', async () => {
+    const update = jest.fn();
+    findByPk.mockResolvedValue({ id: 'sess-1', meeting_link: 'https://colaberry.zoom.us/j/1', update });
+    resolveRoomId.mockResolvedValue('room-1');
+    getStandingZoom.mockResolvedValue({ meetingId: '97320683688', joinUrl: 'https://zoom.us/j/97320683688' });
+    expect(await ensureRoomAndMeeting('sess-1', quiet)).toEqual({ room_id: 'room-1', meeting: 'kept' });
+    expect(update).not.toHaveBeenCalled();
+    expect(generateMeetLink).not.toHaveBeenCalled();
   });
 
   it('never mints a second meeting or replaces a link that is already set (idempotent re-run)', async () => {

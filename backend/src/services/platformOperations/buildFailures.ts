@@ -126,7 +126,7 @@ export function agentRunErrorClass(details: unknown): string | null {
   return stringField(d, 'error_class') ?? stringField(d, 'errorClass');
 }
 
-function fromAgentRun(r: AgentRunRow): FailureItem {
+export function fromAgentRun(r: AgentRunRow): FailureItem {
   const err = clip(agentRunErrorText(r), ERROR_TEXT_MAX);
   return {
     source: 'agent_run',
@@ -143,7 +143,7 @@ function fromAgentRun(r: AgentRunRow): FailureItem {
   };
 }
 
-function fromDeadLetter(r: DeadLetterRow): FailureItem {
+export function fromDeadLetter(r: DeadLetterRow): FailureItem {
   const err = clip(r.error_message || '(no error message recorded)', ERROR_TEXT_MAX);
   const parts = [r.label, `${r.consecutive_failures} consecutive failures`].filter(Boolean);
   return {
@@ -161,7 +161,7 @@ function fromDeadLetter(r: DeadLetterRow): FailureItem {
   };
 }
 
-function fromCampaignError(r: CampaignErrorRow): FailureItem {
+export function fromCampaignError(r: CampaignErrorRow): FailureItem {
   const err = clip(r.error_message || '(no error message recorded)', ERROR_TEXT_MAX);
   const parts = [r.campaign_name ? `campaign: ${r.campaign_name}` : null, r.severity ? `severity: ${r.severity}` : null]
     .filter(Boolean);

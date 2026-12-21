@@ -5,6 +5,7 @@ import { getAdmissions, type AdmissionsPayload } from '../../../../services/admi
 import { useAgentSurface } from '../agent/agentSurface';
 import { SOURCE_NAME } from '../students/StudentsTable';
 import { centralTime } from '../today/todayFormat';
+import OpenHouseRegistrantsCard from './OpenHouseRegistrantsCard';
 
 /**
  * Admissions (AO6.1, kit demo/Admissions.html), from what this platform holds. Every count names its source and pull
@@ -57,8 +58,10 @@ export function AdmissionsView({ data }: { data: AdmissionsPayload }): React.Rea
                 <tbody>{data.open_house.events.map((o) => <tr key={o.event_id}><td>{o.event_id}</td><td>{centralTime(o.first_registered)}</td><td>{whole(o.registered)}</td><td>{whole(o.paid_after)}</td></tr>)}</tbody>
               </table>
             )}
-            <p className="ops-source-line small mb-1" data-testid="admissions-open-house-source">{src(data.open_house.source)}, pulled {centralTime(data.open_house.pulled_at)}. Attendance and no-shows are on the attendees page.</p>
-            <Link className="small" to="/admin/marketing/open-house-attendees">Open House attendees</Link>
+            <p className="ops-source-line small mb-1" data-testid="admissions-open-house-source">{src(data.open_house.source)}, pulled {centralTime(data.open_house.pulled_at)}.</p>
+            {/* Board request a7cc9323: this linked to /admin/marketing/open-house-attendees, which is gated to the
+                campaigns section an Admissions Ops holder may lack, so it dead-ended. It now opens the list on this screen. */}
+            <a className="small" href="#open-house-registrants" data-testid="admissions-open-house-registrants-link">See who is registered, with contact details</a>
           </SectionCard>
         </div>
         <div className="d-grid gap-3">
@@ -97,5 +100,5 @@ export default function AdmissionsScreen(): React.ReactElement {
   useAgentSurface('admissions', () => ({ sources: [] }));
   if (failed) return <div className="alert alert-warning" role="alert" data-testid="admissions-error">Admissions did not load. <button type="button" className="btn btn-sm btn-outline-secondary ms-2" onClick={load}>Try again</button></div>;
   if (!data) return <p className="ops-muted" role="status" data-testid="admissions-loading">Loading admissions.</p>;
-  return <AdmissionsView data={data} />;
+  return <><AdmissionsView data={data} /><OpenHouseRegistrantsCard /></>;
 }

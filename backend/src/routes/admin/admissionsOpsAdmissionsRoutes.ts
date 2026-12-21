@@ -1,7 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { requireSection } from '../../middlewares/authMiddleware';
+import { requireAdmin, requireSection } from '../../middlewares/authMiddleware';
 import { buildAdmissions } from '../../services/admissionsOps/admissions/admissionsOverview';
+import { buildOpenHouseRegistrants } from '../../services/admissionsOps/admissions/openHouseRegistrants';
 import { SystemId } from '../../services/admissionsOps/todaySchema';
 import { logFailure, sendValidated } from '../campusRoutes';
 
@@ -34,7 +35,28 @@ export async function getAdmissions(_req: Request, res: Response): Promise<void>
   catch (err) { logFailure('admissions_ops_admissions_failed', err); res.status(500).json({ error: 'Admissions did not load.' }); }
 }
 
+/**
+ *   GET /open-house/registrants   everyone registered for the current Open House (both rosters) with name, email and
+ *                     phone, for staff to contact (board request a7cc9323). Real contact details, so it needs the admin
+ *                     role AND the admissions_ops section, and is never cached. Read only.
+ */
+const Registrants = z.object({
+  generated_at: Iso,
+  event: z.object({ event_id: z.string(), name: z.string(), starts_at: z.string().nullable() }).nullable(),
+  eventbrite_status: z.enum(['ok', 'unavailable', 'not_configured']),
+  phones_status: z.enum(['ok', 'unavailable']),
+  registrants: z.array(z.object({ name: z.string().nullable(), email: z.string(), phone: z.string().nullable(),
+    registered_via: z.enum(['our_form', 'eventbrite', 'both']), registered_at: z.string().nullable() })),
+});
+
+export async function getOpenHouseRegistrants(_req: Request, res: Response): Promise<void> {
+  res.set('Cache-Control', 'no-store');
+  try { sendValidated(res, Registrants, await buildOpenHouseRegistrants(new Date()), 'admissions_ops_open_house_registrants'); }
+  catch (err) { logFailure('admissions_ops_open_house_registrants_failed', err); res.status(500).json({ error: 'The registrant list did not load.' }); }
+}
+
 const router = Router();
 router.get('/api/admin/admissions-ops/admissions', requireSection('admissions_ops'), getAdmissions);
+router.get('/api/admin/admissions-ops/open-house/registrants', requireAdmin, requireSection('admissions_ops'), getOpenHouseRegistrants);
 
 export default router;

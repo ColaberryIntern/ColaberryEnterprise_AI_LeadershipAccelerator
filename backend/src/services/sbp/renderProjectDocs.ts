@@ -32,6 +32,7 @@ import { scheduleForEnrollment, truthForRender } from './scheduleForEnrollment';
 import { ensureGovPlanPublishedForSync, isGovBuildProjectVariables } from './govPlanForSync';
 import { scheduleFromBoard } from './scheduleFromBoard';
 import { connectedDemoMaterializedFor } from './connectedDemoFlag';
+import { productDemoMaterializedFor } from './productDemoFlag';
 import { setupStoriesRetiredFor } from './setupStories';
 import type { Schedule } from './buildSchedule';
 
@@ -110,6 +111,8 @@ export async function renderProjectDocs(
     // From the BOARD, not from the env flag, so a narrowed rollout never deletes the demo
     // instructions out from under a student already building one. See connectedDemoFlag.ts.
     connectedDemo: await connectedDemoMaterializedFor(projectId),
+    // The same question for STORY-950. Left out until 2026-12-15, so a sync never wrote its brief.
+    productDemo: await productDemoMaterializedFor(projectId),
     setupRetired: await setupStoriesRetiredFor(projectId),
   });
 

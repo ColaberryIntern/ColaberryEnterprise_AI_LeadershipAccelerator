@@ -184,7 +184,9 @@
         "read_cron_run_logs",
         "read_activity_log",
         "escalate_to_human",
-        "read_timer_registry_entry"
+        "read_timer_registry_entry",
+        "read_timer_run_history",
+        "read_run_failure"
       ],
       "permissions_by_environment": {
         "sandbox": {

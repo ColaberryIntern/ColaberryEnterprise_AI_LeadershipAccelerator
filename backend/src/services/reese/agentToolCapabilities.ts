@@ -348,6 +348,24 @@ export const TOOL_CAPABILITIES: Record<string, ToolCapability> = {
     ],
     produces: [],
   },
+  // PlatformDomainAgent (domainAgentTools.ts), CC-20261221-wbaz, Ellis task 2. Read only (READ ONLY transaction).
+  read_timer_run_history: {
+    reads: [
+      'ai_agents: the timer\'s registry row (schedule, enabled, status, last_run_at, run_count, error_count)',
+      'cron_schedule_configs: the timer\'s override row, if any (active_schedule, enabled)',
+      'ai_agent_activity_logs: that agent\'s newest 50 rows from the last 30 days (action, result, time)',
+    ],
+    produces: [],
+  },
+  // PlatformDomainAgent (domainAgentTools.ts), CC-20261221-wbaz, Ellis task 3. Read only (READ ONLY transaction).
+  read_run_failure: {
+    reads: [
+      'ai_agent_activity_logs: one failed run row and the same agent\'s rows around it (last success, next run, retries, failures in the week before)',
+      'dead_letter_jobs: one dead-lettered job and the same job\'s dead letters in the week before',
+      'campaign_errors: one campaign error and the same component\'s errors in the week before',
+    ],
+    produces: [],
+  },
   admissions_visitor_signals_reader: {
     reads: [
       'admissions_memory: one visitor\'s saved interest tags and visitor_type, reached by an anonymous keyed id rather than by visitor id',

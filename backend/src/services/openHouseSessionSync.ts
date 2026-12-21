@@ -192,7 +192,7 @@ export async function bookCountdownForEarlierRegistrants(sessionId: string, log:
 
 export interface RoomAndMeetingResult {
   room_id: string | null;
-  meeting: 'minted' | 'kept' | 'failed' | 'no_session';
+  meeting: 'standing' | 'minted' | 'kept' | 'failed' | 'no_session';
 }
 
 /**
@@ -220,8 +220,17 @@ export async function ensureRoomAndMeeting(sessionId: string, log: Log = default
 
   let meeting: RoomAndMeetingResult['meeting'] = 'kept';
   if (!(session as any).meeting_link) {
-    const { generateMeetLink } = await import('./meetingService');
-    meeting = (await generateMeetLink(session)) ? 'minted' : 'failed';
+    // Ali, 2026-12-17: every Open House is on the same Zoom. Use the standing meeting when one
+    // is configured; mint only as the fallback, so a session is never left without a link.
+    const { getStandingZoom } = await import('./openHouseStandingZoom');
+    const standing = await getStandingZoom();
+    if (standing) {
+      await (session as any).update({ meeting_link: standing.joinUrl, meeting_provider: 'zoom', zoom_meeting_id: standing.meetingId });
+      meeting = 'standing';
+    } else {
+      const { generateMeetLink } = await import('./meetingService');
+      meeting = (await generateMeetLink(session)) ? 'minted' : 'failed';
+    }
   }
   log('room_and_meeting', {
     session_id: sessionId, room_id, meeting,
