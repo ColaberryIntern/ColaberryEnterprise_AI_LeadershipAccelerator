@@ -577,6 +577,10 @@ export const env = {
   // own checkout at /opt/colaberry-accelerator - that tree is `git pull`ed by every deploy, and a
   // dirty tree makes a deploy silently ship stale code.
   landingPageRepoPath: process.env.LANDING_PAGE_REPO_PATH || '/opt/colaberry-landing-pages',
+  // design_token_drift_scan reads the platform's own frontend at one commit, anonymously over HTTPS
+  // (CC-20261218-cd73). The repository is public; the tool never uses a credential, so a private
+  // repository fails as UpstreamUnavailable rather than reaching for a token.
+  designTokenDriftRepoUrl: process.env.DESIGN_TOKEN_DRIFT_REPO_URL || 'https://github.com/ColaberryIntern/ColaberryEnterprise_AI_LeadershipAccelerator.git',
   // Optional. Unset, the archive is version history on one host: it survives a bad edit and a bad
   // deploy, not a lost disk. Setting this is the one change that makes it durable, and it is the
   // only thing standing between the current local repo and a GitHub one.

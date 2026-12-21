@@ -18,6 +18,7 @@ import type OpenAI from 'openai';
 import { readCurriculumHealthSnapshotsSchema } from './scaffold/read_curriculum_health_snapshots/read_curriculum_health_snapshots.schema';
 import { admissionsVisitorSignalsReaderSchema } from './scaffold/admissions_visitor_signals_reader/admissions_visitor_signals_reader.schema';
 import { readTimerRegistryEntrySchema } from './scaffold/read_timer_registry_entry/read_timer_registry_entry.schema';
+import { designTokenDriftScanSchema } from './scaffold/design_token_drift_scan/design_token_drift_scan.schema';
 import { readTimerRunHistorySchema } from './scaffold/read_timer_run_history/read_timer_run_history.schema';
 import { readRunFailureSchema } from './scaffold/read_run_failure/read_run_failure.schema';
 
@@ -30,6 +31,10 @@ export const DOMAIN_AGENT_TOOLS: Readonly<Record<string, ReadonlyArray<OpenAI.Ch
   // agent still needs it in tools_granted, and AdmissionsDomainAgent is disabled today, so
   // `usable` stays false until somebody grants it and switches the agent on.
   AdmissionsDomainAgent: [admissionsVisitorSignalsReaderSchema],
+  // design_token_drift_scan (CC-20261218-cd73): Mihret Netsereab's approved request a3d013b3, Task 2
+  // (design-system adherence) for "Maru". Listed is NOT granted, and a grant does not authorise
+  // sandbox runs: Maru is at R0, and R3 runs need a separate decision.
+  ProductExperienceDomainAgent: [designTokenDriftScanSchema],
 });
 
 const nameOf = (t: OpenAI.Chat.ChatCompletionTool): string | null => (t.type === 'function' ? t.function.name : null);

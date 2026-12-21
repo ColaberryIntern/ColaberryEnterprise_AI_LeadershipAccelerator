@@ -348,6 +348,15 @@ export const TOOL_CAPABILITIES: Record<string, ToolCapability> = {
     ],
     produces: [],
   },
+  // ProductExperienceDomainAgent (domainAgentTools.ts), CC-20261218-cd73. Read only; produces nothing
+  // persisted. It reads source code at one commit, never production data or secrets, and changes nothing.
+  design_token_drift_scan: {
+    reads: [
+      'The public platform repository at one named commit: frontend/src source files and frontend/public/index.html (a shallow, sparse git fetch into a temp folder that is deleted after the run)',
+      'The recorded per-occurrence decisions shipped with the tool (the approved exception list, e.g. L1-48fb4906)',
+    ],
+    produces: [],
+  },
   // PlatformDomainAgent (domainAgentTools.ts), CC-20261221-wbaz, Ellis task 2. Read only (READ ONLY transaction).
   read_timer_run_history: {
     reads: [
