@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { MAYA_AUTO_APPROVE_AGENT, MAYA_AUTO_APPROVE_SCHEDULE } from '../mayaAutoApproveCrons';
-import { GROWTH_JOURNEY_AGENT_ENTRIES } from '../../agentRegistry/growthJourneyAgents';
+import { MAYA_AUTO_APPROVE_ENTRIES } from '../../agentRegistry/mayaAutoApproveAgents';
 
 /**
  * The Explorer auto-approval timer, its registry row and the generated timer scan must agree,
@@ -21,7 +21,7 @@ describe('Explorer auto-approval cron', () => {
 
   it('reports under its registry name, and the registry row has the same schedule', () => {
     expect(cronSource).toContain(`instrumentCronJob('${MAYA_AUTO_APPROVE_AGENT}'`);
-    const row = GROWTH_JOURNEY_AGENT_ENTRIES.find((e) => e.agent_name === MAYA_AUTO_APPROVE_AGENT);
+    const row = MAYA_AUTO_APPROVE_ENTRIES.find((e) => e.agent_name === MAYA_AUTO_APPROVE_AGENT);
     expect(row).toMatchObject({ schedule: MAYA_AUTO_APPROVE_SCHEDULE, category: 'outbound', trigger_type: 'cron' });
   });
 
