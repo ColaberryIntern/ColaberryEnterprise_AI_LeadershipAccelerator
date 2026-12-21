@@ -105,6 +105,16 @@ describe('Open House registrants (board request a7cc9323)', () => {
     expect(rows[1].textContent).toContain('Eventbrite');
     expect(q('oh-registrants-event')?.textContent).toContain('2 registered');
   });
+  it('each name opens that person\'s 360 record, even when no name was given', async () => {
+    await mount();
+    const links = [...host.querySelectorAll('[data-testid="oh-registrant-360"]')];
+    expect(links).toHaveLength(2);
+    expect(links[0].getAttribute('href')).toBe('/admin/people/ada%40example.test');
+    expect(links[0].textContent).toBe('Ada Lane');
+    expect(links[1].getAttribute('href')).toBe('/admin/people/eb%40example.test');
+    expect(links[1].textContent).toBe('Not given');
+    expect(links[1].getAttribute('aria-label')).toContain('eb@example.test');
+  });
   it('a 403 says the login lacks access and shows no table; the rest of the screen still renders', async () => {
     getRegs.mockRejectedValue({ response: { status: 403 } });
     await mount();

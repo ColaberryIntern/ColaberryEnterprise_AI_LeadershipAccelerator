@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { SectionCard } from '../../../../components/admin/shell';
+import { personPath } from '../../../../adminOs/personLink';
 import { getOpenHouseRegistrants, type OpenHouseRegistrant, type OpenHouseRegistrantList } from '../../../../services/admissionsOpsAdmissionsApi';
 import { centralTime } from '../today/todayFormat';
 
@@ -10,6 +12,15 @@ import { centralTime } from '../today/todayFormat';
  * shown as an empty list or a blank phone that looks like "we have none".
  */
 export const VIA: Record<OpenHouseRegistrant['registered_via'], string> = { our_form: 'Our form', eventbrite: 'Eventbrite', both: 'Both' };
+
+/** The name opens the person's 360 (Ali, 2026-12-21), through the one helper every admin name uses. A registrant
+ *  with no name still links, so the record is one click away; a row with no usable email stays plain text. */
+export function NameCell({ r }: { r: OpenHouseRegistrant }): React.ReactElement {
+  const to = personPath({ email: r.email });
+  const label = r.name ?? <span className="ops-muted">Not given</span>;
+  if (!to) return <>{label}</>;
+  return <Link to={to} data-testid="oh-registrant-360" aria-label={`Open the 360 record for ${r.name ?? r.email}`}>{label}</Link>;
+}
 
 type State = { kind: 'loading' } | { kind: 'denied' } | { kind: 'failed' } | { kind: 'ready'; data: OpenHouseRegistrantList };
 
@@ -29,7 +40,7 @@ export function RegistrantsView({ data }: { data: OpenHouseRegistrantList }): Re
             <tbody>
               {data.registrants.map((r) => (
                 <tr key={r.email} data-testid="oh-registrant">
-                  <td>{r.name ?? <span className="ops-muted">Not given</span>}</td>
+                  <td><NameCell r={r} /></td>
                   <td><a href={`mailto:${r.email}`}>{r.email}</a></td>
                   <td>{r.phone ? <a href={`tel:${r.phone.replace(/[^\d+]/g, '')}`}>{r.phone}</a> : <span className="ops-muted">Not on file</span>}</td>
                   <td>{VIA[r.registered_via]}</td>
