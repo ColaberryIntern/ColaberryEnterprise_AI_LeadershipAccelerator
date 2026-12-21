@@ -56,7 +56,8 @@ function ownerLabel(interns: GovContractAssignedIntern[]): string | undefined {
 /**
  * Map the admin gov-contract cards to nav sub-items, showing ONLY contracts that (1) have a build
  * (`deliveryProjectId` — an early-stage pursuit has no intern cockpit, so a sub-item would 404), (2) have
- * at least one ACTIVE intern assigned (`hasActiveIntern`), and (3) have not passed their close date. Each
+ * at least one ACTIVE intern assigned (`hasActiveIntern`) OR a staff member building it themselves
+ * (`staffBuilders`, so a contract Ali takes on does not vanish from his sidebar), and (3) have not passed their close date. Each
  * links to the admin read-only cockpit at /admin/internship/gov-contract/:deliveryProjectId (a child of
  * /admin/internship, so it inherits the `internship` route gate; the backend endpoint is the real
  * `gov_contracts` gate). The owner (the assigned active intern) rides on the entry so the nav makes clear
@@ -64,12 +65,14 @@ function ownerLabel(interns: GovContractAssignedIntern[]): string | undefined {
  */
 export function adminGovContractNavEntries(cards: GovContractCard[]): AdminGovNavEntry[] {
   return cards
-    .filter((c) => !!c.deliveryProjectId && c.hasActiveIntern && !closeDatePast(c.closeDate))
+    .filter((c) => !!c.deliveryProjectId && (c.hasActiveIntern || (c.staffBuilders?.length ?? 0) > 0)
+      && !closeDatePast(c.closeDate))
     .map((c) => ({
       key: c.deliveryProjectId as string,
       label: c.title || c.key,
       to: `/admin/internship/gov-contract/${c.deliveryProjectId}`,
-      owner: ownerLabel(c.assignedInterns),
+      // Interns own the tasks when there are any; otherwise the staff member building it is the owner.
+      owner: ownerLabel(c.assignedInterns?.length ? c.assignedInterns : (c.staffBuilders ?? [])),
       daysLeft: daysLeftOf(c.closeDate),
     }));
 }

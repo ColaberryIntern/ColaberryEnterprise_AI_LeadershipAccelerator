@@ -44,6 +44,8 @@ import { readCurriculumHealthSnapshots } from './scaffold/read_curriculum_health
 import { admissionsVisitorSignalsReader } from './scaffold/admissions_visitor_signals_reader/admissions_visitor_signals_reader.handler';
 import { readTimerRegistryEntry } from './scaffold/read_timer_registry_entry/read_timer_registry_entry.handler';
 import { designTokenDriftScan } from './scaffold/design_token_drift_scan/design_token_drift_scan.handler';
+import { readTimerRunHistory } from './scaffold/read_timer_run_history/read_timer_run_history.handler';
+import { readRunFailure } from './scaffold/read_run_failure/read_run_failure.handler';
 
 /** The compiled executors, by tool name. Every name on DOMAIN_AGENT_TOOLS must have one (tested). */
 export const DOMAIN_TOOL_EXECUTORS: Readonly<Record<string, (args: Record<string, unknown>) => Promise<string>>> = Object.freeze({
@@ -51,6 +53,8 @@ export const DOMAIN_TOOL_EXECUTORS: Readonly<Record<string, (args: Record<string
   admissions_visitor_signals_reader: (args: Record<string, unknown>) => admissionsVisitorSignalsReader(args),
   read_timer_registry_entry: (args: Record<string, unknown>) => readTimerRegistryEntry(args),
   design_token_drift_scan: (args: Record<string, unknown>) => designTokenDriftScan(args),
+  read_timer_run_history: (args: Record<string, unknown>) => readTimerRunHistory(args),
+  read_run_failure: (args: Record<string, unknown>) => readRunFailure(args),
 });
 
 export interface ToolRunner { kind: ToolRunByKind; identity: string }

@@ -1,5 +1,6 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
+import { FAILURE_SOURCES } from '../../services/platformOperations/failuresTypes';
 import { requireAdmin } from '../../middlewares/authMiddleware';
 import { requireAgentManagerOrAdmin } from '../../middlewares/agentManagerAuthMiddleware';
 import { logAuthFailure } from '../../middlewares/authFailureLog';
@@ -43,10 +44,14 @@ const runParams = params.extend({ runId: z.string().uuid() });
 // strict: an unexpected key (e.g. someone trying `run_by`) is a 400, not silently dropped.
 // `timer` is read_timer_registry_entry's one input (CC-20261210-b9e0); the same shape the tool's own
 // resolveTimer accepts, so a bad name is a 400 here rather than a recorded failed run.
+// read_timer_run_history takes the same `timer`. `source` + `failure_id` are read_run_failure's
+// inputs (CC-20261221-wbaz), validated to the shape its resolveFailureArgs accepts.
 const runBody = z.object({
   args: z.object({
     limit: z.number().int().min(1).max(100).optional(),
     timer: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9_.-]+$/).optional(),
+    source: z.enum(FAILURE_SOURCES).optional(),
+    failure_id: z.string().trim().uuid().optional(),
   }).strict().optional(),
 }).strict();
 const reviewBody = z.object({ verdict: z.enum(['matches', 'does_not_match']), note: z.string().max(2000).optional() }).strict();

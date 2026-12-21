@@ -1,4 +1,4 @@
-import { assignedOpportunityUuids, deriveGovPipelineStage, projectGovPipelineCard, resolveGovCloseDate, resolveGovCloseDateWithVetting } from '../govPipeline';
+import { assignedOpportunityUuids, deriveGovPipelineStage, projectGovPipelineCard, resolveGovCloseDate, resolveGovCloseDateWithVetting, splitBuildersByRoster, staffBuilderName } from '../govPipeline';
 
 describe('assignedOpportunityUuids', () => {
   const card = (key: string, deliveryProjectId: string | null, hasActiveIntern: boolean) => ({ key, deliveryProjectId, hasActiveIntern });
@@ -238,5 +238,51 @@ describe('resolveGovCloseDateWithVetting — the feed close date on the vetting 
     const rec = { canonical_opportunity_id: 'gws:2ac2fdbc', requirements_json: { dossier: {} }, source_snapshot: null, delivery_project_id: 'dp1' };
     expect(projectGovPipelineCard(rec, null).closeDate).toBeNull();                                   // without the vetting, no date
     expect(projectGovPipelineCard(rec, null, [], { closeDate: '2026-11-25' }).closeDate).toBe('2026-11-25'); // with it, the deadline resolves
+  });
+});
+
+describe('splitBuildersByRoster', () => {
+  const roster = new Map([['i1', { name: 'Omolola', email: 'om@x.com' }]]);
+
+  it('puts roster builders in interns (named from the roster) and everyone else in staff', () => {
+    const out = splitBuildersByRoster([{ identityId: 'i1', email: null }, { identityId: 's1', email: 'ali@x.com' }], roster);
+    expect(out.interns).toEqual([{ identityId: 'i1', name: 'Omolola', email: 'om@x.com' }]);
+    expect(out.staff).toEqual([{ identityId: 's1', email: 'ali@x.com' }]);
+  });
+
+  it('returns two empty lists for a project with no builders', () => {
+    expect(splitBuildersByRoster([], roster)).toEqual({ interns: [], staff: [] });
+  });
+
+  it('treats every builder as staff when the roster is empty, so the contract stays visible', () => {
+    const out = splitBuildersByRoster([{ identityId: 'i1', email: null }], new Map());
+    expect(out.interns).toEqual([]);
+    expect(out.staff).toEqual([{ identityId: 'i1', email: null }]);
+  });
+
+  it('is deterministic: the same input gives the same split', () => {
+    const b = [{ identityId: 'i1', email: null }, { identityId: 's1', email: null }];
+    expect(splitBuildersByRoster(b, roster)).toEqual(splitBuildersByRoster(b, roster));
+  });
+});
+
+describe('staffBuilderName', () => {
+  it('prefers the display name, then the email local part, then "Staff"', () => {
+    expect(staffBuilderName('Ali Muwwakkil', 'a@x.com')).toBe('Ali Muwwakkil');
+    expect(staffBuilderName('  ', 'ali@x.com')).toBe('ali');
+    expect(staffBuilderName(null, null)).toBe('Staff');
+  });
+});
+
+describe('projectGovPipelineCard staffBuilders', () => {
+  it('carries staff builders without counting them as an active intern', () => {
+    const staff = [{ identityId: 's1', name: 'Ali', email: null }];
+    const card = projectGovPipelineCard({ canonical_opportunity_id: 'gws:x', decision: 'approved_bid_pursuit', delivery_project_id: 'dp' }, null, [], null, staff);
+    expect(card.staffBuilders).toEqual(staff);
+    expect(card.hasActiveIntern).toBe(false);
+  });
+
+  it('defaults staffBuilders to an empty list', () => {
+    expect(projectGovPipelineCard({ canonical_opportunity_id: 'gws:x' }, null).staffBuilders).toEqual([]);
   });
 });

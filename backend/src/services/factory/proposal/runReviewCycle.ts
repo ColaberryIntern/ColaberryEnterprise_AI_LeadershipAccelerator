@@ -161,8 +161,9 @@ export async function runReviewCycle(deliveryProjectId: string, docKey: string, 
       if (q?.tenant_id) {
         groundTenantId = q.tenant_id;
         const lib = await import('./govCompanyLibrary');
-        facts = await lib.approvedGroundingFacts(q.tenant_id);
-        references = await lib.approvedReferences(q.tenant_id);
+        const scope = await import('./proposalFactScope'); // this bid's facts only, never another city's answers
+        facts = await scope.groundingFactsForBid(q.tenant_id, deliveryProjectId);
+        references = await scope.referencesForBid(q.tenant_id, deliveryProjectId);
         personnel = await lib.approvedPersonnel(q.tenant_id);
         // Our own delivered case studies as proof points. Separate try so a case-study read failure never drops the
         // approved facts/references/personnel already loaded above.

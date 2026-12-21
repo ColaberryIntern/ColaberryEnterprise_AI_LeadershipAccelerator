@@ -98,6 +98,19 @@ describe('inputs and refusals', () => {
     expect(mockRun).toHaveBeenCalledWith(expect.objectContaining({ toolName: 'read_timer_registry_entry', args: { timer: 'WeeklyStrategicBriefing' } }));
   });
 
+  it('read_run_failure\'s source and failure_id are passed through, trimmed (CC-20261221-wbaz)', async () => {
+    const id = '11111111-2222-4333-8444-555555555555';
+    const r = await request(app()).post(`${BASE}/read_run_failure/runs`).send({ args: { source: 'dead_letter', failure_id: ` ${id} ` } });
+    expect(r.status).toBe(201);
+    expect(mockRun).toHaveBeenCalledWith(expect.objectContaining({ toolName: 'read_run_failure', args: { source: 'dead_letter', failure_id: id } }));
+  });
+
+  it('read_timer_run_history takes the same timer as task 1 (CC-20261221-wbaz)', async () => {
+    const r = await request(app()).post(`${BASE}/read_timer_run_history/runs`).send({ args: { timer: 'AICOOStrategicCycle' } });
+    expect(r.status).toBe(201);
+    expect(mockRun).toHaveBeenCalledWith(expect.objectContaining({ toolName: 'read_timer_run_history', args: { timer: 'AICOOStrategicCycle' } }));
+  });
+
   it.each([
     ['a bad agent id', `/api/admin/agents/not-a-uuid/domain-tools/read_curriculum_health_snapshots/runs`, {}],
     ['a bad tool name', `${BASE}/Robert'); DROP/runs`, {}],
@@ -108,6 +121,9 @@ describe('inputs and refusals', () => {
     ['a timer with SQL in it', `${BASE}/read_timer_registry_entry/runs`, { args: { timer: "x'; DROP TABLE ai_agents;--" } }],
     ['a timer over 100 characters', `${BASE}/read_timer_registry_entry/runs`, { args: { timer: 'x'.repeat(101) } }],
     ['a timer that is not a string', `${BASE}/read_timer_registry_entry/runs`, { args: { timer: 7 } }],
+    // read_run_failure's inputs (CC-20261221-wbaz): one of the Failures tab's three sources, and a UUID.
+    ['an unknown failure source', `${BASE}/read_run_failure/runs`, { args: { source: 'ai_events', failure_id: '11111111-2222-4333-8444-555555555555' } }],
+    ['a failure_id that is not a UUID', `${BASE}/read_run_failure/runs`, { args: { source: 'agent_run', failure_id: "1' OR '1'='1" } }],
   ])('%s is a 400', async (_l, url, body) => {
     mockWho = { email: 'ali@example.com', role: 'super_admin' };
     expect((await request(app()).post(url).send(body)).status).toBe(400);
