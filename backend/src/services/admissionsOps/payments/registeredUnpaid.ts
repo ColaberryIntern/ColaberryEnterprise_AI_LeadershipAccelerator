@@ -21,7 +21,7 @@ import type { ScheduleStateReading } from '../../paysimpleScheduleState';
 export type Answer = 'free_account' | 'payment_pending' | 'no' | 'cant_tell';
 
 export const ANSWER_LABEL: Record<Answer, string> = {
-  free_account: 'Yes, free account',
+  free_account: 'Yes, Explorer account ($0)',
   payment_pending: 'Yes, enrolled and payment pending',
   no: 'No',
   cant_tell: "Can't tell",
@@ -79,14 +79,14 @@ function verdict(answer: Answer, registered_on: string | null, reasons: string[]
 }
 
 function freeAccount(e: EnrollmentRecord, ps: PaySimpleView, on: string | null): Verdict {
-  const reasons = ['Free (Explorer) account in app.colaberry.'];
+  const reasons = ['Explorer account in app.colaberry, which has no charge.'];
   const mismatches: string[] = [];
   if (e.status === 'withdrawn') reasons.push('The account is marked withdrawn, and app.colaberry records no withdrawal date.');
   if (e.payment_status === 'pending' || e.payment_status === 'pending_invoice') {
-    mismatches.push('app.colaberry shows payment pending, but this is a free account.');
+    mismatches.push('app.colaberry shows payment pending, but this is an Explorer account with no charge.');
   }
   if (ps.kind === 'read' && ps.payments.some(isRealPayment)) {
-    mismatches.push('PaySimple has a payment for this free account. Check whether they should be on a paid plan.');
+    mismatches.push('PaySimple has a payment for this Explorer account. Check whether they should be on a paid plan.');
   }
   return verdict('free_account', on, reasons, mismatches);
 }

@@ -36,11 +36,11 @@ describe('checkPeople and formatResults', () => {
       paysimpleGet: null,
     };
     const results = await checkPeople([{ label: 'Person 1', email: 'free@b.co' }, { label: 'Person 2', email: 'nobody@b.co' }], deps);
-    expect(results.map((r) => [r.person, r.label])).toEqual([['Person 1', 'Yes, free account'], ['Person 2', 'No']]);
+    expect(results.map((r) => [r.person, r.label])).toEqual([['Person 1', 'Yes, Explorer account ($0)'], ['Person 2', 'No']]);
     const text = formatResults(results);
     expect(text).not.toMatch(/@/);
-    expect(text).toMatch(/Person 1: Yes, free account/);
-    expect(text).toMatch(/! mismatch: app\.colaberry shows payment pending, but this is a free account\./);
-    expect(text).toMatch(/Totals: Yes, free account 1, Yes, enrolled and payment pending 0, No 1, Can't tell 0\. People with a mismatch: 1 of 2\./);
+    expect(text).toMatch(/Person 1: Yes, Explorer account \(\$0\)/);
+    expect(text).toMatch(/! mismatch: app\.colaberry shows payment pending, but this is an Explorer account with no charge\./);
+    expect(text).toMatch(/Totals: Yes, Explorer account \(\$0\) 1, Yes, enrolled and payment pending 0, No 1, Can't tell 0\. People with a mismatch: 1 of 2\./);
   });
 });
