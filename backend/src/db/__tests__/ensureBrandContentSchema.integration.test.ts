@@ -101,8 +101,14 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
       { replacements: { brandId: brand.id, kind } },
     );
     await expect(insert('talent_review')).rejects.toThrow(/brand_ai_usage_kind_check/);
+    const constraintOid = async (): Promise<string> => String(((await sequelize.query(
+      "SELECT oid FROM pg_constraint WHERE conname = 'brand_ai_usage_kind_check'",
+    )) as [Array<{ oid: string }>, unknown])[0][0].oid);
     expect(await ensureBrandContentSchema()).toEqual({ ok: true, missing: [], missingIndexes: [] });
+    const replaced = await constraintOid();
+    // BE7.4: a boot with an up-to-date CHECK leaves it alone (same oid): no lock, no re-check of the table.
     expect(await ensureBrandContentSchema()).toEqual({ ok: true, missing: [], missingIndexes: [] });
+    expect(await constraintOid()).toBe(replaced);
     await insert('talent_review');
     await insert('draft');
     await expect(insert('something_else')).rejects.toThrow(/brand_ai_usage_kind_check/);

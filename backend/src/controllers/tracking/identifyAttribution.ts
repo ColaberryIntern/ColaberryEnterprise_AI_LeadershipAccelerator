@@ -32,7 +32,7 @@ export async function backfillLeadUtm(visitorId: string, lead: UtmFields & { id:
       // the names are what a failure triage needs and the values are already in the row.
       console.log(`[Tracking] Backfilled UTM for lead ${lead.id}: ${Object.keys(utmUpdates).join(', ')}`);
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     // Attribution rides on top of a lead that already exists, so losing it must not fail the
     // identify call. Losing it SILENTLY is how these gaps stayed invisible for as long as they
     // did: the `catch {}` that used to sit here made a broken backfill and a visitor with no ad
@@ -42,7 +42,7 @@ export async function backfillLeadUtm(visitorId: string, lead: UtmFields & { id:
       service: 'backend',
       event: 'utm_backfill_failed',
       outcome: 'failure',
-      error_class: err?.name && err.name !== 'Error' ? err.name : 'UtmBackfillFailed',
+      error_class: err instanceof Error && err.name !== 'Error' ? err.name : 'UtmBackfillFailed',
       context: { lead_id: lead.id },
     }));
   }

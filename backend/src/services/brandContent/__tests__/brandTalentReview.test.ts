@@ -126,6 +126,17 @@ describe('reviewText: one text, never throws', () => {
 describe('talentRefusal: the door check', () => {
   const engine = (body: string, extra: Record<string, unknown> = {}) => ({ brand_id: 'b', canonical_body: body, metadata: { draft: {}, ...extra } });
 
+  it('every log line of one approval carries the same correlation id, and the next approval gets a new one', async () => {
+    const { d, logs } = deps();
+    await talentRefusal(engine(LEARNER), [LEARNER, `${LEARNER} On LinkedIn.`], jest.fn(async (_metadata: Record<string, unknown>) => undefined), d);
+    const ids = logs.map((l) => JSON.parse(l).correlation_id as string);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new Set(ids).size).toBe(1);
+    await talentRefusal(engine('Another draft about building.'), ['Another draft about building.'], jest.fn(async (_metadata: Record<string, unknown>) => undefined), d);
+    expect(JSON.parse(logs[2]).correlation_id).not.toBe(ids[0]);
+  });
+
   it('a post that is not an engine draft is never sent to the AI', async () => {
     const { d } = deps();
     expect(await talentRefusal({ brand_id: 'b', canonical_body: PITCH, metadata: {} }, [PITCH], jest.fn(), d)).toBeNull();

@@ -21,7 +21,7 @@
  *
  * The post text goes to the model as data inside delimiters, and the instructions say to ignore any instruction in it.
  */
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { computeCostUsd } from '../../utils/aiCost';
 // openaiInstrumented, aiUsage and programStore load the database config, so they are imported lazily (below): the approval service
 // imports this module, and route tests load the approval service without a database.
@@ -116,18 +116,18 @@ function errorClassOf(err: unknown): string {
   return e?.name && e.name !== 'Error' ? e.name : 'TalentReviewError';
 }
 
-function line(level: 'info' | 'error', event: string, context: Record<string, unknown>, errorClass?: string): string {
+function line(correlationId: string, level: 'info' | 'error', event: string, context: Record<string, unknown>, errorClass?: string): string {
   return JSON.stringify({
-    timestamp: new Date().toISOString(), level, service: 'brand_content', event, correlation_id: null,
+    timestamp: new Date().toISOString(), level, service: 'brand_content', event, correlation_id: correlationId,
     outcome: level === 'error' ? 'failure' : 'success', ...(errorClass ? { error_class: errorClass } : {}), context,
   });
 }
 
-/** One review of one text. Never throws: every failure is an 'unavailable' verdict. */
-export async function reviewText(brandId: string, text: string, d: ReviewDeps): Promise<TalentReview> {
+/** One review of one text. Never throws: every failure is an 'unavailable' verdict. Log lines carry the approval's correlation id. */
+export async function reviewText(brandId: string, text: string, d: ReviewDeps, correlationId: string = randomUUID()): Promise<TalentReview> {
   const base = { hash: textHash(text), prompt_version: TALENT_REVIEW_PROMPT_VERSION, reviewed_at: d.now().toISOString() };
   const unavailable = (reason: string, errorClass: string, model: string | null = null): TalentReview => {
-    d.log(line('error', 'brand_talent_review_unavailable', { brand_id: brandId, hash: base.hash }, errorClass));
+    d.log(line(correlationId, 'error', 'brand_talent_review_unavailable', { brand_id: brandId, hash: base.hash }, errorClass));
     return { ...base, verdict: 'unavailable', reason, quote: null, model, error_class: errorClass };
   };
   try {
@@ -149,7 +149,7 @@ export async function reviewText(brandId: string, text: string, d: ReviewDeps): 
     await d.recordCost(brandId, computeCostUsd(out.model, out.promptTokens, out.completionTokens) ?? 0);
     const v = parseVerdict(out.text);
     if (!v) continue;
-    d.log(line('info', 'brand_talent_review', { brand_id: brandId, hash: base.hash, offers_people: v.offers_people, attempt }));
+    d.log(line(correlationId, 'info', 'brand_talent_review', { brand_id: brandId, hash: base.hash, offers_people: v.offers_people, attempt }));
     if (!v.offers_people) return { ...base, verdict: 'clear', reason: v.reason || 'No offer of people to employers.', quote: null, model };
     const quote = v.quote.trim();
     return {
@@ -183,13 +183,14 @@ export async function talentRefusal(
   if (!metadata.draft) return null;
   if (!item.brand_id) return 'The talent check needs the post\'s brand, and this post has none.';
   const stored = storedReviews(metadata);
+  const correlationId = randomUUID(); // one id for every review this approval makes
   const fresh: TalentReview[] = [];
   const results: TalentReview[] = [];
   for (const text of [...new Set(texts.map((t) => (t ?? '').trim()).filter(Boolean))]) {
     const hash = textHash(text);
     const hit = [...stored, ...fresh].reverse().find((r) => r.hash === hash && r.verdict !== 'unavailable' && r.prompt_version === TALENT_REVIEW_PROMPT_VERSION);
     if (hit) { results.push(hit); continue; }
-    const r = await reviewText(item.brand_id, text, d);
+    const r = await reviewText(item.brand_id, text, d, correlationId);
     fresh.push(r);
     results.push(r);
   }
