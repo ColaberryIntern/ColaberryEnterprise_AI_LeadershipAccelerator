@@ -311,6 +311,21 @@ describe('at the approval door, through the brand queue', () => {
     expect(await models.PublishingJob.findAll({ where: { content_item_id: p } })).toHaveLength(0);
   });
 
+  it('a settings edit made during the AI review is kept: the review saves only its own results', async () => {
+    const { p, s } = await engineDraft(LEARNER);
+    detachedReads();
+    mockCreate.mockImplementationOnce(async () => {
+      const now = (await models.ContentItem.findByPk(p))!;
+      await models.ContentItem.update({ metadata: { ...(now.metadata as Record<string, unknown>), campaign_note: 'edited during the review' } }, { where: { id: p } });
+      return openai(clear);
+    });
+    await approveSlot(brandId, s, await fx.revision(p), ALI, NOW);
+    const meta = (await models.ContentItem.findByPk(p))!.metadata as Record<string, unknown>;
+    expect(meta.campaign_note).toBe('edited during the review'); // not overwritten by the metadata read before the review
+    expect(storedReviews(meta)).toHaveLength(1); // and the review result is stored
+    expect(meta.draft).toBeTruthy();
+  });
+
   it('a request withdrawn during the AI review is not decided', async () => {
     const { p, s } = await engineDraft(LEARNER);
     detachedReads();

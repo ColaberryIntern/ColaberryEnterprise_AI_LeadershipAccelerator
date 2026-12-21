@@ -89,7 +89,7 @@ export async function decideApproval(
     // post's text and every network's copy. A failure to review is a hold too (talentReview.ts). Runs last: it is the
     // only check here that calls out, and it is asked once per version of the text.
     if (engineDraft) {
-      const talent = await talentRefusal(item, [item.canonical_body ?? '', ...posted], async (metadata) => { await item.update({ metadata }); });
+      const talent = await talentRefusal(item, [item.canonical_body ?? '', ...posted], (metadata) => saveTalentReviews(itemId, metadata.talent_reviews));
       if (talent) throw new WorkflowError(talent, 409, 'TalentReview');
     }
   }
@@ -123,6 +123,18 @@ export async function decideApproval(
   } as any);
   await item.update(decision === 'approved' ? { status: target, human_approved: true } : { status: target });
   return { item, request };
+}
+
+/**
+ * Stores the talent review results and nothing else. The review runs for seconds, and the post's other settings (a poll,
+ * a link choice) may be edited meanwhile; writing back the metadata read before the review would silently undo that
+ * edit (pre-deploy audit, pair 5). So the results are merged into a fresh read. Not handled: an edit in the few
+ * milliseconds between this read and its write (the same residual as the guard below).
+ */
+async function saveTalentReviews(itemId: string, reviews: unknown): Promise<void> {
+  const latest = await ContentItem.findByPk(itemId);
+  if (!latest) return;
+  await latest.update({ metadata: { ...((latest.metadata ?? {}) as Record<string, unknown>), talent_reviews: reviews } });
 }
 
 /**
