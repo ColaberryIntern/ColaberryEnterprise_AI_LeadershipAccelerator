@@ -5,6 +5,7 @@ import {
   DAILY_CEILING, MIN_GAP_MINUTES, PER_PERSON_COOLDOWN_DAYS,
   SEND_WINDOW_END_HOUR, SEND_WINDOW_START_HOUR,
 } from './outboundPacing';
+import { AUTO_APPROVE_SETTING, normalizeSettings } from './autoApprove/autoApproveSettings';
 
 /**
  * Every control that governs whether a message Maya composed reaches a real person, reported
@@ -88,10 +89,13 @@ async function settle<T>(fn: () => Promise<T>): Promise<{ ok: true; value: T } |
 export async function automationControls(
   deps: AutomationControlsDeps = defaultDeps(),
 ): Promise<AutomationControl[]> {
-  const [kill, explorerSend] = await Promise.all([
+  const [kill, explorerSend, auto] = await Promise.all([
     settle(() => deps.getSetting('system_kill_switch')),
     settle(() => deps.getSetting('explorer_growth_send_enabled')),
+    settle(() => deps.getSetting(AUTO_APPROVE_SETTING)),
   ]);
+  const autoSettings = auto.ok ? normalizeSettings(auto.value) : null;
+  const autoOn = autoSettings?.enabled === true;
 
   const flags = deps.flags();
   // Read through the sanctioned helpers rather than off the flags object. A direct sub-flag
@@ -106,20 +110,31 @@ export async function automationControls(
     {
       key: 'human_approval',
       label: 'A person approves every message',
-      what_it_does: 'Nothing Maya writes for a real person leaves until somebody reads that exact message and clicks send.',
+      what_it_does: 'Nothing Maya writes for a real person leaves until somebody reads that exact message and clicks send, except Explorer Growth email while Explorer auto-approval is on.',
       state: 'enforced',
-      value: 'on, one message at a time',
+      value: autoOn ? 'on for everything except Explorer Growth email, which auto-approval is sending' : 'on, one message at a time',
       settable: false,
-      blocked_until: 'This is the invariant the whole queue exists to hold. It is not a setting and there is no control that turns it off.',
+      blocked_until: 'Not a setting. The one exception is Explorer auto-approval below (Ali, 2026-12-21), which has its own switch and rules.',
+    },
+    {
+      key: 'explorer_auto_approve',
+      label: 'Explorer Growth auto-approval',
+      what_it_does: 'Every 5 minutes, approves at most one Explorer Growth email that passes every rule, under a daily cap, and sends you a copy.',
+      state: !auto.ok ? 'unreadable' : autoOn ? 'on' : 'off',
+      value: !autoSettings ? null
+        : autoOn ? `on, up to ${autoSettings.dailyCap} a day, messages under ${autoSettings.maxAgeHours}h old`
+          : autoSettings.tripped ? `off, switched off by a tripwire (${autoSettings.tripped.reason})` : 'off',
+      settable: true,
+      blocked_until: null,
     },
     {
       key: 'auto_approve_confidence',
       label: 'Send without approval above a confidence score',
-      what_it_does: 'Would let a message above a chosen confidence percentage go out without a click.',
+      what_it_does: 'Would let a message above a chosen confidence percentage go out without a click, on the score alone.',
       state: 'not_built',
       value: 'off, no threshold',
       settable: false,
-      blocked_until: 'Nothing reads a threshold yet, and shadow mode now exists: every message is scored as it enters the queue and that reading is kept beside the decision you then make. Read it at /api/admin/maya/outbound-shadow-record, which shows, for each candidate threshold, how many messages it would have sent that you rejected. The floor for taking the question seriously is 100 decisions including 20 rejections, and the sweep is also reported with "your past agreement" removed, because that input is measured from your own past calls and otherwise lets the score take credit for your base rate.',
+      blocked_until: 'No score alone sends anything. Explorer auto-approval above has an optional minimum score, but only as one more rule a message must pass. Every message is still scored in shadow mode as it enters the queue; read it at /api/admin/maya/outbound-shadow-record, which shows, for each candidate threshold, how many messages it would have sent that you rejected. The floor for taking the question seriously is 100 decisions including 20 rejections.',
     },
     {
       key: 'min_gap',

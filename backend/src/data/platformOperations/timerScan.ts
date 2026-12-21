@@ -148,6 +148,7 @@ export const TIMER_SCAN: TimerScan = {
   { file: "backend/src/services/scheduling/growthJourneyCrons.ts", line: 92, kind: "cron", schedule: null, reportsAs: null },
   { file: "backend/src/services/scheduling/intakeProgressCrons.ts", line: 23, kind: "cron", schedule: "4,19,34,49 * * * *", reportsAs: "IntakeProgressPoster" },
   { file: "backend/src/services/scheduling/marketplaceContentPurgeCrons.ts", line: 23, kind: "cron", schedule: "17 * * * *", reportsAs: "MarketplaceContentPurge" },
+  { file: "backend/src/services/scheduling/mayaAutoApproveCrons.ts", line: 18, kind: "cron", schedule: "*/5 8-18 * * *", reportsAs: "MayaExplorerAutoApprove" },
   { file: "backend/src/services/scheduling/paysimpleChargeLedgerSchedule.ts", line: 13, kind: "cron", schedule: null, reportsAs: "PaySimpleChargeLedgerSync" },
   { file: "backend/src/services/scheduling/planRepoSyncCrons.ts", line: 42, kind: "cron", schedule: "41 */6 * * *", reportsAs: "AgentDomainPlanRepoSync" },
   { file: "backend/src/services/scheduling/visitorGeoCrons.ts", line: 170, kind: "cron", schedule: null, reportsAs: "VisitorGeoEnrichment" },

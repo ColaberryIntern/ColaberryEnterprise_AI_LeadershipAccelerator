@@ -4133,6 +4133,7 @@ export function startScheduler(): void {
   // Last on purpose: a line added here shifts no other timer's line in timerScan.ts.
   void import('./scheduling/govProgressCrons').then((m) => m.registerGovProgressCrons()); // GP4: gov progress notes on Basecamp
   void import('./scheduling/intakeProgressCrons').then((m) => m.registerIntakeProgressCrons()); // EI4b: E-Intake progress notes on Basecamp
+  void import('./scheduling/mayaAutoApproveCrons').then((m) => m.registerMayaAutoApproveCrons()); // Explorer auto-approval (no-op unless Ali's setting is on)
   void import('./scheduling/paysimpleChargeLedgerSchedule').then((m) => m.registerPaysimpleChargeLedgerSync());
   void import('./scheduling/marketplaceContentPurgeCrons').then((m) => m.registerMarketplaceContentPurgeCrons());
   void import('./scheduling/brandContentCrons').then((m) => m.registerBrandContentCrons()); // BE1.5: Brand Content Engine (only while its flag is on)
