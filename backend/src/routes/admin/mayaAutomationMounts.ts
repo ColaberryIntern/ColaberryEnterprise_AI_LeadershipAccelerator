@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import mayaGoLiveRoutes from './mayaGoLiveRoutes';
 import mayaAutoApproveRoutes from './mayaAutoApproveRoutes';
+import { requireAdmin } from '../../middlewares/authMiddleware';
 
 /**
  * Maya's go-live console and Explorer auto-approval, mounted together at the position
@@ -12,6 +13,9 @@ import mayaAutoApproveRoutes from './mayaAutoApproveRoutes';
  */
 const router = Router();
 router.use(mayaGoLiveRoutes);
+// Belt and braces: every auto-approve route already applies requireAdmin itself. Scoped to its own
+// prefix so it never gates any other admin route that passes through this router.
+router.use('/api/admin/maya/auto-approve', requireAdmin);
 router.use(mayaAutoApproveRoutes);
 
 export default router;
