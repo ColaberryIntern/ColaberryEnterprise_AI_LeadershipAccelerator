@@ -10,6 +10,7 @@ import { addDays, isoWeekday } from './zonedTime';
 import { pastCutoff } from './missedSlot';
 import { findLinks, linkPlacementRefusal, type LinkOverride } from './linkPlacement';
 import { postedTextRefusal } from './postedText';
+import { withSlotLock } from './queueLock';
 
 /**
  * The approval queue (BE2.1, BCE-19, BCE-22): the brand's week of slots and the four things the
@@ -39,7 +40,8 @@ import { postedTextRefusal } from './postedText';
  *
  * FAILURE. Workflow refusals surface as WorkflowError (status + errorClass) for the routes to map.
  * The steps are not one transaction (the composer services each write on their own); every
- * step is safe to re-run, which is the recovery path.
+ * step is safe to re-run, which is the recovery path. Each action holds the slot's advisory lock
+ * (queueLock.ts) for its whole length, so two actions on one slot run one after the other.
  */
 
 export type SlotState = 'open' | 'planned' | 'drafted' | 'needs_media' | 'ready_for_review' | 'approved' | 'scheduled' | 'published' | 'skipped' | 'missed';
@@ -147,7 +149,21 @@ async function reviewIsStale(itemId: string, revision: number): Promise<boolean>
   return !!open && open.revision_at_request !== revision;
 }
 
-export async function approveSlot(brandId: string, slotId: string, seenRevision: number, actor: Actor, now: Date, opts: ApproveOptions = {}): Promise<ApproveResult> {
+/** Every queue action runs under the slot's lock (queueLock.ts), so a double click or two saves at one revision cannot both pass. */
+export function approveSlot(brandId: string, slotId: string, seenRevision: number, actor: Actor, now: Date, opts: ApproveOptions = {}): Promise<ApproveResult> {
+  return withSlotLock(slotId, () => approveLocked(brandId, slotId, seenRevision, actor, now, opts));
+}
+export function editSlot(brandId: string, slotId: string, seenRevision: number, body: string, actor: Actor): Promise<{ slot: QueueSlot; invalidated: boolean; composer_url: string }> {
+  return withSlotLock(slotId, () => editLocked(brandId, slotId, seenRevision, body, actor));
+}
+export function rescheduleSlot(brandId: string, slotId: string, seenRevision: number, to: Date, actor: Actor, now: Date): Promise<QueueSlot> {
+  return withSlotLock(slotId, () => rescheduleLocked(brandId, slotId, seenRevision, to, actor, now));
+}
+export function skipSlot(brandId: string, slotId: string, actor: Actor): Promise<{ slot: QueueSlot; already: boolean }> {
+  return withSlotLock(slotId, () => skipLocked(brandId, slotId, actor));
+}
+
+async function approveLocked(brandId: string, slotId: string, seenRevision: number, actor: Actor, now: Date, opts: ApproveOptions): Promise<ApproveResult> {
   const { slot, item: found } = await loadSlot(brandId, slotId);
   const item = requireItem(found);
   const when = new Date(slot.scheduled_for);
@@ -175,7 +191,7 @@ export async function approveSlot(brandId: string, slotId: string, seenRevision:
   return { slot: await syncSlot(slot, item.id), already: false };
 }
 
-export async function editSlot(brandId: string, slotId: string, seenRevision: number, body: string, actor: Actor): Promise<{ slot: QueueSlot; invalidated: boolean; composer_url: string }> {
+async function editLocked(brandId: string, slotId: string, seenRevision: number, body: string, actor: Actor): Promise<{ slot: QueueSlot; invalidated: boolean; composer_url: string }> {
   const { slot, item: found } = await loadSlot(brandId, slotId);
   const item = requireItem(found);
   assertRevision(item, seenRevision);
@@ -183,7 +199,7 @@ export async function editSlot(brandId: string, slotId: string, seenRevision: nu
   return { slot: await syncSlot(slot, item.id), invalidated: invalidation.invalidated, composer_url: `/admin/marketing/composer/${item.id}` };
 }
 
-export async function rescheduleSlot(brandId: string, slotId: string, seenRevision: number, to: Date, actor: Actor, now: Date): Promise<QueueSlot> {
+async function rescheduleLocked(brandId: string, slotId: string, seenRevision: number, to: Date, actor: Actor, now: Date): Promise<QueueSlot> {
   if (Number.isNaN(to.getTime()) || to.getTime() <= now.getTime()) throw new WorkflowError('The new time must be in the future.', 400, 'ValidationError');
   const { slot, item } = await loadSlot(brandId, slotId);
   // Every refusal runs BEFORE the first write, so a refused move leaves the post, its job and the
@@ -207,7 +223,7 @@ export async function rescheduleSlot(brandId: string, slotId: string, seenRevisi
   return item ? syncSlot(slot, item.id) : view(slot, null);
 }
 
-export async function skipSlot(brandId: string, slotId: string, actor: Actor): Promise<{ slot: QueueSlot; already: boolean }> {
+async function skipLocked(brandId: string, slotId: string, actor: Actor): Promise<{ slot: QueueSlot; already: boolean }> {
   const { slot, item } = await loadSlot(brandId, slotId);
   if (slot.state === 'skipped') return { slot: view(slot, null), already: true };
   if (item) {

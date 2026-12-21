@@ -3,6 +3,7 @@
  * publishing worker, DryRunAdapter); only persistence is the in-memory fake. The first version of BE7.1 passed every
  * queue test while the worker still posted the old LinkedIn copy, because no test looked at what was sent. These do.
  */
+jest.mock('../queueLock', () => require('./fixtures/inProcessSlotLock'));
 jest.mock('../../../models', () => {
   const { makeFakeModelSet, fakeModel } = require('../../publishing/__tests__/fakeModels');
   const { SLOT_DEFAULTS } = require('./fixtures/slotDefaults');
@@ -125,4 +126,37 @@ it('a post written by hand keeps its own LinkedIn copy when approved in the comp
   await editItemVariant(p, 'linkedin_member', 'Tailored for LinkedIn.', ALI);
   await runComposerAction(p, 'send_for_approval', ALI, null);
   expect((await decideApproval(p, 'approved', ALI, null, NOW)).item.status).toBe('approved');
+});
+
+describe('BE7.4 BREAK: one queue action at a time per slot (queueLock.ts)', () => {
+  it('an edit made at an old revision is refused with 409 and the newer text stays', async () => {
+    const { p, s } = await draft(TEXT);
+    const seen = await rev(p);
+    await editSlot(brandId, s, seen, 'First save.', ALI);
+    await expect(editSlot(brandId, s, seen, 'Second save from an old screen.', ALI)).rejects.toMatchObject({ status: 409, errorClass: 'StaleRevision' });
+    expect(variant(p).body).toBe('First save.');
+  });
+
+  it('two saves at the same revision at once: one wins, the other gets 409, and the winner is what posts', async () => {
+    const { p, s } = await draft(TEXT);
+    const seen = await rev(p);
+    const results = await Promise.allSettled([editSlot(brandId, s, seen, 'Save A.', ALI), editSlot(brandId, s, seen, 'Save B.', ALI)]);
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const lost = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')!;
+    expect(lost.reason).toMatchObject({ status: 409, errorClass: 'StaleRevision' });
+    const won = results[0].status === 'fulfilled' ? 'Save A.' : 'Save B.';
+    await approveSlot(brandId, s, await rev(p), ALI, NOW);
+    expect(await postedBy()).toEqual([won]);
+  });
+
+  it('a double click on approve reviews and schedules once; the second click finds it done', async () => {
+    const { talentRefusal } = jest.requireMock('../../brandContent/talentReview') as { talentRefusal: jest.Mock };
+    talentRefusal.mockClear();
+    const { p, s } = await draft(TEXT);
+    const seen = await rev(p);
+    const [a, b] = await Promise.all([approveSlot(brandId, s, seen, ALI, NOW), approveSlot(brandId, s, seen, ALI, NOW)]);
+    expect([a.already, b.already].sort()).toEqual([false, true]);
+    expect(talentRefusal).toHaveBeenCalledTimes(1);
+    expect(models.PublishingJob.rows.filter((j) => j.content_item_id === p)).toHaveLength(1);
+  });
 });

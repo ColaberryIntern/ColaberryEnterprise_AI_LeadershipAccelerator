@@ -4,6 +4,7 @@
  * end-to-end test uses, plus a fake for content_plan_slots.
  */
 
+jest.mock('../queueLock', () => require('./fixtures/inProcessSlotLock'));
 jest.mock('../../../models', () => {
   const { makeFakeModelSet, fakeModel } = require('../../publishing/__tests__/fakeModels');
   const { SLOT_DEFAULTS } = require('./fixtures/slotDefaults');

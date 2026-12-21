@@ -8,6 +8,7 @@
  *   - instructions hidden in the post cannot close the delimiters;
  *   - a post that is not an engine draft is never sent to the AI.
  */
+jest.mock('../queueLock', () => require('./fixtures/inProcessSlotLock'));
 jest.mock('../../../models', () => {
   const { makeFakeModelSet, fakeModel } = require('../../publishing/__tests__/fakeModels');
   const { SLOT_DEFAULTS } = require('./fixtures/slotDefaults');
