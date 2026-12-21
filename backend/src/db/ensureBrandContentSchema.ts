@@ -2,7 +2,8 @@ import { sequelize } from '../config/database';
 
 /**
  * Brand Content Engine schema, Release 1 (BE1.1). Additive raw SQL, idempotent, lazy-created at boot.
- * No existing table is altered; changing one is an escalation (Build Contract).
+ * One exception, put to Ali before Release 4 merges: brand_ai_usage_kind_check is widened to the kinds in
+ * BRAND_AI_USAGE_KINDS by a guarded DO block (below). Any other change to an existing table is an escalation.
  *
  * - brand_content_programs: the content program for one brand (voice, pillars, the 14-slot grid,
  *   approver, CTAs, autonomy level, link placement, digest time, daily AI cap). One row per brand.
