@@ -4133,6 +4133,7 @@ export function startScheduler(): void {
   // Last on purpose: a line added here shifts no other timer's line in timerScan.ts.
   void import('./scheduling/govProgressCrons').then((m) => m.registerGovProgressCrons()); // GP4: gov progress notes on Basecamp
   void import('./scheduling/intakeProgressCrons').then((m) => m.registerIntakeProgressCrons()); // EI4b: E-Intake progress notes on Basecamp
+  void import('./scheduling/fleetCoverageWatchCrons').then((m) => m.registerFleetCoverageWatchCrons()); // Fleet coverage snapshot + Monday email to Kes (board 3c247412)
   void import('./scheduling/paysimpleChargeLedgerSchedule').then((m) => m.registerPaysimpleChargeLedgerSync());
   void import('./scheduling/marketplaceContentPurgeCrons').then((m) => m.registerMarketplaceContentPurgeCrons());
   void import('./scheduling/brandContentCrons').then((m) => m.registerBrandContentCrons()); // BE1.5: Brand Content Engine (only while its flag is on)

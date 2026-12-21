@@ -24,6 +24,8 @@ import { requireSection } from '../../middlewares/authMiddleware';
 import { getFleetPanels, DEFAULT_LOOKBACK_DAYS, DEFAULT_WINDOW_HOURS } from '../../services/platformOperations/fleetService';
 import { getFailuresPage, DEFAULT_FAILURE_DAYS, DEFAULT_FAILURE_LIMIT } from '../../services/platformOperations/failuresService';
 import { FAILURE_SOURCES } from '../../services/platformOperations/failuresTypes';
+import { getCoverageNewSince, MAX_LOOKBACK_DAYS } from '../../services/platformOperations/coverageWatch/coverageWatchJob';
+import { addDays, centralDate } from '../../services/platformOperations/coverageWatch/coverageWatchRules';
 
 const router = Router();
 
@@ -125,6 +127,54 @@ router.get(
       res.status(503).json({
         error: 'The failure records could not be read, so this page cannot tell you what broke.',
         code: 'failures_unavailable',
+        error_class,
+      });
+    }
+  },
+);
+
+/**
+ * "New since last look" query contract (board request 3c247412). `since` is a Central calendar date,
+ * defaulting to seven days ago. It may not be in the future, nor more than MAX_LOOKBACK_DAYS back, so the
+ * history read stays bounded.
+ */
+export const newSinceQuery = z.object({
+  since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'since must be YYYY-MM-DD').optional(),
+});
+
+/** What changed in timer and registry coverage since a date. Read only, like every route here. */
+router.get(
+  '/api/admin/system/operations/fleet/new-since',
+  requireSection('system'),
+  async (req: Request, res: Response) => {
+    const parsed = newSinceQuery.safeParse(req.query);
+    const today = centralDate(new Date());
+    const since = parsed.success ? (parsed.data.since ?? addDays(today, -7)) : '';
+    const valid = parsed.success && !Number.isNaN(Date.parse(`${since}T00:00:00Z`)) && addDays(since, 0) === since;
+    if (!valid || since > today || since < addDays(today, -MAX_LOOKBACK_DAYS)) {
+      res.status(400).json({
+        error: `Pick a date between ${addDays(today, -MAX_LOOKBACK_DAYS)} and ${today}.`,
+        code: 'invalid_query',
+      });
+      return;
+    }
+
+    try {
+      res.json(await getCoverageNewSince(since));
+    } catch (err) {
+      // An empty panel here would read as "nothing changed". Say the read failed instead.
+      const error_class = err instanceof Error ? err.constructor.name : 'UnknownError';
+      console.error(JSON.stringify({
+        level: 'error',
+        service: 'platform-operations',
+        event: 'coverage_new_since_read_failed',
+        outcome: 'failure',
+        error_class,
+        context: { message: err instanceof Error ? err.message : String(err) },
+      }));
+      res.status(503).json({
+        error: 'The coverage history could not be read, so this panel cannot tell you what changed.',
+        code: 'coverage_unavailable',
         error_class,
       });
     }
