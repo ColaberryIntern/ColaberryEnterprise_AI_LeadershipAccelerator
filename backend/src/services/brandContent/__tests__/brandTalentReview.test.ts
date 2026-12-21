@@ -313,6 +313,10 @@ describe('at the approval door, through the brand queue', () => {
 
   it('a settings edit made during the AI review is kept: the review saves only its own results', async () => {
     const { p, s } = await engineDraft(LEARNER);
+    // The key already exists before the review, so a save that spreads the old metadata back over the fresh read
+    // (restoring 'set before the review') fails this test, not only one that drops new keys.
+    const before = (await models.ContentItem.findByPk(p))!;
+    await models.ContentItem.update({ metadata: { ...(before.metadata as Record<string, unknown>), campaign_note: 'set before the review' } }, { where: { id: p } });
     detachedReads();
     mockCreate.mockImplementationOnce(async () => {
       const now = (await models.ContentItem.findByPk(p))!;
