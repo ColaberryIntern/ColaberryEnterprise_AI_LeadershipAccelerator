@@ -243,6 +243,13 @@ export async function reconcileItemStatus(itemId: string, occurrence: string, no
   return target;
 }
 
+async function markPublishing(item: ContentItem): Promise<void> {
+  if (item.status === 'scheduled' || item.status === 'partially_published' || item.status === 'publish_failed') {
+    const r = transition(item.status, 'publishing');
+    if (r.ok) await item.update({ status: 'publishing' });
+  }
+}
+
 async function publishOne(job: PublishingJob, adapter: SocialProviderAdapter, deps: WorkerDeps): Promise<'published' | 'failed' | 'retried' | 'deadLettered'> {
   const now = deps.now();
   const item = await ContentItem.findByPk(job.content_item_id);
@@ -269,17 +276,27 @@ async function publishOne(job: PublishingJob, adapter: SocialProviderAdapter, de
   }
   // BE7.7: a retry that comes due after a brand slot's retry window (the worker was down, or
   // slow) is not sent late. A first attempt is never stopped here: its time is the slot's time.
-  const deadline = await deps.retryDeadline(item.id);
+  // A lookup that fails is never read as "no deadline" (that would allow a late send) and never strands the
+  // claimed job (nothing reclaims one): nothing is sent, and the job takes the usual bounded backoff. When its
+  // attempts run out it dead-letters, the item reads publish_failed and Ali gets the "Did not post" email.
+  let deadline: Date | null;
+  try {
+    deadline = await deps.retryDeadline(item.id);
+  } catch (err) {
+    const message = `Could not read the slot's retry window, so nothing was sent: ${String((err as Error)?.message ?? err)}`;
+    log('error', 'publish_retry_deadline_unavailable', { error_class: 'RetryDeadlineUnavailable', message }, job.id);
+    // Mark the item publishing as a real attempt does, so a dead-letter can settle it to publish_failed
+    // (scheduled -> publish_failed is not a legal move, and the "Did not post" email reads that status).
+    await markPublishing(item);
+    return transientFailure(job, message, 'RetryDeadlineUnavailable', now, deps.random, null);
+  }
   if (deadline && job.attempts > 0 && now.getTime() > deadline.getTime()) {
     return closeRetryWindow(job, job.last_error ?? 'Retry came due after the retry window.', job.last_error_class ?? 'RetryWindowClosed', job.attempts, now, deadline);
   }
 
   const variant = job.content_variant_id ? await ContentVariant.findByPk(job.content_variant_id) : null;
 
-  if (item.status === 'scheduled' || item.status === 'partially_published' || item.status === 'publish_failed') {
-    const r = transition(item.status, 'publishing');
-    if (r.ok) await item.update({ status: 'publishing' });
-  }
+  await markPublishing(item);
   await job.update({ state: 'publishing' as PublishingJobState });
 
   const payload = await buildPayload(job, item, variant);

@@ -8,7 +8,9 @@
  *   - a retry inside the window still runs and can still succeed;
  *   - a first attempt is never stopped by the window;
  *   - a post on no brand slot keeps the usual backoff (deadline null);
- *   - a deadline lookup that throws fails the tick loudly, it is never read as "no deadline".
+ *   - a deadline lookup that throws sends nothing and takes a bounded retry (BE7.4: it used to strand the claimed job);
+ *   - the boundary: due exactly at the deadline goes out, a millisecond later does not;
+ *   - a 429 takes the window like a 5xx; a 401 is permanent, never retried.
  */
 
 jest.mock('../../../models', () => {
@@ -112,11 +114,59 @@ describe('BE7.7 a brand slot\'s post is retried near its time only', () => {
     expect(new Date(job().next_retry_at).getTime()).toBe(at(25).getTime() + 8 * 60_000);
   });
 
-  it('a deadline lookup that throws fails loudly, it is never read as "no deadline"', async () => {
+  it('a deadline lookup that throws sends nothing and never strands the job: it takes a bounded retry', async () => {
     await seed();
     const x = new DryRunAdapter('x', () => SLOT);
-    await expect(tick(x, SLOT, async () => { throw new Error('db down'); })).rejects.toThrow('db down');
+    const r = await tick(x, SLOT, async () => { throw new Error('db down'); });
+    expect(r).toMatchObject({ retried: 1, published: 0 });
     expect(x.calls).toHaveLength(0);
+    expect(job()).toMatchObject({ state: 'retrying', attempts: 1, last_error_class: 'RetryDeadlineUnavailable', claimed_by: null });
+  });
+
+  it('when the lookup keeps failing the job dead-letters after its attempts, so the item reads publish_failed', async () => {
+    const itemId = await seed(2);
+    const x = new DryRunAdapter('x', () => SLOT);
+    const down = async (): Promise<Date | null> => { throw new Error('db down'); };
+    expect((await tick(x, SLOT, down)).retried).toBe(1);
+    expect((await tick(x, at(60), down)).deadLettered).toBe(1);
+    expect(x.calls).toHaveLength(0);
+    expect(job()).toMatchObject({ state: 'dead_lettered', last_error_class: 'RetryDeadlineUnavailable' });
+    expect((await models.ContentItem.findByPk(itemId))!.status).toBe('publish_failed');
+  });
+
+  it('a retry due exactly at the deadline still goes out; one millisecond later it does not', async () => {
+    await seed();
+    const x = new DryRunAdapter('x', () => DEADLINE);
+    await job().update({ attempts: 1, state: 'retrying', next_retry_at: DEADLINE, last_error_class: 'upstream' });
+    expect((await tick(x, DEADLINE, onSlot)).published).toBe(1);
+    resetAll(models);
+    await seed();
+    const late = new Date(DEADLINE.getTime() + 1);
+    const y = new DryRunAdapter('x', () => late);
+    await job().update({ attempts: 1, state: 'retrying', next_retry_at: late, last_error_class: 'upstream' });
+    expect((await tick(y, late, onSlot)).deadLettered).toBe(1);
+    expect(y.calls).toHaveLength(0);
+  });
+
+  it('a LinkedIn-style 429 takes the same window as a 5xx: past the window it dead-letters, never a late send', async () => {
+    await seed();
+    const x = new DryRunAdapter('x', () => at(25));
+    await job().update({ attempts: 4, next_retry_at: at(25), state: 'retrying' });
+    x.failNextPublishWith(new ProviderPublishError('429 Too Many Requests', false, 'rate_limited', 429));
+    const r = await tick(x, at(25), onSlot, () => 0);
+    expect(r.deadLettered).toBe(1);
+    expect(job().dead_letter_reason).toBe('retry window closed: rate_limited');
+    expect((await tick(x, at(6 * 60), onSlot)).claimed).toBe(0);
+  });
+
+  it('a LinkedIn-style 401 is permanent: no retry at all, and the item reads publish_failed for the "Did not post" email', async () => {
+    const itemId = await seed();
+    const x = new DryRunAdapter('x', () => SLOT);
+    x.failNextPublishWith(new ProviderPublishError('401 Unauthorized', true, 'auth_expired', 401));
+    const r = await tick(x, SLOT, onSlot);
+    expect(r).toMatchObject({ failed: 1, retried: 0 });
+    expect(job()).toMatchObject({ state: 'failed', next_retry_at: null });
+    expect((await models.ContentItem.findByPk(itemId))!.status).toBe('publish_failed');
   });
 });
 
