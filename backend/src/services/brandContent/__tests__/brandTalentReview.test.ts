@@ -216,7 +216,8 @@ describe('at the approval door, through the brand queue', () => {
     await expect(approveSlot(brandId, s, await fx.revision(p), ALI, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'TalentReview' });
     await expect(approveSlot(brandId, s, await fx.revision(p), ALI, NOW)).rejects.toMatchObject({ errorClass: 'TalentReview' });
     expect(mockCreate).toHaveBeenCalledTimes(1);
-    expect(mockRecordUsage).toHaveBeenCalledWith(expect.anything(), brandId, 'talent_review', expect.any(Number), expect.any(Date));
+    // Recorded as 'draft': the live brand_ai_usage CHECK allows only draft and transcribe (Ali, 2026-12-21: no ALTER).
+    expect(mockRecordUsage).toHaveBeenCalledWith(expect.anything(), brandId, 'draft', expect.any(Number), expect.any(Date));
     const item = (await models.ContentItem.findByPk(p))!;
     expect(item.human_approved).toBeFalsy();
     expect(storedReviews(item.metadata)[0]).toMatchObject({ verdict: 'flag', quote: PITCH });

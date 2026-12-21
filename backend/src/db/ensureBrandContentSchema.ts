@@ -2,8 +2,7 @@ import { sequelize } from '../config/database';
 
 /**
  * Brand Content Engine schema, Release 1 (BE1.1). Additive raw SQL, idempotent, lazy-created at boot.
- * One exception, put to Ali before Release 4 merges: brand_ai_usage_kind_check is widened to the kinds in
- * BRAND_AI_USAGE_KINDS by a guarded DO block (below). Any other change to an existing table is an escalation.
+ * No existing table is altered; changing one is an escalation (Build Contract).
  *
  * - brand_content_programs: the content program for one brand (voice, pillars, the 14-slot grid,
  *   approver, CTAs, autonomy level, link placement, digest time, daily AI cap). One row per brand.
@@ -44,12 +43,12 @@ const stateList = SLOT_STATES.map((s) => `'${s}'`).join(',');
 
 /**
  * What brand_ai_usage.kind may hold. aiUsage.ts derives UsageKind from this list, so the code and the table cannot
- * drift apart: 'talent_review' (BE7.6) was added to the code first and the table refused it (attempt-4 grade).
+ * drift apart. Production's table has exactly these two (constraint read 2026-12-18). The BE7.6 talent review records
+ * its cost as 'draft' (Ali, 2026-12-21: no change to the live table), so it still counts against the daily cap.
+ * A new kind would need an ALTER of a live table, which is an escalation.
  */
-export const BRAND_AI_USAGE_KINDS = ['draft', 'transcribe', 'talent_review'] as const;
+export const BRAND_AI_USAGE_KINDS = ['draft', 'transcribe'] as const;
 const usageKindList = BRAND_AI_USAGE_KINDS.map((k) => `'${k}'`).join(', ');
-// True when the current CHECK already names every kind. Kinds only ever grow, so a CHECK naming them all needs no change.
-const usageKindsPresent = BRAND_AI_USAGE_KINDS.map((k) => `pg_get_constraintdef(oid) LIKE '%''${k}''%'`).join(' AND ');
 
 export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS brand_content_programs (
@@ -113,17 +112,6 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_ai_usage_brand_date_kind ON brand_ai_usage (brand_id, usage_date, kind)`,
-  // A table made before a kind was added keeps its old CHECK (CREATE IF NOT EXISTS leaves it alone), so the CHECK is
-  // replaced with the current list. One DO block: the drop and the add are one statement, so the table is never left
-  // without the check, and a re-run ends in the same state. Production's constraint is named brand_ai_usage_kind_check
-  // (read 2026-12-18), the name Postgres gives an inline CHECK on kind and the name the CREATE above now gives it.
-  // BE7.4: it runs only when a kind is missing, so an up-to-date table is not locked and re-checked at every boot.
-  `DO $$ BEGIN
-     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'brand_ai_usage'::regclass AND conname = 'brand_ai_usage_kind_check' AND ${usageKindsPresent}) THEN
-       ALTER TABLE brand_ai_usage DROP CONSTRAINT IF EXISTS brand_ai_usage_kind_check;
-       ALTER TABLE brand_ai_usage ADD CONSTRAINT brand_ai_usage_kind_check CHECK (kind IN (${usageKindList}));
-     END IF;
-   END $$`,
   // BE4.1 (BCE-21): one-click email decisions. Only the sha256 of a token is stored; the token itself is in the email.
   // Bound to one slot, one post revision and one action, for one approver, until expires_at; used_at makes it single-use.
   `CREATE TABLE IF NOT EXISTS brand_content_action_tokens (

@@ -13,7 +13,8 @@
  * once per version of the text: an edit asks again, a second click does not.
  *
  * MODEL AND COST. The drafter's model (gpt-4o-mini, through the instrumented client), temperature 0, JSON reply.
- * Each call is recorded under the brand's daily AI cap as kind 'talent_review'.
+ * Each call is recorded under the brand's daily AI cap as kind 'draft' (the review is part of drafting; brand_ai_usage
+ * allows only draft and transcribe, and Ali chose on 2026-12-21 not to alter that live table).
  *
  * FAILURE IS A HOLD, NEVER A PASS. A timeout, upstream error, malformed reply (after one retry) or a reached daily cap
  * gives verdict 'unavailable', and approval is refused with the reason. An unavailable result is not reused: the next
@@ -218,7 +219,7 @@ export function defaultReviewDeps(): ReviewDeps {
     },
     recordCost: async (brandId, costUsd) => {
       const { recordUsage, sequelizeUsageStore } = await import('./aiUsage');
-      await recordUsage(sequelizeUsageStore, brandId, 'talent_review', costUsd, new Date());
+      await recordUsage(sequelizeUsageStore, brandId, 'draft', costUsd, new Date());
     },
     now: () => new Date(),
     log: (l) => (l.includes('"level":"error"') ? console.error(l) : console.log(l)),

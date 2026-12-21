@@ -105,8 +105,6 @@ function fakeDb() {
       }
       return [found.map((indexname) => ({ indexname })), null];
     }
-    // The one DO block (BE7.6) replaces brand_ai_usage_kind_check; its content is pinned by the tests below.
-    if (sql.startsWith('DO $$') && sql.includes('brand_ai_usage_kind_check')) return [[], null];
     throw new Error(`unexpected SQL: ${sql.slice(0, 40)}`);
   };
   return { query, tables, indexes, calls };
@@ -120,17 +118,11 @@ describe('BE1.1 ensureBrandContentSchema', () => {
 
   it('is additive: thirteen CREATE TABLE IF NOT EXISTS (action tokens BE4.1, approval digests BE4.2, transcripts BE5.2, clips BE5.3, briefs BE6.1, producers BE6.2, YouTube channels BE6.4, snapshots and scorecards BE7.3), every index IF NOT EXISTS, no ALTER or DROP', () => {
     expect(SRC).not.toMatch(/DROP TABLE|DROP INDEX/);
-    // The only ALTERs allowed are the two that replace brand_ai_usage_kind_check (BE7.6: talent_review).
-    const alters = SRC.match(/ALTER TABLE[^;]*;/g) ?? [];
-    expect(alters).toEqual([
-      'ALTER TABLE brand_ai_usage DROP CONSTRAINT IF EXISTS brand_ai_usage_kind_check;',
-      expect.stringMatching(/^ALTER TABLE brand_ai_usage ADD CONSTRAINT brand_ai_usage_kind_check CHECK \(kind IN \(/),
-    ]);
+    // No existing table is altered (Ali, 2026-12-21: the BE7.6 CHECK widening was removed before Release 4 shipped).
+    expect(SRC).not.toMatch(/ALTER TABLE|DO \$\$/);
     expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(13);
-    // Every statement is a CREATE ... IF NOT EXISTS, except the one idempotent CHECK replacement for brand_ai_usage.kind.
-    const others = BRAND_CONTENT_SCHEMA_STATEMENTS.filter((sql) => !sql.startsWith('DO $$'));
-    for (const sql of others) expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
-    expect(BRAND_CONTENT_SCHEMA_STATEMENTS.length - others.length).toBe(1);
+    // Every statement is a CREATE ... IF NOT EXISTS.
+    for (const sql of BRAND_CONTENT_SCHEMA_STATEMENTS) expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
   });
 
   it('pins the planner idempotency key UNIQUE (brand_id, local_date, slot_key) and the other unique keys', () => {
@@ -239,16 +231,10 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     }
   });
 
-  it('BE7.6: brand_ai_usage.kind allows exactly BRAND_AI_USAGE_KINDS, in the CREATE and in the replacement for old tables', () => {
+  it('brand_ai_usage.kind allows exactly the kinds production has (draft, transcribe); the talent review records as draft', () => {
     const list = BRAND_AI_USAGE_KINDS.map((k) => `'${k}'`).join(', ');
-    expect(BRAND_AI_USAGE_KINDS).toEqual(['draft', 'transcribe', 'talent_review']);
+    expect(BRAND_AI_USAGE_KINDS).toEqual(['draft', 'transcribe']);
     expect(DDL).toContain(`kind VARCHAR(16) NOT NULL CONSTRAINT brand_ai_usage_kind_check CHECK (kind IN (${list}))`);
-    const replace = BRAND_CONTENT_SCHEMA_STATEMENTS.find((sql) => sql.startsWith('DO $$'))!;
-    expect(replace).toContain('ALTER TABLE brand_ai_usage DROP CONSTRAINT IF EXISTS brand_ai_usage_kind_check;');
-    expect(replace).toContain(`ALTER TABLE brand_ai_usage ADD CONSTRAINT brand_ai_usage_kind_check CHECK (kind IN (${list}));`);
-    // The replacement runs after the table exists.
-    const create = BRAND_CONTENT_SCHEMA_STATEMENTS.findIndex((sql) => sql.startsWith('CREATE TABLE IF NOT EXISTS brand_ai_usage'));
-    expect(BRAND_CONTENT_SCHEMA_STATEMENTS.indexOf(replace)).toBeGreaterThan(create);
     // Every kind fits the column.
     for (const k of BRAND_AI_USAGE_KINDS) expect(k.length).toBeLessThanOrEqual(16);
   });

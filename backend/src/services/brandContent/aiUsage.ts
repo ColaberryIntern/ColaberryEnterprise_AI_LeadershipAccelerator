@@ -2,7 +2,7 @@
  * aiUsage - what the Brand Content Engine spent on AI today, per brand, and whether the
  * program's daily cap (brand_content_programs.daily_ai_cap_usd, default $5) is reached.
  *
- * One cap per brand per CENTRAL day, shared by every kind ('draft', 'transcribe', 'talent_review'), because the
+ * One cap per brand per CENTRAL day, shared by every kind ('draft', which includes the talent review, and 'transcribe'), because the
  * program states one number. Rows live in brand_ai_usage, unique on (brand_id, usage_date, kind).
  *
  * WHY RAW SQL FOR THE WRITE. The increment must be atomic: two transcriptions finishing together
