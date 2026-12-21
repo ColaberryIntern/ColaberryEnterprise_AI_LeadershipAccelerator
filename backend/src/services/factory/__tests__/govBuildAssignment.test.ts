@@ -58,12 +58,20 @@ const rowFrom = (v: any) => ({ get: () => ({ id: 'as-1', assigned_at: new Date('
 const OPERATOR_ID = '22222222-2222-4222-8222-222222222222';
 const input = (over: any = {}) => ({ deliveryProjectId: 'dp-1', storyId: 'STORY-R1', canonicalReqId: 'R1', assigneeIdentityId: 'builder-7', assignedByIdentityId: OPERATOR_ID, ...over });
 
+// An in-memory membership table that HONORS the query filter. A mock that hands back a fixed row whatever it is asked
+// for cannot catch a wrong filter: that is how a client could be promoted to builder with every test still green.
+let members: any[] = [];
+const member = (identityId: string, role: string, status = 'active') => ({ id: `m-${identityId}-${role}`, delivery_project_id: 'dp-1', platform_identity_id: identityId, delivery_role: role, status });
+const matches = (row: any, where: any) => Object.entries(where ?? {}).every(([k, v]) => (Array.isArray(v) ? v.includes(row[k]) : row[k] === v));
+
 beforeEach(() => {
   jest.clearAllMocks();
-  // Default: the assignee already has a membership on this project, so provision-on-assign is a no-op.
-  // Tests that exercise provisioning (a brand-new builder) override memFindOne to resolve null.
-  memFindOne.mockResolvedValue({ id: 'm-existing', delivery_role: 'associate_builder' });
-  memCreate.mockImplementation(async (v: any) => ({ id: 'm-new', ...v }));
+  // Default: the assignee already builds on this project, so provision-on-assign is a no-op.
+  // Tests that exercise provisioning set `members` themselves.
+  members = [member('builder-7', 'associate_builder'), member('builder-9', 'builder')];
+  memFindAll.mockImplementation(async ({ where }: any) => members.filter((m) => matches(m, where)));
+  memFindOne.mockImplementation(async ({ where }: any) => members.find((m) => matches(m, where)) ?? null);
+  memCreate.mockImplementation(async (v: any) => { const row = { id: 'm-new', status: 'active', ...v }; members.push(row); return row; });
   shareGetLevel.mockResolvedValue('none');
   shareSetGrant.mockResolvedValue({ level: 'edit' });
 });
@@ -90,7 +98,7 @@ describe('assignBuildStory — the assignee MUST be a builder (story.execute)', 
   });
 
   it('PROVISIONS a brand-new builder membership when the assignee has none, then assigns (provision-on-assign)', async () => {
-    memFindOne.mockResolvedValue(null); // a freshly materialized gov intern: no delivery membership yet
+    members = []; // a freshly materialized gov intern: no delivery membership yet
     buildCtx.mockResolvedValue(ctxWithRoles(['associate_builder'])); // after provisioning, the engine sees the role
     asFindOne.mockResolvedValue(null);
     asCreate.mockImplementation(async (v: any) => rowFrom(v));
@@ -161,7 +169,6 @@ describe('assignBuildStory — the assignee MUST be a builder (story.execute)', 
 
 describe('provision-on-assign — keeps the gate and preserves separation of duties', () => {
   it('does NOT provision (or duplicate) when the assignee already has a membership here', async () => {
-    memFindOne.mockResolvedValue({ id: 'm-1', delivery_role: 'associate_builder' });
     buildCtx.mockResolvedValue(ctxWithRoles(['associate_builder']));
     asFindOne.mockResolvedValue(null);
     asCreate.mockImplementation(async (v: any) => rowFrom(v));
@@ -170,26 +177,56 @@ describe('provision-on-assign — keeps the gate and preserves separation of dut
     expect(r.assigneeIdentityId).toBe('builder-7');
   });
 
-  it('does NOT promote an existing non-builder member (a reviewer) — refused, no membership written', async () => {
-    memFindOne.mockResolvedValue({ id: 'm-r', delivery_role: 'qa_reviewer' }); // existing membership -> left untouched
-    buildCtx.mockResolvedValue(ctxWithRoles(['qa_reviewer']));                 // real grant map: no story.execute
+  // Who an assignment must NEVER turn into a builder. These call the grant directly, so the only
+  // thing that can stop it is the grant itself.
+  it.each([
+    ['an active client owner', [member('p', 'client_owner')]],
+    ['an active client reviewer', [member('p', 'client_reviewer')]],
+    ['a client acceptance owner', [member('p', 'client_acceptance_owner')]],
+    ['a read-only observer', [member('p', 'observer')]],
+    ['a revoked builder', [member('p', 'associate_builder', 'revoked')]],
+    ['a revoked reviewer', [member('p', 'qa_reviewer', 'revoked')]],
+    ['a revoked client', [member('p', 'client_owner', 'revoked')]],
+    ['an active reviewer who is also the client', [member('p', 'qa_reviewer'), member('p', 'client_reviewer')]],
+    ['an active reviewer whose builder role was revoked', [member('p', 'qa_reviewer'), member('p', 'builder', 'revoked')]],
+    ['someone holding a role the registry does not know', [member('p', 'external_auditor')]],
+  ])('grants nothing to %s, and leaves their rows alone', async (_who, rows) => {
+    members = rows.map((r) => ({ ...r }));
+    await expect(ensureAssigneeCanBuild('dp-1', 'p', OPERATOR_ID)).resolves.toBeUndefined();
+    expect(memCreate).not.toHaveBeenCalled();
+    expect(members).toEqual(rows);
+  });
+
+  it('refuses to assign a story to a client: no builder row, no assignment', async () => {
+    members = [member('builder-7', 'client_owner')];
+    buildCtx.mockImplementation(async () => ctxWithRoles(members.filter((m) => m.status === 'active').map((m) => m.delivery_role)));
     await expect(assignBuildStory(input())).rejects.toMatchObject({ reason: 'assignee_not_builder' });
     expect(memCreate).not.toHaveBeenCalled();
     expect(asCreate).not.toHaveBeenCalled();
   });
 
-  it('does NOT reinstate a revoked builder — refused, no membership written', async () => {
-    memFindOne.mockResolvedValue({ id: 'm-x', delivery_role: 'associate_builder', status: 'revoked' }); // row exists -> untouched
-    buildCtx.mockResolvedValue(ctxWithRoles([])); // buildDeliveryContext counts only ACTIVE members -> no roles
+  it('refuses to assign a story to a revoked builder: not reinstated, no assignment', async () => {
+    members = [member('builder-7', 'associate_builder', 'revoked')];
+    buildCtx.mockImplementation(async () => ctxWithRoles(members.filter((m) => m.status === 'active').map((m) => m.delivery_role)));
     await expect(assignBuildStory(input())).rejects.toMatchObject({ reason: 'assignee_not_builder' });
     expect(memCreate).not.toHaveBeenCalled();
+    expect(asCreate).not.toHaveBeenCalled();
+  });
+
+  it('ignores rows on OTHER projects and for OTHER people', async () => {
+    members = [{ ...member('p', 'client_owner'), delivery_project_id: 'dp-2' }, member('q', 'client_owner')];
+    await ensureAssigneeCanBuild('dp-1', 'p', OPERATOR_ID);
+    expect(memCreate).toHaveBeenCalledTimes(1);
   });
 
   it('swallows a provisioning race (unique-constraint create failure) and still assigns', async () => {
-    // A REAL race: our findOne saw nothing, the create lost to a concurrent insert, and the re-read now finds the
+    // A REAL race: our read saw nothing, the create lost to a concurrent insert, and the re-read now finds the
     // row the racer wrote. The grant is satisfied by somebody else's row, so assignment proceeds.
-    memFindOne.mockResolvedValueOnce(null).mockResolvedValue({ id: 'm-racer', delivery_role: 'associate_builder' });
-    memCreate.mockRejectedValue(new Error('duplicate key value violates unique constraint'));
+    members = [];
+    memCreate.mockImplementation(async () => {
+      members.push(member('builder-7', 'associate_builder'));
+      throw new Error('duplicate key value violates unique constraint');
+    });
     buildCtx.mockResolvedValue(ctxWithRoles(['associate_builder'])); // the racer's row is now visible to the gate
     asFindOne.mockResolvedValue(null);
     asCreate.mockImplementation(async (v: any) => rowFrom(v));
@@ -202,7 +239,7 @@ describe('provision-on-assign — keeps the gate and preserves separation of dut
   // unauthorized builder. That is how a materialized gov build ended up with zero membership rows: its intern
   // could not open their own cockpit and the contract vanished from the admin nav, silently.
   it('does NOT swallow a create failure when the membership is still absent — throws grant_failed, assigns nothing', async () => {
-    memFindOne.mockResolvedValue(null); // before AND after the failed create: the row genuinely is not there
+    members = []; // before AND after the failed create: the row genuinely is not there
     memCreate.mockRejectedValue(new Error('null value in column "delivery_role" violates not-null constraint'));
     buildCtx.mockResolvedValue(ctxWithRoles(['associate_builder']));
     asFindOne.mockResolvedValue(null);
@@ -214,7 +251,7 @@ describe('provision-on-assign — keeps the gate and preserves separation of dut
   it('logs the failed grant with an error_class so it is traceable instead of silent', async () => {
     const err = jest.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      memFindOne.mockResolvedValue(null);
+      members = [];
       const boom: any = new Error('connection terminated unexpectedly');
       boom.name = 'SequelizeConnectionError';
       memCreate.mockRejectedValue(boom);
@@ -233,10 +270,37 @@ describe('provision-on-assign — keeps the gate and preserves separation of dut
     }
   });
 
+  it('adds a builder row for an assignee who only holds a reviewer role, leaving the reviewer row alone', async () => {
+    // The approving admin was already a qa_reviewer, and the grant used to stop there.
+    members = [member('reviewer-1', 'qa_reviewer')];
+    await expect(ensureAssigneeCanBuild('dp-1', 'reviewer-1', OPERATOR_ID)).resolves.toBeUndefined();
+    expect(memCreate).toHaveBeenCalledTimes(1);
+    expect(members).toHaveLength(2);
+    expect(members[0]).toEqual(member('reviewer-1', 'qa_reviewer'));
+    expect(members[1]).toMatchObject({ delivery_project_id: 'dp-1', platform_identity_id: 'reviewer-1', delivery_role: 'associate_builder' });
+  });
+
+  it('still reports grant_failed when a reviewer\'s builder row cannot be written: their reviewer row is not a race', async () => {
+    const err = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      members = [member('reviewer-1', 'qa_reviewer')];
+      memCreate.mockRejectedValue(new Error('connection terminated unexpectedly'));
+      await expect(ensureAssigneeCanBuild('dp-1', 'reviewer-1', OPERATOR_ID)).rejects.toMatchObject({ reason: 'grant_failed' });
+    } finally {
+      err.mockRestore();
+    }
+  });
+
+  it('is idempotent: a second grant for the same assignee finds the builder row and creates nothing', async () => {
+    members = [member('reviewer-1', 'qa_reviewer')];
+    await ensureAssigneeCanBuild('dp-1', 'reviewer-1', OPERATOR_ID);
+    await ensureAssigneeCanBuild('dp-1', 'reviewer-1', OPERATOR_ID);
+    expect(memCreate).toHaveBeenCalledTimes(1);
+  });
+
   it('is a silent no-op when the membership already exists (nothing created, nothing logged)', async () => {
     const err = jest.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      memFindOne.mockResolvedValue({ id: 'm-1', delivery_role: 'associate_builder' });
       await expect(ensureAssigneeCanBuild('dp-1', 'builder-7', OPERATOR_ID)).resolves.toBeUndefined();
       expect(memCreate).not.toHaveBeenCalled();
       expect(err).not.toHaveBeenCalled();
@@ -252,7 +316,7 @@ describe('provision-on-assign — keeps the gate and preserves separation of dut
 // rejected every time. The route now resolves a real identity; this guard is the second half, so that no caller
 // can ever again lose an authorization grant over a field that only records who performed it.
 describe('ensureAssigneeCanBuild — attribution never blocks the grant', () => {
-  beforeEach(() => { memFindOne.mockResolvedValue(null); }); // no membership yet: exercise the create
+  beforeEach(() => { members = []; }); // no membership yet: exercise the create
 
   it('records a non-uuid actor (an admin email) as null and still grants the role', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});

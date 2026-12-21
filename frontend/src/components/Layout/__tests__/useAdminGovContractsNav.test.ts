@@ -58,4 +58,23 @@ describe('adminGovContractNavEntries — admin per-contract nav sub-items', () =
     expect(adminGovContractNavEntries([live({ key: 'op:gov:d', title: null, deliveryProjectId: 'dp9', assignedInterns: two })]))
       .toEqual([{ key: 'dp9', label: 'op:gov:d', to: '/admin/internship/gov-contract/dp9', owner: 'Omolola +1', daysLeft: expect.any(Number) }]);
   });
+
+  it('shows a contract a staff member is building themselves, with them as the owner', () => {
+    const ali: GovContractAssignedIntern = { identityId: 'id-9', name: 'Ali Muwwakkil', email: 'a@x.com' };
+    expect(adminGovContractNavEntries([live({ deliveryProjectId: 'dpS', title: 'Orem', hasActiveIntern: false, assignedInterns: [], staffBuilders: [ali] })]))
+      .toEqual([{ key: 'dpS', label: 'Orem', to: '/admin/internship/gov-contract/dpS', owner: 'Ali Muwwakkil', daysLeft: expect.any(Number) }]);
+  });
+
+  it('names the intern, not the staff member, as owner when both are on the contract', () => {
+    const ali: GovContractAssignedIntern = { identityId: 'id-9', name: 'Ali Muwwakkil', email: null };
+    const [e] = adminGovContractNavEntries([live({ deliveryProjectId: 'dpB', staffBuilders: [ali] })]);
+    expect(e.owner).toBe('Omolola');
+  });
+
+  it('still drops a staff-built contract whose close date has passed, or that has no build', () => {
+    const ali: GovContractAssignedIntern = { identityId: 'id-9', name: 'Ali', email: null };
+    const base = { hasActiveIntern: false, assignedInterns: [], staffBuilders: [ali] };
+    expect(adminGovContractNavEntries([live({ ...base, deliveryProjectId: 'dpP', closeDate: '2020-01-01' })])).toEqual([]);
+    expect(adminGovContractNavEntries([live({ ...base, deliveryProjectId: null })])).toEqual([]);
+  });
 });
