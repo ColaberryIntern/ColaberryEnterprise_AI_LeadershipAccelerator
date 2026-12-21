@@ -5,6 +5,8 @@
  *  1. Two actions on one slot run one after the other: the second starts only after the first has finished.
  *  2. Actions on different slots do not wait for each other.
  *  3. An action that throws releases the lock, and its error reaches the caller unchanged.
+ *  4. The composer's approval (withItemSlotLock, keyed on the post) waits for a queue action on the same slot, and a
+ *     post on no brand slot runs at once.
  *
  * Runs under scripts/ci/runIntegrationSuites.js (one disposable database per suite). With no DATABASE_URL it
  * SKIPS loudly. It writes nothing; it only takes advisory locks.
@@ -25,10 +27,11 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describeIfDb('Brand queue slot lock (requires DATABASE_URL)', () => {
   let withSlotLock: <T>(slotId: string, action: () => Promise<T>) => Promise<T>;
+  let withItemSlotLock: <T>(itemId: string, action: () => Promise<T>, slotIdsFor?: (itemId: string) => Promise<string[]>) => Promise<T>;
   let close: () => Promise<void>;
 
   beforeAll(async () => {
-    ({ withSlotLock } = await import('../queueLock'));
+    ({ withSlotLock, withItemSlotLock } = await import('../queueLock'));
     const { sequelize } = await import('../../../config/database');
     close = () => sequelize.close();
   });
@@ -56,5 +59,19 @@ describeIfDb('Brand queue slot lock (requires DATABASE_URL)', () => {
     const started = Date.now();
     await expect(withSlotLock(SLOT_A, async () => 'next')).resolves.toBe('next');
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it('the composer approval waits for a queue action on the same slot; a post on no slot does not wait', async () => {
+    const trace: string[] = [];
+    const action = (name: string) => async () => { trace.push(`${name} start`); await pause(300); trace.push(`${name} end`); return name; };
+    const onSlotA = async () => [SLOT_A];
+    const noSlot = async () => [];
+    const queue = withSlotLock(SLOT_A, action('queue'));
+    await pause(50);
+    const started = Date.now();
+    const free = await withItemSlotLock('item-without-slot', async () => Date.now() - started, noSlot);
+    expect(free).toBeLessThan(200);
+    await Promise.all([queue, withItemSlotLock('item-on-slot-a', action('composer'), onSlotA)]);
+    expect(trace).toEqual(['queue start', 'queue end', 'composer start', 'composer end']);
   });
 });
