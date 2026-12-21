@@ -61,6 +61,10 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     await ensureMarketingTrackingSchema();
     await ensureContentOsSchema();
     await ensureBrandGovernanceSchema();
+    // BE7.5: the brand's /split-the-work page lives in landing_pages. Production makes the table by model sync, then
+    // ensureLandingPageSchema adds the brand columns (server.ts boot order); this database is built table by table.
+    await (await import('../../models')).LandingPage.sync();
+    await (await import('../ensureLandingPageSchema')).ensureLandingPageSchema();
 
     await sequelize.query(
       `INSERT INTO tenants (slug, name) VALUES (:slug, 'Colaberry') ON CONFLICT (slug) DO NOTHING`,
@@ -160,8 +164,14 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     await BrandDomain.create({ tenant_id: tenantId, brand_id: other.id, hostname: new URL(brandLandingUrl()).hostname, purpose: 'web' } as never);
     (await import('../../services/journeyLinkRewriter')).__resetLinkableHostnameCache();
     await mintProfileLink({ tenantId, brandId });
+    // BE7.5: the engine's own page goes with the brand; before, its foreign key made the whole undo fail.
+    const { seedLandingPage } = await import('../../services/brandContent/landingPageSeed');
+    const { sequelizePageRepo } = await import('../../seeds/seedSplitTheWorkPage');
+    await seedLandingPage(sequelizePageRepo, 'draft');
+    const { BRAND_PAGE_SLUG } = await import('../../services/brandContent/landingPage');
+    expect(await count("SELECT count(*) AS n FROM landing_pages WHERE brand_id = :brandId AND slug = :slug", { brandId, slug: BRAND_PAGE_SLUG })).toBe(1);
     const report = await runBrandContentSeed(repo, 'undo');
-    expect(report.removed).toMatchObject({ tracked_links: 1 });
+    expect(report.removed).toMatchObject({ tracked_links: 1, landing_pages: 1 });
     expect(report.brand.action).toBe('removed');
     expect(report.removed).toMatchObject({ content_approval_digests: 1 });
     expect(report.otherBrands.unchanged).toBe(true);

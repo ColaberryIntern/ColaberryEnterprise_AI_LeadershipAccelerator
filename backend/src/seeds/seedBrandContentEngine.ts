@@ -3,6 +3,7 @@ import { connectDatabase, sequelize } from '../config/database';
 import '../models';
 import { publishRuleSetIfChanged } from '../services/content/brandGovernanceSeed';
 import { parseMode, runBrandContentSeed, type SeedRepo } from '../services/brandContent/brandContentSeed';
+import { BRAND_PAGE_SLUG } from '../services/brandContent/landingPage';
 
 /**
  * Seed the Brand Content Engine brand, its governance rules and its content program (BE1.2).
@@ -87,7 +88,7 @@ export const sequelizeSeedRepo: SeedRepo = {
   },
   async removeBrand(brandId) {
     // One transaction. Tables with a real foreign key to brands (channel accounts, domains, landing
-    // pages) make the final DELETE fail, so nothing is removed. content_items has NO foreign key,
+    // pages other than the engine's own /split-the-work) make the final DELETE fail, so nothing is removed. content_items has NO foreign key,
     // which is why runBrandContentSeed refuses undo while any content item exists.
     return sequelize.transaction(async (transaction) => {
       const removed: Record<string, number> = {};
@@ -110,6 +111,15 @@ export const sequelizeSeedRepo: SeedRepo = {
       await del('brand_governance_rules', 'DELETE FROM brand_governance_rules WHERE brand_id = :brandId');
       // BE7.1. The minted links only; link_clicks has a foreign key to them, so undo fails (and removes nothing) once one was clicked.
       await del('tracked_links', "DELETE FROM tracked_links WHERE brand_id = :brandId AND metadata->>'source' = 'brand_content'");
+      // BE7.5: the engine's own page (served at /split-the-work, stored as slug BRAND_PAGE_SLUG, made by seedSplitTheWorkPage)
+      // goes with the brand, like its minted links.
+      // Any other page on the brand still blocks the final DELETE, as the note above intends. A content item pointing at the
+      // page would block it too (ON DELETE RESTRICT), but undo is already refused while the brand has any content item.
+      const [[pages]] = (await sequelize.query("SELECT to_regclass('public.landing_pages') IS NOT NULL AS present", { transaction })) as [Array<{ present: boolean }>, unknown];
+      if (pages?.present) {
+        const [, meta] = await sequelize.query("DELETE FROM landing_pages WHERE brand_id = :brandId AND slug = :slug AND kind = 'hosted'", { replacements: { brandId, slug: BRAND_PAGE_SLUG }, transaction });
+        removed.landing_pages = (meta as { rowCount?: number })?.rowCount ?? 0;
+      }
       await del('brands', 'DELETE FROM brands WHERE id = :brandId');
       return removed;
     });
