@@ -54,6 +54,12 @@ export interface GhlContact {
   lastName?: string;
   companyName?: string;
   tags?: string[];
+  /**
+   * Secondary addresses on the contact. The v2 lookup returns them as `[{ email }]`; a bare
+   * string is tolerated too, because the reference does not pin the shape and a wrong guess
+   * here would silently reintroduce the duplicate-create failure `emailMatches` exists to stop.
+   */
+  additionalEmails?: Array<{ email?: string } | string>;
   /** v2 READ shape. Note `value`, not `fieldValue`. */
   customFields?: Array<{ id?: string; key?: string; value?: unknown }>;
 }
@@ -115,10 +121,35 @@ function firstContact(result: GhlV2Result<{ contacts?: GhlContact[] }>): GhlCont
   return Array.isArray(list) ? list : [];
 }
 
+/** Every address a contact answers to: the primary first, then its secondary addresses. */
+function contactEmails(c: GhlContact): string[] {
+  const extra = (c.additionalEmails ?? []).map((e) => (typeof e === 'string' ? e : e?.email ?? ''));
+  return [c.email ?? '', ...extra].map((e) => e.trim().toLowerCase()).filter(Boolean);
+}
+
 /**
- * The contact with exactly this email, or null.
+ * Does this contact answer to `email`, as its primary OR one of its secondary addresses?
  *
- * Exact match is re-verified locally; see note 1 in this module's header.
+ * WHY SECONDARY ADDRESSES COUNT. GHL's own duplicate rule includes them: a create whose email is
+ * already some contact's secondary address is refused with a 400. Matching on the primary alone
+ * therefore turned "this person is already in GHL" into a create that can never succeed, on every
+ * retry, and the lead stayed unlinked (no call list, no `ai-explorer` guard). Measured on lead
+ * 12398, 2026-12-21: lookup returned the contact, the primary-only compare discarded it, the
+ * create was refused.
+ *
+ * Still an EXACT compare (trimmed, case-insensitive), so the note-1 control against a fuzzy match
+ * merging two people is kept; it is only widened to the addresses GHL itself treats as the same.
+ */
+export function emailMatches(c: GhlContact, email: string): boolean {
+  const want = email.trim().toLowerCase();
+  return contactEmails(c).includes(want);
+}
+
+/**
+ * The contact with exactly this email, as its primary or a secondary address, or null.
+ *
+ * Exact match is re-verified locally; see note 1 in this module's header. A primary-address
+ * match is preferred over a secondary one when the lookup returns several contacts.
  */
 export async function findContactByEmail(
   email: string,
@@ -134,7 +165,10 @@ export async function findContactByEmail(
   );
 
   const want = email.trim().toLowerCase();
-  const hit = firstContact(result).find((c) => (c.email ?? '').trim().toLowerCase() === want);
+  const list = firstContact(result);
+  const hit =
+    list.find((c) => (c.email ?? '').trim().toLowerCase() === want) ??
+    list.find((c) => emailMatches(c, email));
   if (!hit) {
     const candidates = firstContact(result);
     if (candidates.length) {
