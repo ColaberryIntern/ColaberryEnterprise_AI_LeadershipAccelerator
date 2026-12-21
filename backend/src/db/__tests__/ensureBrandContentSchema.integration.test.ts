@@ -180,8 +180,8 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     const pagesOf = (b: string, slug: string) => count('SELECT count(*) AS n FROM landing_pages WHERE brand_id = :b AND slug = :slug', { b, slug });
     expect(await pagesOf(brandId, BRAND_PAGE_SLUG)).toBe(1);
     const engine = await LandingPage.findOne({ where: { brand_id: brandId, slug: BRAND_PAGE_SLUG } });
-    const copyOf = (brand: string, slug: string) => LandingPage.create({
-      name: `${slug} page`, path: `/lp/test/${brand.slice(0, 8)}/${slug}`, kind: 'hosted', status: 'draft', slug, tenant_id: tenantId, brand_id: brand,
+    const copyOf = (brand: string, slug: string, kind: 'hosted' | 'external_path' = 'hosted') => LandingPage.create({
+      name: `${slug} page`, path: `/lp/test/${brand.slice(0, 8)}/${kind}/${slug}`, kind, status: 'draft', slug, tenant_id: tenantId, brand_id: brand,
       site_slug: `test-${brand.slice(0, 8)}`, snackbar_enabled: false, content: engine!.content,
     } as never);
     // A bystander brand's own 'home' page is not the engine's: it must survive the undo.
@@ -192,6 +192,11 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     expect(await count('SELECT count(*) AS n FROM brands WHERE id = :brandId', { brandId })).toBe(1);
     expect(await pagesOf(brandId, BRAND_PAGE_SLUG)).toBe(1);
     await extra.destroy();
+    // Only the engine's hosted page goes: an external_path page with the same slug still blocks.
+    const external = await copyOf(brandId, BRAND_PAGE_SLUG, 'external_path');
+    await expect(runBrandContentSeed(repo, 'undo')).rejects.toThrow(/landing_pages_brand_id_fkey/);
+    expect(await pagesOf(brandId, BRAND_PAGE_SLUG)).toBe(2);
+    await external.destroy();
     const report = await runBrandContentSeed(repo, 'undo');
     expect(report.removed).toMatchObject({ tracked_links: 1, landing_pages: 1 });
     expect(await pagesOf(brandId, BRAND_PAGE_SLUG)).toBe(0);
