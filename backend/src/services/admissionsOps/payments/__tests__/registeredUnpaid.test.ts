@@ -6,9 +6,9 @@
 import { classifyRegisteredUnpaid, isRealPayment, type EnrollmentRecord, type PaySimpleView } from '../registeredUnpaid';
 
 const paidTrack = (over: Partial<EnrollmentRecord> = {}): EnrollmentRecord =>
-  ({ status: 'active', enrollment_type: 'standard', payment_status: 'paid', registered_at: '2026-07-17T15:00:00Z', ...over });
+  ({ status: 'active', enrollment_type: 'standard', tier: 'member', comp_seat: false, payment_status: 'paid', registered_at: '2026-07-17T15:00:00Z', ...over });
 const explorer = (over: Partial<EnrollmentRecord> = {}): EnrollmentRecord =>
-  ({ status: 'active', enrollment_type: 'explorer', payment_status: 'pending', registered_at: '2026-12-02T15:00:00Z', ...over });
+  ({ status: 'active', enrollment_type: 'explorer', tier: 'guest', comp_seat: false, payment_status: 'pending', registered_at: '2026-12-02T15:00:00Z', ...over });
 const read = (payments: Array<[string, string | null]>, over: Partial<Extract<PaySimpleView, { kind: 'read' }>> = {}): PaySimpleView =>
   ({ kind: 'read', payments: payments.map(([status, date]) => ({ status, date })), paymentsComplete: true, schedules: [], notes: [], ...over });
 const NONE: PaySimpleView = { kind: 'no_customer' };
@@ -20,9 +20,9 @@ describe('the 10 people from the step 1 run log', () => {
     ['Person 2', paidTrack(), read([['Settled', '2026-07-25']]), 'No', 0],
     ['Person 3: shows paid, nothing in PaySimple', paidTrack(), NONE, 'Yes, enrolled and payment pending', 1],
     ['Person 4: one payment, paid once in PaySimple', paidTrack(), read([['Settled', '2026-07-10']]), 'No', 0],
-    ['Person 5: free account showing pending', explorer(), NONE, 'Yes, Explorer account ($0)', 1],
+    ['Person 5: free account showing pending', explorer(), NONE, 'Yes, $0 account', 1],
     ['Person 6: free, withdrawn, but PaySimple has a payment', explorer({ status: 'withdrawn', registered_at: '2026-07-18T15:00:00Z' }),
-      read([['Settled', '2026-07-19']]), 'Yes, Explorer account ($0)', 2],
+      read([['Settled', '2026-07-19']]), 'Yes, $0 account', 2],
     ['Person 7', paidTrack({ payment_status: 'pending' }), read([['Settled', '2026-11-15']]), 'No', 0],
     ['Person 8: last payment failed (past due)', paidTrack(), read([['Settled', '2026-10-08'], ['Failed', '2026-11-08']]), 'No', 1],
     ['Person 9: shows paid, customer has no payment', paidTrack(), read([]), 'Yes, enrolled and payment pending', 1],
@@ -66,6 +66,22 @@ describe('Can\'t tell instead of a guess', () => {
   });
   it('a free account needs no PaySimple read, so PaySimple being down does not matter', () => {
     expect(classifyRegisteredUnpaid([explorer()], { kind: 'unavailable', error_class: 'AuthError' }).answer).toBe('free_account');
+  });
+});
+
+describe('no-charge accounts that are not Explorers', () => {
+  it('an older portal account (standard type, guest tier) is a $0 account, not payment pending', () => {
+    const v = classifyRegisteredUnpaid([paidTrack({ tier: 'guest', payment_status: 'pending' })], NONE);
+    expect(v.answer).toBe('free_account');
+    expect(v.reasons[0]).toMatch(/Guest-tier/);
+  });
+  it('a granted comp seat is a $0 account, even with no PaySimple customer', () => {
+    const v = classifyRegisteredUnpaid([paidTrack({ comp_seat: true, payment_status: null })], NONE);
+    expect(v.answer).toBe('free_account');
+    expect(v.reasons[0]).toMatch(/comp subscription/);
+  });
+  it('a member-tier standard enrollment with no seat is still a paid track', () => {
+    expect(classifyRegisteredUnpaid([paidTrack({ payment_status: null })], NONE).answer).toBe('payment_pending');
   });
 });
 

@@ -15,8 +15,9 @@
  * Timeouts and retries are apiRequest's (paysimpleService.ts). Any PaySimple failure after the fallback makes the view
  * 'unavailable' with its error class, which the classifier turns into "Can't tell".
  */
-import { col, fn, where as sqlWhere } from 'sequelize';
+import { Op, col, fn, where as sqlWhere } from 'sequelize';
 import Enrollment from '../../../models/Enrollment';
+import Subscription from '../../../models/Subscription';
 import { apiRequest, PaySimpleError, type PaySimpleCustomer, type PaySimplePayment } from '../../paysimpleService';
 import { readScheduleState } from '../../paysimpleScheduleState';
 import { env } from '../../../config/env';
@@ -112,22 +113,29 @@ export async function readPerson(email: string, deps: ReadDeps): Promise<{ enrol
   return { enrollments: rows.map(({ paysimple_customer_id: _drop, ...e }) => e), paysimple };
 }
 
-const ATTRS = ['status', 'enrollment_type', 'payment_status', 'paysimple_customer_id', 'created_at'];
+const ATTRS = ['id', 'status', 'enrollment_type', 'tier', 'payment_status', 'paysimple_customer_id', 'created_at'];
+
+/** A granted $0 seat that still holds access open (the same statuses conversionState.ts counts). */
+async function hasCompSeat(enrollmentId: string): Promise<boolean> {
+  const row = await Subscription.findOne({ where: { enrollment_id: enrollmentId, plan: 'comp', status: { [Op.in]: ['active', 'past_due'] } }, attributes: ['id'] });
+  return row !== null;
+}
 
 /** The live dependencies: the platform database (read only) and PaySimple GETs. */
 export const liveReadDeps: ReadDeps = {
   async findEnrollments(email) {
     const rows = await Enrollment.findAll({ where: sqlWhere(fn('lower', col('email')), email), attributes: ATTRS, limit: 10 });
-    return rows.map((r) => {
+    return Promise.all(rows.map(async (r) => {
       const g = (k: string) => { const v = r.get(k); return v === null || v === undefined ? null : v; };
       const created = g('created_at');
       return {
         status: g('status') as string | null, enrollment_type: g('enrollment_type') as string | null,
+        tier: g('tier') as string | null, comp_seat: await hasCompSeat(String(g('id'))),
         payment_status: g('payment_status') as string | null,
         paysimple_customer_id: g('paysimple_customer_id') === null ? null : String(g('paysimple_customer_id')),
         registered_at: created ? new Date(created as string).toISOString() : null,
       };
-    });
+    }));
   },
   paysimpleGet: env.paysimpleApiUser ? (path) => apiRequest('GET', path) : null,
 };

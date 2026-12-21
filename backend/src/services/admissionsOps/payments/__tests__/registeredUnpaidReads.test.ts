@@ -8,6 +8,7 @@ jest.mock('../../../paysimpleService', () => {
   return { apiRequest: (...a: unknown[]) => apiRequest(...a), PaySimpleError: actual.PaySimpleError };
 });
 jest.mock('../../../../models/Enrollment', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
+jest.mock('../../../../models/Subscription', () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock('../../../../config/env', () => ({ env: { paysimpleApiUser: 'configured' } }));
 
 import { PaySimpleError } from '../../../paysimpleErrors';
@@ -102,7 +103,7 @@ describe('readPerson', () => {
   });
 
   it('lower-cases the email and drops the PaySimple id from what it returns', async () => {
-    const d = deps([{ status: 'active', enrollment_type: 'standard', payment_status: 'paid', registered_at: null, paysimple_customer_id: '42' }]);
+    const d = deps([{ status: 'active', enrollment_type: 'standard', tier: 'member', comp_seat: false, payment_status: 'paid', registered_at: null, paysimple_customer_id: '42' }]);
     const r = await readPerson('  A@B.co ', d);
     expect(d.findEnrollments).toHaveBeenCalledWith('a@b.co');
     expect(r.enrollments[0]).not.toHaveProperty('paysimple_customer_id');

@@ -9,7 +9,9 @@
  *   PaySimple is the record for money. All payments go through it, so the enrollment's own payment_status is NEVER
  *   used to decide the answer: in step 1 it said "paid" for 4 of 10 people PaySimple had no payment for, or who were past
  *   due. It is only compared, and each disagreement is reported as a mismatch.
- *   A free (Explorer) account answers "Yes, free account" even when PaySimple shows a payment (the admissions lead's call on Person 6);
+ *   A no-charge account is any of: an Explorer enrollment, a guest-tier enrollment (older portal accounts are still
+ *   enrollment_type standard with tier guest until the T207 backfill runs; conversionState.ts never counts guest as paid),
+ *   or a granted comp seat (subscriptions.plan = comp). It answers "Yes, free account" even when PaySimple shows a payment (the admissions lead's call on Person 6);
  *   that payment is reported as a mismatch for a person to look at.
  *
  * Failure modes handled: no account, more than one account on the email, PaySimple unreadable, no PaySimple customer,
@@ -21,7 +23,7 @@ import type { ScheduleStateReading } from '../../paysimpleScheduleState';
 export type Answer = 'free_account' | 'payment_pending' | 'no' | 'cant_tell';
 
 export const ANSWER_LABEL: Record<Answer, string> = {
-  free_account: 'Yes, Explorer account ($0)',
+  free_account: 'Yes, $0 account',
   payment_pending: 'Yes, enrolled and payment pending',
   no: 'No',
   cant_tell: "Can't tell",
@@ -31,6 +33,9 @@ export const ANSWER_LABEL: Record<Answer, string> = {
 export interface EnrollmentRecord {
   status: string | null;
   enrollment_type: string | null;
+  tier: string | null;
+  /** A granted $0 seat: an active or past-due subscription on plan comp. */
+  comp_seat: boolean;
   /** The platform's own field ('paid' | 'pending' | 'pending_invoice' | 'failed'). Compared, never trusted. */
   payment_status: string | null;
   registered_at: string | null;
@@ -78,15 +83,25 @@ function verdict(answer: Answer, registered_on: string | null, reasons: string[]
   return { answer, label: ANSWER_LABEL[answer], registered_on, reasons, mismatches };
 }
 
+/** Why this account has no charge, in the order the platform itself would say it. */
+function noChargeReason(e: EnrollmentRecord): string {
+  if (e.enrollment_type === 'explorer') return 'Explorer account in app.colaberry, which has no charge.';
+  if (e.comp_seat) return 'Granted a $0 seat (a comp subscription), so there is nothing to pay.';
+  return 'Guest-tier account in app.colaberry, which the platform never counts as paid.';
+}
+
+export const isNoChargeAccount = (e: EnrollmentRecord): boolean =>
+  e.enrollment_type === 'explorer' || e.tier === 'guest' || e.comp_seat;
+
 function freeAccount(e: EnrollmentRecord, ps: PaySimpleView, on: string | null): Verdict {
-  const reasons = ['Explorer account in app.colaberry, which has no charge.'];
+  const reasons = [noChargeReason(e)];
   const mismatches: string[] = [];
   if (e.status === 'withdrawn') reasons.push('The account is marked withdrawn, and app.colaberry records no withdrawal date.');
   if (e.payment_status === 'pending' || e.payment_status === 'pending_invoice') {
-    mismatches.push('app.colaberry shows payment pending, but this is an Explorer account with no charge.');
+    mismatches.push('app.colaberry shows payment pending, but this account has no charge.');
   }
   if (ps.kind === 'read' && ps.payments.some(isRealPayment)) {
-    mismatches.push('PaySimple has a payment for this Explorer account. Check whether they should be on a paid plan.');
+    mismatches.push('PaySimple has a payment for this no-charge account. Check whether they should be on a paid plan.');
   }
   return verdict('free_account', on, reasons, mismatches);
 }
@@ -137,5 +152,5 @@ export function classifyRegisteredUnpaid(enrollments: EnrollmentRecord[], ps: Pa
   }
   const e = enrollments[0];
   const on = dateOnly(e.registered_at);
-  return e.enrollment_type === 'explorer' ? freeAccount(e, ps, on) : paidTrack(e, ps, on);
+  return isNoChargeAccount(e) ? freeAccount(e, ps, on) : paidTrack(e, ps, on);
 }
