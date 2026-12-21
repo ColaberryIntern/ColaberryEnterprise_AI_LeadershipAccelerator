@@ -179,3 +179,14 @@ describe('BE7.4 BREAK: the end state does not depend on which run comes first', 
     expect(attributionOf(s)).toMatchObject({ first: { content_item_id: 'item-AAAA', at: '2026-12-19T10:00:00.000Z' }, last: { content_item_id: 'item-BBBB' } });
   });
 });
+
+describe('BE7.4 grade note: two forms racing', () => {
+  it('the sign-up time never moves backwards, so a form\'s own tracked link keeps its credit when an earlier-stamped form saves second', async () => {
+    const s = fakeStore();
+    const later = at('2026-12-20T12:00:05Z');
+    await noteLeadContent({ leadId: 7, pageUrl: 'https://x.co/demo-pilot?from=split-the-work&tl=BBBB', form: 'demo_pilot' }, s, () => later);
+    await noteLeadContent({ leadId: 7, pageUrl: '/monday-build?from=split-the-work', form: 'monday_build' }, s, () => NOW); // stamped earlier, saved second
+    expect(s.rows.get('7:b-split')?.signed_up_at).toBe(later.toISOString());
+    expect(attributionOf(s)).toMatchObject({ first: { content_item_id: 'item-BBBB' }, last: { content_item_id: 'item-BBBB' } });
+  });
+});

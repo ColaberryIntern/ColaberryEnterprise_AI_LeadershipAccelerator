@@ -82,7 +82,10 @@ export async function noteLeadContent(input: NoteInput, store: AttributionStore 
     touches += b.touches.length;
     const mine = own?.brandId === brandId;
     await store.merge({ leadId: input.leadId, tenantId: b.tenantId, brandId }, (meta) => {
-      const cutoff = input.form ? at.toISOString() : meta.signed_up_at;
+      // The sign-up time never moves backwards: two forms racing for the row lock end at the later one, whichever wins.
+      const previous = typeof meta.signed_up_at === 'string' ? meta.signed_up_at : null;
+      const signedUp = input.form ? (previous && Date.parse(previous) > at.getTime() ? previous : at.toISOString()) : meta.signed_up_at;
+      const cutoff = signedUp;
       // BE7.4: the stored first and last are cut at the sign-up too, not only what this run saw. Otherwise a visitor match
       // that ran before the form keeps a post read after it, and the row depends on which run came first. A stored credit
       // cut here comes back from this run's page views (every run reads all of them), so nothing earned is lost.
@@ -91,7 +94,7 @@ export async function noteLeadContent(input: NoteInput, store: AttributionStore 
       return {
         ...meta,
         content_attribution: mergeTouches(kept, upTo(b.touches, cutoff)),
-        ...(input.form ? { signed_up_at: at.toISOString() } : {}),
+        ...(input.form ? { signed_up_at: signedUp } : {}),
         ...(mine && answer ? { self_reported: { answer, form: input.form ?? null, at: at.toISOString() } } : {}),
         ...(mine && input.signup ? { signup: { ...input.signup, at: at.toISOString() } } : {}),
       };
