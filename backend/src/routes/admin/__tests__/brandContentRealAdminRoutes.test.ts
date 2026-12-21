@@ -61,6 +61,12 @@ describe('BE1.4 flag off, real adminRoutes', () => {
     expect((await request(app).get(`${QUEUE}${q}`).set('Authorization', session())).status).toBe(404);
     expect((await request(app).post(`${QUEUE}/5b0a4a51-1b1f-4c0e-9d0e-2a4f6f1d9e10/approve${q}`).set('Authorization', session()).send({ revision: 1 })).status).toBe(404);
     expect((await request(app).get(`${QUEUE}${q}`)).status).toBe(401);
+    // BE7.4 BREAK (flag off): Release 4's links, leads and results routes sit behind the same switch.
+    const R4 = '/api/admin/marketing/brand-content';
+    expect((await request(app).post(`${R4}/links/profile${q}`).set('Authorization', session()).send({})).status).toBe(404);
+    expect((await request(app).get(`${R4}/leads${q}`).set('Authorization', session())).status).toBe(404);
+    expect((await request(app).get(`${R4}/results${q}`).set('Authorization', session())).status).toBe(404);
+    expect((await request(app).post(`${R4}/results/manual${q}`).set('Authorization', session()).send({})).status).toBe(404);
     expect(disabledLines(logs)).toHaveLength(1);
   });
 });
@@ -73,6 +79,9 @@ describe('BE1.4 flag on, real adminRoutes', () => {
     expect(r.body).toEqual({ error: 'brandId must be a UUID' });
     const queue = await request(app).get('/api/admin/marketing/brand-content/queue?brandId=not-a-uuid').set('Authorization', session());
     expect(queue.status).toBe(400); // BE2.1: mounted with the switch on
+    // BE7.4: the R4 paths the flag-off test expects 404 on are real paths: with the switch on they reach a handler.
+    const results = await request(app).get('/api/admin/marketing/brand-content/results?brandId=not-a-uuid').set('Authorization', session());
+    expect(results.status).not.toBe(404);
     expect(disabledLines(logs)).toHaveLength(0);
   });
 });

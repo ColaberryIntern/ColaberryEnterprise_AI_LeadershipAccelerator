@@ -238,3 +238,36 @@ describe('Monday at 7:00 AM Central', () => {
 
   it('the event id names the brand and the week', () => { expect(scorecardEventId(BRAND, WEEK)).toBe(`brand-scorecard:${BRAND}:${WEEK}`); });
 });
+
+describe('BE7.4 BREAK: clock changes and the year boundary', () => {
+  const clicksIn = (weekStart: string, ats: Record<string, string>) => buildScorecard(input({
+    weekStart,
+    published: [pub('post', 'p1', { published_at: '2026-09-01T12:00:00.000Z' })],
+    clicks: Object.entries(ats).map(([id, at]) => click(id, 'offer_post', 'p1', at)),
+    signups: [],
+  })).results.rows[0].clicks.rows;
+
+  it('the fall-back week (Nov 1 2026) is 169 hours: Monday 12:00 AM CDT to Monday 12:00 AM CST', () => {
+    expect(clicksIn('2026-10-26', {
+      before: '2026-10-26T04:59:59.000Z', first: '2026-10-26T05:00:00.000Z', last: '2026-11-02T05:59:59.000Z', after: '2026-11-02T06:00:00.000Z',
+    })).toEqual(['first', 'last']);
+  });
+
+  it('the spring-forward week (Mar 14 2027) is 167 hours: Monday 12:00 AM CST to Monday 12:00 AM CDT', () => {
+    expect(clicksIn('2027-03-08', {
+      before: '2027-03-08T05:59:59.000Z', first: '2027-03-08T06:00:00.000Z', last: '2027-03-15T04:59:59.000Z', after: '2027-03-15T05:00:00.000Z',
+    })).toEqual(['first', 'last']);
+  });
+
+  it('the first Monday of 2027 sends the week of Dec 28 2026, once', async () => {
+    const j = job('2027-01-04T13:00:00Z');
+    expect(await runScorecard(j.deps)).toEqual([{ brand_id: BRAND, week_start: '2026-12-28', outcome: 'sent' }]);
+    expect(await runScorecard(j.deps)).toEqual([{ brand_id: BRAND, week_start: '2026-12-28', outcome: 'already_sent' }]);
+    expect(j.mails).toHaveLength(1);
+  });
+
+  it('the Monday after the clocks fall back still sends the week before (CST 7:00 AM is 13:00Z)', async () => {
+    const j = job('2026-11-02T13:00:00Z');
+    expect(await runScorecard(j.deps)).toEqual([{ brand_id: BRAND, week_start: '2026-10-26', outcome: 'sent' }]);
+  });
+});
