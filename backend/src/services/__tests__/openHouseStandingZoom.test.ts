@@ -38,13 +38,16 @@ describe('getStandingZoom', () => {
 
   it('returns null (so the caller falls back to minting) when unset, invalid, or the read fails', async () => {
     const out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    // Only this module's own lines. stdout is shared by the whole jest worker, so a late log line from another test
+    // file (seen in CI: v1-enrollment-lookup) can land here and must not count as this module warning.
+    const mine = () => out.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"service":"open-house-session"'));
     try {
       expect(await getStandingZoom(async () => null)).toBeNull();
-      expect(out).not.toHaveBeenCalled();
+      expect(mine()).toHaveLength(0);
       expect(await getStandingZoom(async () => ({ meeting_id: 'x' }))).toBeNull();
-      expect(String(out.mock.calls[0][0])).toContain('"error_class":"ValidationError"');
+      expect(mine()[0]).toContain('"error_class":"ValidationError"');
       expect(await getStandingZoom(async () => { throw new Error('db down'); })).toBeNull();
-      expect(String(out.mock.calls[1][0])).toContain('"error_class":"UpstreamUnavailable"');
+      expect(mine()[1]).toContain('"error_class":"UpstreamUnavailable"');
     } finally {
       out.mockRestore();
     }
