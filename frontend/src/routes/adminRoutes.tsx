@@ -3,9 +3,6 @@ import { Route, Navigate, useLocation } from 'react-router-dom';
 import ProtectedRoute from '../components/ProtectedRoute';
 import AdminLayout from '../components/Layout/AdminLayout';
 const AdminChangePasswordPage = lazy(() => import('../pages/admin/AdminChangePasswordPage'));
-const CareerReviewPage = lazy(() => import('../pages/admin/CareerReviewPage'));
-const PlacementStudentsPage = lazy(() => import('../pages/admin/PlacementStudentsPage'));
-const CareerDeskPage = lazy(() => import('../pages/admin/careerDesk/CareerDeskPage'));
 const AdmissionsOpsLayout = lazy(() => import('../pages/admin/admissionsOps/AdmissionsOpsLayout'));
 const PlatformOperationsLayout = lazy(() => import('../pages/admin/system/operations/PlatformOperationsLayout'));
 const OperationsFleetTab = lazy(() => import('../pages/admin/system/operations/FleetTab'));
@@ -17,20 +14,9 @@ const AdminBusinessAccountsPage = lazy(() => import('../pages/admin/AdminBusines
 const AdminBusinessAccountDetailPage = lazy(() => import('../pages/admin/AdminBusinessAccountDetailPage'));
 
 const AdminSettingsPage = lazy(() => import('../pages/admin/AdminSettingsPage'));
-const AdminCapeSettingsPage = lazy(() => import('../pages/admin/AdminCapeSettingsPage'));
-const AdminFeedControlGovernancePage = lazy(() => import('../pages/admin/AdminFeedControlGovernancePage'));
-const AdminCertPrepPage = lazy(() => import('../pages/admin/certprep/AdminCertPrepPage'));
 const AdminEventLedgerPage = lazy(() => import('../pages/admin/AdminEventLedgerPage'));
 const AdminICPInsightsPage = lazy(() => import('../pages/admin/AdminICPInsightsPage'));
-const PeoplePage = lazy(() => import('../pages/admin/PeoplePage'));
-const PersonProfilePage = lazy(() => import('../pages/admin/PersonProfilePage'));
-const AdminAcceleratorPage = lazy(() => import('../pages/admin/AdminAcceleratorPage'));
-const AdminAcceleratorSessionTimelinePage = lazy(() => import('../pages/admin/AdminAcceleratorSessionTimelinePage'));
-const AdminStudentSuccessSnapshotPage = lazy(() => import('../pages/admin/studentSuccessSnapshot/AdminStudentSuccessSnapshotPage'));
-const AdminCommunityRolesPage = lazy(() => import('../pages/admin/AdminCommunityRolesPage'));
-const AdminStudentStoryPage = lazy(() => import('../pages/admin/AdminStudentStoryPage'));
 const AdminKnowledgeOpsPage = lazy(() => import('../pages/admin/AdminKnowledgeOpsPage'));
-const AdminOrchestrationPage = lazy(() => import('../pages/admin/AdminOrchestrationPage'));
 const OrchestrationHealthPage = lazy(() => import('../pages/admin/OrchestrationHealthPage'));
 const WorkforceOSPage = lazy(() => import('../pages/admin/workforce/WorkforceOSPage'));
 // AF2.1 - the landing a domain owner sees after bridging in from the portal.
@@ -59,20 +45,13 @@ const AdminTicketBoardPage = lazy(() => import('../pages/admin/AdminTicketBoardP
 const AgentDetailPage = lazy(() => import('../pages/admin/AgentDetailPage'));
 const GovernanceCommandCenter = lazy(() => import('../pages/admin/GovernanceCommandCenter'));
 const AdminGovernancePolicyPage = lazy(() => import('../pages/admin/AdminGovernancePolicyPage'));
-const AdminProjectOverview = lazy(() => import('../pages/admin/AdminProjectOverview'));
-const AdminCaseStudiesPage = lazy(() => import('../pages/admin/AdminCaseStudiesPage'));
-const AdminInternshipPage = lazy(() => import('../pages/admin/AdminInternshipPage'));
-const AdminGovContractCockpitPage = lazy(() => import('../pages/admin/AdminGovContractCockpitPage'));
 const AdminAgentDomainPage = lazy(() => import('../pages/admin/AdminAgentDomainPage'));
-const AdminInternArtifactPage = lazy(() => import('../pages/admin/AdminInternArtifactPage'));
-const AdminInternVideoPage = lazy(() => import('../pages/admin/AdminInternVideoPage'));
 const AdminFactoryCommandCenterPage = lazy(() => import('../pages/admin/AdminFactoryCommandCenterPage'));
 const AdminGovQualificationPage = lazy(() => import('../pages/admin/AdminGovQualificationPage'));
 // What we SELL (price list), as against what we CAN DO (Our Services, the line above). Its own page
 // because the two answer different questions and because AdminGovServicesPage is already near the
 // 500-line ceiling.
 const AdminOfferCatalogPage = lazy(() => import('../pages/admin/AdminOfferCatalogPage'));
-const AdminCaseStudyDetailPage = lazy(() => import('../pages/admin/AdminCaseStudyDetailPage'));
 const AdminGeneratorPage = lazy(() => import('../pages/admin/AdminGeneratorPage'));
 const AdminWorkLedgerHealthPage = lazy(() => import('../pages/admin/AdminWorkLedgerHealthPage'));
 const AdminAutomationPage = lazy(() => import('../pages/admin/AdminAutomationPage'));
@@ -82,6 +61,7 @@ import lifecycleRoutes from './lifecycleRoutes';
 import { revenueChildRoutes } from './revenueRoutes';
 import { homeHubRoutes } from './hubRoutes/home';
 import { growHubRoutes } from './hubRoutes/grow';
+import { studentsHubRoutes } from './hubRoutes/students';
 import { admissionsOpsChildRoutes } from '../pages/admin/admissionsOps/admissionsOpsRoutes';
 const AdminPortalEnterPage = lazy(() => import('../pages/admin/AdminPortalEnterPage'));
 // D4 (P4-01) Colaberry Live. Both render outside AdminLayout; see the routes below.
@@ -140,27 +120,12 @@ const adminRoutes = (
       <Route path="/admin/live/studio" element={<StudioIndexPage />} />
       <Route path="/admin/live/studio/:sessionId" element={<StudioWorkspacePage />} />
       <Route element={<AdminLayout />}>
-        {/* AN2.2: Home and the framed Grow hubs (Marketing, Communications, Gov Contracts) live in routes/hubRoutes/, each
-            wrapped in its hub frame. routes/__tests__/adminRouteTable.test.tsx pins every path to its page and guards. */}
+        {/* AN2.2 and AN2.3: Home, the framed Grow hubs (Marketing, Communications, Gov Contracts) and the Students
+            group (Students, Placement, Program, Interns) live in routes/hubRoutes/, each wrapped in its hub frame.
+            routes/__tests__/adminRouteTable.test.tsx pins every path to its page and guards. */}
         {homeHubRoutes()}
         {growHubRoutes()}
-        <Route path="/admin/people" element={<PeoplePage />} />
-        {/* `:ref` rather than `:email`: admin surfaces link with whatever identifier
-            their rows carry, and most carry a lead id and no address. The segment
-            accepts an email, `lead:123` or `enrollment:<uuid>`, all resolved
-            server-side. Existing /admin/people/<email> links are unchanged. */}
-        <Route path="/admin/people/:ref" element={<PersonProfilePage />} />
-        {/* Portfolio review. INSIDE ProtectedRoute and AdminLayout: it first shipped
-            beside /admin/login, outside the auth guard entirely, so the page was
-            publicly loadable (the API still 401d, so no data leaked, but the surface
-            was reachable). Found by Ali opening it and seeing no admin chrome — the
-            missing sidebar was the visible symptom of the missing guard. */}
-        <Route path="/admin/career-review" element={<CareerReviewPage />} />
-        <Route path="/admin/placement/students" element={<PlacementStudentsPage />} />
-        <Route path="/admin/placement/queue" element={<CareerDeskPage />} />
-        <Route path="/admin/placement/inboxes" element={<CareerDeskPage />} />
-        <Route path="/admin/placement/bookings" element={<CareerDeskPage />} />
-        <Route path="/admin/placement/fees" element={<CareerDeskPage />} />
+        {studentsHubRoutes()}
         {/* Platform Operations: layout plus child routes (like Comms Hub) so a refresh keeps the tab. Of seven
             designed tabs, Fleet and Failures (read-only) are built; the strip greys the rest rather than linking
             to empty screens. Section is 'system', derived from the NavLink in adminNav.ts. */}
@@ -185,18 +150,9 @@ const adminRoutes = (
         <Route path="/admin/business-accounts/:id" element={<AdminBusinessAccountDetailPage />} />
         <Route path="/admin/sequences" element={<Navigate to="/admin/campaigns" replace />} />
         <Route path="/admin/settings" element={<AdminSettingsPage />} />
-        <Route path="/admin/cape-settings" element={<AdminCapeSettingsPage />} />
-        <Route path="/admin/feed-control-governance" element={<AdminFeedControlGovernancePage />} />
-        <Route path="/admin/cert-prep" element={<AdminCertPrepPage />} />
         <Route path="/admin/insights" element={<AdminICPInsightsPage />} />
         <Route path="/admin/events" element={<AdminEventLedgerPage />} />
-        <Route path="/admin/accelerator" element={<AdminAcceleratorPage />} />
-        <Route path="/admin/accelerator/sessions/:sessionId/timeline" element={<AdminAcceleratorSessionTimelinePage />} />
-        <Route path="/admin/accelerator/enrollments/:id/success-snapshot" element={<AdminStudentSuccessSnapshotPage />} />
-        <Route path="/admin/community-roles" element={<AdminCommunityRolesPage />} />
-        <Route path="/admin/students" element={<AdminStudentStoryPage />} />
         <Route path="/admin/knowledge-ops" element={<AdminKnowledgeOpsPage />} />
-        <Route path="/admin/orchestration" element={<AdminOrchestrationPage />} />
         {/* Two read-only views, each on its own path so it can carry its own section (see OrchestrationHealthPage). */}
         <Route path="/admin/orchestration-health" element={<OrchestrationHealthPage />} />
         {/* Operations Center is merged into AI Organization (Mission Control is its home). */}
@@ -252,28 +208,12 @@ const adminRoutes = (
         <Route path="/admin/agents/:id" element={<AgentDetailPage />} />
         <Route path="/admin/governance" element={<GovernanceCommandCenter />} />
         <Route path="/admin/governance-policy" element={<AdminGovernancePolicyPage />} />
-        <Route path="/admin/projects" element={<AdminProjectOverview />} />
-        {/* Case Studies: the review desk for the publishable projection of a
-            Project. The LIST is declared before the ":id" detail route.
-            Under react-router v6 that ordering is a READABILITY convention, not
-            a correctness requirement: v6 ranks by specificity, so a literal
-            "/admin/case-studies/new" beats ":id" whichever order they appear in
-            (probe-verified against 6.28.1). An earlier version of this comment
-            claimed the literal would "resolve as an id" — that is v5 behaviour
-            and is wrong here. Kept in this order anyway so the file reads the
-            same way as the business-account pair above. */}
-        <Route path="/admin/case-studies" element={<AdminCaseStudiesPage />} />
-        <Route path="/admin/internship" element={<AdminInternshipPage />} />
-        <Route path="/admin/internship/gov-contract/:projectId" element={<AdminGovContractCockpitPage />} />
         <Route path="/admin/internship/agent/:domainKey" element={<AdminAgentDomainPage />} />
-        <Route path="/admin/internship/artifact/:id" element={<AdminInternArtifactPage />} />
-        <Route path="/admin/internship/video/:id" element={<AdminInternVideoPage />} />
         <Route path="/admin/factory" element={<AdminFactoryCommandCenterPage />} />
         <Route path="/admin/gov-qualification" element={<AdminGovQualificationPage />} />
         <Route path="/admin/offer-catalog" element={<AdminOfferCatalogPage />} />
         {/* Gov Dossier moved onto Our Services (16 Nov 2026); old links land on its section there. */}
         <Route path="/admin/gov-dossier" element={<Navigate to="/admin/gov-services#dossier" replace />} />
-        <Route path="/admin/case-studies/:id" element={<AdminCaseStudyDetailPage />} />
         <Route path="/admin/generator/:sourceSlug/:entrySlug" element={<AdminGeneratorPage />} />
         <Route path="/admin/work-ledger-health" element={<AdminWorkLedgerHealthPage />} />
         <Route path="/admin/automation" element={<AdminAutomationPage />} />

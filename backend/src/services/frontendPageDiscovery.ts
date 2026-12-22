@@ -106,6 +106,7 @@ export const ROUTE_FILE_PATHS: ReadonlyArray<string> = [
   // if a file in frontend/src/routes/hubRoutes/ is missing here, since the engine refresh reads only this list.
   'frontend/src/routes/hubRoutes/home.tsx',
   'frontend/src/routes/hubRoutes/grow.tsx',
+  'frontend/src/routes/hubRoutes/students.tsx',
   'frontend/src/routes/portalRoutes.tsx',
   'frontend/src/routes/referralRoutes.tsx',
 ];

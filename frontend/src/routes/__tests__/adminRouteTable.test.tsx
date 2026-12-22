@@ -113,10 +113,21 @@ describe('the admin route-and-guard table', () => {
  * The hubs wired into their frames so far (AN2.2: Home and the Grow hubs; AN2.3 and AN2.4 add theirs). Revenue and
  * Admissions & Ops are not here: they keep their own workspace shells.
  */
-const WIRED = new Set(['home', 'marketing', 'communications', 'gov']);
+const WIRED = new Set(['home', 'marketing', 'communications', 'gov', 'students', 'placement', 'program', 'interns']);
 /** Routes that only forward elsewhere render nothing to frame, so they stay outside every frame. */
 const isRedirect = (e: Entry) => /^(Navigate|RedirectKeepingQuery)\b|^lazy:pages\/admin\/AdminMayaLegacyRedirect\b/.test(e.element);
-const hubOf = (p: string) => hubForPath(p.replace(/ \(index\)$/, ''))?.hub.key ?? null;
+/**
+ * Pages outside AdminLayout (AI Training, Live Studio setup) open in a new tab with no admin chrome, by design, so no
+ * frame may wrap them either.
+ */
+const inAdminChrome = (e: Entry) => e.guards.includes('AdminLayout');
+const isFrameable = (e: Entry) => !isRedirect(e) && inAdminChrome(e);
+/**
+ * A real URL for a route path: each parameter filled with a sample id, because the registry's live-list patterns
+ * (a gov contract cockpit, an agent page) only match real ids, never the literal `:projectId`.
+ */
+const sampleUrl = (p: string) => p.replace(/ \(index\)$/, '').replace(/:[^/]+/g, 'x1');
+const hubOf = (p: string) => hubForPath(sampleUrl(p))?.hub.key ?? null;
 
 describe('which hub frame wraps each route', () => {
   const misframed = (hubs: Record<string, string | null>) => now.entries.filter((e) => hubs[e.path] && hubs[e.path] !== hubOf(e.path))
@@ -127,19 +138,19 @@ describe('which hub frame wraps each route', () => {
   });
 
   it('every page of a wired hub renders inside that hub\'s frame', () => {
-    const wired = now.entries.filter((e) => WIRED.has(hubOf(e.path) ?? '') && !isRedirect(e));
+    const wired = now.entries.filter((e) => WIRED.has(hubOf(e.path) ?? '') && isFrameable(e));
     expect(wired.length).toBeGreaterThan(50);
     expect(wired.filter((e) => now.hubs[e.path] !== hubOf(e.path)).map((e) => e.path)).toEqual([]);
   });
 
   it('on every framed page the frame lights a tab (path parameters filled with a sample value)', () => {
-    const unlit = now.entries.filter((e) => now.hubs[e.path]).map((e) => e.path.replace(/ \(index\)$/, '').replace(/:[^/]+/g, 'x'))
+    const unlit = now.entries.filter((e) => now.hubs[e.path]).map((e) => sampleUrl(e.path))
       .filter((p) => !tabForPath(HUBS.find((h) => h.key === hubOf(p)) as Hub, p));
     expect(unlit).toEqual([]);
   });
 
-  it('redirects and the hubs not wired yet stay outside every frame', () => {
-    const framed = now.entries.filter((e) => now.hubs[e.path] && (isRedirect(e) || !WIRED.has(now.hubs[e.path] as string)));
+  it('redirects, pages outside the admin chrome and the hubs not wired yet stay outside every frame', () => {
+    const framed = now.entries.filter((e) => now.hubs[e.path] && (!isFrameable(e) || !WIRED.has(now.hubs[e.path] as string)));
     expect(framed.map((e) => e.path)).toEqual([]);
   });
 

@@ -62,6 +62,7 @@ const ContentQueuePage = lazy(() => import('../../pages/admin/ContentQueuePage')
 const AdminGovOpportunitiesPage = lazy(() => import('../../pages/admin/AdminGovOpportunitiesPage'));
 const AdminGovServicesPage = lazy(() => import('../../pages/admin/AdminGovServicesPage'));
 const AdminGovSectionPage = lazy(() => import('../../pages/admin/AdminGovSectionPage')); // GV2.2
+const AdminGovContractCockpitPage = lazy(() => import('../../pages/admin/AdminGovContractCockpitPage'));
 
 function marketingRoutes(): React.ReactElement[] {
   return [
@@ -153,6 +154,9 @@ function govRoutes(): React.ReactElement[] {
     <Route key="/admin/gov-opportunities" path="/admin/gov-opportunities" element={<AdminGovOpportunitiesPage />} />,
     <Route key="/admin/gov-services" path="/admin/gov-services" element={<AdminGovServicesPage />} />,
     <Route key="/admin/my-gov-contracts" path="/admin/my-gov-contracts" element={<AdminGovSectionPage />} />,
+    /* AN2.3: one contract's cockpit. Its URL sits under /admin/internship/, but the registry's Contracts live list
+       claims it (the sidebar lights Gov Contracts on it), so it opens in the Gov Contracts frame. */
+    <Route key="/admin/internship/gov-contract/:projectId" path="/admin/internship/gov-contract/:projectId" element={<AdminGovContractCockpitPage />} />,
   ];
 }
 

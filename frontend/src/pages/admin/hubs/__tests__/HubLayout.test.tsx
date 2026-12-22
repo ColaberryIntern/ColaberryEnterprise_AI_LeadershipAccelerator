@@ -1,7 +1,7 @@
 import React, { Suspense } from 'react';
 import { act } from 'react-dom/test-utils';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import HubLayout from '../HubLayout';
 import { hubRoute } from '../../../../routes/hubRoute';
 import { PageHeader } from '../../../../components/admin/shell';
@@ -34,6 +34,7 @@ const FIX: Hub = { key: 'test', label: 'Test Hub', icon: 'apps-line', group: 'gr
 const Page = ({ name, title }: { name: string; title: string }) => (
   <div data-page={name}><PageHeader title={title} breadcrumb={[{ label: 'Admin', to: '/admin' }, { label: title }]} /></div>
 );
+const Search = () => <div data-testid="search">{useLocation().search}</div>;
 let mockThrow = false;
 const Thrower = () => { if (mockThrow) throw new Error('page exploded'); return <div data-page="boom" />; };
 
@@ -149,6 +150,16 @@ it('a single-tab viewer gets no bar, and a viewer with none still gets the page'
   mockHeld = [];
   await open('/admin/t-beta');
   expect(q('[data-page="beta"]')).not.toBeNull();
+});
+
+it('keeps the page\'s own query string (the Interns page\'s ?view= tabs) and still lights the tab', async () => {
+  await render('/admin/t-alpha?view=projects', (
+    <Route element={<HubLayout hubKey="test" hubs={[FIX]} />}>
+      <Route path="/admin/t-alpha" element={<Search />} />
+    </Route>
+  ));
+  expect(q('[data-testid="search"]')?.textContent).toBe('?view=projects');
+  expect(lit()).toEqual(['hub-tab-a']);
 });
 
 it('an unknown hub key shows the page with no frame instead of breaking it', async () => {
