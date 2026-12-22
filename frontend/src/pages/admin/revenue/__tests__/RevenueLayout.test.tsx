@@ -199,6 +199,16 @@ describe('the flow strip in the shell (RV2.2)', () => {
     expect(mockGet).toHaveBeenCalledWith('/api/admin/revenue-hub/summary', expect.objectContaining({ params: undefined }));
   });
 
+  it('moving between sections inside one shell keeps the numbers (no second request) and moves the highlight', async () => {
+    await open('/admin/leads');
+    await act(async () => { (q('[data-testid="rev-flow-openPipeline"]') as HTMLAnchorElement).click(); });
+    expect(q('[data-page="pipeline"]')).not.toBeNull();
+    expect(flowOn()).toEqual(['rev-flow-openPipeline']);
+    await act(async () => { (q('[data-testid="rev-flow-collected"]') as HTMLAnchorElement).click(); });
+    expect(flowOn()).toEqual(['rev-flow-collected']);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
   it('a leads-only viewer sees two boxes, Leads and Open pipeline', async () => {
     mockHeld = ['leads'];
     await open('/admin/leads');
