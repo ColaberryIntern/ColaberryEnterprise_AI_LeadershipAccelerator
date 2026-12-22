@@ -175,10 +175,10 @@ describe('alt text posts with the file', () => {
     await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
   });
 
-  it('a file on a post whose job is claimed by the worker right now is refused', async () => {
+  it.each(['pending', 'retrying', 'claimed', 'publishing'])('a file on a post mid-publish with a %s job still to send is refused', async (state) => {
     const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'partially_published', revision: 2 });
     const asset = await assetOn(item.id, 'b', ALT);
-    await models.PublishingJob.create({ content_item_id: item.id, provider: 'x', state: 'claimed', attempts: 1, content_revision: 2 });
+    await models.PublishingJob.create({ content_item_id: item.id, provider: 'x', state, attempts: 1, content_revision: 2 });
     await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
   });
 
