@@ -98,6 +98,7 @@ export const sequelizeSeedRepo: SeedRepo = {
       };
       await del('content_performance_snapshots', 'DELETE FROM content_performance_snapshots WHERE brand_id = :brandId'); // BE7.3, before the posts and videos it points at
       await del('brand_content_scorecards', 'DELETE FROM brand_content_scorecards WHERE brand_id = :brandId'); // BE7.3
+      await del('brand_content_grid_proposals', 'DELETE FROM brand_content_grid_proposals WHERE brand_id = :brandId'); // Release 5, W4
       await del('brand_content_post_tags', 'DELETE FROM brand_content_post_tags WHERE brand_id = :brandId'); // Release 5, W1
       await del('video_briefs', 'DELETE FROM video_briefs WHERE brand_id = :brandId'); // BE6.1, before the slots it points at
       await del('content_plan_slots', 'DELETE FROM content_plan_slots WHERE brand_id = :brandId');

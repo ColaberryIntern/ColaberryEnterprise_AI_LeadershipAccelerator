@@ -45,6 +45,8 @@ export interface PostScore {
   /** The snapshot row the comments, shares, reactions and rate came from, or null (no_file). */
   snapshot: string | null;
   post_kind: string | null; pillar: string | null; format: string | null; source: string | null;
+  /** The grid position it went out in (`thu.pm`), or null for a composer post. */
+  slot: string | null;
 }
 
 export interface Group { dimension: Dimension; value: string; posts: Count; median: number; verdict: Verdict }
@@ -101,7 +103,7 @@ function scorePosts(rows: EvalRows, from: number, cutoff: number, snapshotsBefor
     return {
       id: p.subject.id, published_at: p.published_at, score, booked: line.booked, signups: line.leads, clicks: line.clicks,
       comments, shares, reactions, rate: impressions && impressions > 0 ? ((reactions + comments + shares) * 1000) / impressions : null,
-      no_file: n === null, snapshot: n?.id ?? null, post_kind: p.post_kind ?? null, pillar: p.pillar, format: p.format, source: p.source ?? null,
+      no_file: n === null, snapshot: n?.id ?? null, post_kind: p.post_kind ?? null, pillar: p.pillar, format: p.format, source: p.source ?? null, slot: p.slot ?? null,
     };
   });
 }

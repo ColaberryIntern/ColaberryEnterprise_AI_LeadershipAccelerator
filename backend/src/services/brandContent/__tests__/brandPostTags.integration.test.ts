@@ -103,8 +103,8 @@ describeIfDb('Post tags (requires DATABASE_URL)', () => {
     await slot('2027-02-02', tagged, null, 'proof_offer', 'text');
     await tags.sequelizePostTagStore.upsert(brandId, tagged, { post_kind: 'road_notes', pillar: 'build' }, null);
     const got = new Map((await perf.sequelizePerformanceStore.published(brandId)).map((p) => [p.subject.id, p]));
-    expect(got.get(planned)).toMatchObject({ pillar: 'proof_offer', format: 'text', post_kind: null, source: 'class_recap' });
+    expect(got.get(planned)).toMatchObject({ pillar: 'proof_offer', format: 'text', post_kind: null, source: 'class_recap', slot: 'mon.am' }); // 2027-02-01 is a Monday
     expect(got.get(tagged)).toMatchObject({ pillar: 'build', format: 'text', post_kind: 'road_notes', source: null });
-    expect(got.get(composed)).toMatchObject({ pillar: null, format: null, post_kind: null, source: 'composer' });
+    expect(got.get(composed)).toMatchObject({ pillar: null, format: null, post_kind: null, source: 'composer', slot: null });
   });
 });

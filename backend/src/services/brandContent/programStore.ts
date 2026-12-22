@@ -32,8 +32,10 @@ export interface ProgramStore {
   /**
    * Applies the edit against the row as it stands under a row lock, so the recorded before-values are
    * the ones actually replaced even when two edits race. An edit that changes nothing writes nothing.
+   * Given `transaction` (Release 5, W4: approving a grid proposal), it runs inside the caller's transaction, so the
+   * change, its history row and the proposal's decision commit or roll back together.
    */
-  applyEdit(programId: string, edit: ProgramEdit, actorAdminId: string | null): Promise<{ program: ProgramView; changed: string[] }>;
+  applyEdit(programId: string, edit: ProgramEdit, actorAdminId: string | null, transaction?: import('sequelize').Transaction): Promise<{ program: ProgramView; changed: string[] }>;
   history(programId: string, limit: number): Promise<HistoryRow[]>;
 }
 
@@ -68,8 +70,9 @@ export const sequelizeProgramStore: ProgramStore = {
     const row = await BrandContentProgram.findOne({ where: { brand_id: brandId } });
     return row ? view(row, (await producersOf([brandIdOf(row)])).get(brandIdOf(row))) : null;
   },
-  async applyEdit(programId, edit, actorAdminId) {
-    return sequelize.transaction(async (transaction) => {
+  async applyEdit(programId, edit, actorAdminId, outer) {
+    const run = <T>(fn: (t: import('sequelize').Transaction) => Promise<T>): Promise<T> => (outer ? fn(outer) : sequelize.transaction(fn));
+    return run(async (transaction) => {
       const row = await BrandContentProgram.findByPk(programId, { transaction, lock: transaction.LOCK.UPDATE });
       if (!row) throw Object.assign(new Error('Program not found'), { name: 'NotFoundError' });
       const brandId = brandIdOf(row);

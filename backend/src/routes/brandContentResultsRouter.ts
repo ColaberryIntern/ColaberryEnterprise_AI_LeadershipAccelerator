@@ -6,6 +6,7 @@ import { WorkflowError } from '../services/content/contentWorkflowService';
 import { importLinkedIn, saveManual } from '../services/brandContent/performance';
 import { POST_KIND_KEYS, tagChoices } from '../services/brandContent/postKinds';
 import { saveTags } from '../services/brandContent/postTagStore';
+import { decideProposal, sequelizeProposalStore } from '../services/brandContent/gridProposalStore';
 import { NUMBER_KEYS } from '../services/brandContent/performanceStore';
 import { sequelizeProgramStore, type ProgramView } from '../services/brandContent/programStore';
 import { readResults, type Line, type Results } from '../services/brandContent/results';
@@ -20,6 +21,9 @@ import { logFailure, sendValidated } from './campusRoutes';
  *   POST <base>/import?brandId=   multipart file, picked?    -> { saved, created, updated, captured_on, period_days, unmatched, unreadable }
  *   POST <base>/manual?brandId=   { kind, id, numbers }      -> { created }
  *   PATCH <base>/posts/:id/tags?brandId=  { post_kind?, pillar?, format? }  -> { post_kind, pillar, format }   (Release 5, W1)
+ *   POST <base>/proposals/:id/approve?brandId=   -> { id, state: 'approved', changed }   (Release 5, W4)
+ *   POST <base>/proposals/:id/dismiss?brandId=   -> { id, state: 'dismissed', changed }
+ *     409 when the proposal was decided the other way, or (approve) the grid changed since it was drafted; nothing written.
  *
  * `picked` is JSON: LinkedIn's id for a row to the post Ali says it is. The page sends the same file again with it.
  * Mounted on admin (all three) and on the board for SYNAPSE (GET only: files and typing are on the phone page).
@@ -56,6 +60,7 @@ const ResultsOut = z.object({
   rows: z.array(RowOut), profile: LineOut, direct: LineOut, gone: LineOut, totals: LineOut,
   tag_choices: z.object({ post_kinds: ChoiceOut, pillars: ChoiceOut, formats: ChoiceOut }).strict(),
 }).strict();
+const DecisionOut = z.object({ id: z.string(), state: z.enum(['approved', 'dismissed']), changed: z.boolean() }).strict();
 const TagsOut = z.object({ post_kind: z.string().nullable(), pillar: z.string().nullable(), format: z.string().nullable() }).strict();
 const ImportOut = z.object({
   saved: n, created: n, updated: n, captured_on: z.string(), period_days: n,
@@ -84,6 +89,7 @@ export interface ResultsDeps {
   importFile?: typeof importLinkedIn;
   manual?: typeof saveManual;
   tags?: typeof saveTags;
+  decide?: (brandId: string, id: string, action: 'approve' | 'dismiss', actorId: string | null) => ReturnType<typeof decideProposal>;
 }
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: IMPORT_MAX_BYTES, files: 1, fields: 2, fieldSize: PICKED_MAX_BYTES } });
@@ -95,6 +101,7 @@ export function makeResultsRouter(base: string, guard: RequestHandler, access: Q
   const importFile = deps.importFile ?? importLinkedIn;
   const manual = deps.manual ?? saveManual;
   const tags = deps.tags ?? saveTags;
+  const decide = deps.decide ?? ((b: string, id: string, action: 'approve' | 'dismiss', actor: string | null) => decideProposal(b, id, action, actor, sequelizeProposalStore));
 
   type Ctx = { program: ProgramView; actor: Actor };
   async function front(req: Request, res: Response): Promise<Ctx | null> {
@@ -167,5 +174,17 @@ export function makeResultsRouter(base: string, guard: RequestHandler, access: Q
       sendValidated(res, TagsOut, await tags(ctx.program, id.data, body.data, ctx.actor.adminId ?? null), 'brand_results_tags');
     } catch (err) { refuse(res, err, 'tags'); }
   });
+
+  for (const action of ['approve', 'dismiss'] as const) {
+    router.post(`${base}/proposals/:id/${action}`, guard, async (req, res) => {
+      try {
+        const id = ItemId.safeParse(req.params.id);
+        if (!id.success) { res.status(400).json({ error: 'That is not a grid change id.', error_class: 'ValidationError' }); return; }
+        const ctx = await front(req, res);
+        if (!ctx) return;
+        sendValidated(res, DecisionOut, await decide(ctx.program.brand_id, id.data, action, ctx.actor.adminId ?? null), `brand_results_proposal_${action}`);
+      } catch (err) { refuse(res, err, 'proposal'); }
+    });
+  }
   return router;
 }

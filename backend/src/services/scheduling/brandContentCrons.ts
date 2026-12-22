@@ -37,6 +37,10 @@ import { whenBrandContentEnabled } from '../brandContent/flag';
  *
  * BrandScorecard, Monday 7:00 AM Central and every 15 minutes to 10:45 (BE7.3): last week's scorecard, one email per enabled
  * brand per week. Later ticks only retry a send that failed (services/brandContent/scorecardJob.ts).
+ *
+ * BrandWhatsWorking, Monday 6:00 AM Central and every 15 minutes to 10:45 (Release 5, W4): drafts the grid changes two weeks
+ * of results support, for Ali to approve. Only while BRAND_WHATS_WORKING_ENABLED is on; it never changes the grid itself.
+ * Idempotent: one row per change per week (services/brandContent/gridProposalsJob.ts).
  */
 export const BRAND_LINKEDIN_HEALTH_AGENT = 'BrandLinkedInHealth';
 export const BRAND_LINKEDIN_HEALTH_SCHEDULE = '5 8 * * *';
@@ -54,6 +58,8 @@ export const BRAND_TRANSCRIPTS_AGENT = 'BrandTranscripts';
 export const BRAND_TRANSCRIPTS_SCHEDULE = '*/10 * * * *';
 export const BRAND_SCORECARD_AGENT = 'BrandScorecard';
 export const BRAND_SCORECARD_SCHEDULE = '*/15 7-10 * * 1';
+export const BRAND_WHATS_WORKING_AGENT = 'BrandWhatsWorking';
+export const BRAND_WHATS_WORKING_SCHEDULE = '*/15 6-10 * * 1';
 
 export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env): boolean {
   return whenBrandContentEnabled('crons', () => {
@@ -132,6 +138,14 @@ export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env):
         await runScorecard(defaultScorecardDeps());
       }).catch((err) => {
         console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_scorecard_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
+      });
+    }, { timezone: 'America/Chicago' });
+    cron.schedule('*/15 6-10 * * 1', () => { // literal for the timer scan; pinned to BRAND_WHATS_WORKING_SCHEDULE by the test
+      instrumentCronJob('BrandWhatsWorking', async () => {
+        const { runGridProposals, defaultProposalJobDeps } = await import('../brandContent/gridProposalsJob');
+        await runGridProposals(defaultProposalJobDeps());
+      }).catch((err) => {
+        console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_whats_working_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
       });
     }, { timezone: 'America/Chicago' });
   }, env);

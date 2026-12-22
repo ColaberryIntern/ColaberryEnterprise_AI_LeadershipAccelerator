@@ -20,7 +20,7 @@ const RESULTS = buildResults(
 );
 const IMPORTED = { saved: 1, created: 1, updated: 0, captured_on: '2026-12-14', period_days: 7, unmatched: [], unreadable: [] };
 
-const deps = { programFor: async (b: string) => (b === BRAND ? PROGRAM : null), read: jest.fn(), importFile: jest.fn(), manual: jest.fn(), tags: jest.fn() };
+const deps = { programFor: async (b: string) => (b === BRAND ? PROGRAM : null), read: jest.fn(), importFile: jest.fn(), manual: jest.fn(), tags: jest.fn(), decide: jest.fn() };
 function call(method: 'get' | 'post' | 'patch', path = '', who: string | null = 'ali', surface: 'admin' | 'board' = 'admin', brandId = BRAND) {
   const a = express();
   a.use(express.json());
@@ -35,6 +35,7 @@ beforeEach(() => {
   deps.importFile.mockReset().mockResolvedValue(IMPORTED);
   deps.manual.mockReset().mockResolvedValue({ created: true });
   deps.tags.mockReset().mockResolvedValue({ post_kind: 'role_shift', pillar: null, format: null });
+  deps.decide.mockReset().mockImplementation(async (_b: string, id: string, action: string) => ({ id, state: action === 'approve' ? 'approved' : 'dismissed', changed: true }));
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => jest.restoreAllMocks());
@@ -141,6 +142,39 @@ describe('tags (Release 5, W1)', () => {
   it('the board cannot tag', async () => {
     expect((await tag({ post_kind: 'other' }, 'ali', POST, BRAND, 'board')).status).toBe(404);
     expect(deps.tags).not.toHaveBeenCalled();
+  });
+});
+
+describe('grid proposals (Release 5, W4)', () => {
+  const PROPOSAL = '9a000000-0000-4000-8000-0000000000b1';
+  const decide = (action: 'approve' | 'dismiss', who: string | null = 'ali', pid = PROPOSAL, brandId = BRAND, surface: 'admin' | 'board' = 'admin') =>
+    call('post', `/proposals/${pid}/${action}`, who, surface, brandId).send({});
+
+  it.each(['approve', 'dismiss'] as const)('%s: the approver decides, with the brand from the program and who decided', async (action) => {
+    const r = await decide(action);
+    expect([r.status, r.body]).toEqual([200, { id: PROPOSAL, state: action === 'approve' ? 'approved' : 'dismissed', changed: true }]);
+    expect(deps.decide).toHaveBeenCalledWith(BRAND, PROPOSAL, action, 'a1');
+  });
+
+  it.each(['approve', 'dismiss'] as const)('%s: 401, 403, 404 for an unknown brand, 400 for a bad id, before anything is decided', async (action) => {
+    expect((await decide(action, null)).status).toBe(401);
+    expect((await decide(action, 'someone')).status).toBe(403);
+    expect((await decide(action, 'ali', PROPOSAL, '00000000-0000-4000-8000-000000000000')).status).toBe(404);
+    expect((await decide(action, 'ali', 'nope')).status).toBe(400);
+    expect(deps.decide).not.toHaveBeenCalled();
+  });
+
+  it.each([[404, 'NotFound', 'That grid change is not one of this brand\'s.'], [409, 'Expired', 'The grid changed since this was proposed.']])(
+    'the store\'s %d keeps its words (another brand\'s proposal, a changed grid)', async (status, errorClass, error) => {
+      deps.decide.mockRejectedValue(new WorkflowError(error, status, errorClass));
+      const r = await decide('approve');
+      expect([r.status, r.body]).toEqual([status, { error, error_class: errorClass }]);
+    },
+  );
+
+  it('the board cannot decide yet (W6 adds it)', async () => {
+    expect((await decide('approve', 'ali', PROPOSAL, BRAND, 'board')).status).toBe(404);
+    expect(deps.decide).not.toHaveBeenCalled();
   });
 });
 
