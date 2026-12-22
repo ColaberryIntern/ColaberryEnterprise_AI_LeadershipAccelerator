@@ -18,7 +18,7 @@ const ROWS = [
   tx('2026-12-01T05:59:59Z', 7000), // still November in Central
   tx('2026-12-15T12:00:00Z', -200, { type: 'refund', status: 'succeeded', counted: false }),
 ];
-const src = (over: Partial<CashTodaySources> = {}): CashTodaySources => ({ payments: async () => ROWS, target: async () => 60_000, ...over });
+const src = (over: Partial<CashTodaySources> = {}): CashTodaySources => ({ payments: async () => ROWS, target: async () => 75_000, ...over });
 
 beforeEach(() => mockStore.clear());
 
@@ -26,8 +26,8 @@ describe('buildCashToday', () => {
   it('the Central month, net by the RV2.1 rule, the target and twelve weeks', async () => {
     const b = await buildCashToday({ now: NOW, sources: src() });
     expect(b.month).toMatchObject({ label: 'December', daysLeft: 10, collectedCents: 100_000, netCents: 80_000 });
-    expect(b.targetDollars).toBe(60_000);
-    expect(b.progress).toMatchObject({ state: 'short', gapCents: 5_920_000, perDayCents: 592_000 });
+    expect(b.targetDollars).toBe(75_000);
+    expect(b.progress).toMatchObject({ state: 'short', gapCents: 7_420_000, perDayCents: 742_000 });
     expect(b.weeks).toHaveLength(12);
     expect(b.targetUnavailable).toBe(false);
   });
@@ -58,10 +58,10 @@ describe('buildCashToday', () => {
 describe('targetStore', () => {
   it('empty until set; set, read back, set again the same, clear', async () => {
     expect(await readTarget()).toBeNull();
-    await saveTarget(60_000);
-    expect(mockStore.get(TARGET_SETTING_KEY)).toEqual({ dollars: 60_000 });
-    await saveTarget(60_000);
-    expect(await readTarget()).toBe(60_000);
+    await saveTarget(75_000);
+    expect(mockStore.get(TARGET_SETTING_KEY)).toEqual({ dollars: 75_000 });
+    await saveTarget(75_000);
+    expect(await readTarget()).toBe(75_000);
     await saveTarget(null);
     expect(mockStore.get(TARGET_SETTING_KEY)).toEqual({ dollars: null });
     expect(await readTarget()).toBeNull();
@@ -73,8 +73,8 @@ describe('targetStore', () => {
     expect(log).toHaveBeenCalledWith('revenue_hub_target_unreadable', expect.objectContaining({ error_class: 'ContractViolation' }));
   });
   it('TargetInput: whole dollars 0 to 100,000,000 or null; nothing else', () => {
-    for (const ok of [0, 1, 60_000, 100_000_000, null]) expect(TargetInput.safeParse({ dollars: ok }).success).toBe(true);
-    for (const bad of [-1, 0.5, 100_000_001, '60000', Infinity, NaN, true, undefined]) expect(TargetInput.safeParse({ dollars: bad }).success).toBe(false);
+    for (const ok of [0, 1, 75_000, 100_000_000, null]) expect(TargetInput.safeParse({ dollars: ok }).success).toBe(true);
+    for (const bad of [-1, 0.5, 100_000_001, '75000', Infinity, NaN, true, undefined]) expect(TargetInput.safeParse({ dollars: bad }).success).toBe(false);
     expect(TargetInput.safeParse({ dollars: 1, extra: 1 }).success).toBe(false);
     expect(TargetInput.safeParse({}).success).toBe(false);
   });

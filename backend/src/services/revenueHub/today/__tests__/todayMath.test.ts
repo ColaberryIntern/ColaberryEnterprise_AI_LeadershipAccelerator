@@ -101,12 +101,12 @@ describe('weeklyCash', () => {
 describe('targetProgress', () => {
   it('no target: unset', () => expect(targetProgress(500_000, null, 10)).toEqual({ state: 'unset' }));
   it('just under: short by one cent, per day rounds up', () => {
-    expect(targetProgress(5_999_999, 60_000, 10)).toEqual({ state: 'short', targetCents: 6_000_000, netCents: 5_999_999, gapCents: 1, perDayCents: 1 });
+    expect(targetProgress(7_499_999, 75_000, 10)).toEqual({ state: 'short', targetCents: 7_500_000, netCents: 7_499_999, gapCents: 1, perDayCents: 1 });
     expect(targetProgress(0, 1, 3)).toMatchObject({ gapCents: 100, perDayCents: 34 });
   });
   it('exactly at the target is met, and over it too', () => {
-    expect(targetProgress(6_000_000, 60_000, 10).state).toBe('met');
-    expect(targetProgress(6_000_001, 60_000, 10).state).toBe('met');
+    expect(targetProgress(7_500_000, 75_000, 10).state).toBe('met');
+    expect(targetProgress(7_500_001, 75_000, 10).state).toBe('met');
   });
   it('a zero target is met at once; negative net is still short', () => {
     expect(targetProgress(0, 0, 5).state).toBe('met');

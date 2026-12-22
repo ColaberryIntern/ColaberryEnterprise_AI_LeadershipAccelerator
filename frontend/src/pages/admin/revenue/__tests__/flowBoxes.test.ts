@@ -8,17 +8,17 @@ const sum = (fields: RevenueSummary['fields']): RevenueSummary => ({ brand: null
 
 describe('boxText: what each box says', () => {
   const full = sum({
-    visitors30d: m(18420), leadsTotal: m(1146), queuePending: m(312), pipelineOpen: m(827), pipelineWeighted: m(15840049, 'usd_cents'),
-    enterpriseInFlight: m(10), enterpriseSigned: m(2), cashCollected30d: m(4128000, 'usd_cents'), cashNet30d: m(4008600, 'usd_cents'),
+    visitors30d: m(23510), leadsTotal: m(1307), queuePending: m(312), pipelineOpen: m(913), pipelineWeighted: m(17330049, 'usd_cents'),
+    enterpriseInFlight: m(10), enterpriseSigned: m(2), cashCollected30d: m(5236000, 'usd_cents'), cashNet30d: m(5116400, 'usd_cents'),
     bookedAnnualized: m(9200000, 'usd_cents'),
   });
 
   it.each([
-    ['visitors', '18,420', 'last 30 days'],
-    ['leads', '1,146', '+312 to review'],
-    ['openPipeline', '827', '$158,400 weighted'],
+    ['visitors', '23,510', 'last 30 days'],
+    ['leads', '1,307', '+312 to review'],
+    ['openPipeline', '913', '$173,300 weighted'],
     ['enterprise', '10 in flight', '2 signed'],
-    ['collected', '$41,280', 'net $40,086, 30 days'],
+    ['collected', '$52,360', 'net $51,164, 30 days'],
     ['bookedPerYear', '$92,000', 'annualized'],
   ] as const)('%s: %s / %s', (key, value, sub) => {
     expect(boxText(key, full)).toEqual({ value, sub, hint: undefined });

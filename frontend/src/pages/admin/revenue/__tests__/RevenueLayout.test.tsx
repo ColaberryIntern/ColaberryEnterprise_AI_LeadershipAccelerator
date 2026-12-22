@@ -38,8 +38,8 @@ let mockAdminRole = 'admin';
 const m = (value: number, unit = 'count') => ({ value, unit, source: 's', pulledAt: '2026-12-22T15:00:00.000Z' });
 const mockFieldsFor = (held: string[]) => {
   const f: Record<string, unknown> = {};
-  if (held.includes('revenue')) Object.assign(f, { visitors30d: m(18420), enterpriseInFlight: m(10), enterpriseSigned: m(2), cashCollected30d: m(4128000, 'usd_cents'), cashNet30d: m(4008600, 'usd_cents'), bookedAnnualized: m(9200000, 'usd_cents') });
-  if (held.includes('revenue') || held.includes('leads')) Object.assign(f, { leadsTotal: m(1146), pipelineOpen: m(827), pipelineWeighted: m(15840000, 'usd_cents') });
+  if (held.includes('revenue')) Object.assign(f, { visitors30d: m(23510), enterpriseInFlight: m(10), enterpriseSigned: m(2), cashCollected30d: m(5236000, 'usd_cents'), cashNet30d: m(5116400, 'usd_cents'), bookedAnnualized: m(9200000, 'usd_cents') });
+  if (held.includes('revenue') || held.includes('leads')) Object.assign(f, { leadsTotal: m(1307), pipelineOpen: m(913), pipelineWeighted: m(17330000, 'usd_cents') });
   if (held.includes('lead_queue')) Object.assign(f, { queuePending: m(312) });
   return f;
 };
@@ -227,7 +227,7 @@ describe('the flow strip in the shell (RV2.2)', () => {
     mockHeld = ['leads'];
     await open('/admin/leads');
     expect(flow()).toEqual(['leads', 'openPipeline']);
-    expect(q('[data-testid="rev-flow-leads"]')!.textContent).toBe('Leads1,146all leads');
+    expect(q('[data-testid="rev-flow-leads"]')!.textContent).toBe('Leads1,307all leads');
   });
 
   it('a legacy sales login is never asked for (the endpoint would refuse it with a toast), and shows no strip', async () => {

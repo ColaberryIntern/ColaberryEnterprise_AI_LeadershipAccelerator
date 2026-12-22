@@ -12,9 +12,9 @@ const ALL = ['revenue', 'leads', 'lead_queue'];
 
 /** Every rule fires once with these inputs. */
 const FIRING: RuleInputs = {
-  proposalOwed: [{ id: 'e1', label: 'Northwind', optionsSentAt: new Date('2026-12-14T16:00:00Z'), proposalSentAt: null, signedAt: null, lostAt: null, dealCents: 7_200_000 }],
-  paymentFailed: [{ id: 'c1', label: 'Dana', amountCents: 19900, status: 'declined', collected: false, paymentDate: new Date('2026-12-16T15:00:00Z') }],
-  refundStuck: [{ id: 'r1', label: 'Hannah', amountCents: 19900, status: 'pending', createdAt: new Date('2026-12-17T10:00:00Z') }],
+  proposalOwed: [{ id: 'e1', label: 'Client A', optionsSentAt: new Date('2026-12-14T16:00:00Z'), proposalSentAt: null, signedAt: null, lostAt: null, dealCents: 8_350_000 }],
+  paymentFailed: [{ id: 'c1', label: 'Payer A', amountCents: 19900, status: 'declined', collected: false, paymentDate: new Date('2026-12-16T15:00:00Z') }],
+  refundStuck: [{ id: 'r1', label: 'Payer C', amountCents: 19900, status: 'pending', createdAt: new Date('2026-12-17T10:00:00Z') }],
   stallingDeals: [{ id: '5', label: 'Acme', stallRisk: 'high', projectedCents: 450_000 }],
   highIntentUntouched: [{ id: '7', label: 'Pat', temperature: 'hot', lastContactAt: null, createdAt: new Date('2026-12-01T00:00:00Z') }],
   waitingForReview: [{ id: 'q1', label: 'Globex', score: 88, expectedCents: null }],
@@ -38,7 +38,7 @@ describe('buildAttention: one queue, ordered', () => {
   it('today before this week, then money at stake (largest first, unknown last), then the spec order', async () => {
     const { items } = await run(ALL);
     expect(items.map((i) => [i.rule, i.when, i.moneyAtStake])).toEqual([
-      ['proposalOwed', 'today', 7_200_000],
+      ['proposalOwed', 'today', 8_350_000],
       ['stallingDeals', 'today', 450_000],
       ['paymentFailed', 'today', 19900],
       ['refundStuck', 'today', 19900],
@@ -71,7 +71,7 @@ describe('idempotency', () => {
   });
 
   it('input order does not change the output', async () => {
-    const two = [FIRING.paymentFailed[0], { ...FIRING.paymentFailed[0], id: 'c2', label: 'Owen' }];
+    const two = [FIRING.paymentFailed[0], { ...FIRING.paymentFailed[0], id: 'c2', label: 'Payer B' }];
     const a = await run(ALL, { paymentFailed: async () => two });
     const b = await run(ALL, { paymentFailed: async () => [...two].reverse() });
     expect(b).toEqual(a);

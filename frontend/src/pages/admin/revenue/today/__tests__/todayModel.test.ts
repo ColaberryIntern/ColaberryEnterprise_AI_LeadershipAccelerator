@@ -62,8 +62,8 @@ describe('lenses', () => {
 
 describe('moneyFlow and barHeight', () => {
   it('only the stages the viewer received, in flow order, with the 30-day leak and the kept share', () => {
-    const f = moneyFlow(summary({ visitors30d: m(18420), leadsTotal: m(1146), cashCollected30d: m(4_000_000, 'usd_cents'), cashNet30d: m(3_600_000, 'usd_cents'), queuePending: m(1) }), HREFS);
-    expect(f.stages.map((s) => [s.key, s.value])).toEqual([['visitors', '18,420'], ['leads', '1,146'], ['collected', '$40,000'], ['net', '$36,000']]);
+    const f = moneyFlow(summary({ visitors30d: m(23510), leadsTotal: m(1307), cashCollected30d: m(4_000_000, 'usd_cents'), cashNet30d: m(3_600_000, 'usd_cents'), queuePending: m(1) }), HREFS);
+    expect(f.stages.map((s) => [s.key, s.value])).toEqual([['visitors', '23,510'], ['leads', '1,307'], ['collected', '$40,000'], ['net', '$36,000']]);
     expect(f.kept).toBe('90% kept');
     expect(f.leak).toBe('$4,000 refunded in the last 30 days.');
     expect(f.feeder).toBe('1 prospect waits in the Lead Queue before becoming a lead.');
@@ -78,10 +78,10 @@ describe('moneyFlow and barHeight', () => {
     expect(moneyFlow(summary({ cashCollected30d: m(0, 'usd_cents'), cashNet30d: m(0, 'usd_cents') }), HREFS).kept).toBeNull();
   });
   it('bars: the largest is 170, unmeasured and tiny stages sit at the 34 floor', () => {
-    expect(barHeight(18420, 18420)).toBe(170);
-    expect(barHeight(null, 18420)).toBe(34);
-    expect(barHeight(1, 18420)).toBe(34);
-    expect(barHeight(136, 18420)).toBe(85);
+    expect(barHeight(23510, 23510)).toBe(170);
+    expect(barHeight(null, 23510)).toBe(34);
+    expect(barHeight(1, 23510)).toBe(34);
+    expect(barHeight(153, 23510)).toBe(85);
   });
 });
 
@@ -108,8 +108,8 @@ describe('kpiTiles', () => {
 
 describe('parseTarget (the server rule, checked before sending)', () => {
   it('accepts whole dollars and clears on empty', () => {
-    expect(parseTarget('60000')).toEqual({ ok: true, dollars: 60000 });
-    expect(parseTarget(' $60,000 ')).toEqual({ ok: true, dollars: 60000 });
+    expect(parseTarget('75000')).toEqual({ ok: true, dollars: 75000 });
+    expect(parseTarget(' $75,000 ')).toEqual({ ok: true, dollars: 75000 });
     expect(parseTarget('0')).toEqual({ ok: true, dollars: 0 });
     expect(parseTarget('100000000')).toEqual({ ok: true, dollars: 100_000_000 });
     expect(parseTarget('')).toEqual({ ok: true, dollars: null });

@@ -14,14 +14,14 @@ jest.mock('../../../../../utils/api', () => ({ __esModule: true, default: { get:
 
 const m = (value: number, unit: 'count' | 'usd_cents' = 'count') => ({ value, unit, source: 's', pulledAt: '2026-12-22T15:00:00.000Z' });
 const FIELDS = {
-  visitors30d: m(18420), leadsTotal: m(1146), queuePending: m(312), pipelineOpen: m(41), pipelineWeighted: m(9_450_000, 'usd_cents'),
-  enterpriseInFlight: m(6), enterpriseSigned: m(2), cashCollected30d: m(4_128_000, 'usd_cents'), cashNet30d: m(4_008_600, 'usd_cents'),
+  visitors30d: m(23510), leadsTotal: m(1307), queuePending: m(312), pipelineOpen: m(41), pipelineWeighted: m(9_450_000, 'usd_cents'),
+  enterpriseInFlight: m(6), enterpriseSigned: m(2), cashCollected30d: m(5_236_000, 'usd_cents'), cashNet30d: m(5_116_400, 'usd_cents'),
   mrr: m(606_800, 'usd_cents'), activeSubscribers: m(57), bookedAnnualized: m(9_200_000, 'usd_cents'),
 };
 const READY: SummaryState = { status: 'ready', data: { brand: null, window: { start: '', end: '', days: 30, timezone: 'America/Chicago' }, fields: FIELDS, unscoped: [] } };
 const item = (over: Partial<AttentionItem>): AttentionItem => ({ rule: 'stallingDeals', lens: 'pipeline', when: 'today', title: 'T', why: 'W', sources: ['S'], href: '/admin/opportunities?tab=at_risk', moneyAtStake: null, ...over });
 const ITEMS: AttentionItem[] = [
-  item({ rule: 'proposalOwed', lens: 'enterprise', title: 'Proposal owed: Northwind', moneyAtStake: 7_200_000, href: '/admin/enterprise-clients' }),
+  item({ rule: 'proposalOwed', lens: 'enterprise', title: 'Proposal owed: Client A', moneyAtStake: 8_350_000, href: '/admin/enterprise-clients' }),
   item({ rule: 'paymentFailed', lens: 'cash', title: '2 payments failed in the last 7 days', moneyAtStake: 39_800, href: '/admin/revenue/cash' }),
   item({ rule: 'renewalsDue', lens: 'cash', when: 'week', title: '3 renewals in the next 45 days', moneyAtStake: 597_000, href: '/admin/revenue/cash' }),
   item({ rule: 'leakyPage', lens: 'traffic', when: 'week', title: '1 page leaking visitors', href: '/admin/funnel' }),
@@ -30,7 +30,7 @@ const weeks = Array.from({ length: 12 }, (_, i) => ({ start: `2026-10-${String(5
 const cash = (over: Partial<CashToday> = {}): CashToday => ({
   timezone: 'America/Chicago', source: 'Revenue payments', weeks, mayEdit: true, targetUnavailable: false,
   month: { label: 'December', start: '2026-12-01T06:00:00.000Z', end: '2027-01-01T06:00:00.000Z', daysLeft: 10, collectedCents: 4_500_000, netCents: 4_400_000 },
-  targetDollars: 60_000, progress: { state: 'short', targetCents: 6_000_000, netCents: 4_400_000, gapCents: 1_600_000, perDayCents: 160_000 }, ...over,
+  targetDollars: 75_000, progress: { state: 'short', targetCents: 7_500_000, netCents: 4_400_000, gapCents: 3_100_000, perDayCents: 310_000 }, ...over,
 });
 
 let bodies: Record<string, () => Promise<unknown>>;
@@ -64,8 +64,8 @@ describe('every number on Today traces to the summary, the attention list or the
     const n = (v: number) => v.toLocaleString('en-US');
     const allowed = new Set<string>([
       ...Object.values(FIELDS).map((f) => (f.unit === 'usd_cents' ? usd(f.value) : n(f.value))),
-      '6 in flight', '$0', usd(39_800), usd(7_200_000), usd(597_000),
-      usd(4_400_000), usd(6_000_000), usd(160_000), // month net, target, per day (cash-today)
+      '6 in flight', '$0', usd(39_800), usd(8_350_000), usd(597_000),
+      usd(4_400_000), usd(7_500_000), usd(310_000), // month net, target, per day (cash-today)
       ...['4', '2', '1', '0'], // lens counts: the queue filtered by lens
     ]);
     const shown = [
@@ -74,7 +74,7 @@ describe('every number on Today traces to the summary, the attention list or the
     ].filter((s) => s !== '' && s !== 'Target met');
     expect(shown.length).toBeGreaterThan(15);
     for (const s of shown) expect([s, allowed.has(s.replace('/day', ''))]).toEqual([s, true]);
-    expect(t('rev-target-of')).toBe(`of ${usd(6_000_000)}`);
+    expect(t('rev-target-of')).toBe(`of ${usd(7_500_000)}`);
   });
 });
 
@@ -93,8 +93,8 @@ describe('target card', () => {
   });
   it('set and short: the per-day figure and the gap', async () => {
     await render();
-    expect(t('rev-target-state')).toBe('$1,600/day needed to close the $16,000 gap');
-    expect(q('.rev-target-bar')!.getAttribute('aria-label')).toBe('73% of target');
+    expect(t('rev-target-state')).toBe('$3,100/day needed to close the $31,000 gap');
+    expect(q('.rev-target-bar')!.getAttribute('aria-label')).toBe('59% of target');
   });
   it('met', async () => {
     bodies['cash-today'] = async () => cash({ progress: { state: 'met', targetCents: 100, netCents: 4_400_000 } });
@@ -162,7 +162,7 @@ describe('lenses and the queue', () => {
   });
   it('the briefing starts with the first today item and links to it', async () => {
     await render();
-    expect(t('rev-briefing-lead')).toMatch(/2 things need you today\. Start with this: Proposal owed: Northwind\./);
+    expect(t('rev-briefing-lead')).toMatch(/2 things need you today\. Start with this: Proposal owed: Client A\./);
     expect(q('[data-testid="rev-briefing-start"]')!.getAttribute('href')).toBe('/admin/enterprise-clients');
   });
 });

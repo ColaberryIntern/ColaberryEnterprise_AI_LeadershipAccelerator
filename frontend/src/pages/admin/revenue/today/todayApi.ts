@@ -72,7 +72,7 @@ export const useCashToday = (enabled: boolean) => useGet<CashToday>(CASH_TODAY_P
 export function parseTarget(text: string): { ok: true; dollars: number | null } | { ok: false; error: string } {
   const t = text.trim().replace(/[$,\s]/g, '');
   if (t === '') return { ok: true, dollars: null };
-  if (!/^\d+$/.test(t)) return { ok: false, error: 'Whole dollars only, for example 60000.' };
+  if (!/^\d+$/.test(t)) return { ok: false, error: 'Whole dollars only, for example 75000.' };
   const n = Number(t);
   if (n > TARGET_MAX_DOLLARS) return { ok: false, error: 'At most $100,000,000.' };
   return { ok: true, dollars: n };

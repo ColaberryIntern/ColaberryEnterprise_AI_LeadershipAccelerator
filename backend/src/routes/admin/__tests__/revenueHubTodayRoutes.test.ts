@@ -97,10 +97,10 @@ describe('GET cash-today: body', () => {
 
 describe('PUT target', () => {
   it('owner sets it, reads it back, sets the same again, clears it', async () => {
-    expect((await put(OWNER, { dollars: 60000 })).body).toEqual({ targetDollars: 60000 });
-    expect((await request(app).get(CASH).set(as(OWNER))).body).toMatchObject({ targetDollars: 60000, progress: { state: 'short' } });
-    expect((await put(OWNER, { dollars: 60000 })).status).toBe(200);
-    expect(mockStore.get(TARGET_SETTING_KEY)).toEqual({ dollars: 60000 });
+    expect((await put(OWNER, { dollars: 75000 })).body).toEqual({ targetDollars: 75000 });
+    expect((await request(app).get(CASH).set(as(OWNER))).body).toMatchObject({ targetDollars: 75000, progress: { state: 'short' } });
+    expect((await put(OWNER, { dollars: 75000 })).status).toBe(200);
+    expect(mockStore.get(TARGET_SETTING_KEY)).toEqual({ dollars: 75000 });
     expect((await put(ADMIN, { dollars: null })).body).toEqual({ targetDollars: null });
     // Never a bare null: system_settings.value is JSONB NOT NULL (targetStore.realModel.test.ts).
     expect(mockStore.get(TARGET_SETTING_KEY)).toEqual({ dollars: null });
@@ -111,7 +111,7 @@ describe('PUT target', () => {
     expect((await request(app).get(CASH).set(as(OWNER))).body.progress.state).toBe('met');
   });
   it('a negative, fractional, string, oversized or malformed target is 400 and changes nothing', async () => {
-    for (const body of [{ dollars: -1 }, { dollars: 1.5 }, { dollars: '60000' }, { dollars: 100_000_001 }, {}, { dollars: 1, extra: true }, [60000]]) {
+    for (const body of [{ dollars: -1 }, { dollars: 1.5 }, { dollars: '75000' }, { dollars: 100_000_001 }, {}, { dollars: 1, extra: true }, [75000]]) {
       expect((await put(OWNER, body)).status).toBe(400);
     }
     expect(mockStore.has(TARGET_SETTING_KEY)).toBe(false);

@@ -35,15 +35,15 @@ describe('the target against the real SystemSetting model', () => {
   });
 
   it('every value saveTarget writes passes the model, cleared included', async () => {
-    for (const v of [0, 60_000, 100_000_000, null]) {
+    for (const v of [0, 75_000, 100_000_000, null]) {
       // eslint-disable-next-line no-await-in-loop
       await expect(SystemSetting.build({ key: TARGET_SETTING_KEY, value: storedValue(v) } as never).validate()).resolves.toBeTruthy();
     }
   });
 
   it('create, then update to a new value, then clear, then set again: each write succeeds', async () => {
-    await saveTarget(60_000);
-    expect(row!.value).toEqual({ dollars: 60_000 });
+    await saveTarget(75_000);
+    expect(row!.value).toEqual({ dollars: 75_000 });
     await saveTarget(75_000);
     expect(row!.value).toEqual({ dollars: 75_000 });
     await saveTarget(null);

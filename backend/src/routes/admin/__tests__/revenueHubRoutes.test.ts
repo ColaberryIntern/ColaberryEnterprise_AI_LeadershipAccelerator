@@ -22,7 +22,7 @@ const mockAttnDown = new Set<string>();
 jest.mock('../../../services/revenueHub/attention/attentionSources', () => {
   const day = (s: string) => new Date(s);
   const inputs: Record<string, unknown[]> = {
-    proposalOwed: [{ id: 'e1', label: 'Northwind', optionsSentAt: day('2020-01-06T16:00:00Z'), proposalSentAt: null, signedAt: null, lostAt: null, dealCents: 100 }],
+    proposalOwed: [{ id: 'e1', label: 'Client A', optionsSentAt: day('2020-01-06T16:00:00Z'), proposalSentAt: null, signedAt: null, lostAt: null, dealCents: 100 }],
     paymentFailed: [], refundStuck: [],
     stallingDeals: [{ id: '5', label: 'Acme', stallRisk: 'high', projectedCents: 450000 }],
     highIntentUntouched: [{ id: '7', label: 'Pat', temperature: 'hot', lastContactAt: null, createdAt: day('2020-01-01T00:00:00Z') }],

@@ -14,8 +14,8 @@ describe('proposalOwed: options sent, no proposal, past the 2nd working day', ()
   it('under: sent Wed, two working days end Fri, so Thu is not owed', () => expect(R.proposalOwed([p('2026-12-16')], NOW, T)).toBeNull());
   it('at: sent Tue, the 2nd working day is today (Thu), not yet owed', () => expect(R.proposalOwed([p('2026-12-15')], NOW, T)).toBeNull());
   it('over: sent Mon, the 2nd working day was Wed, owed today', () => {
-    const i = R.proposalOwed([p('2026-12-14', { dealCents: 7_200_000 })], NOW, T)!;
-    expect(i).toMatchObject({ rule: 'proposalOwed', lens: 'enterprise', when: 'today', title: 'Client 2026-12-14 is waiting on a proposal', moneyAtStake: 7_200_000, href: '/admin/enterprise-clients/2026-12-14' });
+    const i = R.proposalOwed([p('2026-12-14', { dealCents: 8_350_000 })], NOW, T)!;
+    expect(i).toMatchObject({ rule: 'proposalOwed', lens: 'enterprise', when: 'today', title: 'Client 2026-12-14 is waiting on a proposal', moneyAtStake: 8_350_000, href: '/admin/enterprise-clients/2026-12-14' });
     expect(i.why).toBe('Options sent Dec 14; no proposal sent after 2 working days.');
   });
   it('a weekend does not count: sent Fri, the 2nd working day was Tue, owed', () => expect(R.proposalOwed([p('2026-12-11')], NOW, T)).not.toBeNull());
@@ -35,7 +35,7 @@ describe('proposalOwed: options sent, no proposal, past the 2nd working day', ()
 });
 
 describe('paymentFailed: an uncollected failed charge in the last 7 days', () => {
-  const c = (over: Partial<R.ChargeInput>): R.ChargeInput => ({ id: 'c', label: 'Dana', amountCents: 19900, status: 'declined', collected: false, paymentDate: ago(D), ...over });
+  const c = (over: Partial<R.ChargeInput>): R.ChargeInput => ({ id: 'c', label: 'Payer A', amountCents: 19900, status: 'declined', collected: false, paymentDate: ago(D), ...over });
   it('over: 1 ms inside the window fires', () => expect(R.paymentFailed([c({ paymentDate: ago(7 * D - 1) })], NOW, T)).not.toBeNull());
   it('at: exactly 7 days ago still counts', () => expect(R.paymentFailed([c({ paymentDate: ago(7 * D) })], NOW, T)).not.toBeNull());
   it('under: 1 ms older than 7 days does not', () => expect(R.paymentFailed([c({ paymentDate: ago(7 * D + 1) })], NOW, T)).toBeNull());
@@ -45,14 +45,14 @@ describe('paymentFailed: an uncollected failed charge in the last 7 days', () =>
     expect(R.paymentFailed([c({ status: null })], NOW, T)).toBeNull();
   });
   it('sums the money and names each payer once', () => {
-    const i = R.paymentFailed([c({ id: '1' }), c({ id: '2', status: 'failed' }), c({ id: '3', label: 'Owen', status: 'returned', amountCents: 49900 })], NOW, T)!;
+    const i = R.paymentFailed([c({ id: '1' }), c({ id: '2', status: 'failed' }), c({ id: '3', label: 'Payer B', status: 'returned', amountCents: 49900 })], NOW, T)!;
     expect(i).toMatchObject({ rule: 'paymentFailed', lens: 'cash', when: 'today', title: '3 payments failed in the last 7 days', moneyAtStake: 89700 });
-    expect(i.why.startsWith('Dana and Owen.')).toBe(true);
+    expect(i.why.startsWith('Payer A and Payer B.')).toBe(true);
   });
 });
 
 describe('refundStuck: still pending 15 minutes after it started', () => {
-  const r = (over: Partial<R.RefundInput>): R.RefundInput => ({ id: 'r', label: 'Hannah', amountCents: 19900, status: 'pending', createdAt: ago(20 * 60_000), ...over });
+  const r = (over: Partial<R.RefundInput>): R.RefundInput => ({ id: 'r', label: 'Payer C', amountCents: 19900, status: 'pending', createdAt: ago(20 * 60_000), ...over });
   it('under: 1 ms short of 15 minutes is still in flight', () => expect(R.refundStuck([r({ createdAt: ago(15 * 60_000 - 1) })], NOW, T)).toBeNull());
   it('at: exactly 15 minutes is stuck', () => expect(R.refundStuck([r({ createdAt: ago(15 * 60_000) })], NOW, T)).not.toBeNull());
   it('over, with its amount', () => expect(R.refundStuck([r({})], NOW, T)).toMatchObject({ rule: 'refundStuck', lens: 'refunds', title: '1 refund stuck in progress', moneyAtStake: 19900 }));
