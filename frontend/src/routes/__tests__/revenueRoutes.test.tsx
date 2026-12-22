@@ -25,6 +25,7 @@ jest.mock('../../pages/admin/AdminEnterpriseClientsPage', () => marker('AdminEnt
 jest.mock('../../pages/admin/AdminOpportunitiesPage', () => marker('AdminOpportunitiesPage'));
 jest.mock('../../pages/admin/AdminFunnelPage', () => marker('AdminFunnelPage'));
 jest.mock('../../pages/admin/LeadQueuePage', () => marker('LeadQueuePage'));
+jest.mock('../../pages/admin/revenue/today/TodayPage', () => marker('TodayPage'));
 // RV1.3: the real shell renders around the pages; it reads the viewer's sections from useAuth.
 jest.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ canSection: () => true }) }));
 
@@ -66,7 +67,7 @@ async function pageAt(url: string): Promise<string | null> {
 
 describe('revenueRoutes: the same route table adminRoutes.tsx declared before RV1.1', () => {
   const table: Array<[string, string]> = [
-    ['/admin/revenue', 'TodayPlaceholder'],
+    ['/admin/revenue', 'TodayPage'],
     ['/admin/revenue/cash', 'AdminRevenueDashboardPage'],
     ['/admin/revenue-room', 'AdminRevenueRoomPage'],
     ['/admin/revenue-room/memberships', 'AdminRevenueRoomDrilldownPage'],

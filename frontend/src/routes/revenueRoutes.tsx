@@ -22,9 +22,10 @@ const AdminEnterpriseClientsPage = lazy(() => import('../pages/admin/AdminEnterp
 const AdminOpportunitiesPage = lazy(() => import('../pages/admin/AdminOpportunitiesPage'));
 const AdminFunnelPage = lazy(() => import('../pages/admin/AdminFunnelPage'));
 const LeadQueuePage = lazy(() => import('../pages/admin/LeadQueuePage'));
-// RV1.3: the workspace shell and the placeholder for screens not built yet (Today until RV2.4, the two tools).
+// RV1.3: the workspace shell and the placeholder for screens not built yet (the two tools). RV2.4: Today.
 const RevenueLayout = lazy(() => import('../pages/admin/revenue/RevenueLayout'));
 const RevenuePlaceholder = lazy(() => import('../pages/admin/revenue/RevenuePlaceholder'));
+const TodayPage = lazy(() => import('../pages/admin/revenue/today/TodayPage'));
 
 /**
  * /admin/leads/:id -> the 360 profile for that lead.
@@ -41,7 +42,7 @@ export function LeadDetailRedirect(): React.ReactElement {
 export function revenueChildRoutes(): React.ReactElement[] {
   return [
     <Route key="revenue-shell" element={<RevenueLayout />}>
-      <Route path="/admin/revenue" element={<RevenuePlaceholder id="today" />} />
+      <Route path="/admin/revenue" element={<TodayPage />} />
       <Route path="/admin/revenue/cash" element={<AdminRevenueDashboardPage />} />
       <Route path="/admin/revenue-room" element={<AdminRevenueRoomPage />} />
       <Route path="/admin/revenue-room/:cardKey" element={<AdminRevenueRoomDrilldownPage />} />

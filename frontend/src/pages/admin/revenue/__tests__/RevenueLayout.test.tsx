@@ -43,6 +43,14 @@ const mockFieldsFor = (held: string[]) => {
   if (held.includes('lead_queue')) Object.assign(f, { queuePending: m(312) });
   return f;
 };
+// RV2.4: Today also reads the attention list and the cash summary; each path gets its own body.
+const mockBodyFor = (path: string) => {
+  if (path.endsWith('/attention')) return { items: [] };
+  if (path.endsWith('/cash-today')) {
+    return { timezone: 'America/Chicago', source: 's', month: { label: 'December', start: '2026-12-01T06:00:00.000Z', end: '2027-01-01T06:00:00.000Z', daysLeft: 10, collectedCents: 0, netCents: 0 }, targetDollars: null, targetUnavailable: false, progress: { state: 'unset' }, weeks: [], mayEdit: false };
+  }
+  return { brand: null, window: {}, fields: mockFieldsFor(mockHeld), unscoped: [] };
+};
 const mockGet = jest.fn();
 jest.mock('../../../../utils/api', () => ({ __esModule: true, default: { get: (...a: unknown[]) => mockGet(...a) } }));
 jest.mock('../../../../contexts/AuthContext', () => ({
@@ -55,7 +63,7 @@ jest.mock('../../../../contexts/AuthContext', () => ({
 let renders = 0;
 let host: HTMLDivElement;
 let root: Root;
-beforeEach(() => { mockFunnelThrows = false; mockHeld = ['revenue', 'leads', 'lead_queue']; mockAdminRole = 'admin'; mockGet.mockReset(); mockGet.mockImplementation(async () => ({ data: { brand: null, window: {}, fields: mockFieldsFor(mockHeld), unscoped: [] } })); host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); });
+beforeEach(() => { mockFunnelThrows = false; mockHeld = ['revenue', 'leads', 'lead_queue']; mockAdminRole = 'admin'; mockGet.mockReset(); mockGet.mockImplementation(async (path: string) => ({ data: mockBodyFor(path) })); host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 async function open(url: string): Promise<void> {
@@ -84,7 +92,7 @@ const crumbs = () => [...host.querySelectorAll('.revenue-hub > .admin-page-heade
 
 describe('RevenueLayout around every Revenue page (RV1.3)', () => {
   const cases: Array<[string, string, string]> = [
-    ['/admin/revenue', 'rev-placeholder-today', 'today'],
+    ['/admin/revenue', 'rev-today', 'today'],
     ['/admin/revenue/cash', 'dashboard', 'cash'],
     ['/admin/revenue-room', 'room', 'revenueRoom'],
     ['/admin/revenue-room/cash_collected', 'roomCard', 'revenueRoom'],
@@ -111,7 +119,7 @@ describe('RevenueLayout around every Revenue page (RV1.3)', () => {
   it('the bar holds seven work sections and two tools for a full holder', async () => {
     await open('/admin/revenue');
     expect(bar()).toEqual(['today', 'traffic', 'leads', 'pipeline', 'enterprise', 'cash', 'revenueRoom', 'agent', 'approvals']);
-    expect(q('[data-testid="rev-moved-list"]')!.querySelectorAll('li')).toHaveLength(9);
+    expect(q('[data-testid="rev-moved-list"]')!.querySelectorAll('code')).toHaveLength(9);
   });
 
   it('a leads-only identity sees only Leads and Pipeline in the bar', async () => {
@@ -191,6 +199,12 @@ describe('the flow strip in the shell (RV2.2)', () => {
     await open(url);
     expect(flow()).toEqual(['visitors', 'leads', 'openPipeline', 'enterprise', 'collected', 'bookedPerYear']);
     expect(flowOn()).toEqual(on ? [`rev-flow-${on}`] : []);
+  });
+
+  it('RV2.4: Today reads the shell\'s summary rather than asking again', async () => {
+    await open('/admin/revenue');
+    expect(mockGet.mock.calls.filter((c) => c[0] === '/api/admin/revenue-hub/summary')).toHaveLength(1);
+    expect(q('[data-testid="rev-money-flow"]')).not.toBeNull();
   });
 
   it('asks once per page load, with no brand by default', async () => {

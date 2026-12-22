@@ -59,7 +59,10 @@ export default function RevenueLayout(): React.ReactElement {
   const activeTabId = here ? (here.place === 'tab' ? here.id : here.tab ?? null) : null;
   const reachable = (s: RevenueScreen) => canSee(s, held) && routeAdmits(screenHref(s.id, held), canSection);
   // RV2.2: ask for the strip's numbers only for a login the endpoint admits (see revenueSummary.ts).
-  const summary = useRevenueSummary(meLoaded && SUMMARY_ADMIN_ROLES.includes(adminRole ?? '') && held.length > 0);
+  const apiEnabled = meLoaded && SUMMARY_ADMIN_ROLES.includes(adminRole ?? '') && held.length > 0;
+  const summary = useRevenueSummary(apiEnabled);
+  // RV2.4: Today reads the same summary through the outlet, so it is fetched once per page.
+  const outletContext = useMemo(() => ({ summary, held, apiEnabled }), [summary, held, apiEnabled]);
   const tabs = activeId ? tabsOf(activeId).filter((t) => isTabLive(t) && reachable(t)) : [];
 
   return (
@@ -103,7 +106,7 @@ export default function RevenueLayout(): React.ReactElement {
       )}
       <PageHeaderNestingContext.Provider value={NESTING}>
         <ErrorBoundary key={pathname}>
-          <Outlet />
+          <Outlet context={outletContext} />
         </ErrorBoundary>
       </PageHeaderNestingContext.Provider>
     </div>

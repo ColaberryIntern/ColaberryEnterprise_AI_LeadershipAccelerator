@@ -33,6 +33,14 @@ describe('the revenue-hub path is enforced by its route', () => {
     for (const r of routes) expect(r).toMatch(/,\s*requireAdmin,\s*requireAnyRevenueSection,\s*async/);
   });
 
+  it('RV2.4: every Today cash route runs requireAdmin, requireAnyRevenueSection, then the Revenue section check', () => {
+    const today = readFileSync(join(__dirname, '..', '..', 'routes', 'admin', 'revenueHubTodayRoutes.ts'), 'utf8');
+    const routes = today.match(/router\.(get|post|put|patch|delete)\([^\n]*/g) ?? [];
+    expect(routes).toHaveLength(2);
+    for (const r of routes) expect(r).toMatch(/,\s*requireAdmin,\s*requireAnyRevenueSection,\s*requireRevenueSection,\s*async/);
+    expect(pathToSection('/api/admin/revenue-hub/target')).toBeNull();
+  });
+
   it('reads sections from the token, never from the query', () => {
     expect(routeSource).toContain('adminAllowedSections(req.admin!)');
     expect(routeSource).not.toMatch(/req\.query\.sections/);

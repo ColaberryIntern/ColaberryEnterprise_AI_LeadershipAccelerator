@@ -33,8 +33,6 @@
 .rev-tab-bar .nav-link.active { color: var(--neutral-950); font-weight: 600; }
 
 .rev-muted { color: var(--neutral-600); font-size: 0.875rem; }
-.rev-moved-list { margin: 0; padding-left: 1.25rem; columns: 2 18rem; }
-.rev-moved-list li { margin-bottom: 0.25rem; break-inside: avoid; }
 
 /* RV2.2: the flow strip, first visit to cash (design #flow). One row; scrolls sideways on a phone. */
 .rev-flow {

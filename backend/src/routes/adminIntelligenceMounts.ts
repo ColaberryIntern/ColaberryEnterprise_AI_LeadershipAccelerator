@@ -6,6 +6,7 @@ import acceleratorRoutes from './admin/acceleratorRoutes';
 import flotationIntakeRoutes from './admin/flotationIntakeRoutes';
 import enterpriseClientsRoutes from './admin/enterpriseClientsRoutes';
 import revenueHubRoutes from './admin/revenueHubRoutes';
+import revenueHubTodayRoutes from './admin/revenueHubTodayRoutes';
 import enterpriseClientPortalRoutes from './admin/enterpriseClientPortalRoutes';
 import enterpriseClientPortalFileRoutes from './admin/enterpriseClientPortalFileRoutes';
 import enterpriseClientPortalMeetingRoutes from './admin/enterpriseClientPortalMeetingRoutes';
@@ -63,6 +64,7 @@ router.use(flotationIntakeRoutes);
 router.use(enterpriseClientsRoutes);
 // RV2.1: the Revenue workspace summary (requireAdmin, then requireAnyRevenueSection; AGNOSTIC in the gate).
 router.use(revenueHubRoutes);
+router.use(revenueHubTodayRoutes);
 // EP1.1: the staff side of the Enterprise Client Portal (per-client switch, then each screen's editor).
 router.use(enterpriseClientPortalRoutes);
 // EP1.5: the staff side of client Files and requests (same guards).
