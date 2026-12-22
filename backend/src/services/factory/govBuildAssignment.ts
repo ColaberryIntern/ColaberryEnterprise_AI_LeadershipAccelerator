@@ -110,7 +110,7 @@ function mayGrantBuilder(held: ReadonlyArray<{ delivery_role: string; status?: s
  * contract was dropped from the admin left nav by `adminGovContractNavEntries`, whose `hasActiveIntern` test
  * reads exactly these rows. Nothing anywhere said so.
  *
- * So the catch now does what the story-assignment create 40 lines below has always done: re-read, and only treat
+ * So the catch now does what the story-assignment create in assignBuildStory (below) has always done: re-read, and only treat
  * the failure as benign when the row it was trying to write is actually there. A genuine failure is logged with
  * an `error_class` and thrown, because a materialized project its own builder cannot open is worse than a loud
  * failure the operator can retry — and materialize IS retryable (it reuses the project on the solution_build
@@ -211,8 +211,9 @@ export async function assignBuildStory(input: AssignBuildStoryInput): Promise<As
   // a client, an observer or anyone with a revoked row (see ensureAssigneeCanBuild), so the gate still fails closed on them.
   await ensureAssigneeCanBuild(deliveryProjectId, assigneeIdentityId, assignedByIdentityId);
 
-  // THE RAIL: the assignee must be a builder on this project (story.execute). Fails closed on a non-member,
-  // a client, a reviewer-only member, or an unreadable membership table.
+  // THE RAIL: the assignee must be a builder on this project (story.execute). Fails closed on anyone the grant above
+  // refused (a client, an observer, a revoked or unknown role), and on an unreadable membership table. A reviewer-only
+  // member is not refused here: the grant above has already given them a builder row.
   const ctx = await buildDeliveryContext({ platformIdentityId: assigneeIdentityId, deliveryProjectId });
   if (!hasDeliveryPermission(ctx, 'story.execute')) {
     throw new AssignmentError('The assignee is not a builder on this project.', 'assignee_not_builder');
@@ -220,7 +221,7 @@ export async function assignBuildStory(input: AssignBuildStoryInput): Promise<As
 
   // The assigned builder authors the proposal too (Phase B): ensure they hold at least an EDIT proposal share on this
   // project, the per-member authoring grant surfaced as proposal.canEdit. This runs for a new AND a re-assigned
-  // builder (past ensureAssigneeCanBuild's existing-member early return), only after the story.execute gate confirms
+  // builder (including one ensureAssigneeCanBuild left unchanged because they already build), only after the story.execute gate confirms
   // a real builder. NEVER downgrades a higher grant; best-effort so a share failure can never block the assignment.
   await ensureProposalEditShare(deliveryProjectId, assigneeIdentityId);
 

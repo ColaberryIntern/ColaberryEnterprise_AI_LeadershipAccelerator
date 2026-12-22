@@ -1,6 +1,6 @@
 import { checkStaleDates, visibleText } from '../staleDateCheck';
 import {
-  AUTO_APPROVE_DEFAULTS, AutoApproveUpdateSchema, applyUpdate, loosens, normalizeSettings, trip,
+  AUTO_APPROVE_DEFAULTS, AutoApproveUpdateSchema, applyUpdate, loosens, normalizeSettings, stricterPacingOf, trip,
 } from '../autoApproveSettings';
 import { evaluateEligibility, qualityIsClean, type AutoApproveCandidate } from '../autoApproveEligibility';
 import { copySubject } from '../autoApproveCopy';
@@ -151,5 +151,43 @@ describe('eligibility: only a fresh, clean, current Explorer email qualifies', (
 describe('the reviewer copy says plainly that it was sent automatically', () => {
   it('names the recipient and keeps the subject', () => {
     expect(copySubject('sam@example.com', 'Your next step')).toBe('[Maya auto-sent to sam@example.com] Your next step');
+  });
+});
+
+
+describe('pacing dials: stricter than the agreed rules, never looser', () => {
+  it('defaults are exactly the agreed rules', () => {
+    expect(stricterPacingOf(AUTO_APPROVE_DEFAULTS)).toEqual({ minGapMinutes: 5, perPersonDays: 3, windowStartHour: 8, windowEndHour: 19 });
+  });
+
+  it('a stored value looser than the rules is clamped back to them', () => {
+    const s = normalizeSettings({ minGapMinutes: 1, perPersonDays: 1, windowStartHour: 5, windowEndHour: 23 });
+    expect(stricterPacingOf(s)).toEqual({ minGapMinutes: 5, perPersonDays: 3, windowStartHour: 8, windowEndHour: 19 });
+  });
+
+  it('an end at or before the start keeps a one-hour window after the start', () => {
+    const s = normalizeSettings({ windowStartHour: 15, windowEndHour: 10 });
+    expect([s.windowStartHour, s.windowEndHour]).toEqual([15, 16]);
+  });
+
+  it('the update schema refuses anything looser than the rules with a 400, not a clamp', () => {
+    for (const bad of [{ minGapMinutes: 4 }, { perPersonDays: 2 }, { windowStartHour: 7 }, { windowEndHour: 20 }]) {
+      expect(AutoApproveUpdateSchema.safeParse(bad).success).toBe(false);
+    }
+    expect(AutoApproveUpdateSchema.safeParse({ minGapMinutes: 30, perPersonDays: 7, windowStartHour: 9, windowEndHour: 17 }).success).toBe(true);
+  });
+
+  it('moving a dial back toward the agreed rule counts as loosening (Ali only)', () => {
+    const strict = normalizeSettings({ minGapMinutes: 30, perPersonDays: 7, windowStartHour: 9, windowEndHour: 17 });
+    expect(loosens(strict, { minGapMinutes: 10 })).toBe(true);
+    expect(loosens(strict, { perPersonDays: 5 })).toBe(true);
+    expect(loosens(strict, { windowStartHour: 8 })).toBe(true);
+    expect(loosens(strict, { windowEndHour: 18 })).toBe(true);
+    expect(loosens(strict, { minGapMinutes: 60, perPersonDays: 10, windowStartHour: 10, windowEndHour: 16 })).toBe(false);
+  });
+
+  it('applyUpdate stores them', () => {
+    const s = applyUpdate(AUTO_APPROVE_DEFAULTS, { minGapMinutes: 15 }, 'ali', new Date('2026-12-22T15:00:00Z'));
+    expect(s.minGapMinutes).toBe(15);
   });
 });

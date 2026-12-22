@@ -7,6 +7,7 @@ import { redactForLogs } from '../utils/piiRedaction';
 import { classifyError } from '../utils/errorClassifier';
 import { isVoicePathAllowed, voiceCallPathKey } from './voice/voiceCallPaths';
 import { loadVoiceConfig } from './voice/voiceConfig';
+import { isSynthflowRetired, logSynthflowRetiredSkip, SYNTHFLOW_RETIRED_REASON } from './voice/synthflowRetirement';
 
 // Lazy import (matches alertDeliveryService.ts's convention): avoids pulling
 // the full Sequelize/model graph into every synthflowService import.
@@ -360,6 +361,13 @@ export async function triggerVoiceCall(params: VoiceCallParams): Promise<Synthfl
   const governed = await governedCallResult({ pathKey, callType: params.callType, dialPhone: actualPhone, rollout: params.rollout, prompt: params.prompt, customVariables }, () => loadVoiceConfig());
   if (governed) return governed;
 
+  // Synthflow plan cancelled 2026-12-19: nothing below this line may reach Synthflow, through
+  // the legacy gateway or the raw fetch. Rollout paths already returned above (direct engines).
+  if (isSynthflowRetired()) {
+    logSynthflowRetiredSkip('trigger_voice_call', { path: pathKey || '(none)', call_type: params.callType });
+    return { success: true, data: { skipped: true, reason: SYNTHFLOW_RETIRED_REASON } };
+  }
+
   // VS1.6: behind VOICE_GATEWAY_LEGACY_ENABLED, the dial goes through the Voice Gateway (policy +
   // atomic reservation + the legacy Synthflow provider) and comes back in this function's exact
   // result shape. Every check above has already run unchanged. Off by default.
@@ -471,6 +479,11 @@ export function isTerminalCallStatus(status?: string | null): boolean {
  */
 export async function fetchSynthflowCall(callId: string): Promise<SynthflowCallRecord | null> {
   if (!callId || !env.synthflowApiKey) return null;
+  // Retired: same "cannot reconcile right now" answer as a missing key; the caller keeps the row.
+  if (isSynthflowRetired()) {
+    logSynthflowRetiredSkip('fetch_call');
+    return null;
+  }
   try {
     const response = await fetch(`https://api.synthflow.ai/v2/calls/${encodeURIComponent(callId)}`, {
       method: 'GET',

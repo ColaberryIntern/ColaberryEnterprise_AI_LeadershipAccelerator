@@ -143,6 +143,8 @@ export const TIMER_SCAN: TimerScan = {
   { file: "backend/src/services/scheduling/brandContentCrons.ts", line: 129, kind: "cron", schedule: "*/15 7-10 * * 1", reportsAs: "BrandScorecard" },
   { file: "backend/src/services/scheduling/chatConversationCrons.ts", line: 46, kind: "cron", schedule: null, reportsAs: "ChatCloseIdleConversations" },
   { file: "backend/src/services/scheduling/explorerNightlySequence.ts", line: 103, kind: "cron", schedule: "20 7 * * *", reportsAs: null },
+  { file: "backend/src/services/scheduling/fleetCoverageWatchCrons.ts", line: 29, kind: "cron", schedule: "40 5 * * *", reportsAs: "FleetCoverageSnapshot" },
+  { file: "backend/src/services/scheduling/fleetCoverageWatchCrons.ts", line: 36, kind: "cron", schedule: "20 7 * * 1", reportsAs: "FleetCoverageWeeklyEmail" },
   { file: "backend/src/services/scheduling/govProgressCrons.ts", line: 21, kind: "cron", schedule: "3,18,33,48 * * * *", reportsAs: "GovProgressPoster" },
   { file: "backend/src/services/scheduling/growthJourneyCrons.ts", line: 50, kind: "cron", schedule: "20 4 * * *", reportsAs: "GrowthJourneyShadowDecisions" },
   { file: "backend/src/services/scheduling/growthJourneyCrons.ts", line: 71, kind: "cron", schedule: "*/15 14-22 * * 1-5", reportsAs: "GrowthJourneyExecutor" },

@@ -21,6 +21,7 @@ import { MAYA_AUTO_APPROVE_ENTRIES } from './agentRegistry/mayaAutoApproveAgents
 import { WEEKLY_LIVE_BUZZ_WATCH_ENTRIES } from './agentRegistry/weeklyLiveBuzzWatchAgents';
 import { WEEKLY_LIVE_RECAP_NUDGE_ENTRIES } from './agentRegistry/weeklyLiveRecapNudgeAgents';
 import { MARKETPLACE_CONTENT_PURGE_ENTRIES } from './agentRegistry/marketplaceContentPurgeAgents';
+import { FLEET_COVERAGE_WATCH_ENTRIES } from './agentRegistry/fleetCoverageWatchAgents';
 import { DOMAIN_AGENT_ENTRIES } from './agentRegistry/domainAgents';
 import { mergePreservedTools, readToolsGranted } from './agentDomain/seedToolPreservation';
 
@@ -3113,6 +3114,7 @@ const AGENT_REGISTRY: AgentSeedEntry[] = [
   ...GOV_PROGRESS_ENTRIES,
   ...BRAND_CONTENT_ENTRIES,
   ...INTAKE_PROGRESS_ENTRIES,
+  ...FLEET_COVERAGE_WATCH_ENTRIES,
   ...MAYA_AUTO_APPROVE_ENTRIES,
   {
     agent_name: 'workforce_intelligence_engine',

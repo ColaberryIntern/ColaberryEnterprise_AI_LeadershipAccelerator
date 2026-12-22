@@ -6,10 +6,12 @@
 const roster = jest.fn();
 const builders = jest.fn();
 const identities = jest.fn();
-jest.mock('../../../models/GovQualification', () => ({ __esModule: true, default: { findAll: async () => [{
-  canonical_opportunity_id: 'gws:a', bidding_entity: 'colaberry', decision: 'approved_bid_pursuit', version: 1,
+const heads = jest.fn();
+const head = (decision: string) => ({
+  canonical_opportunity_id: 'gws:a', bidding_entity: 'colaberry', decision, version: 1,
   delivery_project_id: 'dp-1', requirements_json: { provenance: { title: 'Bid a' } },
-}] } }));
+});
+jest.mock('../../../models/GovQualification', () => ({ __esModule: true, default: { findAll: (...a: any[]) => heads(...a) } }));
 jest.mock('../../../models/GovAiVetting', () => ({ __esModule: true, default: { findAll: async () => [] } }));
 jest.mock('../../../models/ContractTrack', () => ({ __esModule: true, default: { findOne: async () => null } }));
 jest.mock('../../../models/StudentTask', () => ({ __esModule: true, default: { findAll: async () => [] } }));
@@ -30,6 +32,7 @@ describe('listGovPipeline puts staff builders on the card', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    heads.mockResolvedValue([head('approved_bid_pursuit')]);
     roster.mockResolvedValue([ROSTER_INTERN]);
     builders.mockResolvedValue([STAFF]);
     identities.mockResolvedValue([{ id: 'staff-1', display_name: 'Sam Staff' }]);
@@ -69,6 +72,21 @@ describe('listGovPipeline puts staff builders on the card', () => {
     identities.mockRejectedValue(new Error('db down'));
     expect((await listGovPipeline('t'))[0].staffBuilders[0].name).toBe('sam');
     expect(String(warn.mock.calls[0][0])).toContain('gov_pipeline_staff_names_failed');
+  });
+
+  // "Not bidding" revokes interns only, so a staff builder's row outlives the cancel. The card must still drop them,
+  // or a cancelled staff-built contract stays in the admin sidebar until its close date.
+  it('lists no staff builders on a passed-on (no_bid) pursuit, so it leaves the sidebar', async () => {
+    heads.mockResolvedValue([head('no_bid')]);
+    const [card] = await listGovPipeline('t');
+    expect(card.stage).toBe('passed');
+    expect(card.staffBuilders).toEqual([]);
+    expect(card.hasActiveIntern).toBe(false);
+  });
+
+  it('still lists staff builders on a pursuit that is being qualified, before approval', async () => {
+    heads.mockResolvedValue([head('needs_evidence')]);
+    expect((await listGovPipeline('t'))[0].staffBuilders).toEqual(staffOnCard);
   });
 
   it('keeps the card, with no owners, when the builder lookup fails, and logs it', async () => {
