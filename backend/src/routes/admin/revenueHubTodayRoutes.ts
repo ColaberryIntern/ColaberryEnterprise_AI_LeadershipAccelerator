@@ -103,7 +103,7 @@ router.put(TARGET_PATH, requireAdmin, requireAnyRevenueSection, requireRevenueSe
     res.json({ targetDollars: parsed.data.dollars });
   } catch (err: unknown) {
     logJson('error', 'revenue_hub_target_save_failed', { correlation_id: correlationId, outcome: 'failure', error_class: classifyError(err) });
-    res.status(500).json({ error: 'Could not save the target. Nothing changed.' });
+    res.status(500).json({ error: 'Could not confirm the target was saved. Reload to see the current value.' });
   }
 });
 

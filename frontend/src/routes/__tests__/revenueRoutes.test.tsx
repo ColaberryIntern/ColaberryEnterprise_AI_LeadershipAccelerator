@@ -61,7 +61,6 @@ async function pageAt(url: string): Promise<string | null> {
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   }
   if (host.querySelector('[data-testid="rev-not-found"]')) return 'rev-not-found';
-  if (host.querySelector('[data-testid="rev-placeholder-today"]')) return 'TodayPlaceholder';
   return host.querySelector('[data-page]')?.getAttribute('data-page') ?? null;
 }
 

@@ -132,13 +132,13 @@ describe('target card', () => {
     expect(mockGet.mock.calls.filter((c) => c[0].endsWith('/cash-today')).length).toBe(before + 1);
     expect(q('[data-testid="rev-target-form"]')).toBeNull();
   });
-  it('a refused save says nothing changed and keeps the form', async () => {
+  it('a refused save says to reload and keeps the form', async () => {
     mockPut.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 403 } }));
     await render();
     await click('[data-testid="rev-target-change"]');
     await act(async () => { q('[data-testid="rev-target-form"]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
     await flush();
-    expect(t('rev-target-error')).toMatch(/Nothing changed/);
+    expect(t('rev-target-error')).toMatch(/Reload to see the current value/);
   });
 });
 

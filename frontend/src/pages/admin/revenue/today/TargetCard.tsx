@@ -20,7 +20,7 @@ function Editor({ initial, onDone }: { initial: number | null; onDone: (saved: b
       await saveTarget(p.dollars);
       onDone(true);
     } catch {
-      setError('Could not save the target. Nothing changed.');
+      setError('Could not save the target. Reload to see the current value.');
       setBusy(false);
     }
   };

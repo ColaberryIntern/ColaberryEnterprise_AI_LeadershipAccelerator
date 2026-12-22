@@ -63,6 +63,7 @@ describe('targetStore', () => {
     await saveTarget(60_000);
     expect(await readTarget()).toBe(60_000);
     await saveTarget(null);
+    expect(mockStore.get(TARGET_SETTING_KEY)).toEqual({ dollars: null });
     expect(await readTarget()).toBeNull();
   });
   it('a stored value that no longer parses reads as not set, and is logged', async () => {

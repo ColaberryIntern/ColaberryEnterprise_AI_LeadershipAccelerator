@@ -102,7 +102,9 @@ describe('PUT target', () => {
     expect((await put(OWNER, { dollars: 60000 })).status).toBe(200);
     expect(mockStore.get(TARGET_SETTING_KEY)).toEqual({ dollars: 60000 });
     expect((await put(ADMIN, { dollars: null })).body).toEqual({ targetDollars: null });
-    expect(mockStore.get(TARGET_SETTING_KEY)).toBeNull();
+    // Never a bare null: system_settings.value is JSONB NOT NULL (targetStore.realModel.test.ts).
+    expect(mockStore.get(TARGET_SETTING_KEY)).toEqual({ dollars: null });
+    expect((await request(app).get(CASH).set(as(OWNER))).body).toMatchObject({ targetDollars: null, progress: { state: 'unset' } });
   });
   it('target met once net reaches it', async () => {
     await put(OWNER, { dollars: 100 });
@@ -133,6 +135,6 @@ describe('PUT target', () => {
     mockSettingsDown = true;
     const r = await put(OWNER, { dollars: 5 });
     expect(r.status).toBe(500);
-    expect(r.body.error).toMatch(/Nothing changed/);
+    expect(r.body.error).toMatch(/Reload to see the current value/);
   });
 });
