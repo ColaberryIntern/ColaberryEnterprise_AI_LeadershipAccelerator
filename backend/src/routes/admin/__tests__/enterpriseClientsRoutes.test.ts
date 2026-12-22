@@ -45,6 +45,9 @@ jest.mock('../../../services/enterpriseIntake/enterpriseIntakeActions', () => {
   };
 });
 
+const mockRerun = jest.fn();
+jest.mock('../../../services/enterpriseIntake/companyDossierStore', () => ({ rerunResearch: (...a: any[]) => mockRerun(...a) }));
+
 /* eslint-disable import/first */
 import routes from '../enterpriseClientsRoutes';
 import { env } from '../../../config/env';
@@ -87,6 +90,7 @@ describe('every route is admin-only', () => {
     ['post', `${BASE}/${ID}/lost`],
     ['post', `${BASE}/${ID}/view-as`],
     ['put', `${BASE}/${ID}/engagement`],
+    ['post', `${BASE}/${ID}/research/rerun`],
   ];
 
   it('the router has exactly these routes, each behind requireAdmin', () => {
@@ -100,6 +104,28 @@ describe('every route is admin-only', () => {
   it.each(routesList)('%s %s refuses no token', async (method, path) => {
     const res = await (request(app()) as any)[method](path).send({});
     expect(res.status).toBe(401);
+  });
+});
+
+describe('research again (2026-12-22)', () => {
+  it('queues the research for an admin and says so', async () => {
+    mockRerun.mockResolvedValue('queued');
+    const res = await request(app()).post(`${BASE}/${ID}/research/rerun`).set('Authorization', admin()).send({});
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ok: true, result: 'queued' });
+    expect(mockRerun).toHaveBeenCalledWith(ID);
+  });
+
+  it('refuses a client whose interview is not finished, and an unknown client', async () => {
+    mockRerun.mockResolvedValueOnce('not_interviewed');
+    const early = await request(app()).post(`${BASE}/${ID}/research/rerun`).set('Authorization', admin()).send({});
+    expect(early.status).toBe(409);
+    expect(early.body.error).toMatch(/interview is not finished/);
+    mockRerun.mockResolvedValueOnce('missing');
+    expect((await request(app()).post(`${BASE}/${ID}/research/rerun`).set('Authorization', admin()).send({})).status).toBe(404);
+    // A malformed id never reaches the service.
+    expect((await request(app()).post(`${BASE}/not-a-uuid/research/rerun`).set('Authorization', admin()).send({})).status).toBe(404);
+    expect(mockRerun).toHaveBeenCalledTimes(2);
   });
 });
 
