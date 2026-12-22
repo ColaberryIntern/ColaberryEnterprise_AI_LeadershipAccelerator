@@ -4,7 +4,8 @@ import { logFailure, sendValidated } from '../campusRoutes';
 import { fail, requireApprover } from './boardRouteKit';
 import { GrantReadyRefused, completeGrantReady, listGrantReady, type GrantReadyDeps } from '../../services/board/grantReady';
 import { CapabilityConfirmationRefusedError } from '../../services/agentDomain/capabilityConfirmationService';
-import { ToolGrantRefusedError } from '../../services/agentDomain/agentToolGrantService';
+// The error class via assignExistingToolService's re-export: only grant CALLERS import the grant service itself (AF3.5 guard).
+import { ToolGrantRefusedError } from '../../services/agentDomain/assignExistingToolService';
 
 /**
  * Grant-ready tool requests on the approver's board (CC-20261222-tmag). See services/board/grantReady.ts for the why.

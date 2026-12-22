@@ -181,9 +181,14 @@ describe('AF3.5 — exactly one service writes tools_granted', () => {
     // the column itself, which is what the ticket asked for in those words: "Use AF3.5's grant
     // path; if it does not exist yet, this ticket is blocked on it rather than a reason to write
     // a second one." So the number of writers is still one, and the number of callers is two.
+    //
+    // GR1 took the third line, 22 Dec 2026 (CC-20261222-tmag). `grantReadyStore.ts` lets a Super
+    // Admin finish an approved-to-build tool request from the board once its tool is in the build,
+    // and it does that by CALLING `grantToolToAgent`, never by writing the column. Writers: still one.
     const ALLOWED = [
       'controllers/agentToolGrantController.ts',
       'services/agentDomain/assignExistingToolService.ts',
+      'services/board/grantReadyStore.ts',
     ];
     const importers = tsFilesUnder(BACKEND_SRC)
       .filter((f) => /from\s+'[^']*agentToolGrantService'/.test(fs.readFileSync(f, 'utf8')))
