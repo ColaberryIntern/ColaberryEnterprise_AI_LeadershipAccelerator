@@ -92,6 +92,8 @@ export interface ContentUnderReview {
   aiGenerated: boolean;
   /** Does the content present an offer or CTA? */
   hasOffer: boolean;
+  /** The approver allowed exactly the links now in the body (BE7.1). Waives linkPolicy only, never a claim or a domain rule. */
+  linkOverride?: boolean;
   /** Content kinds, for approver routing: e.g. ["paid", "pricing"]. */
   kinds: readonly string[];
   /** AI provenance, required when aiGenerated. */
@@ -243,7 +245,7 @@ export function checkContent(content: ContentUnderReview, rules: BrandGovernance
   }
 
   // ── Link policy (optional, BE1.2) ─────────────────────────────────────────────────────────
-  if (rules.linkPolicy?.bodyLinks === 'offer_only' && !content.hasOffer && content.links.length > 0) {
+  if (rules.linkPolicy?.bodyLinks === 'offer_only' && !content.hasOffer && !content.linkOverride && content.links.length > 0) {
     violations.push({ kind: 'link_policy', ruleId: 'link-offer-posts-only', severity: 'block', message: 'Only offer posts may carry a link in the body. Remove the link; the profile carries the tracked link.' });
   }
 

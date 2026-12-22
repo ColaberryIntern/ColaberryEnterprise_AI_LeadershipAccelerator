@@ -4,6 +4,7 @@ import SeoV2 from '../../components/publicV2/SeoV2';
 import Icon from '../../components/publicV2/Icon';
 import { getUTMParams } from '../../services/utmService';
 import { identifyVisitor, trackEvent } from '../../utils/tracker';
+import { fromBrandPage, HEARD_FROM_CHOICES } from '../../services/brandPage';
 import { createIntake } from '../../services/enterpriseIntakeApi';
 import { PHONE_CONSENT_TEXT } from '../../config/consentText';
 import DemoPilotIntake from './DemoPilotIntake';
@@ -43,6 +44,24 @@ import {
  */
 
 const FORM_TYPE = 'demo_pilot_request';
+
+/** BE7.2: "What brought you here?", asked only of visitors who came from the brand page. Its own component so
+ * DemoPilotV2 (already over the 100-line ceiling, a disclosed deviation) grows by one line, not fourteen. */
+function HeardFromField({ value, onChange }: { value: string; onChange: (e: React.ChangeEvent<HTMLSelectElement>) => void }): React.ReactElement | null {
+  const [ask] = useState(() => fromBrandPage());
+  if (!ask) return null;
+  return (
+    <div className="cbv2-field5">
+      <label htmlFor="dp-heard">What brought you here? <small>optional</small></label>
+      <select id="dp-heard" name="heardFrom" value={value} onChange={onChange}>
+        <option value="">Choose one</option>
+        {HEARD_FROM_CHOICES.map((c) => (
+          <option key={c.value} value={c.value}>{c.label}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
 
 export function DemoPilotV2(): React.ReactElement {
   const [params, setParams] = useSearchParams();
@@ -341,6 +360,7 @@ export function DemoPilotV2(): React.ReactElement {
                 <label htmlFor="dp-phone-consent">{PHONE_CONSENT_TEXT}</label>
               </div>
 
+              <HeardFromField value={form.heardFrom} onChange={change} />
               <div className="cbv2-consent5">
                 <input
                   type="checkbox"

@@ -7,8 +7,9 @@ import * as brandModule from '../../../../../services/adminBrandApi';
 
 /** BE2.2: the Brand engine page. Each action calls the BE2.1 route and shows the slot the server answers with. */
 
-jest.mock('../../../../../services/brandEngineApi', () => ({ getWeek: jest.fn(), approve: jest.fn(), edit: jest.fn(), reschedule: jest.fn(), skip: jest.fn() }));
+jest.mock('../../../../../services/brandEngineApi', () => ({ getWeek: jest.fn(), approve: jest.fn(), edit: jest.fn(), reschedule: jest.fn(), skip: jest.fn(), profileLink: jest.fn() }));
 jest.mock('../../../../../services/adminBrandApi', () => ({ listBrands: jest.fn() }));
+jest.mock('../ResultsPanel', () => ({ __esModule: true, default: ({ brandId }: { brandId: string }) => <div data-testid="results-for">{brandId}</div> }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const q = queueModule as jest.Mocked<typeof queueModule>;
@@ -59,6 +60,19 @@ describe('BE2.2 Brand engine page', () => {
     expect($('[data-testid="queue-post-b"]')?.textContent).toContain('Fri 12:15 PM CT');
   });
 
+  it('BE7.3: the Monday email\'s link opens Results; an unknown tab opens Today', async () => {
+    q.getWeek.mockResolvedValue(week([S('a')]));
+    await mount(`/admin/marketing/brand-engine?brand=${BRAND}&tab=results`);
+    expect($('[data-testid="results-for"]')?.textContent).toBe(BRAND);
+    expect($('[data-tab="results"]')?.getAttribute('aria-selected')).toBe('true');
+    act(() => root.unmount());
+    root = createRoot(host);
+    await mount(`/admin/marketing/brand-engine?brand=${BRAND}&tab=nope`);
+    expect($('[data-testid="today-panel"]')).not.toBeNull();
+    await click($('[data-tab="results"]'));
+    expect($('[data-testid="results-for"]')).not.toBeNull();
+  });
+
   it('Approve sends the revision on screen and shows the state the server answers with', async () => {
     q.getWeek.mockResolvedValue(week([S('a')]));
     q.approve.mockResolvedValue({ slot: { ...S('a', { state: 'scheduled' }), item: { ...S('a').item!, status: 'scheduled', media: undefined } }, already: false });
@@ -67,6 +81,43 @@ describe('BE2.2 Brand engine page', () => {
     expect(q.approve).toHaveBeenCalledWith(BRAND, 'a', 2);
     expect($('[data-testid="queue-post-a"] [data-testid="post-status"]')?.textContent).toBe('Approved and queued');
     expect($('[data-testid="queue-post-a"] img')).not.toBeNull(); // the media shown before stays
+  });
+
+  it('BE7.1: a post refused for its link offers "Approve with the link", and only then sends the override', async () => {
+    q.getWeek.mockResolvedValue(week([S('a'), S('b')]));
+    q.approve.mockRejectedValueOnce(err(409, { error: 'Only offer posts carry a link. Remove https://x.example/y, or approve the post with the link.', error_class: 'LinkPlacement' }))
+      .mockResolvedValueOnce({ slot: S('a', { state: 'scheduled' }), already: false });
+    await mount();
+    expect($('[data-action="approve-with-link"]')).toBeNull();
+    await click($('[data-testid="queue-post-a"] [data-action="approve"]'));
+    expect($('[data-testid="queue-post-a"] [data-testid="post-error"]')?.textContent).toContain('Only offer posts carry a link');
+    expect($('[data-testid="queue-post-b"] [data-action="approve-with-link"]')).toBeNull();
+    await click($('[data-testid="queue-post-a"] [data-action="approve-with-link"]'));
+    expect(q.approve).toHaveBeenLastCalledWith(BRAND, 'a', 2, true);
+    expect($('[data-testid="queue-post-a"] [data-testid="post-status"]')?.textContent).toBe('Approved and queued');
+    expect($('[data-action="approve-with-link"]')).toBeNull();
+  });
+
+  it('BE7.1: any other refusal does not offer the override', async () => {
+    q.getWeek.mockResolvedValue(week([S('a')]));
+    q.approve.mockRejectedValueOnce(err(409, { error: 'Validation failed', error_class: 'ValidationFailed' }));
+    await mount();
+    await click($('[data-testid="queue-post-a"] [data-action="approve"]'));
+    expect($('[data-action="approve-with-link"]')).toBeNull();
+  });
+
+  it('BE7.1: This week shows the profile link on request, and says so when it cannot', async () => {
+    q.getWeek.mockResolvedValue(week([S('a')]));
+    q.profileLink.mockRejectedValueOnce(err(409, { error: 'No tracked link could be made', error_class: 'TrackedLinkError' }))
+      .mockResolvedValueOnce({ url: 'https://enterprise.colaberry.ai/r/PRFL2345', destination: 'https://enterprise.colaberry.ai/split-the-work', clicks: 1 });
+    await mount();
+    await click($('[data-tab="week"]'));
+    expect(q.profileLink).not.toHaveBeenCalled();
+    await click($('[data-action="profile-link"]'));
+    expect($('[data-testid="profile-link"] [role="alert"]')?.textContent).toContain('No tracked link could be made');
+    await click($('[data-action="profile-link"]'));
+    expect($('[data-testid="profile-link-url"]')?.textContent).toBe('https://enterprise.colaberry.ai/r/PRFL2345');
+    expect($('[data-testid="profile-link"]')?.textContent).toContain('1 click');
   });
 
   it('approve, then edit: the post says it needs approval again', async () => {

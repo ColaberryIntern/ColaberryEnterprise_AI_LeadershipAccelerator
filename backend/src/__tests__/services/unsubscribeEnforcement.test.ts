@@ -159,6 +159,14 @@ describe('unsubscribeEnforcementService', () => {
       );
     });
 
+    test('writes the attributed campaign on the audit record, and NULL when none is given', async () => {
+      await processOptOut(42, 'email', 'link', 'unsub_link', 'camp-1');
+      expect(mockUnsubscribeEventCreate.mock.calls[0][0].campaign_id).toBe('camp-1');
+      mockUnsubscribeEventCreate.mockClear();
+      await processOptOut(42, 'sms', 'STOP', 'stop_keyword');
+      expect(mockUnsubscribeEventCreate.mock.calls[0][0].campaign_id).toBeNull();
+    });
+
     test('should log activity', async () => {
       await processOptOut(42, 'sms', 'STOP', 'stop_keyword');
       expect(mockLogActivity).toHaveBeenCalledWith(

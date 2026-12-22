@@ -166,11 +166,13 @@ export async function materializeGovBuildProject(input: MaterializeGovProjectInp
   }
 
   // Cockpit access: the admin's assignment of this project to the intern IS their authorization to build it, so
-  // grant the intern the least-privilege builder role on the DELIVERY project when they have none yet. Without it
+  // grant the intern the least-privilege builder role on the DELIVERY project when they cannot build it yet. Without it
   // the intern (and an admin viewing-as them) hits the membership-gated cockpit as a 404: materialize creates the
   // monitored project but never a delivery membership. Idempotent and non-destructive, mirroring the per-story
-  // ensureAssigneeCanBuild, so re-running materialize backfills an already-assigned intern, and an existing
-  // membership of any role is left untouched.
+  // ensureAssigneeCanBuild, so re-running materialize backfills an already-assigned intern. Existing rows are never
+  // changed: someone with only active internal non-building roles gets a builder row beside them, and a client,
+  // observer, revoked or unknown role gets nothing. That refusal is quiet here and the project is still created
+  // (a known follow-up, listed on PR 4913).
   // Translated into this module's own error so the route maps it (503, retryable) instead of falling through to a
   // bare 500. A failed grant is NOT survivable here: the project would exist and its own builder could not open it.
   try {

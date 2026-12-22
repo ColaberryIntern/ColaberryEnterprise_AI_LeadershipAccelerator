@@ -33,9 +33,8 @@ const AdminRevenueDashboardPage = lazy(() => import('../pages/admin/AdminRevenue
 // R1 - the Revenue Room. Its API lives under the already-classified
 // /api/admin/commercialization prefix; only the page path is its own.
 const AdminRevenueRoomPage = lazy(() => import('../pages/admin/AdminRevenueRoomPage'));
-// R4 - the drill-down behind one Revenue Room card. Not in adminNav: it is reached by
-// clicking a card, never from the sidebar, and a nav entry for a page that needs a
-// :cardKey would link to nothing.
+// R4 - the drill-down behind one Revenue Room card. Not in adminNav: it is reached by clicking
+// a card, and a nav entry for a page that needs a :cardKey would link to nothing.
 const AdminRevenueRoomDrilldownPage = lazy(() => import('../pages/admin/AdminRevenueRoomDrilldownPage'));
 // R16 - the Revenue Flow dashboard. Its own top-level path rather than a child of
 // /admin/revenue-room, because that prefix already owns a ':cardKey' param route which
@@ -77,6 +76,7 @@ const AdminCommunityRolesPage = lazy(() => import('../pages/admin/AdminCommunity
 const AdminStudentStoryPage = lazy(() => import('../pages/admin/AdminStudentStoryPage'));
 const AdminKnowledgeOpsPage = lazy(() => import('../pages/admin/AdminKnowledgeOpsPage'));
 const AdminOrchestrationPage = lazy(() => import('../pages/admin/AdminOrchestrationPage'));
+const LeadQueuePage = lazy(() => import('../pages/admin/LeadQueuePage'));
 const OrchestrationHealthPage = lazy(() => import('../pages/admin/OrchestrationHealthPage'));
 const WorkforceOSPage = lazy(() => import('../pages/admin/workforce/WorkforceOSPage'));
 // AF2.1 - the landing a domain owner sees after bridging in from the portal.
@@ -339,9 +339,9 @@ const adminRoutes = (
         <Route path="/admin/students" element={<AdminStudentStoryPage />} />
         <Route path="/admin/knowledge-ops" element={<AdminKnowledgeOpsPage />} />
         <Route path="/admin/orchestration" element={<AdminOrchestrationPage />} />
-        {/* Read-only health view on its own path, so it can carry its own section.
-            See OrchestrationHealthPage for why this is not a deep link to ?tab=health. */}
+        {/* Two read-only views, each on its own path so it can carry its own section (see OrchestrationHealthPage). */}
         <Route path="/admin/orchestration-health" element={<OrchestrationHealthPage />} />
+        <Route path="/admin/lead-queue" element={<LeadQueuePage />} />
         {/* Operations Center is merged into AI Organization (Mission Control is its home). */}
         <Route path="/admin/ops-center" element={<Navigate to="/admin/workforce" replace />} />
         <Route path="/admin/workforce" element={<WorkforceOSPage />} />

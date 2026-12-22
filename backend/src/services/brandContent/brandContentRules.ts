@@ -5,6 +5,7 @@ import {
   FREE_CLAIM_RULE,
   type RuleSetDraft,
 } from '../content/brandGovernanceSeed';
+import { TALENT_PATTERN } from './talentRule';
 
 /**
  * Brand Content Engine governance rules (BE1.2, BCE-03, BCE-25).
@@ -54,18 +55,15 @@ export const HASHTAG_CAP_RULE: ProhibitedClaim = {
   reason: 'More than three hashtags. Use at most three, at the end.',
 };
 
-/** Training is the consumer program. It is never talent, staff or hires for businesses (05_CONTENT_SYSTEM.md). */
+/**
+ * Training is the consumer program. It is never talent, staff or hires for businesses (05_CONTENT_SYSTEM.md).
+ * Release 4 (BE7.6): the two-signal check in talentRule.ts replaces the R2 phrase list. It blocks everything the R2
+ * rule blocked except named narrowings (brandTalentRule.test.ts runs R2 as an oracle). Same rule id, so it ships as
+ * a new rule version through the seed re-run.
+ */
 export const TRAINING_AS_TALENT_RULE: ProhibitedClaim = {
   id: 'bce-training-not-talent',
-  pattern:
-    '\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(talent\\s+(for|to|pipeline)|staffing|candidates\\s+for|(supplies|supply|provides?|places?|sends?)\\s+(you\\s+)?(talent|staff|people|analysts|engineers|developers|hires|graduates))\\b'
-    + '|\\b(hire|hiring|recruit|recruiting)\\s+[^.!?\\n]*\\b(from|through|via|out\\s+of)\\s+Colaberry\\s+Training\\b'
-    + '|\\b(talent|staff|staffing|candidates?|hires)\\s+(from|through|via|out\\s+of)\\s+Colaberry\\s+Training\\b'
-    + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\bworkforce\\b'
-    + '|\\bhire\\s+(our|my)\\s+(graduates|grads|students|learners|alumni)\\b'
-    // Release 2 (carried from the R1 handoff): "Colaberry Training has talent ready" and "Colaberry Training hires are ...".
-    + '|\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(has|have)\\s+(talent|candidates|hires|analysts|engineers|developers)\\s+(ready|available|waiting|on\\s+hand|for\\s+(you|your))\\b'
-    + '|\\bColaberry\\s+Training\\s+(hires|talent)\\s+(are|is|can|will|ready|available)\\b',
+  pattern: TALENT_PATTERN,
   reason: 'Colaberry Training presented as talent or staffing for businesses. Training is where individuals learn to build with AI.',
 };
 
@@ -114,7 +112,7 @@ export function brandContentRuleSet(ctas: { learner: string; business: string })
     },
     approvedOffers: [
       { id: 'bce-cta-learner', label: 'Monday session (learners)', cta: ctas.learner },
-      { id: 'bce-cta-business', label: '15 minute Split (businesses)', cta: ctas.business },
+      { id: 'bce-cta-business', label: 'AI interview (businesses)', cta: ctas.business },
     ],
     prohibitedClaims: [...BRAND_CONTENT_PROHIBITED],
     linkPolicy: { bodyLinks: 'offer_only' },

@@ -81,3 +81,21 @@ export async function assertBrandSlotOpen(
     }
   }
 }
+
+/**
+ * BE7.7 (Ali, 2026-12-15): "no late auto-retry of a failed post: retry near the planned time only, then tell Ali and
+ * offer a new time." A brand slot's post may be retried automatically until this long after its slot's time, and not
+ * after. Assumption (logged in the session log): 30 minutes, the same span as the approval cutoff on the other side
+ * of the slot's time.
+ */
+export const BRAND_RETRY_WINDOW_MS = 30 * 60_000;
+
+/**
+ * The last moment an automatic retry of this item may run: its slot's time plus the retry window. Null for an item on
+ * no brand slot, whose retries keep the worker's usual backoff. With more than one slot, the earliest wins (strictest).
+ * A lookup failure propagates: the worker treats the job as failed this tick, never as "no deadline".
+ */
+export async function brandRetryDeadline(itemId: string, lookup: SlotLookup = defaultSlotLookup): Promise<Date | null> {
+  const times = (await lookup(itemId)).map((s) => new Date(s.scheduled_for).getTime()).filter((t) => !Number.isNaN(t));
+  return times.length ? new Date(Math.min(...times) + BRAND_RETRY_WINDOW_MS) : null;
+}

@@ -13,6 +13,8 @@ jest.mock('../../../models/BrandGovernanceRule', () => {
   return { __esModule: true, default: models.BrandGovernanceRule };
 });
 jest.mock('../../launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn(async () => false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
+// The AI talent review (BE7.6) has its own suite (brandTalentReview.test.ts); here it reads every draft as clear.
+jest.mock('../../brandContent/talentReview', () => ({ ...jest.requireActual('../../brandContent/talentReview'), talentRefusal: jest.fn(async () => null) }));
 
 import * as mockedModels from '../../../models';
 import { type FakeModelSet, resetAll } from '../../publishing/__tests__/fakeModels';

@@ -18,6 +18,9 @@ export const PATH_SECTION: Array<[string, SectionKey]> = [
   ['/api/admin/commercialization', 'revenue'],
   // W32: Enterprise clients (Book a demo pilot to signed). Revenue, with the pipeline it feeds.
   ['/api/admin/enterprise-clients', 'revenue'],
+  // Change request 6f942dff: the read-only pending lead queue. Its own prefix, so it never carries
+  // the approve and reject routes under /api/admin/lead-recommendations.
+  ['/api/admin/lead-queue', 'lead_queue'],
   ['/api/admin/campaigns', 'campaigns'], ['/api/admin/communications', 'campaigns'],
   // CH1.1: the Communications Hub. A distinct prefix: matchesPrefix is '/'-boundary, so neither '/api/admin/communications'
   // nor '/api/admin/community' can capture it, and it cannot capture them.

@@ -119,6 +119,13 @@ export const LEAD_SOURCE_GROUPS: LeadSourceGroup[] = [
     sources: ['open_house'],
   },
   {
+    key: 'monday_build',
+    label: 'Monday build',
+    kind: 'event',
+    audience: 'training',
+    sources: ['monday_build'],
+  },
+  {
     key: 'ai_pilot',
     label: 'AI Pilot campaign',
     kind: 'list',

@@ -40,6 +40,7 @@ import { clientResearchBlock } from './enterpriseIntakeFiles';
 import { engagementFrom } from './enterpriseEngagement';
 import { guideFocusLines } from './enterpriseIntakeSteps';
 import { trainingBriefLines } from './enterpriseIntakeTrainingText';
+import { noteLeadContentSoon } from '../brandContent/contentAttribution';
 
 export const FORM_TYPE = 'demo_pilot_request';
 
@@ -86,7 +87,13 @@ export const intakeFormSchema = z.object({
   utmSource: text(255),
   utmMedium: text(255),
   utmCampaign: text(255),
-  pageUrl: text(500),
+  /**
+   * BE7.2: cut, not refused. An address is ours to store, not theirs to get right, and a long one (a click id, a tracked
+   * link) used to fail the whole form.
+   */
+  pageUrl: z.string().trim().optional().default('').transform((s) => s.slice(0, 500)),
+  /** BE7.2: "What brought you here?", asked only of visitors from the Split the Work page. Kept beside the tracked source. */
+  heardFrom: z.string().trim().optional().default('').transform((s) => s.slice(0, 50)),
 });
 
 export type IntakeForm = z.infer<typeof intakeFormSchema>;
@@ -244,6 +251,10 @@ export async function createEnterpriseIntake(
     transcript: null,
     bc_writeup_posted_at: null,
   });
+
+  // BE7.2: which post or video brought them. After the lead exists, never in its way.
+  const leadId = Number((lead as { id?: number } | null)?.id);
+  if (leadId && form.pageUrl) void noteLeadContentSoon({ leadId, pageUrl: form.pageUrl, heardFrom: form.heardFrom, form: FORM_TYPE });
 
   // W29: the client's Basecamp list. After the response is decided, never in its way.
   openClientListSoon(intake.id);

@@ -176,6 +176,18 @@ describe('createExplorerEnrollment — new signup', () => {
   });
 });
 
+/** BE7.2: the Monday door, through the real function: what the lead is called and which welcome goes out. */
+describe('createExplorerEnrollment, by door', () => {
+  it.each([['monday_build', 'monday_build', 'monday_build'], [undefined, 'open_house', 'explorer']] as const)('door %s: source %s, welcome %s', async (door, source, template) => {
+    findAll.mockResolvedValue([]);
+    create.mockResolvedValue(fakeEnrollment());
+    mockSendTrainingWelcome.mockResolvedValue({ sent: true, messageId: 'm1' });
+    await createExplorerEnrollment({ name: 'Jane Doe', email: 'jane@acme.com', door });
+    expect(findOrCreate.mock.calls[0][0].defaults).toMatchObject({ source, form_type: source });
+    expect(mockSendTrainingWelcome.mock.calls[0][0].template).toBe(template);
+  });
+});
+
 describe('createExplorerEnrollment — idempotency', () => {
   it('returns the existing enrollment without creating or emailing', async () => {
     // Primes `findAll`, because the idempotency lookup canonicalises through

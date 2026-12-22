@@ -18,6 +18,9 @@
  * VIDEO SLOTS (BE5.4, BCE-14): the prompt adds the business-framing template, the reply must carry the four framing
  * fields, the slot always gets exactly one call to action (videoCta), and businessFraming.checkFraming runs on the final
  * body. The result is stored in metadata.draft.framing; approval re-checks the current body (contentApprovalService).
+ * OFFER POSTS (BE7.1, BCE-25/27): a proof_offer post ends with its own tracked link, made before the draft is saved so the
+ * saved body is complete. No link, no draft: the slot stays planned (TrackedLinkError) and the next run tries again. If the
+ * save loses a race, the unused link is archived.
  * Not handled here: media (BE3.5 renders carousels; clip media is clipProduce.ts).
  */
 import { randomUUID } from 'crypto';
@@ -33,12 +36,19 @@ import { DRAFT_PROMPT_VERSION, VIDEO_DRAFT_PROMPT_VERSION, draftMessages, parseD
 import { checkFraming } from './businessFraming';
 import { checkSources } from './sourceCheck';
 import { sequelizeDrafterStore, type DraftableSlot, type DrafterStore } from './drafterStore';
+import { destinationFor, mintOfferLink, sequelizeLinkStore, type MintedLink } from './trackedLinks';
 
 export type Message = { role: 'system' | 'user' | 'assistant'; content: string };
 export interface Completion { text: string; model: string; promptTokens: number; completionTokens: number }
 export type Completer = (messages: Message[]) => Promise<Completion>;
 
+export interface OfferLinker {
+  mint(p: Parameters<typeof mintOfferLink>[0]): Promise<MintedLink>;
+  retire(linkId: string): Promise<void>;
+}
+
 export interface DrafterDeps {
+  links: OfferLinker;
   programs: () => Promise<ProgramView[]>;
   store: DrafterStore;
   usage: UsageStore;
@@ -58,6 +68,7 @@ export const defaultDrafterDeps = (): DrafterDeps => {
   const h = defaultHealthDeps();
   return {
     programs: listPrograms, store: sequelizeDrafterStore, usage: sequelizeUsageStore, complete: openAiCompleter, now: () => new Date(),
+    links: { mint: (p) => mintOfferLink(p), retire: (id) => sequelizeLinkStore.retire(id) },
     notify: { sendOnce: h.sendOnce, sendMail: h.sendMail, recipientFor: h.recipientFor, killSwitch: h.killSwitch },
   };
 };
@@ -73,7 +84,7 @@ export const isVideoSlot = (slot: Pick<DraftableSlot, 'format' | 'fallback_forma
 /**
  * The one call to action a video post carries (BCE-14: exactly one next step, by audience). A slot that names learner or
  * business keeps it; any other value (none, by_clip, either) resolves by pillar: a build slot speaks to learners
- * ("Join the next one"), every other pillar to businesses ("Book a 15 minute Split").
+ * ("Join the next one"), every other pillar to businesses ("Start with our AI interview").
  */
 export function videoCta(slot: Pick<DraftableSlot, 'cta_audience' | 'pillar'>): 'learner' | 'business' {
   if (slot.cta_audience === 'learner' || slot.cta_audience === 'business') return slot.cta_audience;
@@ -135,36 +146,68 @@ export async function draftSlot(program: ProgramView, slot: DraftableSlot, d: Dr
   const ctas = (program.fields.ctas ?? {}) as Record<string, { text?: string; destination?: string } | undefined>;
   const ctaKey = video ? videoCta(slot) : slot.cta_audience;
   const cta = ctaKey && ctaKey !== 'none' ? ctas[ctaKey] : undefined;
+  const offer = slot.pillar === 'proof_offer';
+  const itemId = randomUUID();
+  let link: MintedLink | null = null;
+  if (offer) {
+    try {
+      link = await d.links.mint({ tenantId: program.tenant_id, brandId: program.brand_id, itemId, slot, destination: destinationFor(program.fields, ctaKey) });
+    } catch (err) {
+      log('error', 'brand_offer_link_failed', { slot_id: slot.id, message: String((err as Error)?.message ?? '').slice(0, 200) }, 'TrackedLinkError');
+      return { outcome: 'failed', error_class: 'TrackedLinkError', upstream: false };
+    }
+  }
   const tags = draft.hashtags.slice(0, 3).map((t) => (t.startsWith('#') ? t : `#${t}`));
-  const body = [check.body, tags.join(' '), cta?.text ?? ''].filter((s) => s.trim()).join('\n\n');
+  const body = [check.body, tags.join(' '), cta?.text ?? '', link?.url ?? ''].filter((s) => s.trim()).join('\n\n');
   const placeholders = findPlaceholders(check.body);
   const ctaTexts = Object.values(ctas).map((c) => c?.text ?? '').filter((t) => t.trim());
   const framing = video ? { fields: draft.framing ?? {}, cta_texts: ctaTexts, check: checkFraming(body, draft.framing ?? null, ctaTexts) } : null;
 
-  const res = await d.store.save({
-    tenant_id: program.tenant_id, brand_id: program.brand_id, slot_id: slot.id, idea_id: slot.idea_item_id, title: draft.title, body,
-    content_type: CONTENT_TYPE[slot.format] ?? 'text', destination_url: cta?.destination ?? null,
+  const saving = d.store.save({
+    id: itemId, tenant_id: program.tenant_id, brand_id: program.brand_id, slot_id: slot.id, idea_id: slot.idea_item_id, title: draft.title, body,
+    content_type: CONTENT_TYPE[slot.format] ?? 'text', destination_url: link?.destination ?? cta?.destination ?? null,
     metadata: {
-      isPaid: false, hasOffer: slot.pillar === 'proof_offer', kinds: [],
+      isPaid: false, hasOffer: offer, kinds: [],
       draft: {
         model: out.model, prompt_version: video ? VIDEO_DRAFT_PROMPT_VERSION : DRAFT_PROMPT_VERSION, idea_id: slot.idea_item_id, slot_id: slot.id, cta_key: ctaKey,
         sources: draft.sources, placeholders, source_check: { ok: check.ok, problems: check.problems }, media_plan: draft.media_plan,
         needs_media: slot.state === 'needs_media',
         ...(framing ? { video: true, framing } : {}),
+        ...(link ? { link: { tracked_link_id: link.id, url: link.url } } : {}),
       },
     },
   });
-  if (!res.saved) return { outcome: 'skipped', reason: res.reason };
+  let res: Awaited<typeof saving>;
+  try {
+    res = await saving;
+  } catch (err) {
+    await retireUnused(link, d, log);
+    throw err;
+  }
+  if (!res.saved) {
+    await retireUnused(link, d, log);
+    return { outcome: 'skipped', reason: res.reason };
+  }
   // The draft is committed; the variant and validation are follow-ups. A failure here is logged, not thrown,
   // so the brand's run goes on. The draft is still gated: sendForApproval runs validateItem again.
   let valid = false;
   try {
-    valid = (await d.store.finish(res.item_id)).ok;
+    valid = (await d.store.finish(res.item_id, link?.id ?? null)).ok;
   } catch (err) {
     log('error', 'brand_draft_finish_failed', { slot_id: slot.id, item_id: res.item_id, message: String((err as Error)?.message ?? '').slice(0, 200) }, (err as Error)?.name || 'UnknownError');
   }
   if (framing && !framing.check.ok) log('warn', 'brand_draft_framing_incomplete', { slot_id: slot.id, item_id: res.item_id, missing: framing.check.missing, next_steps: framing.check.next_steps });
   return { outcome: 'drafted', item_id: res.item_id, placeholders: placeholders.length, unsupported: check.problems.length, valid: valid && (framing?.check.ok ?? true) };
+}
+
+/** The post was not saved, so nothing can use its link. A failed archive is logged: it must not stop the brand's other slots. */
+async function retireUnused(link: MintedLink | null, d: DrafterDeps, log: Logger): Promise<void> {
+  if (!link) return;
+  try {
+    await d.links.retire(link.id);
+  } catch (err) {
+    log('error', 'brand_offer_link_retire_failed', { link_id: link.id, message: String((err as Error)?.message ?? '').slice(0, 200) }, 'TrackedLinkError');
+  }
 }
 
 export type Logger = (level: 'info' | 'warn' | 'error', event: string, context: Record<string, unknown>, errorClass?: string) => void;

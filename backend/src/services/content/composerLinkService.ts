@@ -1,10 +1,12 @@
 import { Campaign, ContentItem, ContentVariant, TrackedLink } from '../../models';
 import { getLinkableHostnames } from '../journeyLinkRewriter';
 import { allocateShortCode, buildTrackedLinkPreview } from '../marketing/trackedLinkService';
-import type { UtmMedium, UtmParams, UtmSource } from '../marketing/marketingTaxonomyService';
+import { applyUtmParams, validateDestination } from '../marketing/trackedLinkDestination';
+import type { UtmParams, UtmSource } from '../marketing/marketingTaxonomyService';
 import { PROVIDER_KEYS, type ProviderKey } from '../publishing/providerCapabilities';
 import { env } from '../../config/env';
-import { WorkflowError } from './contentWorkflowService';
+import { assertWritable, recordEdit, WorkflowError, type Actor } from './contentWorkflowService';
+import { snapshotItem } from './composerEdits';
 
 /**
  * composerLinkService — spec 8.1 step 6: one tracked link per platform variant.
@@ -63,9 +65,12 @@ export async function generateItemLinks(
   destinationUrl: string,
   /** The admin's id (`req.admin.sub`) - `tracked_links.created_by` is a UUID column, not an email. */
   createdBy: string | null,
+  /** Who the recorded edit is attributed to. Defaults to the creator. */
+  actor: Actor = { adminId: createdBy },
 ): Promise<ItemLink[]> {
   const item = await ContentItem.findByPk(itemId);
   if (!item) throw new WorkflowError('Content item not found', 404, 'NotFound');
+  assertWritable(item);
 
   const campaign = item.campaign_id ? await Campaign.findByPk(item.campaign_id) : null;
   const slug = campaign?.utm_campaign_slug ?? null;
@@ -82,68 +87,93 @@ export async function generateItemLinks(
     throw new WorkflowError('Generate platform variants before tracked links; each variant gets its own.', 409, 'NoVariants');
   }
 
-  const allowedHosts = await getLinkableHostnames();
-  const origin = env.publicAppUrl;
+  // A new link changes where the post sends people, which is part of what the approver read (the snapshot's
+  // `destination`). So minting one is a RECORDED edit, like every other composer write: an approval earned on the old
+  // link is invalidated and the post goes back for review, instead of the publisher adding a link nobody approved
+  // (found by the Release 4 pre-deploy audit, pair 6). Reusing the same links changes nothing and records nothing,
+  // which keeps "Generate links" safe to click twice.
+  const before = await snapshotItem(itemId);
+  const ctx: LinkContext = {
+    item, campaignId: campaign.id, slug, destinationUrl, createdBy,
+    allowedHosts: await getLinkableHostnames(), origin: env.publicAppUrl,
+  };
   const out: ItemLink[] = [];
-
-  for (const variant of variants) {
-    if (!isProviderKey(variant.provider)) continue;
-    const provider = variant.provider;
-
-    // Reuse: same destination, same link. This is what makes "Generate links" safe to click twice.
-    const existing = variant.tracked_link_id ? await TrackedLink.findByPk(variant.tracked_link_id) : null;
-    if (existing && existing.destination_url === destinationUrl && existing.status !== 'archived') {
-      const preview = buildTrackedLinkPreview({
-        destinationUrl, allowedHosts, shortCode: existing.short_code, shortLinkOrigin: origin,
-        utm: { source: PROVIDER_UTM_SOURCE[provider], medium: 'organic_social', campaignSlug: slug, variantCode: provider },
-      });
-      if (preview.ok) {
-        out.push({ provider, trackedLinkId: existing.id, shortUrl: preview.shortUrl!, finalUrl: preview.finalUrl!, utm: preview.utm!, reused: true });
-        continue;
-      }
-      // The destination was acceptable when this link was made and is not now (a domain was
-      // removed). Fall through and let the fresh validation below produce the reason.
+  // Set the moment a variant's link is rewritten. The edit is recorded in `finally`, so a failure on a LATER variant (a
+  // database error mid-loop) cannot leave an approved post carrying an unapproved link under an unchanged revision
+  // (found by the follow-up 4 grade, which reproduced it). The error still reaches the caller.
+  let rewritten = false;
+  try {
+    for (const variant of variants) {
+      const link = await linkForVariant(ctx, variant, () => { rewritten = true; });
+      if (link) out.push(link);
     }
+  } finally {
+    if (rewritten) await recordEdit(itemId, before, await snapshotItem(itemId), actor);
+  }
+  return out;
+}
 
-    const shortCode = await allocateShortCode(async (code) => (await TrackedLink.count({ where: { short_code: code } })) > 0);
-    const preview = buildTrackedLinkPreview({
-      destinationUrl, allowedHosts, shortCode, shortLinkOrigin: origin,
-      utm: { source: PROVIDER_UTM_SOURCE[provider], medium: 'organic_social', campaignSlug: slug, variantCode: provider },
-    });
-    if (!preview.ok) {
-      const r = preview.rejection;
-      throw new WorkflowError(
-        r && !r.ok ? `${r.reason} (${r.code})` : 'Destination rejected.',
-        422,
-        'DestinationRejected',
-      );
+interface LinkContext {
+  item: ContentItem;
+  campaignId: string;
+  slug: string;
+  destinationUrl: string;
+  createdBy: string | null;
+  allowedHosts: Awaited<ReturnType<typeof getLinkableHostnames>>;
+  origin: string;
+}
+
+/**
+ * One variant's link: reuse its current link when it already points at this destination, otherwise mint a new one and
+ * rewrite the variant. `onRewrite` is called BEFORE the variant is rewritten, so the caller records the edit even if a
+ * later step fails. Returns null for a variant whose provider has no tracked links.
+ */
+async function linkForVariant(ctx: LinkContext, variant: ContentVariant, onRewrite: () => void): Promise<ItemLink | null> {
+  if (!isProviderKey(variant.provider)) return null;
+  const provider = variant.provider;
+  const { item, destinationUrl, allowedHosts, origin, slug } = ctx;
+  const utm = { source: PROVIDER_UTM_SOURCE[provider], medium: 'organic_social' as const, campaignSlug: slug, variantCode: provider };
+
+  // Reuse: same destination, same link. This is what makes "Generate links" safe to click twice.
+  const existing = variant.tracked_link_id ? await TrackedLink.findByPk(variant.tracked_link_id) : null;
+  if (existing && existing.destination_url === destinationUrl && existing.status !== 'archived') {
+    const preview = buildTrackedLinkPreview({ destinationUrl, allowedHosts, shortCode: existing.short_code, shortLinkOrigin: origin, utm });
+    if (preview.ok) {
+      return { provider, trackedLinkId: existing.id, shortUrl: preview.shortUrl!, finalUrl: preview.finalUrl!, utm: preview.utm!, reused: true };
     }
-
-    const link = await TrackedLink.create({
-      tenant_id: item.tenant_id,
-      brand_id: item.brand_id,
-      campaign_id: campaign.id,
-      short_code: shortCode,
-      destination_url: destinationUrl,
-      utm_source: preview.utm!.utm_source,
-      utm_medium: preview.utm!.utm_medium,
-      utm_campaign: preview.utm!.utm_campaign,
-      utm_content: preview.utm!.utm_content ?? null,
-      utm_term: preview.utm!.utm_term ?? null,
-      status: 'draft',
-      created_by: createdBy,
-      metadata: { content_item_id: itemId, content_variant_id: variant.id, provider },
-    } as any);
-
-    if (existing && existing.id !== link.id) {
-      await existing.update({ status: 'archived', superseded_by: link.id });
-    }
-    await variant.update({ tracked_link_id: link.id, link_url: shortUrlFor(shortCode) });
-
-    out.push({ provider, trackedLinkId: link.id, shortUrl: preview.shortUrl!, finalUrl: preview.finalUrl!, utm: preview.utm!, reused: false });
+    // The destination was acceptable when this link was made and is not now (a domain was
+    // removed). Fall through and let the fresh validation below produce the reason.
   }
 
-  return out;
+  const shortCode = await allocateShortCode(async (code) => (await TrackedLink.count({ where: { short_code: code } })) > 0);
+  const preview = buildTrackedLinkPreview({ destinationUrl, allowedHosts, shortCode, shortLinkOrigin: origin, utm });
+  if (!preview.ok) {
+    const r = preview.rejection;
+    throw new WorkflowError(r && !r.ok ? `${r.reason} (${r.code})` : 'Destination rejected.', 422, 'DestinationRejected');
+  }
+
+  const link = await TrackedLink.create({
+    tenant_id: item.tenant_id,
+    brand_id: item.brand_id,
+    campaign_id: ctx.campaignId,
+    short_code: shortCode,
+    destination_url: destinationUrl,
+    utm_source: preview.utm!.utm_source,
+    utm_medium: preview.utm!.utm_medium,
+    utm_campaign: preview.utm!.utm_campaign,
+    utm_content: preview.utm!.utm_content ?? null,
+    utm_term: preview.utm!.utm_term ?? null,
+    status: 'draft',
+    created_by: ctx.createdBy,
+    metadata: { content_item_id: item.id, content_variant_id: variant.id, provider },
+  } as any);
+
+  onRewrite();
+  if (existing && existing.id !== link.id) {
+    await existing.update({ status: 'archived', superseded_by: link.id });
+  }
+  await variant.update({ tracked_link_id: link.id, link_url: shortUrlFor(shortCode) });
+  return { provider, trackedLinkId: link.id, shortUrl: preview.shortUrl!, finalUrl: preview.finalUrl!, utm: preview.utm!, reused: false };
 }
 
 /** The current (non-archived) links for an item's variants, for the confirmation surface. */
@@ -155,12 +185,18 @@ export async function listItemLinks(itemId: string): Promise<ItemLink[]> {
     if (!isProviderKey(variant.provider) || !variant.tracked_link_id) continue;
     const link = await TrackedLink.findByPk(variant.tracked_link_id);
     if (!link || link.status === 'archived' || !link.utm_source || !link.utm_medium || !link.utm_campaign) continue;
-    const preview = buildTrackedLinkPreview({
-      destinationUrl: link.destination_url, allowedHosts, shortCode: link.short_code, shortLinkOrigin: env.publicAppUrl,
-      utm: { source: link.utm_source as UtmSource, medium: link.utm_medium as UtmMedium, campaignSlug: link.utm_campaign, variantCode: link.utm_content },
+    const destination = validateDestination(link.destination_url, allowedHosts);
+    if (!destination.ok) continue;
+    // The stored values as they are, exactly what the redirect sends. Rebuilding them through the campaign taxonomy
+    // threw for a brand link (BE7.1), whose mediums (organic_personal) are not campaign mediums.
+    const utm = {
+      utm_source: link.utm_source, utm_medium: link.utm_medium, utm_campaign: link.utm_campaign,
+      ...(link.utm_content ? { utm_content: link.utm_content } : {}), ...(link.utm_term ? { utm_term: link.utm_term } : {}),
+    } as UtmParams;
+    out.push({
+      provider: variant.provider, trackedLinkId: link.id, shortUrl: shortUrlFor(link.short_code),
+      finalUrl: applyUtmParams(destination.url as string, utm).url, utm, reused: true,
     });
-    if (!preview.ok) continue;
-    out.push({ provider: variant.provider, trackedLinkId: link.id, shortUrl: preview.shortUrl!, finalUrl: preview.finalUrl!, utm: preview.utm!, reused: true });
   }
   return out;
 }

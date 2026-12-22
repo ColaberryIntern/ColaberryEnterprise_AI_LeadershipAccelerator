@@ -1,0 +1,385 @@
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be73-base/brandenginetest.js tb-be73/brandenginetest.js
+--- tb-be73-base/brandenginetest.js	2026-12-16 09:02:48.115275400 -0600
++++ tb-be73/brandenginetest.js	2026-12-16 09:05:51.934612700 -0600
+@@ -71,7 +71,7 @@
+   assert.deepEqual(v.todaySlots.map((s) => s.id), [S1, S2]);
+   assert.equal(v.count, 1);
+   assert.equal(v.week.find((s) => s.id === S2).pill, 'Approved and queued');
+-  assert.deepEqual(r.calls.map((c) => c[1]), ['/api/board/brand-engine/brands', `/api/board/brand-engine/queue?brandId=${BRAND}`, `/api/board/brand-engine/ideas?brandId=${BRAND}`, `/api/board/brand-engine/videos?brandId=${BRAND}`, `/api/board/brand-engine/videos/transcripts?brandId=${BRAND}`, `/api/board/brand-engine/briefs?brandId=${BRAND}&week=${WEEK.week_start}`]); // ideas BE3.1, videos BE5.1, transcripts BE5.2, briefs BE6.1
++  assert.deepEqual(r.calls.map((c) => c[1]), ['/api/board/brand-engine/brands', `/api/board/brand-engine/queue?brandId=${BRAND}`, `/api/board/brand-engine/ideas?brandId=${BRAND}`, `/api/board/brand-engine/videos?brandId=${BRAND}`, `/api/board/brand-engine/videos/transcripts?brandId=${BRAND}`, `/api/board/brand-engine/briefs?brandId=${BRAND}&week=${WEEK.week_start}`, `/api/board/brand-engine/results?brandId=${BRAND}`]); // ideas BE3.1, videos BE5.1, transcripts BE5.2, briefs BE6.1, results BE7.3
+ });
+ 
+ test('engine off (404), not theirs (403), signed out: no tab and no week read', async () => {
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be73-base/brandpagetest.js tb-be73/brandpagetest.js
+--- tb-be73-base/brandpagetest.js	2026-12-16 09:02:48.096643200 -0600
++++ tb-be73/brandpagetest.js	2026-12-16 09:05:51.935612600 -0600
+@@ -173,6 +173,34 @@
+     assert.ok((await p.textContent('#board')).includes('Names a topic the avatar never covers: health.'));
+     await send(data({ ...BV, briefs: [], scriptsWaiting: 0 }));
+     assert.ok((await p.textContent('#board')).includes('No briefs this week yet.'));
++
++    // Results (BE7.3): counts and plain lines, read only: the one button on the page is Refresh, and no link is clickable.
++    const RV = { ...BV, resultError: '', results: { totals: { clicks: 12345, signups: 6, booked: 1 }, more: 3, dropped: 1, others: [{ name: 'Direct or unknown', clicks: 0, signups: 2, booked: 0 }], rows: [
++      { id: id(1), kind: 'Post', when: 'Mon, Dec 14', title: evil + 'Month-end close in three days, a very long title that has to wrap inside the side bar', clicks: 40, signups: 3, booked: 1, numbers: 'LinkedIn, 7 days to Dec 14 (from the file): 1,234 impressions, 5 reactions.' },
++      { id: id(2), kind: 'Video', when: 'Thu, Dec 10', title: 'This Week in AI', clicks: 2, signups: 0, booked: 0, numbers: 'No YouTube numbers yet.' }] } };
++    await send(data(RV));
++    await p.click('[data-k="bqtab:results"]');
++    t = await p.textContent('#board');
++    assert.ok(t.includes('12,345Clicks') && t.includes('Post · Mon, Dec 14') && t.includes('1,234 impressions, 5 reactions.') && t.includes('No YouTube numbers yet.') && t.includes('Direct or unknown') && t.includes('3 older on the phone page.') && t.includes('1 could not be read and is not listed.'), t.slice(0, 900));
++    assert.ok(t.includes(evil + 'Month-end close'), 'a result title with markup is text');
++    assert.equal(await p.evaluate(() => window.pwned), undefined);
++    assert.equal(await p.$$eval('#board .bqpost button, #board a', (e) => e.length), 0, 'Results is read only');
++    const cut = await p.$$eval('.bqtabs button, .bqcounts div', (e) => e.filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent));
++    assert.deepEqual(cut, [], `${width}px: cut off`);
++    await narrow('results'); await shot('results');
++    await send(data({ ...RV, resultError: 'Enterprise took too long to answer.' }));
++    assert.ok((await p.textContent('#board')).includes('The numbers below may be old.'));
++    await send(data({ ...RV, results: null }));
++    assert.ok((await p.textContent('#board')).includes('Press Refresh to read the results.'));
++
++    // Approve with the link (BE7.1): only on a post refused for its link.
++    await send(data(V));
++    await p.click('[data-k="bqtab:today"]');
++    assert.equal(await p.$$eval('[data-k^="bqapprovelink:"]', (e) => e.length), 0);
++    await send(data({ ...V, todaySlots: V.todaySlots.map((s, i) => (i === 0 ? { ...s, canLink: true, note: 'This post has a link.' } : s)) }));
++    await p.click(`[data-k="bqapprovelink:${id(1)}"]`);
++    assert.deepEqual(await sent(), [{ type: 'bqapprovelink', id: id(1) }]);
++    await narrow('link'); await shot('link');
+     await p.click('[data-k="bqtab:week"]');
+ 
+     // Two brands: a picker; Refresh; a read error keeps the week and says why.
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be73-base/brandresultstest.js tb-be73/brandresultstest.js
+--- tb-be73-base/brandresultstest.js	1969-12-31 18:00:00.000000000 -0600
++++ tb-be73/brandresultstest.js	2026-12-16 09:03:33.463829100 -0600
+@@ -0,0 +1,104 @@
++'use strict';
++// Brand engine Results view and "Approve with the link" (BE7.3, BE7.1, CC-20261210-86k5). Run: node --test brandresultstest.js.
++// Enterprise is a fake here.
++const test = require('node:test'), assert = require('assert');
++const { createBrand } = require('./extension/brandwire');
++const { cleanResults, cleanRow, numbersLine } = require('./extension/brandresults');
++
++const BRAND = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', BRAND2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
++const P1 = 'c1111111-1111-4111-8111-111111111111', V1 = 'c2222222-2222-4222-8222-222222222222', S1 = 'd1111111-1111-4111-8111-111111111111', I1 = 'd2222222-2222-4222-8222-222222222222';
++const line = (clicks, sign_ups, booked) => ({ clicks, sign_ups, booked });
++const numbers = { source: 'import', captured_on: '2026-12-14', period_days: 7, impressions: 1234, engagements: null, reactions: 5, comments: null, shares: null, clicks: null, views: null, watch_minutes: null, subscribers_gained: null };
++const row = (o) => ({ kind: 'post', id: P1, title: 'Month end close', url: 'https://www.linkedin.com/x', published_at: '2026-12-15T02:30:00.000Z', pillar: null, format: null, first_for: 1, ...line(40, 3, 1), numbers, ...o });
++const answer = (o) => ({ rows: [row(), row({ kind: 'video', id: V1, title: 'Series: hook', numbers: null, ...line(2, 0, 0) })], profile: line(7, 1, 0), direct: line(0, 2, 0), gone: line(0, 0, 0), totals: line(49, 6, 1), ...o });
++const slot = (o) => ({ id: S1, local_date: '2026-12-14', slot_key: 'am', scheduled_for: '2026-12-14T13:45:00.000Z', pillar: 'x', format: 'text', state: 'drafted', item: { id: I1, status: 'drafted', revision: 2, title: null, body: 'See https://a.co', media: [] }, ...o });
++class Err extends Error { constructor(msg, cls) { super(msg); this.errorClass = 'ValidationError'; this.status = 409; this.serverClass = cls; } }
++
++function rig({ post = () => ({}) } = {}) {
++  const calls = [], state = { results: answer(), slot: slot() };
++  const ent = {
++    signedIn: async () => true, baseUrl: () => 'https://enterprise.colaberry.ai',
++    get: async (p) => {
++      calls.push(['GET', p]);
++      if (p.endsWith('/brands')) return { brands: [{ brand_id: BRAND, name: 'Split the Work' }, { brand_id: BRAND2, name: 'Other' }] };
++      if (p.includes('/results')) { if (state.results instanceof Error) throw state.results; return state.results; }
++      if (p.includes('/queue')) return { week_start: '2026-12-14', today: '2026-12-14', week: [state.slot] };
++      return {};
++    },
++    post: async (p, body) => { calls.push(['POST', p, body]); const r = post(body, state); if (r instanceof Error) throw r; return r; },
++  };
++  const brand = createBrand({ ent, openExternal: () => {}, confirm: async () => true, askMove: async () => null, onChange: () => {}, timers: { setInterval: () => 1, clearInterval: () => {} } });
++  return { brand, calls, state, posts: () => calls.filter((c) => c[0] === 'POST') };
++}
++
++test('the results come back as counts and plain lines, and nothing is written', async () => {
++  const r = rig();
++  await r.brand.handle({ type: 'bqlist' });
++  assert.ok(r.calls.some(([m, p]) => m === 'GET' && p === `/api/board/brand-engine/results?brandId=${BRAND}`));
++  const v = r.brand.view().results;
++  assert.deepEqual(v.totals, { clicks: 49, signups: 6, booked: 1 });
++  assert.deepEqual(v.rows[0], { id: P1, kind: 'Post', title: 'Month end close', when: 'Mon, Dec 14', clicks: 40, signups: 3, booked: 1, numbers: 'LinkedIn, 7 days to Dec 14 (from the file): 1,234 impressions, 5 reactions.' });
++  assert.equal(v.rows[1].numbers, 'No YouTube numbers yet.');
++  assert.deepEqual(v.others.map((o) => o.name), ['Your LinkedIn profile link', 'Direct or unknown']);
++  assert.equal(r.posts().length, 0);
++});
++
++test('a missing number is left out; a real 0 is shown; one day reads as one day', () => {
++  assert.equal(numbersLine({ ...numbers, impressions: 0, reactions: null, period_days: 1 }, 'post'), 'LinkedIn, 1 day to Dec 14 (from the file): 0 impressions.');
++  assert.equal(numbersLine({ ...numbers, source: 'manual', period_days: 0 }, 'post'), 'LinkedIn, total to Dec 14 (typed in): 1,234 impressions, 5 reactions.');
++  assert.equal(numbersLine({ ...numbers, source: 'guess' }, 'post'), 'No LinkedIn numbers yet.');
++});
++
++test('a row that cannot be read is counted as dropped, never shown half-read; more than 50 says how many are left', () => {
++  for (const bad of [null, row({ id: 'x' }), row({ kind: 'reel' }), row({ clicks: -1 }), row({ booked: '3' }), row({ published_at: 'soon' })]) assert.equal(cleanRow(bad), null);
++  assert.equal(cleanResults(answer({ rows: [row(), row({ clicks: null })] })).dropped, 1);
++  const many = cleanResults(answer({ rows: Array.from({ length: 53 }, () => row()) }));
++  assert.deepEqual([many.rows.length, many.more, many.dropped], [50, 3, 0]);
++  assert.equal(cleanResults({}), null);
++  assert.equal(cleanResults(answer({ totals: null })), null);
++});
++
++test('Enterprise down: the last results stay and the reason shows; an answer that is not one says so; another brand forgets them', async () => {
++  const r = rig();
++  await r.brand.handle({ type: 'bqlist' });
++  r.state.results = Object.assign(new Error('x'), { errorClass: 'TimeoutError' });
++  await r.brand.handle({ type: 'bqlist' });
++  assert.equal(r.brand.view().results.rows.length, 2);
++  assert.match(r.brand.view().resultError, /took too long/);
++  await r.brand.handle({ type: 'bqbrand', id: BRAND2 });
++  assert.equal(r.brand.view().results, null);
++  r.state.results = { hello: 1 };
++  await r.brand.handle({ type: 'bqlist' });
++  assert.match(r.brand.view().resultError, /cannot read/);
++});
++
++test('Approve with the link: offered only after a link refusal, for that revision, and it sends the override', async () => {
++  const r = rig({ post: (body) => (body.allow_link ? { slot: slot({ state: 'scheduled' }) } : new Err('This post has a link, and only offer posts carry one.', 'LinkPlacement')) });
++  await r.brand.handle({ type: 'bqlist' });
++  const now = () => r.brand.view().week[0];
++  assert.equal(now().canLink, false);
++  await r.brand.handle({ type: 'bqapprovelink', id: S1 }); // pressed without a refusal: nothing is sent
++  assert.equal(r.posts().length, 0);
++  await r.brand.handle({ type: 'bqapprove', id: S1 });
++  assert.equal(now().canLink, true);
++  assert.match(now().note, /only offer posts carry one/);
++  await r.brand.handle({ type: 'bqapprovelink', id: S1 });
++  assert.deepEqual(r.posts().map((c) => c[2]), [{ revision: 2 }, { revision: 2, allow_link: true }]);
++  assert.equal(now().pill, 'Approved and queued');
++  assert.equal(now().canLink, false);
++});
++
++test('a post changed since the refusal is not offered the override; another refusal never offers it', async () => {
++  let cls = 'LinkPlacement';
++  const r = rig({ post: () => new Err('Refused.', cls) });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqapprove', id: S1 });
++  r.state.slot = slot({ item: { ...slot().item, revision: 3 } });
++  await r.brand.handle({ type: 'bqlist' });
++  assert.equal(r.brand.view().week[0].canLink, false);
++  await r.brand.handle({ type: 'bqapprovelink', id: S1 });
++  assert.equal(r.posts().length, 1);
++  cls = 'TextMismatch';
++  await r.brand.handle({ type: 'bqapprove', id: S1 });
++  assert.equal(r.brand.view().week[0].canLink, false);
++});
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be73-base/extension/brandresults.js tb-be73/extension/brandresults.js
+--- tb-be73-base/extension/brandresults.js	1969-12-31 18:00:00.000000000 -0600
++++ tb-be73/extension/brandresults.js	2026-12-16 09:02:48.464884700 -0600
+@@ -0,0 +1,64 @@
++'use strict';
++// Brand engine results (BE7.3, CC-20261210-86k5), read only, kept out of brandwire.js (near the size ceiling).
++//   Read: GET /api/board/brand-engine/results?brandId= with the week, every 5 minutes and on Refresh. Counts only come back:
++//     clicks, sign-ups and booked calls per post and video, and the networks' own numbers.
++//   Importing the LinkedIn file and typing numbers are on the phone page, not here.
++//
++// Failure modes handled: Enterprise down or slow (the last results stay shown with the reason), a malformed row (dropped, never
++// shown half-read), a missing number (left out, never shown as 0).
++
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
++const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
++const whole = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
++const WORDS = [['impressions', 'impressions'], ['views', 'views'], ['engagements', 'engagements'], ['reactions', 'reactions'], ['comments', 'comments'],
++  ['shares', 'reposts'], ['clicks', 'link clicks'], ['watch_minutes', 'minutes watched'], ['subscribers_gained', 'subscribers gained']];
++const FROM = { manual: 'typed in', import: 'from the file', api: 'from the network' };
++
++const day = (d, zone, extra) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { timeZone: zone, month: 'short', day: 'numeric', ...extra }));
++
++/** Clicks, sign-ups and booked calls, or null when any of the three is not a count. */
++function cleanLine(l) {
++  const out = { clicks: whole(l && l.clicks), signups: whole(l && l.sign_ups), booked: whole(l && l.booked) };
++  return out.clicks === null || out.signups === null || out.booked === null ? null : out;
++}
++
++/** The network's own numbers in one plain line, with what they cover and where they came from. */
++function numbersLine(n, kind) {
++  const network = kind === 'post' ? 'LinkedIn' : 'YouTube';
++  const to = n && day(new Date(`${str(n.captured_on, 10)}T12:00:00Z`), 'UTC');
++  if (!n || !to || !FROM[n.source] || whole(n.period_days) === null) return `No ${network} numbers yet.`;
++  const parts = WORDS.filter(([k]) => whole(n[k]) !== null).map(([k, w]) => `${n[k].toLocaleString('en-US')} ${w}`);
++  const span = n.period_days === 0 ? `total to ${to}` : `${n.period_days} day${n.period_days === 1 ? '' : 's'} to ${to}`;
++  return `${network}, ${span} (${FROM[n.source]}): ${parts.join(', ') || 'nothing given'}.`;
++}
++
++/** One post or video as the tab shows it. The title is untrusted: drawn with textContent only. */
++function cleanRow(r) {
++  const line = cleanLine(r), when = day(new Date(str(r && r.published_at, 40)), 'America/Chicago', { weekday: 'short' });
++  if (!line || !UUID.test(String(r.id)) || (r.kind !== 'post' && r.kind !== 'video') || !when) return null;
++  return { id: r.id, kind: r.kind === 'post' ? 'Post' : 'Video', title: str(r.title, 300) || 'Untitled', when, ...line, numbers: numbersLine(r.numbers, r.kind) };
++}
++
++/** The whole answer, or null when it is not one. A row that cannot be read is counted, so the list never looks complete when it is not. */
++function cleanResults(r) {
++  const totals = cleanLine(r && r.totals);
++  if (!totals || !Array.isArray(r.rows)) return null;
++  const rows = r.rows.map(cleanRow).filter(Boolean);
++  const others = [['Your LinkedIn profile link', r.profile], ['Direct or unknown', r.direct], ['Posts no longer live', r.gone]]
++    .map(([name, l]) => ({ name, ...(cleanLine(l) || {}) })).filter((o) => (o.clicks || 0) + (o.signups || 0) + (o.booked || 0) > 0);
++  return { totals, rows: rows.slice(0, 50), more: Math.max(0, rows.length - 50), dropped: r.rows.length - rows.length, others };
++}
++
++/** ctx: { ent, q(): '?brandId=...', why }. */
++function createResults(ctx) {
++  let results = null, error = '';
++  async function load() {
++    try {
++      const next = cleanResults(await ctx.ent.get('/api/board/brand-engine/results' + ctx.q()));
++      if (next) { results = next; error = ''; } else error = 'Enterprise sent results this tab cannot read.';
++    } catch (e) { error = ctx.why(e); }
++  }
++  return { load, reset: () => { results = null; error = ''; }, view: () => ({ results, resultError: error }) };
++}
++
++module.exports = { createResults, cleanResults, cleanRow, numbersLine };
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be73-base/extension/brandview.js tb-be73/extension/brandview.js
+--- tb-be73-base/extension/brandview.js	2026-12-16 09:02:47.899087400 -0600
++++ tb-be73/extension/brandview.js	2026-12-16 09:03:33.354194700 -0600
+@@ -8,7 +8,9 @@
+ .bqhead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.bqhead button,.bqhead select{flex:0 1 auto;max-width:100%;white-space:normal}
+ .bqname{font-weight:800;flex:1 1 120px;min-width:0;overflow-wrap:anywhere}
+ .bqsub{font-size:12px;color:var(--vscode-descriptionForeground);margin:0 0 6px}
+-.bqtabs{display:flex;gap:4px;margin:0 0 8px}.bqtabs button{flex:1 1 0;min-width:0;white-space:normal}.bqtabs button[aria-pressed=true]{font-weight:800;outline:2px solid var(--vscode-focusBorder)}
++.bqtabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 8px}.bqtabs button{flex:1 1 auto;min-width:0;white-space:normal}
++.bqcounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:6px 0 0}.bqcounts div{min-width:0;font-size:11px;color:var(--vscode-descriptionForeground)}.bqcounts b{display:block;font-size:16px;color:var(--vscode-foreground)}
++.bqtabs button[aria-pressed=true]{font-weight:800;outline:2px solid var(--vscode-focusBorder)}
+ .bqpost{box-sizing:border-box;width:100%;margin:0 0 8px;padding:8px 10px;border-radius:6px;border:1px solid var(--vscode-widget-border,#8883);background:var(--vscode-editorWidget-background);overflow-wrap:anywhere}
+ .bqmeta{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;font-size:12px;color:var(--vscode-descriptionForeground)}
+ .bqpill{font-size:10px;font-weight:700;padding:1px 6px;border-radius:3px;background:var(--vscode-badge-background);color:var(--vscode-badge-foreground)}
+@@ -46,6 +48,7 @@
+   bar.append(bqbtn(s.busy==='approve'?'Approving...':'Approve','bqapprove',s,'main',a.approve),bqbtn('Edit','bqedit',s,'',a.edit),bqbtn(s.busy==='move'?'Moving...':'Move','bqmove',s,'',a.move),bqbtn(s.busy==='skip'?'Skipping...':'Skip','bqskip',s,'',a.skip));
+   c.append(bar);
+   if(s.note)c.append(el('div','bqnote',s.note));
++  if(s.canLink){const k=el('div','bqbtns');k.append(bqbtn('Approve with the link','bqapprovelink',s,'',a.approve));c.append(k)}
+   return c;
+ }
+ function bqday(date){const [y,m,d]=date.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)).toLocaleDateString('en-US',{timeZone:'UTC',weekday:'short'})+' '+d}
+@@ -129,6 +132,20 @@
+   }
+   return out;
+ }
++function bqcounts(l){const g=el('div','bqcounts');for(const [k,w] of [['clicks','Clicks'],['signups','Sign-ups'],['booked','Booked calls']]){const c=el('div','');c.append(el('b','',l[k].toLocaleString('en-US')),el('span','',w));g.append(c)}return g}
++function bqresults(d,w,out){
++  const r=d.results;
++  if(d.resultError)w.append(el('div','bqnote',d.resultError+(r?' The numbers below may be old.':'')));
++  if(!r){if(!d.resultError)w.append(el('p','msg','Press Refresh to read the results.'));return out}
++  const t=el('div','bqpost');t.dataset.k='bqtotals';t.append(el('div','bqh','Everything since the first post'),bqcounts(r.totals),el('div','bqidea','A sign-up counts once, for the last post or video the person came from.'));w.append(t);
++  if(r.dropped)w.append(el('div','bqnote',r.dropped+' could not be read and '+(r.dropped===1?'is':'are')+' not listed.'));
++  if(!r.rows.length&&!r.dropped)w.append(el('p','msg','No post or video is live yet.'));
++  for(const x of r.rows){const c=el('div','bqpost');c.dataset.id=x.id;c.append(el('div','bqmeta',x.kind+' · '+x.when),el('div','bqh',x.title),bqcounts(x),el('div','bqidea',x.numbers));w.append(c)}
++  if(r.more)w.append(el('p','bqsub',r.more+' older on the phone page.'));
++  for(const o of r.others){const c=el('div','bqpost');c.append(el('div','bqh',o.name),bqcounts(o));w.append(c)}
++  w.append(el('p','bqsub','Import the LinkedIn file or type numbers on the phone page.'));
++  return out;
++}
+ function drawBrand(d){
+   const out=[],w=el('div','bqin');out.push(w);
+   if(!d||!d.visible){w.append(el('p','msg','The Brand engine is for the brand\'s approver.'));return out}
+@@ -142,11 +159,12 @@
+   if(d.listError)w.append(el('div','bqnote',d.listError));
+   if(!d.loaded){w.append(el('p','msg',d.loading?'Reading the week...':'Press Refresh to read the week.'));return out}
+   const tabs=el('div','bqtabs');
+-  for(const [k,l] of [['today','Today ('+d.todaySlots.length+')'],['week','This week'],['ideas','Ideas'+(d.ideasLoaded?' ('+d.ideas.length+')':'')],['videos','Videos'+(d.videosLoaded?' ('+d.videos.length+')':'')],['briefs','Briefs'+(d.scriptsWaiting?' ('+d.scriptsWaiting+' to approve)':'')]]){const b=el('button','',l);b.dataset.k='bqtab:'+k;b.setAttribute('aria-pressed',String(BQTAB===k));b.onclick=()=>{BQTAB=k;bqredraw()};tabs.append(b)}
++  for(const [k,l] of [['today','Today ('+d.todaySlots.length+')'],['week','This week'],['ideas','Ideas'+(d.ideasLoaded?' ('+d.ideas.length+')':'')],['videos','Videos'+(d.videosLoaded?' ('+d.videos.length+')':'')],['briefs','Briefs'+(d.scriptsWaiting?' ('+d.scriptsWaiting+' to approve)':'')],['results','Results']]){const b=el('button','',l);b.dataset.k='bqtab:'+k;b.setAttribute('aria-pressed',String(BQTAB===k));b.onclick=()=>{BQTAB=k;bqredraw()};tabs.append(b)}
+   w.append(tabs);
+   if(BQTAB==='ideas')return bqideas(d,w,out);
+   if(BQTAB==='videos')return bqvideos(d,w,out);
+   if(BQTAB==='briefs')return bqbriefs(d,w,out);
++  if(BQTAB==='results')return bqresults(d,w,out);
+   if(BQTAB==='today'){
+     if(!d.todaySlots.length)w.append(el('p','msg','Nothing is planned for today.'));
+     for(const s of d.todaySlots)w.append(bqcard(s));
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be73-base/extension/brandwire.js tb-be73/extension/brandwire.js
+--- tb-be73-base/extension/brandwire.js	2026-12-16 09:02:47.900086900 -0600
++++ tb-be73/extension/brandwire.js	2026-12-16 09:03:33.351509700 -0600
+@@ -21,6 +21,8 @@
+ //     recordings POSTs /videos/recordings. Uploads and tagging are on the phone page. A video's own link is shown as its
+ //     host only, never opened from here: links leave the board only for our own https host.
+ //   Briefs (BE6.1): the week's producer briefs and avatar script approval, in brandbriefs.js (read with the week).
++//   Results (BE7.3): what each post and video brought, read only, in brandresults.js (read with the week).
++//   Approve with the link (BE7.1): offered only after the server refused this revision for its link (409 LinkPlacement).
+ //
+ // Nothing here keeps a media link: the board's page cannot load images (its CSP has no img-src), so a post shows how many
+ // attachments it has and the phone page shows them.
+@@ -32,6 +34,7 @@
+ const crypto = require('crypto');
+ const { checkBase } = require('./enterprise');
+ const { createBriefs } = require('./brandbriefs');
++const { createResults } = require('./brandresults');
+ 
+ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+ const POLL_MS = 5 * 60 * 1000;
+@@ -231,6 +234,8 @@
+   };
+   const q = () => `?brandId=${encodeURIComponent(brandId)}`;
+   const briefs = createBriefs({ ent, q, week: () => (week ? week.weekStart : ''), confirm, askScript, why, onChange: () => onChange() }); // BE6.1
++  const results = createResults({ ent, q, why }); // BE7.3
++  const linkRefused = new Map(); // slot id -> the revision refused for its link
+ 
+   async function loadBrands() {
+     try {
+@@ -320,7 +325,7 @@
+   async function load() {
+     if (loading) return;
+     loading = true; onChange();
+-    try { await loadBrands(); await loadWeek(); await loadIdeas(); await loadVideos(); await loadClips(); if (brandId) await briefs.load(); }
++    try { await loadBrands(); await loadWeek(); await loadIdeas(); await loadVideos(); await loadClips(); if (brandId) { await briefs.load(); await results.load(); } }
+     finally { loading = false; onChange(); }
+   }
+   async function poll() {
+@@ -344,13 +349,22 @@
+     catch (e) {
+       rowNote.set(id, why(e));
+       if (e && e.serverClass === 'StaleRevision') await loadWeek();
++      const s = slotOf(id);
++      if (e && e.serverClass === 'LinkPlacement' && s && s.item) linkRefused.set(id, s.item.revision);
+     } finally { busy.delete(id); onChange(); }
+   }
+   const post = (id, action, body) => ent.post(`/api/board/brand-engine/queue/${id}/${action}` + q(), body);
+ 
+   const approve = (id) => once(id, 'approve', async (s) => {
+     const r = await post(id, 'approve', { revision: s.item ? s.item.revision : 1 });
+-    replace(r && r.slot); sentBack.delete(id);
++    replace(r && r.slot); sentBack.delete(id); linkRefused.delete(id);
++  });
++  /** Ali saw the server's reason and wants the link kept: the same approval, with the override. Only for the revision refused. */
++  const canLink = (s) => !!s.item && linkRefused.get(s.id) === s.item.revision && allowed(s).approve;
++  const approveLink = (id) => once(id, 'approve', async (s) => {
++    if (!canLink(s)) return;
++    const r = await post(id, 'approve', { revision: s.item.revision, allow_link: true });
++    replace(r && r.slot); sentBack.delete(id); linkRefused.delete(id);
+   });
+   const move = (id) => once(id, 'move', async (s) => {
+     const text = await askMove({ when: s.when, value: centralStamp(s.scheduledFor), validate: (v) => (centralToIso(v) ? null : 'Use YYYY-MM-DD HH:MM in Central Time, a time that exists on that day.') });
+@@ -409,8 +423,9 @@
+     const id = String(m.id || '');
+     switch (m.type) {
+       case 'bqlist': return load();
+-      case 'bqbrand': if (brands && brands.some((b) => b.id === id)) { brandId = id; week = null; ideas = null; videos = null; transcripts = new Map(); videoNote = ''; clipsFor = ''; clips = null; clipError = ''; sentBack.clear(); briefs.reset(); await load(); } return undefined;
++      case 'bqbrand': if (brands && brands.some((b) => b.id === id)) { brandId = id; week = null; ideas = null; videos = null; transcripts = new Map(); videoNote = ''; clipsFor = ''; clips = null; clipError = ''; sentBack.clear(); linkRefused.clear(); briefs.reset(); results.reset(); await load(); } return undefined;
+       case 'bqapprove': return approve(id);
++      case 'bqapprovelink': return approveLink(id);
+       case 'bqmove': return move(id);
+       case 'bqskip': return skip(id);
+       case 'bqedit': return edit(id);
+@@ -433,7 +448,7 @@
+     if (!visible) return { visible: false };
+     const slots = (week ? week.week : []).map((s) => ({
+       ...s, pill: sentBack.has(s.id) && (s.state === 'drafted' || s.state === 'ready_for_review') ? 'Needs approval again' : PILL[s.state] || s.state,
+-      allowed: allowed(s), busy: busy.get(s.id) || '', note: rowNote.get(s.id) || '',
++      allowed: allowed(s), canLink: canLink(s), busy: busy.get(s.id) || '', note: rowNote.get(s.id) || '',
+     }));
+     const today = week ? slots.filter((s) => s.localDate === week.today) : [];
+     return {
+@@ -444,6 +459,7 @@
+       clipsFor, clips: (clips || []).filter((c) => c.status !== 'dismissed'), clipsLoaded: !!clips, clipsDismissed: !!clips && clips.length > 0 && clips.every((c) => c.status === 'dismissed'), clipError, clipBusy,
+       count: today.filter((s) => s.item && (s.state === 'drafted' || s.state === 'ready_for_review')).length,
+       ...briefs.view(), // BE6.1
++      ...results.view(), // BE7.3
+     };
+   }
+ 
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-be73-base/extension/extension.js tb-be73/extension/extension.js
+--- tb-be73-base/extension/extension.js	2026-12-16 09:02:47.911323100 -0600
++++ tb-be73/extension/extension.js	2026-12-16 09:03:33.354876700 -0600
+@@ -526,7 +526,7 @@
+       else if (FULL && m.type === 'stab') await strat.openMove(m.id); // a Strategy move opens (or goes to) its own tab
+       else if (FULL && typeof m.type === 'string' && /^x(list|open|back|cc|demo|ent|bc|ask|tab|brief|all|ticket|l)$/.test(m.type)) await eintake.handle(m); // E-Intake (EI1.3; xl = the EI2 links drawer)
+       else if (FULL && typeof m.type === 'string' && /^mk(list|all|pull|paste|brief|open|link|post|draft|copy|status|sync|ladder)$/.test(m.type)) await market.handle(m); // Marketplace (MK2.5)
+-      else if (FULL && typeof m.type === 'string' && /^bq(list|brand|approve|move|skip|edit|idea|idismiss|iretry|vadd|vrec|vtrans|vclips|csuggest|caccept|cdismiss|bapprove|bedit)$/.test(m.type)) await brand.handle(m); // Brand engine (BE2.3; ideas BE3.1; videos BE5.1; transcripts BE5.2; clips BE5.3; briefs BE6.1)
++      else if (FULL && typeof m.type === 'string' && /^bq(list|brand|approve|approvelink|move|skip|edit|idea|idismiss|iretry|vadd|vrec|vtrans|vclips|csuggest|caccept|cdismiss|bapprove|bedit)$/.test(m.type)) await brand.handle(m); // Brand engine (BE2.3; ideas BE3.1; videos BE5.1; transcripts BE5.2; clips BE5.3; briefs BE6.1; results BE7.3)
+       else if (FULL && typeof m.type === 'string' && /^l(refresh|read|file|close|use|runon|new|edit|save|cancel|delete|undo|fromtab|s(hare|prev|edit|send|retry|cancel|look|forget|withdraw|fix|mine)|g(open|refresh|more|type|read|close|file|copy|add|addpick|addclose|addsettle|pull)|mremove|up(compare|do|keep|restore|close))$/.test(m.type)) await lib.handle(m); // gadd*, mremove: LB4.1 (were missing until 1.46.1); up*: LB4.2; gpull: LB4.4
+       else if (typeof m.type === 'string' && /^w(start|open|remind|cancel|refresh|all)$/.test(m.type)) await worker.handle(m);
+       else if (autopilot && typeof m.type === 'string' && /^ap(arm|digest|toggle|boost)$/.test(m.type)) { await autopilot.handle(m); await refresh(); } // Autopilot strip + row switch

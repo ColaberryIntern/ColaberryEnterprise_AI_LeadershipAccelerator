@@ -21,9 +21,34 @@ const deps = (over: Partial<AutomationControlsDeps> = {}): AutomationControlsDep
 const byKey = async (d: AutomationControlsDeps = deps()) =>
   new Map((await automationControls(d)).map((c) => [c.key, c]));
 
-describe('nothing in this panel can be set today', () => {
-  it('every control reports settable: false and says what it is waiting on', async () => {
+describe('only Explorer auto-approval can be set (Ali, 2026-12-21)', () => {
+  it('reports Explorer auto-approval as the one settable control, off by default', async () => {
     const controls = await automationControls(deps());
+    expect(controls.filter((c) => c.settable).map((c) => c.key)).toEqual(['explorer_auto_approve']);
+    expect((await byKey()).get('explorer_auto_approve')?.state).toBe('off');
+  });
+
+  it('reports it on, with its cap, when the setting is on', async () => {
+    const on = deps({
+      getSetting: async (k: string) => (k === 'maya_explorer_auto_approve' ? { enabled: true, dailyCap: 4 } : false),
+    });
+    const c = (await byKey(on)).get('explorer_auto_approve');
+    expect(c?.state).toBe('on');
+    expect(c?.value).toMatch(/up to 4 a day/);
+  });
+
+  it('reports it unreadable, never off, when the setting read fails', async () => {
+    const broken = deps({
+      getSetting: async (k: string) => {
+        if (k === 'maya_explorer_auto_approve') throw new Error('db down');
+        return false;
+      },
+    });
+    expect((await byKey(broken)).get('explorer_auto_approve')?.state).toBe('unreadable');
+  });
+
+  it('every other control reports settable: false and says what it is waiting on', async () => {
+    const controls = (await automationControls(deps())).filter((c) => c.key !== 'explorer_auto_approve');
     expect(controls.length).toBeGreaterThanOrEqual(10);
     for (const c of controls) {
       expect(c.settable).toBe(false);

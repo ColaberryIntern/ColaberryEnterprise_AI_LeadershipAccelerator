@@ -30,6 +30,7 @@ const PUBLIC_BACKEND_PREFIXES: Array<{ prefix: string; owner: string }> = [
   { prefix: '/qr/', owner: 'routes/qrRedirectRoutes.ts' },
   { prefix: '/m/', owner: 'routes/mediaFetchRoutes.ts' },
   { prefix: '/lp/', owner: 'routes/publicLandingPageRoutes.ts' },
+  { prefix: '/split-the-work', owner: 'routes/publicLandingPageRoutes.ts' },
 ];
 
 /** Prefixes that look similar but are FRONTEND routes. A proxy block here would break them. */
@@ -40,7 +41,7 @@ const conf = fs.readFileSync(NGINX_CONF, 'utf8');
 /** The body of the `location <prefix> { ... }` block, or null when there is no such block. */
 function locationBody(prefix: string): string | null {
   // `^~ ` is optional; both forms appear in this file.
-  const re = new RegExp(`location\\s+(?:\\^~\\s+)?${prefix.replace(/\//g, '\\/')}\\s*\\{`);
+  const re = new RegExp(`location\\s+(?:(?:\\^~|=)\\s+)?${prefix.replace(/\//g, '\\/')}\\s*\\{`);
   const m = re.exec(conf);
   if (!m) return null;
   let depth = 0;

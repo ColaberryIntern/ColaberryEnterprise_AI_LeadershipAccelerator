@@ -80,6 +80,7 @@ describeIfDb('Cross-post a delivered master (requires DATABASE_URL)', () => {
     ({ sequelize } = await import('../../../config/database'));
     const { ensureMultiTenantSchema } = await import('../../../db/ensureMultiTenantSchema');
     const { ensureContentOsSchema } = await import('../../../db/ensureContentOsSchema');
+    const { ensureMarketingTrackingSchema } = await import('../../../db/ensureMarketingTrackingSchema');
     const { ensureMediaLibrarySchema } = await import('../../../db/ensureMediaLibrarySchema');
     const { ensureBrandGovernanceSchema } = await import('../../../db/ensureBrandGovernanceSchema');
     const { ensureBrandContentSchema } = await import('../../../db/ensureBrandContentSchema');
@@ -90,6 +91,7 @@ describeIfDb('Cross-post a delivered master (requires DATABASE_URL)', () => {
 
     await ensureMultiTenantSchema();
     await ensureContentOsSchema();
+    await ensureMarketingTrackingSchema();
     await ensureMediaLibrarySchema();
     await ensureBrandGovernanceSchema();
     expect(await ensureBrandContentSchema()).toMatchObject({ ok: true, missingIndexes: [] });
@@ -101,6 +103,11 @@ describeIfDb('Cross-post a delivered master (requires DATABASE_URL)', () => {
        VALUES (gen_random_uuid(), :tenantId, 'crosspost-it', 'crosspost-it', 'active', 'America/Chicago', NOW(), NOW())
        ON CONFLICT (tenant_id, slug) DO UPDATE SET name = EXCLUDED.name RETURNING id`, { tenantId },
     )).id;
+    // BE7.1: the video's links may only point at a registered brand domain.
+    const { brandLandingUrl } = await import('../trackedLinks');
+    const { BrandDomain } = await import('../../../models');
+    await BrandDomain.create({ tenant_id: tenantId, brand_id: brandId, hostname: new URL(brandLandingUrl()).hostname, purpose: 'web' } as never);
+    (await import('../../journeyLinkRewriter')).__resetLinkableHostnameCache();
   }, 180_000);
 
   afterAll(async () => { await sequelize?.close(); });
@@ -111,6 +118,11 @@ describeIfDb('Cross-post a delivered master (requires DATABASE_URL)', () => {
     expect(first).toMatchObject({ linkedin: 'attached', content_item_id: itemId, package_check: { ok: true } });
     const again = await cross.crossPostMaster(brandId, briefId, cross.sqlCrossPostStore, CTX);
     expect(again!.linkedin).toBe('already_attached');
+    // BE7.1: the same two links both times, on this brief's date and series.
+    expect(again!.package).toEqual(first!.package);
+    const minted = await one<{ n: number; content: string }>(
+      `SELECT count(*)::int AS n, min(utm_content) AS content FROM tracked_links WHERE brand_id = :brandId AND metadata->>'ref' = :briefId`, { brandId, briefId });
+    expect(minted).toEqual({ n: 2, content: 'build_clips_2027-01-12' });
 
     const row = await one<{ title: string; playlist: string }>(`SELECT package->>'title' AS title, package->>'playlist' AS playlist FROM video_briefs WHERE id = :briefId`, { briefId });
     expect(row).toEqual({ title: 'Invoices pile up before month end', playlist: 'Build clips' });

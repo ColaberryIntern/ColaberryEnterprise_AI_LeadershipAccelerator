@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 333,
+ "total": 334,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -9,7 +9,7 @@
   "CONFIG": 20,
   "UI": 38,
   "CONSUMER": 95,
-  "MENTION": 156
+  "MENTION": 157
  },
  "rows": [
   {
@@ -1295,6 +1295,7 @@
     "SYNTHFLOW_CPN_AGENT_ID",
     "SYNTHFLOW_ENTERPRISE_INTAKE_AGENT_ID",
     "SYNTHFLOW_OPEN_HOUSE_AGENT_ID",
+    "SYNTHFLOW_RETIRED_REASON",
     "VOICE_CALL_PATHS",
     "VOICE_DIAL_GUARD_IN_TESTS",
     "VOICE_GATEWAY_LEGACY_ENABLED",
@@ -1815,6 +1816,16 @@
    "role": "MENTION",
    "callTypes": [],
    "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/synthflowRetirement.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "SYNTHFLOW_RETIRED",
+    "SYNTHFLOW_RETIRED_REASON",
+    "VOICE_ROLLOUT_PATHS"
+   ]
   },
   {
    "path": "backend/src/services/voice/synthflowWebhookAuth.ts",

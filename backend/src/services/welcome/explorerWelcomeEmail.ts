@@ -40,11 +40,21 @@
  * holds in an email as much as on a page.
  */
 
+import type { SignupDoor } from '../leads/signupDoor';
+
 export interface ExplorerWelcomeData {
   fullName: string;
   /** The magic link. Already carries `next=` to the first assignment (OH-4). */
   portalLink: string;
+  /** Which event they signed up for. The email may only name the one they chose. Default: the Open House. */
+  door?: SignupDoor;
 }
+
+/** The only two lines that name an event. */
+const EVENT_LINES: Readonly<Record<SignupDoor, { meet: string; because: string }>> = {
+  open_house: { meet: 'we meet at the Open House and in class', because: 'you signed up for a Colaberry Open House' },
+  monday_build: { meet: 'we build together live every Monday', because: 'you signed up for the Colaberry Monday build' },
+};
 
 export const EXPLORER_WELCOME_SUBJECT = "You're in. Your first assignment takes 2 minutes.";
 
@@ -108,14 +118,22 @@ function assignmentRow(index: number, item: { title: string; minutes: number; no
             </tr>`;
 }
 
+/**
+ * The magic link ESCAPED FOR AN ATTRIBUTE, not used raw. The link carries `?token=...&next=...`,
+ * and a bare `&` inside an attribute is ambiguous markup that a strict parser is
+ * entitled to read as the start of an entity. Email clients vary in how lenient
+ * they are, and a sign-in link that works in nine of them is still a broken
+ * link. `&amp;` is the same URL to every client that follows the spec.
+ * (Split out of buildExplorerWelcomeHtml to keep it under the 100-line ceiling.)
+ */
+function attributeLink(portalLink: string): string {
+  return esc(portalLink);
+}
+
 export function buildExplorerWelcomeHtml(data: ExplorerWelcomeData): string {
   const name = greetingName(data.fullName);
-  // ESCAPED FOR AN ATTRIBUTE, not used raw. The link carries `?token=...&next=...`,
-  // and a bare `&` inside an attribute is ambiguous markup that a strict parser is
-  // entitled to read as the start of an entity. Email clients vary in how lenient
-  // they are, and a sign-in link that works in nine of them is still a broken
-  // link. `&amp;` is the same URL to every client that follows the spec.
-  const link = esc(data.portalLink);
+  const event = EVENT_LINES[data.door ?? 'open_house'];
+  const link = attributeLink(data.portalLink);
   const greeting = name ? `You&#39;re in, ${esc(name)}.` : 'You&#39;re in.';
 
   return `<!doctype html>
@@ -183,7 +201,7 @@ ${FIRST_ASSIGNMENTS.map((a, i) => assignmentRow(i + 1, a)).join('')}
       <!-- Why it stays current, and that they are not alone -->
       <tr><td style="padding:8px 32px 0; font-family:${FONT}; font-size:15px; line-height:1.6; color:${BODY};">
         <p style="margin:0 0 12px;">After that, it keeps going. <strong>Every week Ali goes live on a new topic</strong>, so what you learn is current &mdash; never last year&#39;s slides.</p>
-        <p style="margin:0;">And you won&#39;t be doing it alone: we meet at the Open House and in class. <strong>You don&#39;t need to be technical to start.</strong> You just need to show up.</p>
+        <p style="margin:0;">And you won&#39;t be doing it alone: ${event.meet}. <strong>You don&#39;t need to be technical to start.</strong> You just need to show up.</p>
       </td></tr>
 
       <!-- Fallback link -->
@@ -198,7 +216,7 @@ ${FIRST_ASSIGNMENTS.map((a, i) => assignmentRow(i + 1, a)).join('')}
         <div style="font-size:14px; font-weight:700; color:${INK};">The Colaberry Team</div>
         <div style="font-size:12px; line-height:1.55; color:${MUTED}; margin-top:4px;">
           Colaberry &bull; AI Training, Architecture &amp; Career Acceleration<br>
-          You received this because you signed up for a Colaberry Open House and your $0 account was created at the same time.
+          You received this because ${event.because} and your $0 account was created at the same time.
         </div>
       </td></tr>
 

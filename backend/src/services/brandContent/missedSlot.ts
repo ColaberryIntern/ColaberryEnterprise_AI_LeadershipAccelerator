@@ -11,6 +11,12 @@
  * not already final), and only the run that wins it sends the reminder, which also goes through the email ledger
  * keyed on the slot. A rerun finds nothing to do.
  *
+ * A POST THAT FAILED TO GO OUT (BE7.7, Ali 2026-12-15). An approved post whose sending failed for good reads
+ * publish_failed: publishingWorker.ts stops retrying a brand slot's post 30 minutes after its time, and a permanent
+ * failure (a revoked sign-in, say) stops at once. The slot is closed the same way, with its own reason and its own
+ * email: the post was approved, it did not post, it will not go out late by itself, and the queue is where a new
+ * time is picked (rescheduleSlot).
+ *
  * FAILURE. Each slot runs on its own: one failing is logged with its error class and the next still runs. A slot
  * whose close fails is found again by the next tick (5 minutes later); slots are looked at for 24 hours after their
  * time, so a backend that was down still closes them when it comes back. A reminder that fails is logged as an error
@@ -43,6 +49,8 @@ export interface CutoffSlot { id: string; brand_id: string; slot_key: string; sc
 export interface CutoffItem { id: string; status: string; human_approved: boolean }
 
 export const pastCutoff = (scheduledFor: Date, now: Date): boolean => now.getTime() >= scheduledFor.getTime() - APPROVAL_CUTOFF_MS;
+/** Approved, sent, and failed with no retry left (BE7.7). Not approved-to-publish: nothing will send it now. */
+export const failedToPost = (item: CutoffItem | null): boolean => !!item && item.human_approved === true && item.status === 'publish_failed';
 export const isApprovedToPublish = (item: CutoffItem | null): boolean =>
   !!item && item.human_approved === true && (APPROVED_STATUSES as readonly string[]).includes(item.status);
 
@@ -74,11 +82,17 @@ export interface MissedResult {
 
 export const reminderEventId = (slotId: string) => `brand-missed-slot:${slotId}`;
 
-/** The reminder. Plain text, our words only. */
-export function reminderMail(brandName: string, scheduledFor: Date, hadPost: boolean, queueUrl: string): { subject: string; text: string } {
+/** The reminder. Plain text, our words only. `failed`: the post was approved but could not be posted (BE7.7). */
+export function reminderMail(brandName: string, scheduledFor: Date, hadPost: boolean, queueUrl: string, failed = false): { subject: string; text: string } {
   const wall = instantToWallClock(scheduledFor, CENTRAL_TZ);
   const day = dayLabel(wall.slice(0, 10));
   const time = clockLabel(wall.slice(11, 16));
+  if (failed) {
+    return {
+      subject: `Did not post: ${brandName}, ${day} at ${time} Central`,
+      text: `The ${time} Central post for ${brandName} on ${day} was approved, but posting it failed and it stopped trying. It will not go out late by itself.\n\nPick a new time for it in the queue: ${queueUrl}\n`,
+    };
+  }
   const why = hadPost ? 'was not approved 30 minutes before its time, so it will not go out' : 'had no post 30 minutes before its time';
   return {
     subject: `Missed: ${brandName}, ${day} at ${time} Central`,
@@ -93,11 +107,11 @@ function line(level: 'info' | 'error', event: string, cid: string, context: Reco
   });
 }
 
-async function remind(slot: CutoffSlot, hadPost: boolean, d: MissedDeps, cid: string): Promise<NonNullable<MissedResult['reminder']>> {
+async function remind(slot: CutoffSlot, hadPost: boolean, failed: boolean, d: MissedDeps, cid: string): Promise<NonNullable<MissedResult['reminder']>> {
   if (await d.killSwitch()) return 'kill_switch';
   const recipient = await d.recipientFor(await d.approverOf(slot.brand_id));
   const brand = await d.brandName(slot.brand_id);
-  const mail = reminderMail(brand, slot.scheduled_for, hadPost, `${d.appUrl()}${QUEUE_PATH}`);
+  const mail = reminderMail(brand, slot.scheduled_for, hadPost, `${d.appUrl()}${QUEUE_PATH}`, failed);
   const problems = toneProblems(mail, [brand]); // the brand's name is data, not our words
   if (problems.length) {
     d.log(line('error', 'brand_missed_slot_tone_refused', cid, { slot_id: slot.id, problems }, 'ContractViolation'));
@@ -126,13 +140,15 @@ export async function closeSlot(slot: CutoffSlot, d: MissedDeps, now: Date, cid:
   if (isApprovedToPublish(item)) return { ...base, outcome: 'approved' };
 
   const jobsCancelled = item ? await d.cancelJobs(item.id) : 0; // safety first: nothing queued can go out
-  const reason = item ? 'Not approved 30 minutes before its time.' : 'No post 30 minutes before its time.';
+  const failed = failedToPost(item);
+  const reason = failed ? 'Approved, but posting failed and it stopped trying.'
+    : item ? 'Not approved 30 minutes before its time.' : 'No post 30 minutes before its time.';
   if (!(await d.markMissed(slot.id, reason))) return { ...base, outcome: 'raced', jobs_cancelled: jobsCancelled };
   // An approval racing the cutoff (started before it, finished after our first read) may have queued a job after the
   // cancel above. Missed must mean nothing goes out, so look once more and cancel anything that appeared.
   const lateJobs = item ? await d.cancelJobs(item.id) : 0;
-  d.log(line('info', 'brand_slot_missed', cid, { slot_id: slot.id, brand_id: slot.brand_id, had_post: !!item, item_status: item?.status ?? null, jobs_cancelled: jobsCancelled, late_jobs_cancelled: lateJobs }));
-  const reminder = await remind(slot, !!item, d, cid);
+  d.log(line('info', 'brand_slot_missed', cid, { slot_id: slot.id, brand_id: slot.brand_id, had_post: !!item, failed_to_post: failed, item_status: item?.status ?? null, jobs_cancelled: jobsCancelled, late_jobs_cancelled: lateJobs }));
+  const reminder = await remind(slot, !!item, failed, d, cid);
   return { ...base, outcome: 'missed', jobs_cancelled: jobsCancelled + lateJobs, reminder };
 }
 

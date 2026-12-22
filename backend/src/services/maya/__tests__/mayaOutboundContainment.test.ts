@@ -227,6 +227,15 @@ describe('T13 exactly one module can decide a queued message', () => {
     }
   });
 
+  /**
+   * THE ONE STATED EXCEPTION (Ali, 2026-12-21): Explorer Growth auto-approval. It has its own
+   * entry point, and exactly one module, the 5-minute tick that checks every rule first, calls it.
+   */
+  it('only the auto-approve tick calls autoApproveExplorerOutbound', () => {
+    const callers = callersOf('autoApproveExplorerOutbound');
+    expect(callers).toEqual([path.join('services', 'maya', 'autoApprove', 'autoApproveRun.ts')]);
+  });
+
   it('the route names the authenticated identity as the approver and takes none from the body', () => {
     // The service refuses `unknown` and `system:` prefixes, but it cannot see where the string
     // came from. This is the half only the route can prove.

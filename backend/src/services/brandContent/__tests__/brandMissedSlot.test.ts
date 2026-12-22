@@ -230,3 +230,44 @@ describe('helpers', () => {
     expect(toneProblems(reminderMail('Split the Work', new Date(AT), false, 'https://q'))).toEqual([]);
   });
 });
+
+describe('BE7.7 an approved post that failed to post: the approver is told, and pointed at a new time', () => {
+  const failedPost: CutoffItem = { id: 'item-1', status: 'publish_failed', human_approved: true };
+  const afterSlot = (min: number) => () => new Date(Date.parse(AT) + min * 60_000);
+
+  it('the slot closes with its own reason, and ONE email says it did not post and links the queue', async () => {
+    const { deps, slot, mails, logs } = setup(failedPost);
+    deps.now = afterSlot(35);
+    const [r] = await runMissedSlots(deps);
+    expect(r).toMatchObject({ outcome: 'missed', reminder: 'sent' });
+    expect(slot).toMatchObject({ state: 'missed', reason: 'Approved, but posting failed and it stopped trying.' });
+    expect(mails).toHaveLength(1);
+    expect(mails[0].subject).toBe('Did not post: Split the Work, Tuesday, December 15 at 12:15 PM Central');
+    expect(mails[0].text).toContain('was approved, but posting it failed and it stopped trying. It will not go out late by itself.');
+    expect(mails[0].text).toContain('Pick a new time for it in the queue: https://app.example/');
+    expect(mails[0].text).not.toContain('not approved');
+    expect(JSON.parse(logs[0]).context).toMatchObject({ failed_to_post: true, item_status: 'publish_failed' });
+    // A rerun sends nothing more.
+    expect(await runMissedSlots(deps)).toEqual([]);
+    expect(mails).toHaveLength(1);
+  });
+
+  it('a post still retrying inside its window is approved: nothing is closed, nothing is sent', async () => {
+    const { deps, slot, mails } = setup({ id: 'item-1', status: 'publishing', human_approved: true });
+    deps.now = afterSlot(5);
+    expect((await runMissedSlots(deps))[0].outcome).toBe('approved');
+    expect(slot.state).not.toBe('missed');
+    expect(mails).toHaveLength(0);
+  });
+
+  it('a failed post nobody approved keeps the "not approved" wording', async () => {
+    const { deps, mails } = setup({ id: 'item-1', status: 'publish_failed', human_approved: false });
+    deps.now = afterSlot(35);
+    await runMissedSlots(deps);
+    expect(mails[0].subject.startsWith('Missed:')).toBe(true);
+  });
+
+  it('the failed-post email is clean of dashes, emoji and the word "free"', () => {
+    expect(toneProblems(reminderMail('Split the Work', new Date(AT), true, 'https://q', true))).toEqual([]);
+  });
+});

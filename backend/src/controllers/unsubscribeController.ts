@@ -35,6 +35,7 @@ import { z } from 'zod';
 import { Lead } from '../models';
 import { verifyUnsubscribe } from '../services/unsubscribeTokenService';
 import { processOptOut } from '../services/unsubscribeEnforcementService';
+import { findUnsubscribeAttribution, recordUnsubscribeOutcome } from '../services/unsubscribe/unsubscribeAttribution';
 
 const LOG_PREFIX = '[Unsubscribe][API]';
 
@@ -76,7 +77,13 @@ async function resolveOptOut(rawQuery: unknown, via: 'get' | 'post', checkOnly =
     }
     if (checkOnly) return { kind: 'valid', lid, sig };
 
-    await processOptOut((lead as any).id, 'email', `One-click unsubscribe link (${via})`, 'unsub_link');
+    // The link names only the lead, so attribute the opt-out to the campaign email they last
+    // received; without this every campaign's unsubscribe-rate stop rule reads 0%. Best-effort:
+    // a failed lookup returns null and the opt-out still happens, unattributed.
+    const attribution = await findUnsubscribeAttribution((lead as any).id);
+    await processOptOut((lead as any).id, 'email', `One-click unsubscribe link (${via})`, 'unsub_link',
+      attribution?.campaignId ?? null);
+    if (attribution) await recordUnsubscribeOutcome((lead as any).id, attribution, 'unsub_link');
     console.log(`${LOG_PREFIX} opted out lead ${lid} via one-click ${via}`);
     return { kind: 'ok' };
   } catch (err: any) {

@@ -283,6 +283,25 @@ details p{margin:.75rem 0 0;color:var(--fg-muted)}
 .dot--b{background:var(--accent-2)}
 .dot--c{background:var(--accent-3)}
 
+/* ---- two doors: one card per kind of reader (BE7.2) --------------------- */
+.doors{display:grid;gap:1.25rem}
+@media (min-width:48rem){.doors{grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;grid-auto-columns:1fr}}
+.door{display:flex;flex-direction:column;background:var(--surface-raised,#FFFFFF);color:var(--fg);border:1px solid var(--line);border-top:4px solid var(--accent);
+  border-radius:.9rem;padding:1.6rem 1.6rem 1.7rem}
+.door--b{border-top-color:var(--accent-2)}
+.door--c{border-top-color:var(--accent-3)}
+.door-who{font-size:.8rem;font-weight:700;color:var(--fg-muted);margin:0 0 .5rem}
+.door-title{font-size:1.45rem;line-height:1.2;margin:0 0 .6rem;font-family:var(--font-heading)}
+.door-body{color:var(--fg-muted);margin:0 0 1.2rem}
+.door .cta-row{margin-top:auto}
+
+/* ---- play link to a recording (BE7.2) ----------------------------------- */
+.watch{display:inline-flex;align-items:center;gap:.8rem;margin:1rem 1.2rem 0 0;padding:.65rem 1.1rem .65rem .7rem;border:1px solid var(--line);
+  border-radius:999px;font-weight:700;text-decoration:none;background:var(--surface-raised,#FFFFFF);color:var(--fg)}
+.watch:hover{border-color:var(--accent)}
+.watch-play{width:2.1rem;height:2.1rem;border-radius:50%;background:var(--accent);display:grid;place-items:center;flex:0 0 auto}
+.watch-play::before{content:"";border-left:.62rem solid var(--accent-contrast);border-block:.4rem solid transparent;margin-left:.16rem}
+
 /* ---- closer ------------------------------------------------------------- */
 .closer{max-width:44rem;margin:0 auto;text-align:center}
 .closer .lede{margin-inline:auto}

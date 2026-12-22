@@ -122,6 +122,11 @@ export const SECTION_KEYS = [
   // Checked in production on 2026-11-24: nobody holds 'program' as an extra section, so the
   // role literals are the whole regression surface.
   'orchestration_health',
+  // The pending Lead Intelligence queue, read-only (change request 6f942dff, approved 2026-12-15).
+  // One GET. Its own key because 'campaigns' carries live campaign controls, and because no scoped
+  // role should gain prospect names as a side effect: owner and admin derive it from ALL_SECTIONS,
+  // and everyone else gets it per member through extra sections.
+  'lead_queue',
 ] as const;
 export type SectionKey = typeof SECTION_KEYS[number];
 

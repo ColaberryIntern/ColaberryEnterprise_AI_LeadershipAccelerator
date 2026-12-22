@@ -56,8 +56,8 @@
   <header>
     <div class="eyebrow">Colaberry Accelerator · Session Change Report</div>
     <h1>What changed this session</h1>
-    <div class="meta">Generated Sunday, December 13, 2026 at 7:27 PM</div>
-    <div><span class="sid">CC-20261212-knae</span><span class="count">4 changes</span></div>
+    <div class="meta">Generated Monday, December 21, 2026 at 12:53 PM</div>
+    <div><span class="sid">CC-20261212-knae</span><span class="count">5 changes</span></div>
   </header>
   <main>
     
@@ -116,6 +116,21 @@
           <div class="row"><span class="k">What changed</span><span class="v">#4894 made the approver the ONLY assignee and moved the requester down to follower. Ali: &quot;whoever put the request should be added to the bc tickets that are created ... so they know what&#39;s going on&quot;. `assignTodo` now assigns the owner AND the requester (deduplicated when they are the same person) and still subscribes the requester. A requester outside the Basecamp project is skipped with a log line, and the ticket stands with its owner. The owner comment now says the requester &quot;stays on this ticket&quot;.</span></div>
           <div class="row"><span class="k">Verification</span><span class="v ver">jest board + ops + board routes, 79 suites passed / 4 skipped, 1075 tests; tsc src + test configs: no errors in touched files. Data fix read back: each of the 4 fixed tickets lists &quot;Ali Muwwakkil + &lt;requester&gt;&quot;, due 2026-12-17.</span></div>
           
+          
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="num">05</span>
+          <h2>Deploy #4905 and confirm the requester stays assigned on real approvals</h2>
+          <span class="badge">2026-12-21</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><span class="k">What changed</span><span class="v">#4905 merged 2026-12-17 11:02Z as 41e0a53b6 and deployed by registry (marker `intern_ticket_requester_not_in_project` present, /health 200, first sync posted 0 / failed 0). It also shipped #4929 from another session.</span></div>
+          <div class="row"><span class="k">Verification</span><span class="v ver">all 5 change requests approved since the deploy keep their requester assigned beside Ali: 10608959684 and 10613809047 (Kalkidan), 10610777448 (Mihret), 10624044500 and 10619245717 (Quincy, now in the Basecamp project, `follower` recorded). Read back from Basecamp 2026-12-21.</span></div>
+          
+        <div class="row"><span class="k">Notes</span><span class="v">Victoria&#39;s ticket 10583895129 was completed by Victoria 2026-12-14; closing note and 2 PDFs posted as Ali. Run complete.</span></div>
           
         </div>
       </article>
