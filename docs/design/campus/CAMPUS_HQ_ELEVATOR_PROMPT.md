@@ -18,7 +18,7 @@
 - Tests first, plus a session log on the commit and a brief-me at the end of the reply.
 - Times in Central.
 - The campus stays on Ali's account only (`CAMPUS_ENABLED`).
-- **Section keys stay the only access truth.** `mgmtSectionGate` stays the one enforcement point. This building is presentation: it must never grant more than the admin sidebar does. The same principle is written at the top of `adminOs/domains.ts`; follow it.
+- **Section keys stay the only access truth.** `mgmtSectionGate` stays the one enforcement point. This building is presentation: it must never grant more than the admin sidebar does. The same principle is written at the top of `adminOs/hubs.ts`; follow it.
 
 ## What Ali wants
 

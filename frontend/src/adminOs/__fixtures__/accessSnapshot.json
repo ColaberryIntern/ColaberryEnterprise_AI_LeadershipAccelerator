@@ -1,0 +1,4944 @@
+{
+ "base": "f671453f93d780a00cbdf3cee66aade07e51c6bf",
+ "note": "Frozen by scripts/nav/freezeAccessSnapshot.js. Never regenerate after AN1.2.",
+ "sections": {
+  "/admin/accelerator": "program",
+  "/admin/admissions-ops": "admissions_ops",
+  "/admin/agent-dashboard": "dashboard",
+  "/admin/agent-orphans": "intelligence",
+  "/admin/agents/sample-agent": null,
+  "/admin/ai-training-enter": null,
+  "/admin/all-domains": "program",
+  "/admin/apollo": "lead_ingestion",
+  "/admin/automation": "system",
+  "/admin/autonomous": "lead_ingestion",
+  "/admin/brain": "program",
+  "/admin/brands": "brands",
+  "/admin/builder-path": "program",
+  "/admin/business-accounts": "revenue",
+  "/admin/campaigns": "campaigns",
+  "/admin/cape-settings": "program",
+  "/admin/career-review": "career_review",
+  "/admin/case-studies": "program",
+  "/admin/cb-system": "intelligence",
+  "/admin/ceo": "intelligence",
+  "/admin/cert-prep": "program",
+  "/admin/change-password": null,
+  "/admin/comms-hub": "comms_hub",
+  "/admin/communications": "campaigns",
+  "/admin/community-roles": "program",
+  "/admin/content-queue": "inbox_content",
+  "/admin/dashboard": "dashboard",
+  "/admin/enterprise-clients": "revenue",
+  "/admin/events": "system",
+  "/admin/executive-narrative": "dashboard",
+  "/admin/explorer-growth": "campaigns",
+  "/admin/factory": "program",
+  "/admin/feed-control-governance": "program",
+  "/admin/funnel": "revenue",
+  "/admin/gov-opportunities": "program",
+  "/admin/gov-services": "program",
+  "/admin/governance": "intelligence",
+  "/admin/governance-policy": "intelligence",
+  "/admin/growth-journey": "campaigns",
+  "/admin/growth-journey/handoffs/sample-id": "campaigns",
+  "/admin/import": "lead_ingestion",
+  "/admin/inbox": "inbox_content",
+  "/admin/ingest-logs": "lead_ingestion",
+  "/admin/insights": "intelligence",
+  "/admin/intelligence": "intelligence",
+  "/admin/internship": "internship",
+  "/admin/internship/agent/sample-agent": "internship",
+  "/admin/internship/gov-contract/sample-contract": "internship",
+  "/admin/knowledge-ops": "intelligence",
+  "/admin/lead-queue": "lead_queue",
+  "/admin/leads": "leads",
+  "/admin/live/studio": null,
+  "/admin/marketing": "campaigns",
+  "/admin/marketing/brand-engine": "brands",
+  "/admin/marketing/brands": "brands",
+  "/admin/missed-opportunities": "inbox_content",
+  "/admin/my-gov-contracts": "gov_contracts",
+  "/admin/not-a-page": null,
+  "/admin/opportunities": "revenue",
+  "/admin/orchestration": "program",
+  "/admin/orchestration-health": "orchestration_health",
+  "/admin/outbound-approvals": null,
+  "/admin/people": null,
+  "/admin/pipeline": "leads",
+  "/admin/placement/bookings": "placement",
+  "/admin/placement/fees": "placement",
+  "/admin/placement/inboxes": "placement",
+  "/admin/placement/queue": "placement",
+  "/admin/placement/students": "placement",
+  "/admin/projects": "program",
+  "/admin/refunds": "revenue",
+  "/admin/reports": "system",
+  "/admin/revenue": "revenue",
+  "/admin/revenue-room": "revenue",
+  "/admin/routing-rules": "lead_ingestion",
+  "/admin/settings": "system",
+  "/admin/sources": "lead_ingestion",
+  "/admin/students": "students",
+  "/admin/system/operations": "system",
+  "/admin/tickets": "system",
+  "/admin/tools": "program",
+  "/admin/tracking-estate": "campaigns",
+  "/admin/trust": "trust",
+  "/admin/visitors": "campaigns",
+  "/admin/voice-studio": null,
+  "/admin/war-room": "war_room",
+  "/admin/work-ledger-health": "system",
+  "/admin/workforce": "program"
+ },
+ "identities": {
+  "mgmt:owner": {
+   "visible": [
+    {
+     "from": "/admin/accelerator",
+     "href": "/admin/accelerator"
+    },
+    {
+     "from": "/admin/admissions-ops",
+     "href": "/admin/admissions-ops"
+    },
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/ai-training-enter",
+     "href": "/admin/ai-training-enter"
+    },
+    {
+     "from": "/admin/autonomous",
+     "href": "/admin/autonomous"
+    },
+    {
+     "from": "/admin/brain",
+     "href": "/admin/brain"
+    },
+    {
+     "from": "/admin/campaigns",
+     "href": "/admin/campaigns"
+    },
+    {
+     "from": "/admin/career-review",
+     "href": "/admin/career-review"
+    },
+    {
+     "from": "/admin/cb-system",
+     "href": "/admin/cb-system"
+    },
+    {
+     "from": "/admin/ceo",
+     "href": "/admin/ceo"
+    },
+    {
+     "from": "/admin/comms-hub",
+     "href": "/admin/comms-hub"
+    },
+    {
+     "from": "/admin/communications",
+     "href": "/admin/communications"
+    },
+    {
+     "from": "/admin/content-queue",
+     "href": "/admin/content-queue"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/factory",
+     "href": "/admin/factory"
+    },
+    {
+     "from": "/admin/gov-opportunities",
+     "href": "/admin/gov-opportunities"
+    },
+    {
+     "from": "/admin/governance",
+     "href": "/admin/governance"
+    },
+    {
+     "from": "/admin/governance-policy",
+     "href": "/admin/governance-policy"
+    },
+    {
+     "from": "/admin/growth-journey",
+     "href": "/admin/growth-journey"
+    },
+    {
+     "from": "/admin/inbox",
+     "href": "/admin/inbox"
+    },
+    {
+     "from": "/admin/ingest-logs",
+     "href": "/admin/ingest-logs"
+    },
+    {
+     "from": "/admin/insights",
+     "href": "/admin/insights"
+    },
+    {
+     "from": "/admin/intelligence",
+     "href": "/admin/intelligence"
+    },
+    {
+     "from": "/admin/internship",
+     "href": "/admin/internship"
+    },
+    {
+     "from": "/admin/live/studio",
+     "href": "/admin/live/studio"
+    },
+    {
+     "from": "/admin/marketing",
+     "href": "/admin/marketing"
+    },
+    {
+     "from": "/admin/marketing/brands",
+     "href": "/admin/marketing/brands"
+    },
+    {
+     "from": "/admin/missed-opportunities",
+     "href": "/admin/missed-opportunities"
+    },
+    {
+     "from": "/admin/my-gov-contracts",
+     "href": "/admin/my-gov-contracts"
+    },
+    {
+     "from": "/admin/orchestration",
+     "href": "/admin/orchestration"
+    },
+    {
+     "from": "/admin/orchestration-health",
+     "href": "/admin/orchestration-health"
+    },
+    {
+     "from": "/admin/outbound-approvals",
+     "href": "/admin/outbound-approvals"
+    },
+    {
+     "from": "/admin/placement/bookings",
+     "href": "/admin/placement/bookings"
+    },
+    {
+     "from": "/admin/placement/fees",
+     "href": "/admin/placement/fees"
+    },
+    {
+     "from": "/admin/placement/inboxes",
+     "href": "/admin/placement/inboxes"
+    },
+    {
+     "from": "/admin/placement/queue",
+     "href": "/admin/placement/queue"
+    },
+    {
+     "from": "/admin/placement/students",
+     "href": "/admin/placement/students"
+    },
+    {
+     "from": "/admin/reports",
+     "href": "/admin/reports"
+    },
+    {
+     "from": "/admin/revenue",
+     "href": "/admin/revenue"
+    },
+    {
+     "from": "/admin/routing-rules",
+     "href": "/admin/routing-rules"
+    },
+    {
+     "from": "/admin/settings",
+     "href": "/admin/settings"
+    },
+    {
+     "from": "/admin/sources",
+     "href": "/admin/sources"
+    },
+    {
+     "from": "/admin/students",
+     "href": "/admin/students"
+    },
+    {
+     "from": "/admin/system/operations",
+     "href": "/admin/system/operations"
+    },
+    {
+     "from": "/admin/tickets",
+     "href": "/admin/tickets"
+    },
+    {
+     "from": "/admin/tools",
+     "href": "/admin/tools"
+    },
+    {
+     "from": "/admin/trust",
+     "href": "/admin/trust"
+    },
+    {
+     "from": "/admin/visitors",
+     "href": "/admin/visitors"
+    },
+    {
+     "from": "/admin/voice-studio",
+     "href": "/admin/voice-studio"
+    },
+    {
+     "from": "/admin/war-room",
+     "href": "/admin/war-room"
+    },
+    {
+     "from": "/admin/workforce",
+     "href": "/admin/workforce"
+    },
+    {
+     "from": "https://advisor.colaberry.ai/my-day/",
+     "href": "https://advisor.colaberry.ai/my-day/"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    },
+    {
+     "from": "live:gov",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "allowed",
+    "/admin/admissions-ops": "allowed",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "allowed",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "allowed",
+    "/admin/apollo": "allowed",
+    "/admin/automation": "allowed",
+    "/admin/autonomous": "allowed",
+    "/admin/brain": "allowed",
+    "/admin/brands": "allowed",
+    "/admin/builder-path": "allowed",
+    "/admin/business-accounts": "allowed",
+    "/admin/campaigns": "allowed",
+    "/admin/cape-settings": "allowed",
+    "/admin/career-review": "allowed",
+    "/admin/case-studies": "allowed",
+    "/admin/cb-system": "allowed",
+    "/admin/ceo": "allowed",
+    "/admin/cert-prep": "allowed",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "allowed",
+    "/admin/communications": "allowed",
+    "/admin/community-roles": "allowed",
+    "/admin/content-queue": "allowed",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "allowed",
+    "/admin/events": "allowed",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "allowed",
+    "/admin/factory": "allowed",
+    "/admin/feed-control-governance": "allowed",
+    "/admin/funnel": "allowed",
+    "/admin/gov-opportunities": "allowed",
+    "/admin/gov-services": "allowed",
+    "/admin/governance": "allowed",
+    "/admin/governance-policy": "allowed",
+    "/admin/growth-journey": "allowed",
+    "/admin/growth-journey/handoffs/sample-id": "allowed",
+    "/admin/import": "allowed",
+    "/admin/inbox": "allowed",
+    "/admin/ingest-logs": "allowed",
+    "/admin/insights": "allowed",
+    "/admin/intelligence": "allowed",
+    "/admin/internship": "allowed",
+    "/admin/internship/agent/sample-agent": "allowed",
+    "/admin/internship/gov-contract/sample-contract": "allowed",
+    "/admin/knowledge-ops": "allowed",
+    "/admin/lead-queue": "allowed",
+    "/admin/leads": "allowed",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "allowed",
+    "/admin/marketing/brand-engine": "allowed",
+    "/admin/marketing/brands": "allowed",
+    "/admin/missed-opportunities": "allowed",
+    "/admin/my-gov-contracts": "allowed",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "allowed",
+    "/admin/orchestration": "allowed",
+    "/admin/orchestration-health": "allowed",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "allowed",
+    "/admin/placement/bookings": "allowed",
+    "/admin/placement/fees": "allowed",
+    "/admin/placement/inboxes": "allowed",
+    "/admin/placement/queue": "allowed",
+    "/admin/placement/students": "allowed",
+    "/admin/projects": "allowed",
+    "/admin/refunds": "allowed",
+    "/admin/reports": "allowed",
+    "/admin/revenue": "allowed",
+    "/admin/revenue-room": "allowed",
+    "/admin/routing-rules": "allowed",
+    "/admin/settings": "allowed",
+    "/admin/sources": "allowed",
+    "/admin/students": "allowed",
+    "/admin/system/operations": "allowed",
+    "/admin/tickets": "allowed",
+    "/admin/tools": "allowed",
+    "/admin/tracking-estate": "allowed",
+    "/admin/trust": "allowed",
+    "/admin/visitors": "allowed",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "allowed",
+    "/admin/work-ledger-health": "allowed",
+    "/admin/workforce": "allowed"
+   }
+  },
+  "mgmt:admin": {
+   "visible": [
+    {
+     "from": "/admin/accelerator",
+     "href": "/admin/accelerator"
+    },
+    {
+     "from": "/admin/admissions-ops",
+     "href": "/admin/admissions-ops"
+    },
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/ai-training-enter",
+     "href": "/admin/ai-training-enter"
+    },
+    {
+     "from": "/admin/autonomous",
+     "href": "/admin/autonomous"
+    },
+    {
+     "from": "/admin/brain",
+     "href": "/admin/brain"
+    },
+    {
+     "from": "/admin/campaigns",
+     "href": "/admin/campaigns"
+    },
+    {
+     "from": "/admin/career-review",
+     "href": "/admin/career-review"
+    },
+    {
+     "from": "/admin/cb-system",
+     "href": "/admin/cb-system"
+    },
+    {
+     "from": "/admin/ceo",
+     "href": "/admin/ceo"
+    },
+    {
+     "from": "/admin/comms-hub",
+     "href": "/admin/comms-hub"
+    },
+    {
+     "from": "/admin/communications",
+     "href": "/admin/communications"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/factory",
+     "href": "/admin/factory"
+    },
+    {
+     "from": "/admin/gov-opportunities",
+     "href": "/admin/gov-opportunities"
+    },
+    {
+     "from": "/admin/governance",
+     "href": "/admin/governance"
+    },
+    {
+     "from": "/admin/governance-policy",
+     "href": "/admin/governance-policy"
+    },
+    {
+     "from": "/admin/growth-journey",
+     "href": "/admin/growth-journey"
+    },
+    {
+     "from": "/admin/ingest-logs",
+     "href": "/admin/ingest-logs"
+    },
+    {
+     "from": "/admin/insights",
+     "href": "/admin/insights"
+    },
+    {
+     "from": "/admin/intelligence",
+     "href": "/admin/intelligence"
+    },
+    {
+     "from": "/admin/internship",
+     "href": "/admin/internship"
+    },
+    {
+     "from": "/admin/live/studio",
+     "href": "/admin/live/studio"
+    },
+    {
+     "from": "/admin/marketing",
+     "href": "/admin/marketing"
+    },
+    {
+     "from": "/admin/marketing/brands",
+     "href": "/admin/marketing/brands"
+    },
+    {
+     "from": "/admin/my-gov-contracts",
+     "href": "/admin/my-gov-contracts"
+    },
+    {
+     "from": "/admin/orchestration",
+     "href": "/admin/orchestration"
+    },
+    {
+     "from": "/admin/orchestration-health",
+     "href": "/admin/orchestration-health"
+    },
+    {
+     "from": "/admin/outbound-approvals",
+     "href": "/admin/outbound-approvals"
+    },
+    {
+     "from": "/admin/placement/bookings",
+     "href": "/admin/placement/bookings"
+    },
+    {
+     "from": "/admin/placement/fees",
+     "href": "/admin/placement/fees"
+    },
+    {
+     "from": "/admin/placement/inboxes",
+     "href": "/admin/placement/inboxes"
+    },
+    {
+     "from": "/admin/placement/queue",
+     "href": "/admin/placement/queue"
+    },
+    {
+     "from": "/admin/placement/students",
+     "href": "/admin/placement/students"
+    },
+    {
+     "from": "/admin/reports",
+     "href": "/admin/reports"
+    },
+    {
+     "from": "/admin/revenue",
+     "href": "/admin/revenue"
+    },
+    {
+     "from": "/admin/routing-rules",
+     "href": "/admin/routing-rules"
+    },
+    {
+     "from": "/admin/settings",
+     "href": "/admin/settings"
+    },
+    {
+     "from": "/admin/sources",
+     "href": "/admin/sources"
+    },
+    {
+     "from": "/admin/students",
+     "href": "/admin/students"
+    },
+    {
+     "from": "/admin/system/operations",
+     "href": "/admin/system/operations"
+    },
+    {
+     "from": "/admin/tickets",
+     "href": "/admin/tickets"
+    },
+    {
+     "from": "/admin/tools",
+     "href": "/admin/tools"
+    },
+    {
+     "from": "/admin/trust",
+     "href": "/admin/trust"
+    },
+    {
+     "from": "/admin/visitors",
+     "href": "/admin/visitors"
+    },
+    {
+     "from": "/admin/voice-studio",
+     "href": "/admin/voice-studio"
+    },
+    {
+     "from": "/admin/war-room",
+     "href": "/admin/war-room"
+    },
+    {
+     "from": "/admin/workforce",
+     "href": "/admin/workforce"
+    },
+    {
+     "from": "https://advisor.colaberry.ai/my-day/",
+     "href": "https://advisor.colaberry.ai/my-day/"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    },
+    {
+     "from": "live:gov",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "allowed",
+    "/admin/admissions-ops": "allowed",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "allowed",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "allowed",
+    "/admin/apollo": "allowed",
+    "/admin/automation": "allowed",
+    "/admin/autonomous": "allowed",
+    "/admin/brain": "allowed",
+    "/admin/brands": "allowed",
+    "/admin/builder-path": "allowed",
+    "/admin/business-accounts": "allowed",
+    "/admin/campaigns": "allowed",
+    "/admin/cape-settings": "allowed",
+    "/admin/career-review": "allowed",
+    "/admin/case-studies": "allowed",
+    "/admin/cb-system": "allowed",
+    "/admin/ceo": "allowed",
+    "/admin/cert-prep": "allowed",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "allowed",
+    "/admin/communications": "allowed",
+    "/admin/community-roles": "allowed",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "allowed",
+    "/admin/events": "allowed",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "allowed",
+    "/admin/factory": "allowed",
+    "/admin/feed-control-governance": "allowed",
+    "/admin/funnel": "allowed",
+    "/admin/gov-opportunities": "allowed",
+    "/admin/gov-services": "allowed",
+    "/admin/governance": "allowed",
+    "/admin/governance-policy": "allowed",
+    "/admin/growth-journey": "allowed",
+    "/admin/growth-journey/handoffs/sample-id": "allowed",
+    "/admin/import": "allowed",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "allowed",
+    "/admin/insights": "allowed",
+    "/admin/intelligence": "allowed",
+    "/admin/internship": "allowed",
+    "/admin/internship/agent/sample-agent": "allowed",
+    "/admin/internship/gov-contract/sample-contract": "allowed",
+    "/admin/knowledge-ops": "allowed",
+    "/admin/lead-queue": "allowed",
+    "/admin/leads": "allowed",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "allowed",
+    "/admin/marketing/brand-engine": "allowed",
+    "/admin/marketing/brands": "allowed",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "allowed",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "allowed",
+    "/admin/orchestration": "allowed",
+    "/admin/orchestration-health": "allowed",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "allowed",
+    "/admin/placement/bookings": "allowed",
+    "/admin/placement/fees": "allowed",
+    "/admin/placement/inboxes": "allowed",
+    "/admin/placement/queue": "allowed",
+    "/admin/placement/students": "allowed",
+    "/admin/projects": "allowed",
+    "/admin/refunds": "allowed",
+    "/admin/reports": "allowed",
+    "/admin/revenue": "allowed",
+    "/admin/revenue-room": "allowed",
+    "/admin/routing-rules": "allowed",
+    "/admin/settings": "allowed",
+    "/admin/sources": "allowed",
+    "/admin/students": "allowed",
+    "/admin/system/operations": "allowed",
+    "/admin/tickets": "allowed",
+    "/admin/tools": "allowed",
+    "/admin/tracking-estate": "allowed",
+    "/admin/trust": "allowed",
+    "/admin/visitors": "allowed",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "allowed",
+    "/admin/work-ledger-health": "allowed",
+    "/admin/workforce": "allowed"
+   }
+  },
+  "mgmt:curriculum": {
+   "visible": [
+    {
+     "from": "/admin/accelerator",
+     "href": "/admin/accelerator"
+    },
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/brain",
+     "href": "/admin/brain"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/factory",
+     "href": "/admin/factory"
+    },
+    {
+     "from": "/admin/gov-opportunities",
+     "href": "/admin/gov-opportunities"
+    },
+    {
+     "from": "/admin/live/studio",
+     "href": "/admin/live/studio"
+    },
+    {
+     "from": "/admin/orchestration",
+     "href": "/admin/orchestration"
+    },
+    {
+     "from": "/admin/orchestration-health",
+     "href": "/admin/orchestration-health"
+    },
+    {
+     "from": "/admin/tools",
+     "href": "/admin/tools"
+    },
+    {
+     "from": "/admin/workforce",
+     "href": "/admin/workforce"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "allowed",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "allowed",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "allowed",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "allowed",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "allowed",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "allowed",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "allowed",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "allowed",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "allowed",
+    "/admin/feed-control-governance": "allowed",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "allowed",
+    "/admin/gov-services": "allowed",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "allowed",
+    "/admin/orchestration-health": "allowed",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "allowed",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "allowed",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "allowed"
+   }
+  },
+  "mgmt:revenue": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/revenue",
+     "href": "/admin/revenue"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "allowed",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "allowed",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "allowed",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "allowed",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "allowed",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "allowed",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "allowed",
+    "/admin/reports": "denied",
+    "/admin/revenue": "allowed",
+    "/admin/revenue-room": "allowed",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:admissions": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/autonomous",
+     "href": "/admin/autonomous"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/ingest-logs",
+     "href": "/admin/ingest-logs"
+    },
+    {
+     "from": "/admin/internship",
+     "href": "/admin/internship"
+    },
+    {
+     "from": "/admin/routing-rules",
+     "href": "/admin/routing-rules"
+    },
+    {
+     "from": "/admin/sources",
+     "href": "/admin/sources"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "allowed",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "allowed",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "allowed",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "allowed",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "allowed",
+    "/admin/internship/agent/sample-agent": "allowed",
+    "/admin/internship/gov-contract/sample-contract": "allowed",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "allowed",
+    "/admin/settings": "denied",
+    "/admin/sources": "allowed",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:support": {
+   "visible": [
+    {
+     "from": "/admin/ai-training-enter",
+     "href": "/admin/ai-training-enter"
+    },
+    {
+     "from": "/admin/students",
+     "href": "/admin/students"
+    },
+    {
+     "from": "https://advisor.colaberry.ai/my-day/",
+     "href": "https://advisor.colaberry.ai/my-day/"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "denied",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "denied",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "denied",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "allowed",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:community_organizer": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/comms-hub",
+     "href": "/admin/comms-hub"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "allowed",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:mentor": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/career-review",
+     "href": "/admin/career-review"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "allowed",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:marketing": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/campaigns",
+     "href": "/admin/campaigns"
+    },
+    {
+     "from": "/admin/communications",
+     "href": "/admin/communications"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/growth-journey",
+     "href": "/admin/growth-journey"
+    },
+    {
+     "from": "/admin/marketing",
+     "href": "/admin/marketing"
+    },
+    {
+     "from": "/admin/marketing/brands",
+     "href": "/admin/marketing/brands"
+    },
+    {
+     "from": "/admin/visitors",
+     "href": "/admin/visitors"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "allowed",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "allowed",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "allowed",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "allowed",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "allowed",
+    "/admin/growth-journey/handoffs/sample-id": "allowed",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "allowed",
+    "/admin/marketing/brand-engine": "allowed",
+    "/admin/marketing/brands": "allowed",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "allowed",
+    "/admin/trust": "denied",
+    "/admin/visitors": "allowed",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:platform": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/reports",
+     "href": "/admin/reports"
+    },
+    {
+     "from": "/admin/settings",
+     "href": "/admin/settings"
+    },
+    {
+     "from": "/admin/system/operations",
+     "href": "/admin/system/operations"
+    },
+    {
+     "from": "/admin/tickets",
+     "href": "/admin/tickets"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "allowed",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "allowed",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "allowed",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "allowed",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "allowed",
+    "/admin/tickets": "allowed",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "allowed",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:executive": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/trust",
+     "href": "/admin/trust"
+    },
+    {
+     "from": "/admin/war-room",
+     "href": "/admin/war-room"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "allowed",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "allowed",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:lead_intake": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/autonomous",
+     "href": "/admin/autonomous"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/ingest-logs",
+     "href": "/admin/ingest-logs"
+    },
+    {
+     "from": "/admin/routing-rules",
+     "href": "/admin/routing-rules"
+    },
+    {
+     "from": "/admin/sources",
+     "href": "/admin/sources"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "allowed",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "allowed",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "allowed",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "allowed",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "allowed",
+    "/admin/settings": "denied",
+    "/admin/sources": "allowed",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:internship_review": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/internship",
+     "href": "/admin/internship"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "allowed",
+    "/admin/internship/agent/sample-agent": "allowed",
+    "/admin/internship/gov-contract/sample-contract": "allowed",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:product_experience": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/marketing/brands",
+     "href": "/admin/marketing/brands"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "allowed",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "allowed",
+    "/admin/marketing/brands": "allowed",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:recruiter": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/placement/bookings",
+     "href": "/admin/placement/bookings"
+    },
+    {
+     "from": "/admin/placement/fees",
+     "href": "/admin/placement/fees"
+    },
+    {
+     "from": "/admin/placement/inboxes",
+     "href": "/admin/placement/inboxes"
+    },
+    {
+     "from": "/admin/placement/queue",
+     "href": "/admin/placement/queue"
+    },
+    {
+     "from": "/admin/placement/students",
+     "href": "/admin/placement/students"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "allowed",
+    "/admin/placement/fees": "allowed",
+    "/admin/placement/inboxes": "allowed",
+    "/admin/placement/queue": "allowed",
+    "/admin/placement/students": "allowed",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:communications": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/comms-hub",
+     "href": "/admin/comms-hub"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "allowed",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:gov_proposals": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/my-gov-contracts",
+     "href": "/admin/my-gov-contracts"
+    },
+    {
+     "from": "live:gov",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "allowed",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:communications+agents": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/comms-hub",
+     "href": "/admin/comms-hub"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "allowed",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:curriculum+agents": {
+   "visible": [
+    {
+     "from": "/admin/accelerator",
+     "href": "/admin/accelerator"
+    },
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/brain",
+     "href": "/admin/brain"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/factory",
+     "href": "/admin/factory"
+    },
+    {
+     "from": "/admin/gov-opportunities",
+     "href": "/admin/gov-opportunities"
+    },
+    {
+     "from": "/admin/live/studio",
+     "href": "/admin/live/studio"
+    },
+    {
+     "from": "/admin/orchestration",
+     "href": "/admin/orchestration"
+    },
+    {
+     "from": "/admin/orchestration-health",
+     "href": "/admin/orchestration-health"
+    },
+    {
+     "from": "/admin/tools",
+     "href": "/admin/tools"
+    },
+    {
+     "from": "/admin/workforce",
+     "href": "/admin/workforce"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "allowed",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "allowed",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "allowed",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "allowed",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "allowed",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "allowed",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "allowed",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "allowed",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "allowed",
+    "/admin/feed-control-governance": "allowed",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "allowed",
+    "/admin/gov-services": "allowed",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "allowed",
+    "/admin/orchestration-health": "allowed",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "allowed",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "allowed",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "allowed"
+   }
+  },
+  "mgmt:internship_review+agents": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/internship",
+     "href": "/admin/internship"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "allowed",
+    "/admin/internship/agent/sample-agent": "allowed",
+    "/admin/internship/gov-contract/sample-contract": "allowed",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:lead_intake+admissions_ops+agents": {
+   "visible": [
+    {
+     "from": "/admin/admissions-ops",
+     "href": "/admin/admissions-ops"
+    },
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/autonomous",
+     "href": "/admin/autonomous"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/ingest-logs",
+     "href": "/admin/ingest-logs"
+    },
+    {
+     "from": "/admin/routing-rules",
+     "href": "/admin/routing-rules"
+    },
+    {
+     "from": "/admin/sources",
+     "href": "/admin/sources"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "allowed",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "allowed",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "allowed",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "allowed",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "allowed",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "allowed",
+    "/admin/settings": "denied",
+    "/admin/sources": "allowed",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:marketing+agents": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/campaigns",
+     "href": "/admin/campaigns"
+    },
+    {
+     "from": "/admin/communications",
+     "href": "/admin/communications"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/growth-journey",
+     "href": "/admin/growth-journey"
+    },
+    {
+     "from": "/admin/marketing",
+     "href": "/admin/marketing"
+    },
+    {
+     "from": "/admin/marketing/brands",
+     "href": "/admin/marketing/brands"
+    },
+    {
+     "from": "/admin/visitors",
+     "href": "/admin/visitors"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "allowed",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "allowed",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "allowed",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "allowed",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "allowed",
+    "/admin/growth-journey/handoffs/sample-id": "allowed",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "allowed",
+    "/admin/marketing/brand-engine": "allowed",
+    "/admin/marketing/brands": "allowed",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "allowed",
+    "/admin/trust": "denied",
+    "/admin/visitors": "allowed",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:platform+agents+orchestration_health": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/orchestration-health",
+     "href": "/admin/orchestration-health"
+    },
+    {
+     "from": "/admin/reports",
+     "href": "/admin/reports"
+    },
+    {
+     "from": "/admin/settings",
+     "href": "/admin/settings"
+    },
+    {
+     "from": "/admin/system/operations",
+     "href": "/admin/system/operations"
+    },
+    {
+     "from": "/admin/tickets",
+     "href": "/admin/tickets"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "allowed",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "allowed",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "allowed",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "allowed",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "allowed",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "allowed",
+    "/admin/tickets": "allowed",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "allowed",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:product_experience+agents": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/marketing/brands",
+     "href": "/admin/marketing/brands"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "allowed",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "allowed",
+    "/admin/marketing/brands": "allowed",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:recruiter+agents": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/placement/bookings",
+     "href": "/admin/placement/bookings"
+    },
+    {
+     "from": "/admin/placement/fees",
+     "href": "/admin/placement/fees"
+    },
+    {
+     "from": "/admin/placement/inboxes",
+     "href": "/admin/placement/inboxes"
+    },
+    {
+     "from": "/admin/placement/queue",
+     "href": "/admin/placement/queue"
+    },
+    {
+     "from": "/admin/placement/students",
+     "href": "/admin/placement/students"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "allowed",
+    "/admin/placement/fees": "allowed",
+    "/admin/placement/inboxes": "allowed",
+    "/admin/placement/queue": "allowed",
+    "/admin/placement/students": "allowed",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:revenue+agents": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/revenue",
+     "href": "/admin/revenue"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "allowed",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "allowed",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "allowed",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "allowed",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "allowed",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "allowed",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "allowed",
+    "/admin/reports": "denied",
+    "/admin/revenue": "allowed",
+    "/admin/revenue-room": "allowed",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "mgmt:support+dashboard": {
+   "visible": [
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/ai-training-enter",
+     "href": "/admin/ai-training-enter"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/students",
+     "href": "/admin/students"
+    },
+    {
+     "from": "https://advisor.colaberry.ai/my-day/",
+     "href": "https://advisor.colaberry.ai/my-day/"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "denied",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "denied",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "allowed",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  },
+  "legacy:super_admin": {
+   "visible": [
+    {
+     "from": "/admin/accelerator",
+     "href": "/admin/accelerator"
+    },
+    {
+     "from": "/admin/admissions-ops",
+     "href": "/admin/admissions-ops"
+    },
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/autonomous",
+     "href": "/admin/autonomous"
+    },
+    {
+     "from": "/admin/brain",
+     "href": "/admin/brain"
+    },
+    {
+     "from": "/admin/campaigns",
+     "href": "/admin/campaigns"
+    },
+    {
+     "from": "/admin/career-review",
+     "href": "/admin/career-review"
+    },
+    {
+     "from": "/admin/cb-system",
+     "href": "/admin/cb-system"
+    },
+    {
+     "from": "/admin/ceo",
+     "href": "/admin/ceo"
+    },
+    {
+     "from": "/admin/comms-hub",
+     "href": "/admin/comms-hub"
+    },
+    {
+     "from": "/admin/communications",
+     "href": "/admin/communications"
+    },
+    {
+     "from": "/admin/content-queue",
+     "href": "/admin/content-queue"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/factory",
+     "href": "/admin/factory"
+    },
+    {
+     "from": "/admin/gov-opportunities",
+     "href": "/admin/gov-opportunities"
+    },
+    {
+     "from": "/admin/governance",
+     "href": "/admin/governance"
+    },
+    {
+     "from": "/admin/governance-policy",
+     "href": "/admin/governance-policy"
+    },
+    {
+     "from": "/admin/growth-journey",
+     "href": "/admin/growth-journey"
+    },
+    {
+     "from": "/admin/inbox",
+     "href": "/admin/inbox"
+    },
+    {
+     "from": "/admin/ingest-logs",
+     "href": "/admin/ingest-logs"
+    },
+    {
+     "from": "/admin/insights",
+     "href": "/admin/insights"
+    },
+    {
+     "from": "/admin/intelligence",
+     "href": "/admin/intelligence"
+    },
+    {
+     "from": "/admin/internship",
+     "href": "/admin/internship"
+    },
+    {
+     "from": "/admin/live/studio",
+     "href": "/admin/live/studio"
+    },
+    {
+     "from": "/admin/marketing",
+     "href": "/admin/marketing"
+    },
+    {
+     "from": "/admin/marketing/brands",
+     "href": "/admin/marketing/brands"
+    },
+    {
+     "from": "/admin/missed-opportunities",
+     "href": "/admin/missed-opportunities"
+    },
+    {
+     "from": "/admin/my-gov-contracts",
+     "href": "/admin/my-gov-contracts"
+    },
+    {
+     "from": "/admin/orchestration",
+     "href": "/admin/orchestration"
+    },
+    {
+     "from": "/admin/orchestration-health",
+     "href": "/admin/orchestration-health"
+    },
+    {
+     "from": "/admin/outbound-approvals",
+     "href": "/admin/outbound-approvals"
+    },
+    {
+     "from": "/admin/placement/bookings",
+     "href": "/admin/placement/bookings"
+    },
+    {
+     "from": "/admin/placement/fees",
+     "href": "/admin/placement/fees"
+    },
+    {
+     "from": "/admin/placement/inboxes",
+     "href": "/admin/placement/inboxes"
+    },
+    {
+     "from": "/admin/placement/queue",
+     "href": "/admin/placement/queue"
+    },
+    {
+     "from": "/admin/placement/students",
+     "href": "/admin/placement/students"
+    },
+    {
+     "from": "/admin/reports",
+     "href": "/admin/reports"
+    },
+    {
+     "from": "/admin/revenue",
+     "href": "/admin/revenue"
+    },
+    {
+     "from": "/admin/routing-rules",
+     "href": "/admin/routing-rules"
+    },
+    {
+     "from": "/admin/settings",
+     "href": "/admin/settings"
+    },
+    {
+     "from": "/admin/sources",
+     "href": "/admin/sources"
+    },
+    {
+     "from": "/admin/students",
+     "href": "/admin/students"
+    },
+    {
+     "from": "/admin/system/operations",
+     "href": "/admin/system/operations"
+    },
+    {
+     "from": "/admin/tickets",
+     "href": "/admin/tickets"
+    },
+    {
+     "from": "/admin/tools",
+     "href": "/admin/tools"
+    },
+    {
+     "from": "/admin/trust",
+     "href": "/admin/trust"
+    },
+    {
+     "from": "/admin/visitors",
+     "href": "/admin/visitors"
+    },
+    {
+     "from": "/admin/voice-studio",
+     "href": "/admin/voice-studio"
+    },
+    {
+     "from": "/admin/war-room",
+     "href": "/admin/war-room"
+    },
+    {
+     "from": "/admin/workforce",
+     "href": "/admin/workforce"
+    },
+    {
+     "from": "https://advisor.colaberry.ai/my-day/",
+     "href": "https://advisor.colaberry.ai/my-day/"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    },
+    {
+     "from": "live:gov",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "allowed",
+    "/admin/admissions-ops": "allowed",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "allowed",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "allowed",
+    "/admin/apollo": "allowed",
+    "/admin/automation": "allowed",
+    "/admin/autonomous": "allowed",
+    "/admin/brain": "allowed",
+    "/admin/brands": "allowed",
+    "/admin/builder-path": "allowed",
+    "/admin/business-accounts": "allowed",
+    "/admin/campaigns": "allowed",
+    "/admin/cape-settings": "allowed",
+    "/admin/career-review": "allowed",
+    "/admin/case-studies": "allowed",
+    "/admin/cb-system": "allowed",
+    "/admin/ceo": "allowed",
+    "/admin/cert-prep": "allowed",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "allowed",
+    "/admin/communications": "allowed",
+    "/admin/community-roles": "allowed",
+    "/admin/content-queue": "allowed",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "allowed",
+    "/admin/events": "allowed",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "allowed",
+    "/admin/factory": "allowed",
+    "/admin/feed-control-governance": "allowed",
+    "/admin/funnel": "allowed",
+    "/admin/gov-opportunities": "allowed",
+    "/admin/gov-services": "allowed",
+    "/admin/governance": "allowed",
+    "/admin/governance-policy": "allowed",
+    "/admin/growth-journey": "allowed",
+    "/admin/growth-journey/handoffs/sample-id": "allowed",
+    "/admin/import": "allowed",
+    "/admin/inbox": "allowed",
+    "/admin/ingest-logs": "allowed",
+    "/admin/insights": "allowed",
+    "/admin/intelligence": "allowed",
+    "/admin/internship": "allowed",
+    "/admin/internship/agent/sample-agent": "allowed",
+    "/admin/internship/gov-contract/sample-contract": "allowed",
+    "/admin/knowledge-ops": "allowed",
+    "/admin/lead-queue": "allowed",
+    "/admin/leads": "allowed",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "allowed",
+    "/admin/marketing/brand-engine": "allowed",
+    "/admin/marketing/brands": "allowed",
+    "/admin/missed-opportunities": "allowed",
+    "/admin/my-gov-contracts": "allowed",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "allowed",
+    "/admin/orchestration": "allowed",
+    "/admin/orchestration-health": "allowed",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "allowed",
+    "/admin/placement/bookings": "allowed",
+    "/admin/placement/fees": "allowed",
+    "/admin/placement/inboxes": "allowed",
+    "/admin/placement/queue": "allowed",
+    "/admin/placement/students": "allowed",
+    "/admin/projects": "allowed",
+    "/admin/refunds": "allowed",
+    "/admin/reports": "allowed",
+    "/admin/revenue": "allowed",
+    "/admin/revenue-room": "allowed",
+    "/admin/routing-rules": "allowed",
+    "/admin/settings": "allowed",
+    "/admin/sources": "allowed",
+    "/admin/students": "allowed",
+    "/admin/system/operations": "allowed",
+    "/admin/tickets": "allowed",
+    "/admin/tools": "allowed",
+    "/admin/tracking-estate": "allowed",
+    "/admin/trust": "allowed",
+    "/admin/visitors": "allowed",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "allowed",
+    "/admin/work-ledger-health": "allowed",
+    "/admin/workforce": "allowed"
+   }
+  },
+  "legacy:super_admin:portal": {
+   "visible": [
+    {
+     "from": "/admin/accelerator",
+     "href": "/admin/accelerator"
+    },
+    {
+     "from": "/admin/admissions-ops",
+     "href": "/admin/admissions-ops"
+    },
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/ai-training-enter",
+     "href": "/admin/ai-training-enter"
+    },
+    {
+     "from": "/admin/autonomous",
+     "href": "/admin/autonomous"
+    },
+    {
+     "from": "/admin/brain",
+     "href": "/admin/brain"
+    },
+    {
+     "from": "/admin/campaigns",
+     "href": "/admin/campaigns"
+    },
+    {
+     "from": "/admin/career-review",
+     "href": "/admin/career-review"
+    },
+    {
+     "from": "/admin/cb-system",
+     "href": "/admin/cb-system"
+    },
+    {
+     "from": "/admin/ceo",
+     "href": "/admin/ceo"
+    },
+    {
+     "from": "/admin/comms-hub",
+     "href": "/admin/comms-hub"
+    },
+    {
+     "from": "/admin/communications",
+     "href": "/admin/communications"
+    },
+    {
+     "from": "/admin/content-queue",
+     "href": "/admin/content-queue"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/factory",
+     "href": "/admin/factory"
+    },
+    {
+     "from": "/admin/gov-opportunities",
+     "href": "/admin/gov-opportunities"
+    },
+    {
+     "from": "/admin/governance",
+     "href": "/admin/governance"
+    },
+    {
+     "from": "/admin/governance-policy",
+     "href": "/admin/governance-policy"
+    },
+    {
+     "from": "/admin/growth-journey",
+     "href": "/admin/growth-journey"
+    },
+    {
+     "from": "/admin/inbox",
+     "href": "/admin/inbox"
+    },
+    {
+     "from": "/admin/ingest-logs",
+     "href": "/admin/ingest-logs"
+    },
+    {
+     "from": "/admin/insights",
+     "href": "/admin/insights"
+    },
+    {
+     "from": "/admin/intelligence",
+     "href": "/admin/intelligence"
+    },
+    {
+     "from": "/admin/internship",
+     "href": "/admin/internship"
+    },
+    {
+     "from": "/admin/live/studio",
+     "href": "/admin/live/studio"
+    },
+    {
+     "from": "/admin/marketing",
+     "href": "/admin/marketing"
+    },
+    {
+     "from": "/admin/marketing/brands",
+     "href": "/admin/marketing/brands"
+    },
+    {
+     "from": "/admin/missed-opportunities",
+     "href": "/admin/missed-opportunities"
+    },
+    {
+     "from": "/admin/my-gov-contracts",
+     "href": "/admin/my-gov-contracts"
+    },
+    {
+     "from": "/admin/orchestration",
+     "href": "/admin/orchestration"
+    },
+    {
+     "from": "/admin/orchestration-health",
+     "href": "/admin/orchestration-health"
+    },
+    {
+     "from": "/admin/outbound-approvals",
+     "href": "/admin/outbound-approvals"
+    },
+    {
+     "from": "/admin/placement/bookings",
+     "href": "/admin/placement/bookings"
+    },
+    {
+     "from": "/admin/placement/fees",
+     "href": "/admin/placement/fees"
+    },
+    {
+     "from": "/admin/placement/inboxes",
+     "href": "/admin/placement/inboxes"
+    },
+    {
+     "from": "/admin/placement/queue",
+     "href": "/admin/placement/queue"
+    },
+    {
+     "from": "/admin/placement/students",
+     "href": "/admin/placement/students"
+    },
+    {
+     "from": "/admin/reports",
+     "href": "/admin/reports"
+    },
+    {
+     "from": "/admin/revenue",
+     "href": "/admin/revenue"
+    },
+    {
+     "from": "/admin/routing-rules",
+     "href": "/admin/routing-rules"
+    },
+    {
+     "from": "/admin/settings",
+     "href": "/admin/settings"
+    },
+    {
+     "from": "/admin/sources",
+     "href": "/admin/sources"
+    },
+    {
+     "from": "/admin/students",
+     "href": "/admin/students"
+    },
+    {
+     "from": "/admin/system/operations",
+     "href": "/admin/system/operations"
+    },
+    {
+     "from": "/admin/tickets",
+     "href": "/admin/tickets"
+    },
+    {
+     "from": "/admin/tools",
+     "href": "/admin/tools"
+    },
+    {
+     "from": "/admin/trust",
+     "href": "/admin/trust"
+    },
+    {
+     "from": "/admin/visitors",
+     "href": "/admin/visitors"
+    },
+    {
+     "from": "/admin/voice-studio",
+     "href": "/admin/voice-studio"
+    },
+    {
+     "from": "/admin/war-room",
+     "href": "/admin/war-room"
+    },
+    {
+     "from": "/admin/workforce",
+     "href": "/admin/workforce"
+    },
+    {
+     "from": "https://advisor.colaberry.ai/my-day/",
+     "href": "https://advisor.colaberry.ai/my-day/"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    },
+    {
+     "from": "live:gov",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "allowed",
+    "/admin/admissions-ops": "allowed",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "allowed",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "allowed",
+    "/admin/apollo": "allowed",
+    "/admin/automation": "allowed",
+    "/admin/autonomous": "allowed",
+    "/admin/brain": "allowed",
+    "/admin/brands": "allowed",
+    "/admin/builder-path": "allowed",
+    "/admin/business-accounts": "allowed",
+    "/admin/campaigns": "allowed",
+    "/admin/cape-settings": "allowed",
+    "/admin/career-review": "allowed",
+    "/admin/case-studies": "allowed",
+    "/admin/cb-system": "allowed",
+    "/admin/ceo": "allowed",
+    "/admin/cert-prep": "allowed",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "allowed",
+    "/admin/communications": "allowed",
+    "/admin/community-roles": "allowed",
+    "/admin/content-queue": "allowed",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "allowed",
+    "/admin/events": "allowed",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "allowed",
+    "/admin/factory": "allowed",
+    "/admin/feed-control-governance": "allowed",
+    "/admin/funnel": "allowed",
+    "/admin/gov-opportunities": "allowed",
+    "/admin/gov-services": "allowed",
+    "/admin/governance": "allowed",
+    "/admin/governance-policy": "allowed",
+    "/admin/growth-journey": "allowed",
+    "/admin/growth-journey/handoffs/sample-id": "allowed",
+    "/admin/import": "allowed",
+    "/admin/inbox": "allowed",
+    "/admin/ingest-logs": "allowed",
+    "/admin/insights": "allowed",
+    "/admin/intelligence": "allowed",
+    "/admin/internship": "allowed",
+    "/admin/internship/agent/sample-agent": "allowed",
+    "/admin/internship/gov-contract/sample-contract": "allowed",
+    "/admin/knowledge-ops": "allowed",
+    "/admin/lead-queue": "allowed",
+    "/admin/leads": "allowed",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "allowed",
+    "/admin/marketing/brand-engine": "allowed",
+    "/admin/marketing/brands": "allowed",
+    "/admin/missed-opportunities": "allowed",
+    "/admin/my-gov-contracts": "allowed",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "allowed",
+    "/admin/orchestration": "allowed",
+    "/admin/orchestration-health": "allowed",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "allowed",
+    "/admin/placement/bookings": "allowed",
+    "/admin/placement/fees": "allowed",
+    "/admin/placement/inboxes": "allowed",
+    "/admin/placement/queue": "allowed",
+    "/admin/placement/students": "allowed",
+    "/admin/projects": "allowed",
+    "/admin/refunds": "allowed",
+    "/admin/reports": "allowed",
+    "/admin/revenue": "allowed",
+    "/admin/revenue-room": "allowed",
+    "/admin/routing-rules": "allowed",
+    "/admin/settings": "allowed",
+    "/admin/sources": "allowed",
+    "/admin/students": "allowed",
+    "/admin/system/operations": "allowed",
+    "/admin/tickets": "allowed",
+    "/admin/tools": "allowed",
+    "/admin/tracking-estate": "allowed",
+    "/admin/trust": "allowed",
+    "/admin/visitors": "allowed",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "allowed",
+    "/admin/work-ledger-health": "allowed",
+    "/admin/workforce": "allowed"
+   }
+  },
+  "legacy:admin": {
+   "visible": [
+    {
+     "from": "/admin/accelerator",
+     "href": "/admin/accelerator"
+    },
+    {
+     "from": "/admin/admissions-ops",
+     "href": "/admin/admissions-ops"
+    },
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/autonomous",
+     "href": "/admin/autonomous"
+    },
+    {
+     "from": "/admin/brain",
+     "href": "/admin/brain"
+    },
+    {
+     "from": "/admin/campaigns",
+     "href": "/admin/campaigns"
+    },
+    {
+     "from": "/admin/career-review",
+     "href": "/admin/career-review"
+    },
+    {
+     "from": "/admin/cb-system",
+     "href": "/admin/cb-system"
+    },
+    {
+     "from": "/admin/ceo",
+     "href": "/admin/ceo"
+    },
+    {
+     "from": "/admin/comms-hub",
+     "href": "/admin/comms-hub"
+    },
+    {
+     "from": "/admin/communications",
+     "href": "/admin/communications"
+    },
+    {
+     "from": "/admin/content-queue",
+     "href": "/admin/content-queue"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/factory",
+     "href": "/admin/factory"
+    },
+    {
+     "from": "/admin/gov-opportunities",
+     "href": "/admin/gov-opportunities"
+    },
+    {
+     "from": "/admin/governance",
+     "href": "/admin/governance"
+    },
+    {
+     "from": "/admin/governance-policy",
+     "href": "/admin/governance-policy"
+    },
+    {
+     "from": "/admin/growth-journey",
+     "href": "/admin/growth-journey"
+    },
+    {
+     "from": "/admin/inbox",
+     "href": "/admin/inbox"
+    },
+    {
+     "from": "/admin/ingest-logs",
+     "href": "/admin/ingest-logs"
+    },
+    {
+     "from": "/admin/insights",
+     "href": "/admin/insights"
+    },
+    {
+     "from": "/admin/intelligence",
+     "href": "/admin/intelligence"
+    },
+    {
+     "from": "/admin/internship",
+     "href": "/admin/internship"
+    },
+    {
+     "from": "/admin/live/studio",
+     "href": "/admin/live/studio"
+    },
+    {
+     "from": "/admin/marketing",
+     "href": "/admin/marketing"
+    },
+    {
+     "from": "/admin/marketing/brands",
+     "href": "/admin/marketing/brands"
+    },
+    {
+     "from": "/admin/missed-opportunities",
+     "href": "/admin/missed-opportunities"
+    },
+    {
+     "from": "/admin/my-gov-contracts",
+     "href": "/admin/my-gov-contracts"
+    },
+    {
+     "from": "/admin/orchestration",
+     "href": "/admin/orchestration"
+    },
+    {
+     "from": "/admin/orchestration-health",
+     "href": "/admin/orchestration-health"
+    },
+    {
+     "from": "/admin/outbound-approvals",
+     "href": "/admin/outbound-approvals"
+    },
+    {
+     "from": "/admin/placement/bookings",
+     "href": "/admin/placement/bookings"
+    },
+    {
+     "from": "/admin/placement/fees",
+     "href": "/admin/placement/fees"
+    },
+    {
+     "from": "/admin/placement/inboxes",
+     "href": "/admin/placement/inboxes"
+    },
+    {
+     "from": "/admin/placement/queue",
+     "href": "/admin/placement/queue"
+    },
+    {
+     "from": "/admin/placement/students",
+     "href": "/admin/placement/students"
+    },
+    {
+     "from": "/admin/reports",
+     "href": "/admin/reports"
+    },
+    {
+     "from": "/admin/revenue",
+     "href": "/admin/revenue"
+    },
+    {
+     "from": "/admin/routing-rules",
+     "href": "/admin/routing-rules"
+    },
+    {
+     "from": "/admin/settings",
+     "href": "/admin/settings"
+    },
+    {
+     "from": "/admin/sources",
+     "href": "/admin/sources"
+    },
+    {
+     "from": "/admin/students",
+     "href": "/admin/students"
+    },
+    {
+     "from": "/admin/system/operations",
+     "href": "/admin/system/operations"
+    },
+    {
+     "from": "/admin/tickets",
+     "href": "/admin/tickets"
+    },
+    {
+     "from": "/admin/tools",
+     "href": "/admin/tools"
+    },
+    {
+     "from": "/admin/trust",
+     "href": "/admin/trust"
+    },
+    {
+     "from": "/admin/visitors",
+     "href": "/admin/visitors"
+    },
+    {
+     "from": "/admin/voice-studio",
+     "href": "/admin/voice-studio"
+    },
+    {
+     "from": "/admin/war-room",
+     "href": "/admin/war-room"
+    },
+    {
+     "from": "/admin/workforce",
+     "href": "/admin/workforce"
+    },
+    {
+     "from": "https://advisor.colaberry.ai/my-day/",
+     "href": "https://advisor.colaberry.ai/my-day/"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    },
+    {
+     "from": "live:gov",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "allowed",
+    "/admin/admissions-ops": "allowed",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "allowed",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "allowed",
+    "/admin/apollo": "allowed",
+    "/admin/automation": "allowed",
+    "/admin/autonomous": "allowed",
+    "/admin/brain": "allowed",
+    "/admin/brands": "allowed",
+    "/admin/builder-path": "allowed",
+    "/admin/business-accounts": "allowed",
+    "/admin/campaigns": "allowed",
+    "/admin/cape-settings": "allowed",
+    "/admin/career-review": "allowed",
+    "/admin/case-studies": "allowed",
+    "/admin/cb-system": "allowed",
+    "/admin/ceo": "allowed",
+    "/admin/cert-prep": "allowed",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "allowed",
+    "/admin/communications": "allowed",
+    "/admin/community-roles": "allowed",
+    "/admin/content-queue": "allowed",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "allowed",
+    "/admin/events": "allowed",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "allowed",
+    "/admin/factory": "allowed",
+    "/admin/feed-control-governance": "allowed",
+    "/admin/funnel": "allowed",
+    "/admin/gov-opportunities": "allowed",
+    "/admin/gov-services": "allowed",
+    "/admin/governance": "allowed",
+    "/admin/governance-policy": "allowed",
+    "/admin/growth-journey": "allowed",
+    "/admin/growth-journey/handoffs/sample-id": "allowed",
+    "/admin/import": "allowed",
+    "/admin/inbox": "allowed",
+    "/admin/ingest-logs": "allowed",
+    "/admin/insights": "allowed",
+    "/admin/intelligence": "allowed",
+    "/admin/internship": "allowed",
+    "/admin/internship/agent/sample-agent": "allowed",
+    "/admin/internship/gov-contract/sample-contract": "allowed",
+    "/admin/knowledge-ops": "allowed",
+    "/admin/lead-queue": "allowed",
+    "/admin/leads": "allowed",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "allowed",
+    "/admin/marketing/brand-engine": "allowed",
+    "/admin/marketing/brands": "allowed",
+    "/admin/missed-opportunities": "allowed",
+    "/admin/my-gov-contracts": "allowed",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "allowed",
+    "/admin/orchestration": "allowed",
+    "/admin/orchestration-health": "allowed",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "allowed",
+    "/admin/placement/bookings": "allowed",
+    "/admin/placement/fees": "allowed",
+    "/admin/placement/inboxes": "allowed",
+    "/admin/placement/queue": "allowed",
+    "/admin/placement/students": "allowed",
+    "/admin/projects": "allowed",
+    "/admin/refunds": "allowed",
+    "/admin/reports": "allowed",
+    "/admin/revenue": "allowed",
+    "/admin/revenue-room": "allowed",
+    "/admin/routing-rules": "allowed",
+    "/admin/settings": "allowed",
+    "/admin/sources": "allowed",
+    "/admin/students": "allowed",
+    "/admin/system/operations": "allowed",
+    "/admin/tickets": "allowed",
+    "/admin/tools": "allowed",
+    "/admin/tracking-estate": "allowed",
+    "/admin/trust": "allowed",
+    "/admin/visitors": "allowed",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "allowed",
+    "/admin/work-ledger-health": "allowed",
+    "/admin/workforce": "allowed"
+   }
+  },
+  "legacy:admin:portal": {
+   "visible": [
+    {
+     "from": "/admin/accelerator",
+     "href": "/admin/accelerator"
+    },
+    {
+     "from": "/admin/admissions-ops",
+     "href": "/admin/admissions-ops"
+    },
+    {
+     "from": "/admin/agent-dashboard",
+     "href": "/admin/agent-dashboard"
+    },
+    {
+     "from": "/admin/ai-training-enter",
+     "href": "/admin/ai-training-enter"
+    },
+    {
+     "from": "/admin/autonomous",
+     "href": "/admin/autonomous"
+    },
+    {
+     "from": "/admin/brain",
+     "href": "/admin/brain"
+    },
+    {
+     "from": "/admin/campaigns",
+     "href": "/admin/campaigns"
+    },
+    {
+     "from": "/admin/career-review",
+     "href": "/admin/career-review"
+    },
+    {
+     "from": "/admin/cb-system",
+     "href": "/admin/cb-system"
+    },
+    {
+     "from": "/admin/ceo",
+     "href": "/admin/ceo"
+    },
+    {
+     "from": "/admin/comms-hub",
+     "href": "/admin/comms-hub"
+    },
+    {
+     "from": "/admin/communications",
+     "href": "/admin/communications"
+    },
+    {
+     "from": "/admin/content-queue",
+     "href": "/admin/content-queue"
+    },
+    {
+     "from": "/admin/dashboard",
+     "href": "/admin/dashboard"
+    },
+    {
+     "from": "/admin/factory",
+     "href": "/admin/factory"
+    },
+    {
+     "from": "/admin/gov-opportunities",
+     "href": "/admin/gov-opportunities"
+    },
+    {
+     "from": "/admin/governance",
+     "href": "/admin/governance"
+    },
+    {
+     "from": "/admin/governance-policy",
+     "href": "/admin/governance-policy"
+    },
+    {
+     "from": "/admin/growth-journey",
+     "href": "/admin/growth-journey"
+    },
+    {
+     "from": "/admin/inbox",
+     "href": "/admin/inbox"
+    },
+    {
+     "from": "/admin/ingest-logs",
+     "href": "/admin/ingest-logs"
+    },
+    {
+     "from": "/admin/insights",
+     "href": "/admin/insights"
+    },
+    {
+     "from": "/admin/intelligence",
+     "href": "/admin/intelligence"
+    },
+    {
+     "from": "/admin/internship",
+     "href": "/admin/internship"
+    },
+    {
+     "from": "/admin/live/studio",
+     "href": "/admin/live/studio"
+    },
+    {
+     "from": "/admin/marketing",
+     "href": "/admin/marketing"
+    },
+    {
+     "from": "/admin/marketing/brands",
+     "href": "/admin/marketing/brands"
+    },
+    {
+     "from": "/admin/missed-opportunities",
+     "href": "/admin/missed-opportunities"
+    },
+    {
+     "from": "/admin/my-gov-contracts",
+     "href": "/admin/my-gov-contracts"
+    },
+    {
+     "from": "/admin/orchestration",
+     "href": "/admin/orchestration"
+    },
+    {
+     "from": "/admin/orchestration-health",
+     "href": "/admin/orchestration-health"
+    },
+    {
+     "from": "/admin/outbound-approvals",
+     "href": "/admin/outbound-approvals"
+    },
+    {
+     "from": "/admin/placement/bookings",
+     "href": "/admin/placement/bookings"
+    },
+    {
+     "from": "/admin/placement/fees",
+     "href": "/admin/placement/fees"
+    },
+    {
+     "from": "/admin/placement/inboxes",
+     "href": "/admin/placement/inboxes"
+    },
+    {
+     "from": "/admin/placement/queue",
+     "href": "/admin/placement/queue"
+    },
+    {
+     "from": "/admin/placement/students",
+     "href": "/admin/placement/students"
+    },
+    {
+     "from": "/admin/reports",
+     "href": "/admin/reports"
+    },
+    {
+     "from": "/admin/revenue",
+     "href": "/admin/revenue"
+    },
+    {
+     "from": "/admin/routing-rules",
+     "href": "/admin/routing-rules"
+    },
+    {
+     "from": "/admin/settings",
+     "href": "/admin/settings"
+    },
+    {
+     "from": "/admin/sources",
+     "href": "/admin/sources"
+    },
+    {
+     "from": "/admin/students",
+     "href": "/admin/students"
+    },
+    {
+     "from": "/admin/system/operations",
+     "href": "/admin/system/operations"
+    },
+    {
+     "from": "/admin/tickets",
+     "href": "/admin/tickets"
+    },
+    {
+     "from": "/admin/tools",
+     "href": "/admin/tools"
+    },
+    {
+     "from": "/admin/trust",
+     "href": "/admin/trust"
+    },
+    {
+     "from": "/admin/visitors",
+     "href": "/admin/visitors"
+    },
+    {
+     "from": "/admin/voice-studio",
+     "href": "/admin/voice-studio"
+    },
+    {
+     "from": "/admin/war-room",
+     "href": "/admin/war-room"
+    },
+    {
+     "from": "/admin/workforce",
+     "href": "/admin/workforce"
+    },
+    {
+     "from": "https://advisor.colaberry.ai/my-day/",
+     "href": "https://advisor.colaberry.ai/my-day/"
+    },
+    {
+     "from": "live:agents",
+     "href": null
+    },
+    {
+     "from": "live:gov",
+     "href": null
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "allowed",
+    "/admin/admissions-ops": "allowed",
+    "/admin/agent-dashboard": "allowed",
+    "/admin/agent-orphans": "allowed",
+    "/admin/agents/sample-agent": "allowed",
+    "/admin/ai-training-enter": "allowed",
+    "/admin/all-domains": "allowed",
+    "/admin/apollo": "allowed",
+    "/admin/automation": "allowed",
+    "/admin/autonomous": "allowed",
+    "/admin/brain": "allowed",
+    "/admin/brands": "allowed",
+    "/admin/builder-path": "allowed",
+    "/admin/business-accounts": "allowed",
+    "/admin/campaigns": "allowed",
+    "/admin/cape-settings": "allowed",
+    "/admin/career-review": "allowed",
+    "/admin/case-studies": "allowed",
+    "/admin/cb-system": "allowed",
+    "/admin/ceo": "allowed",
+    "/admin/cert-prep": "allowed",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "allowed",
+    "/admin/communications": "allowed",
+    "/admin/community-roles": "allowed",
+    "/admin/content-queue": "allowed",
+    "/admin/dashboard": "allowed",
+    "/admin/enterprise-clients": "allowed",
+    "/admin/events": "allowed",
+    "/admin/executive-narrative": "allowed",
+    "/admin/explorer-growth": "allowed",
+    "/admin/factory": "allowed",
+    "/admin/feed-control-governance": "allowed",
+    "/admin/funnel": "allowed",
+    "/admin/gov-opportunities": "allowed",
+    "/admin/gov-services": "allowed",
+    "/admin/governance": "allowed",
+    "/admin/governance-policy": "allowed",
+    "/admin/growth-journey": "allowed",
+    "/admin/growth-journey/handoffs/sample-id": "allowed",
+    "/admin/import": "allowed",
+    "/admin/inbox": "allowed",
+    "/admin/ingest-logs": "allowed",
+    "/admin/insights": "allowed",
+    "/admin/intelligence": "allowed",
+    "/admin/internship": "allowed",
+    "/admin/internship/agent/sample-agent": "allowed",
+    "/admin/internship/gov-contract/sample-contract": "allowed",
+    "/admin/knowledge-ops": "allowed",
+    "/admin/lead-queue": "allowed",
+    "/admin/leads": "allowed",
+    "/admin/live/studio": "allowed",
+    "/admin/marketing": "allowed",
+    "/admin/marketing/brand-engine": "allowed",
+    "/admin/marketing/brands": "allowed",
+    "/admin/missed-opportunities": "allowed",
+    "/admin/my-gov-contracts": "allowed",
+    "/admin/not-a-page": "allowed",
+    "/admin/opportunities": "allowed",
+    "/admin/orchestration": "allowed",
+    "/admin/orchestration-health": "allowed",
+    "/admin/outbound-approvals": "allowed",
+    "/admin/people": "api",
+    "/admin/pipeline": "allowed",
+    "/admin/placement/bookings": "allowed",
+    "/admin/placement/fees": "allowed",
+    "/admin/placement/inboxes": "allowed",
+    "/admin/placement/queue": "allowed",
+    "/admin/placement/students": "allowed",
+    "/admin/projects": "allowed",
+    "/admin/refunds": "allowed",
+    "/admin/reports": "allowed",
+    "/admin/revenue": "allowed",
+    "/admin/revenue-room": "allowed",
+    "/admin/routing-rules": "allowed",
+    "/admin/settings": "allowed",
+    "/admin/sources": "allowed",
+    "/admin/students": "allowed",
+    "/admin/system/operations": "allowed",
+    "/admin/tickets": "allowed",
+    "/admin/tools": "allowed",
+    "/admin/tracking-estate": "allowed",
+    "/admin/trust": "allowed",
+    "/admin/visitors": "allowed",
+    "/admin/voice-studio": "allowed",
+    "/admin/war-room": "allowed",
+    "/admin/work-ledger-health": "allowed",
+    "/admin/workforce": "allowed"
+   }
+  },
+  "legacy:sales": {
+   "visible": [
+    {
+     "from": "/admin/revenue",
+     "href": "/admin/leads"
+    }
+   ],
+   "routes": {
+    "/admin/accelerator": "denied",
+    "/admin/admissions-ops": "denied",
+    "/admin/agent-dashboard": "denied",
+    "/admin/agent-orphans": "denied",
+    "/admin/agents/sample-agent": "denied",
+    "/admin/ai-training-enter": "denied",
+    "/admin/all-domains": "denied",
+    "/admin/apollo": "denied",
+    "/admin/automation": "denied",
+    "/admin/autonomous": "denied",
+    "/admin/brain": "denied",
+    "/admin/brands": "denied",
+    "/admin/builder-path": "denied",
+    "/admin/business-accounts": "denied",
+    "/admin/campaigns": "denied",
+    "/admin/cape-settings": "denied",
+    "/admin/career-review": "denied",
+    "/admin/case-studies": "denied",
+    "/admin/cb-system": "denied",
+    "/admin/ceo": "denied",
+    "/admin/cert-prep": "denied",
+    "/admin/change-password": "universal",
+    "/admin/comms-hub": "denied",
+    "/admin/communications": "denied",
+    "/admin/community-roles": "denied",
+    "/admin/content-queue": "denied",
+    "/admin/dashboard": "denied",
+    "/admin/enterprise-clients": "denied",
+    "/admin/events": "denied",
+    "/admin/executive-narrative": "denied",
+    "/admin/explorer-growth": "denied",
+    "/admin/factory": "denied",
+    "/admin/feed-control-governance": "denied",
+    "/admin/funnel": "denied",
+    "/admin/gov-opportunities": "denied",
+    "/admin/gov-services": "denied",
+    "/admin/governance": "denied",
+    "/admin/governance-policy": "denied",
+    "/admin/growth-journey": "denied",
+    "/admin/growth-journey/handoffs/sample-id": "denied",
+    "/admin/import": "denied",
+    "/admin/inbox": "denied",
+    "/admin/ingest-logs": "denied",
+    "/admin/insights": "denied",
+    "/admin/intelligence": "denied",
+    "/admin/internship": "denied",
+    "/admin/internship/agent/sample-agent": "denied",
+    "/admin/internship/gov-contract/sample-contract": "denied",
+    "/admin/knowledge-ops": "denied",
+    "/admin/lead-queue": "denied",
+    "/admin/leads": "allowed",
+    "/admin/live/studio": "denied",
+    "/admin/marketing": "denied",
+    "/admin/marketing/brand-engine": "denied",
+    "/admin/marketing/brands": "denied",
+    "/admin/missed-opportunities": "denied",
+    "/admin/my-gov-contracts": "denied",
+    "/admin/not-a-page": "denied",
+    "/admin/opportunities": "denied",
+    "/admin/orchestration": "denied",
+    "/admin/orchestration-health": "denied",
+    "/admin/outbound-approvals": "denied",
+    "/admin/people": "api",
+    "/admin/pipeline": "allowed",
+    "/admin/placement/bookings": "denied",
+    "/admin/placement/fees": "denied",
+    "/admin/placement/inboxes": "denied",
+    "/admin/placement/queue": "denied",
+    "/admin/placement/students": "denied",
+    "/admin/projects": "denied",
+    "/admin/refunds": "denied",
+    "/admin/reports": "denied",
+    "/admin/revenue": "denied",
+    "/admin/revenue-room": "denied",
+    "/admin/routing-rules": "denied",
+    "/admin/settings": "denied",
+    "/admin/sources": "denied",
+    "/admin/students": "denied",
+    "/admin/system/operations": "denied",
+    "/admin/tickets": "denied",
+    "/admin/tools": "denied",
+    "/admin/tracking-estate": "denied",
+    "/admin/trust": "denied",
+    "/admin/visitors": "denied",
+    "/admin/voice-studio": "denied",
+    "/admin/war-room": "denied",
+    "/admin/work-ledger-health": "denied",
+    "/admin/workforce": "denied"
+   }
+  }
+ }
+}
