@@ -8,12 +8,12 @@
  * run's execution contract). Each title says what was measured, never more:
  *  - proposalOwed: no "options accepted" signal exists, so it fires on options SENT N working days
  *    ago with no proposal yet (A11);
- *  - paymentFailed: read from the recurring-charge ledger (paysimple_charges), not the checkout
- *    flag (A12);
+ *  - paymentFailed: read from the PaySimple charge ledger (paysimple_charges, scheduled and
+ *    checkout charges alike), not the checkout flag, so the title says "payments", not "recurring" (A12);
  *  - refundStuck: no refund-request queue exists; a refund still `pending` after N minutes is an
  *    issuance that never finished (A13);
  *  - highIntentUntouched: last contact is the latest of last_contacted_at, a human activity and an
- *    outbound message (A14).
+ *    outbound message that actually went out (sent, delivered, opened or clicked) (A14).
  */
 import type { SectionKey } from '../../access/mgmtRoles';
 
@@ -38,6 +38,7 @@ export const THRESHOLDS = {
   leakyFunnelDays: 30,
   leakyTopFraction: 1 / 3,
   leakyMaxBookRate: 0.01,
+  /** Values above 45 have no effect: subscriptionAnalyticsService only lists payments due within 45 days. */
   renewalsWithinDays: 45,
 } as const;
 export type Thresholds = typeof THRESHOLDS;

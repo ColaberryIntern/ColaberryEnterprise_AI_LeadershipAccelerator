@@ -46,7 +46,7 @@ describe('paymentFailed: an uncollected failed charge in the last 7 days', () =>
   });
   it('sums the money and names each payer once', () => {
     const i = R.paymentFailed([c({ id: '1' }), c({ id: '2', status: 'failed' }), c({ id: '3', label: 'Owen', status: 'returned', amountCents: 49900 })], NOW, T)!;
-    expect(i).toMatchObject({ rule: 'paymentFailed', lens: 'cash', when: 'today', title: '3 recurring payments failed in the last 7 days', moneyAtStake: 89700 });
+    expect(i).toMatchObject({ rule: 'paymentFailed', lens: 'cash', when: 'today', title: '3 payments failed in the last 7 days', moneyAtStake: 89700 });
     expect(i.why.startsWith('Dana and Owen.')).toBe(true);
   });
 });
@@ -116,6 +116,11 @@ describe('renewalsDue: within 45 days', () => {
   });
   it('several: the span runs from the first due date to the last', () => {
     expect(R.renewalsDue([r(30, '2027-01-16'), r(0, '2026-12-17')], NOW, T)!.why).toBe('$3,980 due between Dec 17 and Jan 16.');
+  });
+  it('an unknown amount is unknown (null), never 0; a partly known total says so', () => {
+    const u: R.RenewalInput = { id: 'u', label: 'M', amountCents: null, dueDate: '2027-01-10', inDays: 24 };
+    expect(R.renewalsDue([u], NOW, T)).toMatchObject({ moneyAtStake: null, why: 'Amount unknown, due on Jan 10.' });
+    expect(R.renewalsDue([u, r(30, '2027-01-16')], NOW, T)).toMatchObject({ moneyAtStake: 199000, why: '$1,990 known so far due between Jan 10 and Jan 16.' });
   });
 });
 

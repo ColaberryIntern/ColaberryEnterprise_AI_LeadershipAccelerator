@@ -28,7 +28,7 @@ export interface StallInput { id: string; label: string; stallRisk: string; proj
 export interface LeadInput { id: string; label: string; temperature: string | null; lastContactAt: Date | null; createdAt: Date }
 export interface ReviewInput { id: string; label: string; score: number; expectedCents: number | null }
 export interface PageInput { path: string; visitors: number; booked: number }
-export interface RenewalInput { id: string; label: string; amountCents: number; dueDate: string; inDays: number }
+export interface RenewalInput { id: string; label: string; amountCents: number | null; dueDate: string; inDays: number }
 export interface CardInput { key: string; label: string; verdict?: string; status: string; drillDownKey: string }
 
 const HOUR = 3600_000;
@@ -66,7 +66,7 @@ export function proposalOwed(rows: readonly ProposalInput[], now: Date, t: Thres
   return item('proposalOwed', title, why, sumOrNull(hit.map((r) => r.dealCents)), hit.length === 1 ? `/admin/enterprise-clients/${first.id}` : undefined);
 }
 
-/** A recurring charge not collected, with a failed status, dated within the last N days. */
+/** A PaySimple charge not collected, with a failed status, dated within the last N days. */
 export function paymentFailed(rows: readonly ChargeInput[], now: Date, t: Thresholds): AttentionItem | null {
   const since = now.getTime() - t.paymentFailedDays * 24 * HOUR;
   const hit = rows
@@ -74,7 +74,7 @@ export function paymentFailed(rows: readonly ChargeInput[], now: Date, t: Thresh
     .sort((a, b) => b.paymentDate.getTime() - a.paymentDate.getTime() || a.id.localeCompare(b.id));
   if (!hit.length) return null;
   const who = [...new Set(hit.map((r) => r.label))];
-  return item('paymentFailed', `${plural(hit.length, 'recurring payment')} failed in the last ${t.paymentFailedDays} days`,
+  return item('paymentFailed', `${plural(hit.length, 'payment')} failed in the last ${t.paymentFailedDays} days`,
     `${names(who)}. Newest failure ${shortDay(hit[0].paymentDate)}.`, sumOrNull(hit.map((r) => r.amountCents)));
 }
 
@@ -135,9 +135,10 @@ export function renewalsDue(rows: readonly RenewalInput[], _now: Date, t: Thresh
   const hit = rows.filter((r) => r.inDays >= 0 && r.inDays <= t.renewalsWithinDays)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id));
   if (!hit.length) return null;
-  const total = hit.reduce((n, r) => n + r.amountCents, 0);
+  const total = sumOrNull(hit.map((r) => r.amountCents));
+  const known = hit.every((r) => r.amountCents !== null);
   const span = hit.length === 1 ? `on ${shortDay(hit[0].dueDate)}` : `between ${shortDay(hit[0].dueDate)} and ${shortDay(hit[hit.length - 1].dueDate)}`;
-  return item('renewalsDue', `${plural(hit.length, 'renewal')} in the next ${t.renewalsWithinDays} days`, `${usd(total)} due ${span}.`, total);
+  return item('renewalsDue', `${plural(hit.length, 'renewal')} in the next ${t.renewalsWithinDays} days`, total === null ? `Amount unknown, due ${span}.` : `${usd(total)}${known ? '' : ' known so far'} due ${span}.`, total);
 }
 
 /** Revenue Room figures the board itself says cannot be measured yet. */

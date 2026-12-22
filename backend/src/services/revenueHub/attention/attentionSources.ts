@@ -64,6 +64,7 @@ const paymentFailed: AttentionSource<'paymentFailed'> = async (now) => {
   return rows.map((r) => ({ id: String(r.id), label: r.label || 'Unknown payer', amountCents: Number(r.amount_cents) || 0, status: r.status, collected: !!r.collected, paymentDate: new Date(r.payment_date) }));
 };
 
+// Reads the 200 newest refunds: a refund stuck behind 200 newer ones is not seen (known limit).
 const refundStuck: AttentionSource<'refundStuck'> = async () => (await listRefunds(200))
   .filter((r) => r.status === 'pending')
   .map((r) => ({ id: String(r.id), label: r.customer_name || 'Unknown customer', amountCents: Number(r.amount_cents) || 0, status: r.status, createdAt: new Date(r.created_at) }));
@@ -82,7 +83,8 @@ const highIntentUntouched: AttentionSource<'highIntentUntouched'> = async () => 
             GREATEST(
               l.last_contacted_at::timestamptz,
               (SELECT MAX(a.created_at) FROM activities a WHERE a.lead_id = l.id AND a.type::text IN (:touch)),
-              (SELECT MAX(c.created_at) FROM communication_logs c WHERE c.lead_id = l.id AND c.direction = 'outbound')
+              (SELECT MAX(c.created_at) FROM communication_logs c WHERE c.lead_id = l.id AND c.direction = 'outbound'
+                 AND c.status IN ('sent', 'delivered', 'opened', 'clicked'))
             ) AS last_contact
        FROM leads l
       WHERE l.lead_temperature IN (:temps)`,
@@ -104,7 +106,7 @@ const leakyPage: AttentionSource<'leakyPage'> = async () => (await getPageFunnel
   .map((p) => ({ path: p.page_path, visitors: p.visitors, booked: p.booked }));
 
 const renewalsDue: AttentionSource<'renewalsDue'> = async (now) => (await getSubscriptionAnalytics(now.getTime())).upcomingPayments
-  .map((u) => ({ id: u.enrollment_id, label: u.payer_name, amountCents: Math.round(Number(u.amount) * 100) || 0, dueDate: u.due_date, inDays: u.in_days }));
+  .map((u) => ({ id: u.enrollment_id, label: u.payer_name, amountCents: Number(u.amount) > 0 ? Math.round(Number(u.amount) * 100) : null, dueDate: u.due_date, inDays: u.in_days }));
 
 const cannotBeMeasured: AttentionSource<'cannotBeMeasured'> = async (now) => (await getRevenueRoomBoard(now)).cards
   .map((c) => ({ key: c.key, label: c.label, verdict: c.verdict, status: c.status, drillDownKey: c.drillDownKey }));
