@@ -101,6 +101,7 @@ router.post('/api/admin/content/:id/media', requireAdmin, uploadSingle('file'), 
       originalFilename: file.originalname ?? null,
       altText: body.data.alt_text,
       uploadedBy: req.admin?.sub ?? null,
+      actor: { adminId: req.admin?.sub ?? null, email: req.admin?.email ?? null },
     });
     res.status(201).json({ media: attached });
   } catch (err) { fail(res, err, 'media_attach_failed'); }
@@ -113,7 +114,7 @@ router.delete('/api/admin/content/:id/media/:assetId', requireAdmin, async (req:
   try {
     const item = await loadScopedItem(req, id.data);
     if (!item) return void res.status(404).json({ error: 'Content item not found', error_class: 'NotFound' });
-    await detachMedia(id.data, assetId.data);
+    await detachMedia(id.data, assetId.data, { adminId: req.admin?.sub ?? null, email: req.admin?.email ?? null });
     res.json({ media: await listItemMedia(id.data) });
   } catch (err) { fail(res, err, 'media_detach_failed'); }
 });

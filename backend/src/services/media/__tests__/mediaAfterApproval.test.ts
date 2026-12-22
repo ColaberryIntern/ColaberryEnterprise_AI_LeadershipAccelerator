@@ -1,0 +1,144 @@
+/**
+ * Media is part of what the approver saw (snapshotItem's `media`), so attaching or detaching it on an approved or
+ * scheduled post is a RECORDED edit: the approval is invalidated, queued jobs are cancelled and the post returns to
+ * draft. Found by the Release 4 pre-deploy audit, pair 7 (both cycles): attachMedia, attachExistingAsset and
+ * detachMedia changed ContentItemMedia with only assertWritable, so an approved post published media nobody approved.
+ * Real services and a real sharp decode; in-memory fake persistence; no adapter calls.
+ */
+
+import { promises as fs } from 'fs';
+import os from 'os';
+import path from 'path';
+import sharp from 'sharp';
+
+const tmpRoot = path.join(os.tmpdir(), `media-after-approval-${process.pid}-${Date.now()}`);
+process.env.MEDIA_ROOT = tmpRoot;
+
+jest.mock('../../../models', () => {
+  const { makeFakeModelSet } = require('../../publishing/__tests__/fakeModels');
+  return makeFakeModelSet();
+});
+jest.mock('../../../models/BrandGovernanceRule', () => {
+  const models = require('../../../models');
+  return { __esModule: true, default: models.BrandGovernanceRule };
+});
+jest.mock('../../launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn(async () => false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
+
+import * as mockedModels from '../../../models';
+import { type FakeModelSet, resetAll } from '../../publishing/__tests__/fakeModels';
+import { generateItemVariants, validateItem } from '../../content/composerService';
+import { schedule, sendForApproval } from '../../content/composerActionService';
+import { decideApproval } from '../../content/contentApprovalService';
+import { withChangeRecorded } from '../../content/composerEdits';
+import { attachExistingAsset, attachMedia, detachMedia } from '../mediaAssetService';
+
+const models = mockedModels as unknown as FakeModelSet;
+
+const T0 = new Date('2026-11-01T12:00:00Z');
+const WHEN = new Date('2026-11-03T15:00:00Z');
+const AUTHOR = { adminId: 'a-sohail', email: 'sohail@colaberry.com' };
+const REVIEWER = { adminId: 'a-ali', email: 'ali@colaberry.com' };
+const ALT = 'A green rectangle used as a test image';
+
+const png = () => sharp({ create: { width: 4, height: 3, channels: 3, background: { r: 10, g: 200, b: 10 } } }).png().toBuffer();
+const pendingJobs = (itemId: string) => models.PublishingJob.rows.filter((j) => j.content_item_id === itemId && ['pending', 'retrying'].includes(j.state));
+
+async function scheduledPost(): Promise<{ id: string; brandId: string }> {
+  const brand = await models.Brand.create({ id: '22222222-2222-4222-8222-222222222222', tenant_id: 't-1', slug: 'colaberry', name: 'Colaberry', status: 'active', timezone: 'America/Chicago' });
+  const item = await models.ContentItem.create({
+    tenant_id: 't-1', brand_id: brand.id, title: 'AI class', canonical_body: 'Join our AI class this Thursday at 6pm CT.',
+    content_type: 'text', status: 'draft', revision: 1,
+  });
+  await generateItemVariants(item.id, ['x']);
+  expect((await validateItem(item.id)).ok).toBe(true);
+  await sendForApproval(item.id, AUTHOR);
+  await decideApproval(item.id, 'approved', REVIEWER, 'Looks good.');
+  expect((await schedule(item.id, WHEN, T0)).item.status).toBe('scheduled');
+  return { id: item.id, brandId: brand.id };
+}
+
+async function expectBackToDraft(id: string, revision: number): Promise<void> {
+  const item = (await models.ContentItem.findByPk(id))!;
+  expect(item.status).toBe('draft');
+  expect(item.human_approved).toBeFalsy();
+  expect(item.revision).toBe(revision + 1);
+  expect(pendingJobs(id)).toHaveLength(0);
+}
+
+beforeAll(async () => { await fs.mkdir(tmpRoot, { recursive: true }); });
+afterAll(async () => { await fs.rm(tmpRoot, { recursive: true, force: true }); });
+beforeEach(() => {
+  resetAll(models);
+  jest.spyOn(console, 'log').mockImplementation(() => undefined);
+});
+afterEach(() => { jest.restoreAllMocks(); });
+
+describe('media changes on an approved, scheduled post', () => {
+  it('uploading media withdraws the approval, cancels the jobs and sends the post back to draft', async () => {
+    const { id } = await scheduledPost();
+    const revision = (await models.ContentItem.findByPk(id))!.revision;
+    expect(pendingJobs(id).length).toBeGreaterThan(0);
+    await attachMedia({ contentItemId: id, bytes: await png(), claimedMimeType: 'image/png', originalFilename: 'x.png', altText: ALT, uploadedBy: AUTHOR.adminId, actor: AUTHOR });
+    await expectBackToDraft(id, revision);
+  });
+
+  it('attaching a library asset withdraws the approval', async () => {
+    const { id, brandId } = await scheduledPost();
+    const revision = (await models.ContentItem.findByPk(id))!.revision;
+    const asset = await models.MediaAsset.create({ tenant_id: 't-1', brand_id: brandId, kind: 'image', mime_type: 'image/png', storage_key: 'k', alt_text: ALT });
+    await attachExistingAsset({ contentItemId: id, mediaAssetId: asset.id, actor: AUTHOR });
+    await expectBackToDraft(id, revision);
+  });
+
+  it('detaching media withdraws the approval', async () => {
+    const { id, brandId } = await scheduledPost();
+    const asset = await models.MediaAsset.create({ tenant_id: 't-1', brand_id: brandId, kind: 'image', mime_type: 'image/png', storage_key: 'k', alt_text: ALT });
+    // Attached before approval: the approver saw it.
+    await models.ContentItemMedia.create({ content_item_id: id, media_asset_id: asset.id, position: 0 });
+    const revision = (await models.ContentItem.findByPk(id))!.revision;
+    await detachMedia(id, asset.id, AUTHOR);
+    await expectBackToDraft(id, revision);
+  });
+
+  it('re-attaching media that is already attached changes nothing: approval, jobs and revision kept', async () => {
+    const { id, brandId } = await scheduledPost();
+    const asset = await models.MediaAsset.create({ tenant_id: 't-1', brand_id: brandId, kind: 'image', mime_type: 'image/png', storage_key: 'k', alt_text: ALT });
+    await models.ContentItemMedia.create({ content_item_id: id, media_asset_id: asset.id, position: 0 });
+    const revision = (await models.ContentItem.findByPk(id))!.revision;
+    const jobs = pendingJobs(id).length;
+    expect((await attachExistingAsset({ contentItemId: id, mediaAssetId: asset.id, actor: AUTHOR })).alreadyAttached).toBe(true);
+    const item = (await models.ContentItem.findByPk(id))!;
+    expect(item.status).toBe('scheduled');
+    expect(item.revision).toBe(revision);
+    expect(pendingJobs(id)).toHaveLength(jobs);
+  });
+
+  it('detaching media that is not attached is a 404 and changes nothing', async () => {
+    const { id } = await scheduledPost();
+    const revision = (await models.ContentItem.findByPk(id))!.revision;
+    await expect(detachMedia(id, '33333333-3333-4333-8333-333333333333', AUTHOR)).rejects.toMatchObject({ status: 404 });
+    const item = (await models.ContentItem.findByPk(id))!;
+    expect(item.status).toBe('scheduled');
+    expect(item.revision).toBe(revision);
+  });
+});
+
+describe('withChangeRecorded', () => {
+  it('records the edit even when the write fails after changing what the approver saw', async () => {
+    const { id, brandId } = await scheduledPost();
+    const revision = (await models.ContentItem.findByPk(id))!.revision;
+    const asset = await models.MediaAsset.create({ tenant_id: 't-1', brand_id: brandId, kind: 'image', mime_type: 'image/png', storage_key: 'k', alt_text: ALT });
+    await expect(withChangeRecorded(id, AUTHOR, async () => {
+      await models.ContentItemMedia.create({ content_item_id: id, media_asset_id: asset.id, position: 0 });
+      throw new Error('connection lost');
+    })).rejects.toThrow('connection lost');
+    await expectBackToDraft(id, revision);
+  });
+
+  it('records nothing when the write changes nothing the approver saw', async () => {
+    const { id } = await scheduledPost();
+    const revision = (await models.ContentItem.findByPk(id))!.revision;
+    await withChangeRecorded(id, AUTHOR, async () => undefined);
+    expect((await models.ContentItem.findByPk(id))!.revision).toBe(revision);
+  });
+});

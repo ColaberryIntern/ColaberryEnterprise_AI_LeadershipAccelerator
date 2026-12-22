@@ -301,7 +301,7 @@ router.post('/api/admin/content/:id/media/existing', requireAdmin, async (req: R
     if (!item || !scopeAllows(scope, item.tenant_id)) {
       return void res.status(404).json({ error: 'Content item not found', error_class: 'NotFound' });
     }
-    const attached = await attachExistingAsset({ contentItemId: id.data, mediaAssetId: body.data.media_asset_id });
+    const attached = await attachExistingAsset({ contentItemId: id.data, mediaAssetId: body.data.media_asset_id, actor: { adminId: req.admin?.sub ?? null, email: req.admin?.email ?? null } });
     res.status(attached.alreadyAttached ? 200 : 201).json({ media: attached });
   } catch (err) { fail(res, err, 'library_attach_existing_failed'); }
 });
