@@ -183,6 +183,38 @@ describe('alt text posts with the file', () => {
     await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
   });
 
+  // Pair 10 cycle 2 probe: one channel published, the other dead-lettered; a manual retry would post the new words.
+  it('a file on a partly published post whose failed job can still be retried by hand is refused', async () => {
+    const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'partially_published', revision: 2 });
+    const asset = await assetOn(item.id, 'b', ALT);
+    await models.PublishingJob.create({ content_item_id: item.id, provider: 'x', state: 'published', attempts: 1, content_revision: 2 });
+    await models.PublishingJob.create({ content_item_id: item.id, provider: 'y', state: 'dead_lettered', attempts: 5, content_revision: 2 });
+    await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
+  });
+
+  it('a live job refuses even when the post status says it is finished (the belt over the status rule)', async () => {
+    const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'published', revision: 2 });
+    const asset = await assetOn(item.id, 'b', ALT);
+    await models.PublishingJob.create({ content_item_id: item.id, provider: 'y', state: 'retrying', attempts: 1, content_revision: 2 });
+    await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409 });
+  });
+
+  // Every status, with no jobs: the rule is a total table, written out here independently of the code.
+  const EXPECTED_RULE: Record<string, 'record' | 'refuse' | 'free'> = {
+    idea: 'record', draft: 'record', ready_for_review: 'record', changes_requested: 'record', validation_failed: 'record',
+    approved: 'refuse', scheduled: 'refuse', publishing: 'refuse', publish_failed: 'refuse', partially_published: 'refuse',
+    published: 'free', cancelled: 'free', expired: 'free', removed_by_provider: 'free', archived: 'free',
+  };
+  it.each(Object.entries(EXPECTED_RULE))('a description change on a %s post: %s', async (status, rule) => {
+    const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status, revision: 3 });
+    const asset = await assetOn(item.id, 'b', ALT);
+    const guard = assertAltTextEditable(asset.id);
+    if (rule === 'refuse') { await expect(guard).rejects.toMatchObject({ status: 409 }); return; }
+    await expect(guard).resolves.toBeUndefined();
+    expect(await recordAltTextEdit(asset.id, AUTHOR)).toEqual(rule === 'record' ? [item.id] : []);
+    expect((await models.ContentItem.findByPk(item.id))!.revision).toBe(rule === 'record' ? 4 : 3);
+  });
+
   it('a file on a post that finished publishing (no job left) may be re-described: what went out is history', async () => {
     const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'published', revision: 2 });
     const asset = await assetOn(item.id, 'b', ALT);
