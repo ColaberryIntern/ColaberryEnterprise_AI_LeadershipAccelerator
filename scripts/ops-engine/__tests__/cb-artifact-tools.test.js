@@ -177,3 +177,37 @@ test('a preview counts only when Basecamp expanded it into a <figure> (previewab
   assert.deepStrictEqual(attachmentRendering('<bc-attachment previewable="true"></bc-attachment>'), { rendered: false, broken: false });
   assert.deepStrictEqual(attachmentRendering('<figure><img previewable="true"></figure>'), { rendered: true, broken: false });
 });
+
+// --- PF3.3 BREAK pass --------------------------------------------------------------------
+test('BREAK: the same file posted twice in the same second attaches once (tool calls run in sequence)', async () => {
+  const thread = [];
+  const bc = fakeBc();
+  bc.bcGetAll = async () => thread;
+  bc.bcPost = async (p, body) => { bc.posts.push({ p, body }); const c = { id: 77, app_url: 'https://app.basecamp.com/x/comments/77', content: body.content.replace('<bc-attachment ', '<bc-attachment filename="report.pdf" previewable="true" ') + '<figure></figure>' }; thread.push(c); return c; };
+  const first = await run(bc, 'report.pdf');
+  const second = await run(bc, 'report.pdf');
+  assert.strictEqual(first.reused, false);
+  assert.strictEqual(second.reused, true);
+  assert.strictEqual(bc.posts.length, 1);
+});
+
+test('BREAK: a dropped socket on the comment upload throws, and nothing is posted', async () => {
+  global.fetch = async (url) => { if (String(url).includes('/attachments.json')) throw new TypeError('fetch failed'); return fakeFetch()(url); };
+  const bc = fakeBc();
+  await assert.rejects(run(bc, 'report.pdf'), /fetch failed/);
+  assert.strictEqual(bc.posts.length, 0);
+});
+
+test('BREAK: a dropped socket on Docs & Files is logged as UpstreamUnavailable and the comment still posts', async () => {
+  let n = 0;
+  global.fetch = async (url, opts) => { if (/\/projects\/\d+\.json$/.test(url) && n++ === 0) throw new TypeError('fetch failed'); return fakeFetch()(url, opts); };
+  const warns = [];
+  const origWarn = console.warn;
+  console.warn = (m) => warns.push(String(m));
+  let r;
+  const bc = fakeBc();
+  try { r = await run(bc, 'report.pdf'); } finally { console.warn = origWarn; }
+  assert.strictEqual(r.vaultUrl, null);
+  assert.strictEqual(bc.posts.length, 1);
+  assert.ok(warns.some((w) => w.includes('"error_class":"UpstreamUnavailable"')), warns.join('\n'));
+});
