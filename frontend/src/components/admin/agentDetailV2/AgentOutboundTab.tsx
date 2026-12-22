@@ -9,6 +9,7 @@ import OutboundDecisionPanel from './OutboundDecisionPanel';
 import OutboundHistoryPanel from './OutboundHistoryPanel';
 import OutboundUpcomingPanel from './OutboundUpcomingPanel';
 import AutomationControlsPanel from './AutomationControlsPanel';
+import MayaAutoApprovePanel from './MayaAutoApprovePanel';
 import { recipientPersonPath } from './recipientRef';
 import { daysLeft, when } from './outboundTime';
 
@@ -394,6 +395,7 @@ export default function AgentOutboundTab(): React.ReactElement {
         openId={open?.id ?? null}
         renderOpen={renderOpen}
       />
+      <MayaAutoApprovePanel />
       <AutomationControlsPanel />
     </div>
   );
