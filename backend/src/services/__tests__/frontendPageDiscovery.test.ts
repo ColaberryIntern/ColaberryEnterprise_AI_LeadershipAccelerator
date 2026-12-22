@@ -134,7 +134,8 @@ describe('ROUTE_FILE_PATHS covers the Revenue route module', () => {
   });
   it('the real route files yield the moved hub paths', () => {
     const routes = readRegisteredRoutesFromContents(ROUTE_FILE_PATHS.map((p) => readFileSync(join(repoRoot, p), 'utf8')));
-    for (const p of ['/admin/dashboard', '/admin/campaigns', '/admin/marketing/brands', '/admin/inbox', '/admin/gov-services', '/admin/internship', '/admin/accelerator', '/admin/people/:ref']) {
+    for (const p of ['/admin/dashboard', '/admin/campaigns', '/admin/marketing/brands', '/admin/inbox', '/admin/gov-services', '/admin/internship', '/admin/accelerator', '/admin/people/:ref',
+      '/admin/workforce', '/admin/agents/:id', '/admin/internship/agent/:domainKey', '/admin/intelligence', '/admin/system/operations', '/admin/settings']) {
       expect(routes?.has(p)).toBe(true);
     }
   });

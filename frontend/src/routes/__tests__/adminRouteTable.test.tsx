@@ -114,7 +114,7 @@ describe('the admin route-and-guard table', () => {
  * The hubs wired into their frames so far (AN2.2: Home and the Grow hubs; AN2.3 and AN2.4 add theirs). Revenue and
  * Admissions & Ops are not here: they keep their own workspace shells.
  */
-const WIRED = new Set(['home', 'marketing', 'communications', 'gov', 'students', 'placement', 'program', 'interns']);
+const WIRED = new Set(['home', 'marketing', 'communications', 'gov', 'students', 'placement', 'program', 'interns', 'ai-workforce', 'intelligence', 'system']);
 /** Routes that only forward elsewhere render nothing to frame, so they stay outside every frame. */
 const isRedirect = (e: Entry) => /^(Navigate|RedirectKeepingQuery)\b|^lazy:pages\/admin\/AdminMayaLegacyRedirect\b/.test(e.element);
 /**

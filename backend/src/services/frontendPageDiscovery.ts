@@ -107,6 +107,8 @@ export const ROUTE_FILE_PATHS: ReadonlyArray<string> = [
   'frontend/src/routes/hubRoutes/home.tsx',
   'frontend/src/routes/hubRoutes/grow.tsx',
   'frontend/src/routes/hubRoutes/students.tsx',
+  'frontend/src/routes/hubRoutes/team.tsx',
+  'frontend/src/routes/hubRoutes/settings.tsx',
   'frontend/src/routes/portalRoutes.tsx',
   'frontend/src/routes/referralRoutes.tsx',
 ];

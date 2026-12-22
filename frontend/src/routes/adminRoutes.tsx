@@ -4,28 +4,16 @@ import ProtectedRoute from '../components/ProtectedRoute';
 import AdminLayout from '../components/Layout/AdminLayout';
 const AdminChangePasswordPage = lazy(() => import('../pages/admin/AdminChangePasswordPage'));
 const AdmissionsOpsLayout = lazy(() => import('../pages/admin/admissionsOps/AdmissionsOpsLayout'));
-const PlatformOperationsLayout = lazy(() => import('../pages/admin/system/operations/PlatformOperationsLayout'));
-const OperationsFleetTab = lazy(() => import('../pages/admin/system/operations/FleetTab'));
-const OperationsFailuresTab = lazy(() => import('../pages/admin/system/operations/FailuresTab'));
 const AdminLoginPage = lazy(() => import('../pages/admin/AdminLoginPage'));
 const DiscordOfficeBotPage = lazy(() => import('../pages/admin/DiscordOfficeBotPage'));
 const AdminCohortDetailPage = lazy(() => import('../pages/admin/AdminCohortDetailPage'));
 const AdminBusinessAccountsPage = lazy(() => import('../pages/admin/AdminBusinessAccountsPage'));
 const AdminBusinessAccountDetailPage = lazy(() => import('../pages/admin/AdminBusinessAccountDetailPage'));
 
-const AdminSettingsPage = lazy(() => import('../pages/admin/AdminSettingsPage'));
-const AdminEventLedgerPage = lazy(() => import('../pages/admin/AdminEventLedgerPage'));
-const AdminICPInsightsPage = lazy(() => import('../pages/admin/AdminICPInsightsPage'));
-const AdminKnowledgeOpsPage = lazy(() => import('../pages/admin/AdminKnowledgeOpsPage'));
-const OrchestrationHealthPage = lazy(() => import('../pages/admin/OrchestrationHealthPage'));
-const WorkforceOSPage = lazy(() => import('../pages/admin/workforce/WorkforceOSPage'));
 // AF2.1 - the landing a domain owner sees after bridging in from the portal.
 const AdminMyDomainPage = lazy(() => import('../pages/admin/AdminMyDomainPage'));
-const AdminBuilderPathPage = lazy(() => import('../pages/admin/AdminBuilderPathPage'));
-const AdminAllDomainsPage = lazy(() => import('../pages/admin/AdminAllDomainsPage'));
 // AF4.2 - file a change request, and (for an admin) decide one.
 const AdminChangeRequestsPage = lazy(() => import('../pages/admin/AdminChangeRequestsPage'));
-const AgentDashboardPage = lazy(() => import('../pages/admin/AgentDashboardPage'));
 // Maya's go-live console and her outbound queue were two standalone pages for a few hours on
 // 2026-11-15, then folded into the agent workspace, which already had an enable control, a
 // Tools & access tab and an email queue. Ali: "I'm curious as to why you didn't integrate into
@@ -34,34 +22,20 @@ const AgentDashboardPage = lazy(() => import('../pages/admin/AgentDashboardPage'
 const AdminMayaLegacyRedirect = lazy(() => import('../pages/admin/AdminMayaLegacyRedirect'));
 const AdminToolRequestReviewPage = lazy(() => import('../pages/admin/AdminToolRequestReviewPage'));
 const AdminCapabilityBoardPage = lazy(() => import('../pages/admin/AdminCapabilityBoardPage'));
-const AdminToolsPage = lazy(() => import('../pages/admin/AdminToolsPage'));
 const ApprovalRequestsPage = lazy(() => import('../pages/admin/ApprovalRequestsPage'));
-const EnterpriseIntelligencePage = lazy(() => import('../pages/admin/intelligence/EnterpriseIntelligencePage'));
-const IntelligenceOSPage = lazy(() => import('../pages/admin/intelligence/IntelligenceOSPage'));
-const IntelligenceDiscoveryPage = lazy(() => import('../pages/admin/intelligence/IntelligenceDiscoveryPage'));
-const IntelligenceSettingsPage = lazy(() => import('../pages/admin/intelligence/IntelligenceSettingsPage'));
-const AgentOrphansPage = lazy(() => import('../pages/admin/AgentOrphansPage'));
-const AdminTicketBoardPage = lazy(() => import('../pages/admin/AdminTicketBoardPage'));
-const AgentDetailPage = lazy(() => import('../pages/admin/AgentDetailPage'));
-const GovernanceCommandCenter = lazy(() => import('../pages/admin/GovernanceCommandCenter'));
-const AdminGovernancePolicyPage = lazy(() => import('../pages/admin/AdminGovernancePolicyPage'));
-const AdminAgentDomainPage = lazy(() => import('../pages/admin/AdminAgentDomainPage'));
-const AdminFactoryCommandCenterPage = lazy(() => import('../pages/admin/AdminFactoryCommandCenterPage'));
 const AdminGovQualificationPage = lazy(() => import('../pages/admin/AdminGovQualificationPage'));
 // What we SELL (price list), as against what we CAN DO (Our Services, the line above). Its own page
 // because the two answer different questions and because AdminGovServicesPage is already near the
 // 500-line ceiling.
 const AdminOfferCatalogPage = lazy(() => import('../pages/admin/AdminOfferCatalogPage'));
 const AdminGeneratorPage = lazy(() => import('../pages/admin/AdminGeneratorPage'));
-const AdminWorkLedgerHealthPage = lazy(() => import('../pages/admin/AdminWorkLedgerHealthPage'));
-const AdminAutomationPage = lazy(() => import('../pages/admin/AdminAutomationPage'));
-const AdminReportsPage = lazy(() => import('../pages/admin/AdminReportsPage'));
-const CbSystemCommand = lazy(() => import('../pages/admin/CbSystemCommand'));
 import lifecycleRoutes from './lifecycleRoutes';
 import { revenueChildRoutes } from './revenueRoutes';
 import { homeHubRoutes } from './hubRoutes/home';
 import { growHubRoutes } from './hubRoutes/grow';
 import { studentsHubRoutes } from './hubRoutes/students';
+import { teamHubRoutes } from './hubRoutes/team';
+import { settingsHubRoutes } from './hubRoutes/settings';
 import { admissionsOpsChildRoutes } from '../pages/admin/admissionsOps/admissionsOpsRoutes';
 const AdminPortalEnterPage = lazy(() => import('../pages/admin/AdminPortalEnterPage'));
 // D4 (P4-01) Colaberry Live. Both render outside AdminLayout; see the routes below.
@@ -120,19 +94,15 @@ const adminRoutes = (
       <Route path="/admin/live/studio" element={<StudioIndexPage />} />
       <Route path="/admin/live/studio/:sessionId" element={<StudioWorkspacePage />} />
       <Route element={<AdminLayout />}>
-        {/* AN2.2 and AN2.3: Home, the framed Grow hubs (Marketing, Communications, Gov Contracts) and the Students
-            group (Students, Placement, Program, Interns) live in routes/hubRoutes/, each wrapped in its hub frame.
+        {/* AN2.2 to AN2.4: Home and every framed hub (Grow: Marketing, Communications, Gov Contracts; Students:
+            Students, Placement, Program, Interns; Team & AI: AI Workforce, Intelligence; Settings: System) live in
+            routes/hubRoutes/, each wrapped in its hub frame. Revenue and Admissions & Ops keep their own shells below.
             routes/__tests__/adminRouteTable.test.tsx pins every path to its page and guards. */}
         {homeHubRoutes()}
         {growHubRoutes()}
         {studentsHubRoutes()}
-        {/* Platform Operations: layout plus child routes (like Comms Hub) so a refresh keeps the tab. Of seven
-            designed tabs, Fleet and Failures (read-only) are built; the strip greys the rest rather than linking
-            to empty screens. Section is 'system', derived from the NavLink in adminNav.ts. */}
-        <Route path="/admin/system/operations" element={<PlatformOperationsLayout />}>
-          <Route index element={<OperationsFleetTab />} />
-          <Route path="failures" element={<OperationsFailuresTab />} />
-        </Route>
+        {teamHubRoutes()}
+        {settingsHubRoutes()}
         {/* Admissions & Ops (AO1.4): one layout route; the 16 screens are child routes from their own module. */}
         <Route path="/admin/admissions-ops" element={<AdmissionsOpsLayout />}>{admissionsOpsChildRoutes()}</Route>
         {/* Account self-service: reachable by every admin identity regardless
@@ -149,29 +119,9 @@ const adminRoutes = (
         <Route path="/admin/business-accounts" element={<AdminBusinessAccountsPage />} />
         <Route path="/admin/business-accounts/:id" element={<AdminBusinessAccountDetailPage />} />
         <Route path="/admin/sequences" element={<Navigate to="/admin/campaigns" replace />} />
-        <Route path="/admin/settings" element={<AdminSettingsPage />} />
-        <Route path="/admin/insights" element={<AdminICPInsightsPage />} />
-        <Route path="/admin/events" element={<AdminEventLedgerPage />} />
-        <Route path="/admin/knowledge-ops" element={<AdminKnowledgeOpsPage />} />
-        {/* Two read-only views, each on its own path so it can carry its own section (see OrchestrationHealthPage). */}
-        <Route path="/admin/orchestration-health" element={<OrchestrationHealthPage />} />
         {/* Operations Center is merged into AI Organization (Mission Control is its home). */}
         <Route path="/admin/ops-center" element={<Navigate to="/admin/workforce" replace />} />
-        <Route path="/admin/workforce" element={<WorkforceOSPage />} />
-        {/*
-          AF12.1. The one nav entry that replaced four. Ali asked for My Domain, Change
-          Requests, Tool Requests and the Capability Board to leave the left navigation and
-          live inside the agent dashboard. Taken to zero entries it would have stranded the
-          seven builders: the Agents sub-list sits on section `agents`, which no builder role
-          carries. This carries `dashboard`, which every mgmt role holds, and the four pages
-          below keep their routes so existing bookmarks and deep links still work.
-        */}
-        <Route path="/admin/agent-dashboard" element={<AgentDashboardPage />} />
         <Route path="/admin/my-domain" element={<AdminMyDomainPage />} />
-        {/* The owner-facing board: where all seven builders are, and what is
-            waiting on Ali. Its API is requireAdmin, not a section, because it returns
-            all ten domains by design. */}
-        <Route path="/admin/builder-path" element={<AdminBuilderPathPage />} />
         {/* AF4.2. Everyone who can open it may file and see their own; the decision queue
             renders only when the admin-only API returns it, so the page cannot drift out of
             agreement with `requireAdmin` the way a client-side role check would. */}
@@ -187,38 +137,16 @@ const adminRoutes = (
             through, so the old link still reaches the screen it named rather than Overview. */}
         <Route path="/admin/maya" element={<AdminMayaLegacyRedirect />} />
         <Route path="/admin/outbound-approvals" element={<AdminMayaLegacyRedirect tab="outbound" />} />
-        {/* The programme-wide counterpart to My Domain. Same data source as the
-            agent-domain routes, gated on 'program'; My Domain stays scoped by
-            ownership and must not be widened to cover this. */}
-        <Route path="/admin/all-domains" element={<AdminAllDomainsPage />} />
-        {/* Reese manager-growth mission, Phase 3 (T09/T10) — fleet-wide
-            read-only effective-access resolver + tool catalog. */}
-        <Route path="/admin/tools" element={<AdminToolsPage />} />
         {/* Real-enforcement scoping, Phase 1 (2026-09-20) — the first real UI
             for the already-real approval-requests backend routes. */}
         <Route path="/admin/approval-requests" element={<ApprovalRequestsPage />} />
-        <Route path="/admin/brain" element={<EnterpriseIntelligencePage />} />
         <Route path="/admin/ai-settings" element={<Navigate to="/admin/intelligence" replace />} />
-        <Route path="/admin/intelligence" element={<IntelligenceOSPage />} />
-        <Route path="/admin/intelligence/discovery" element={<IntelligenceDiscoveryPage />} />
-        <Route path="/admin/intelligence/settings" element={<IntelligenceSettingsPage />} />
-        <Route path="/admin/agent-orphans" element={<AgentOrphansPage />} />
         <Route path="/admin/brands" element={<RedirectKeepingQuery to="/admin/marketing/brands" />} />
-        <Route path="/admin/tickets" element={<AdminTicketBoardPage />} />
-        <Route path="/admin/agents/:id" element={<AgentDetailPage />} />
-        <Route path="/admin/governance" element={<GovernanceCommandCenter />} />
-        <Route path="/admin/governance-policy" element={<AdminGovernancePolicyPage />} />
-        <Route path="/admin/internship/agent/:domainKey" element={<AdminAgentDomainPage />} />
-        <Route path="/admin/factory" element={<AdminFactoryCommandCenterPage />} />
         <Route path="/admin/gov-qualification" element={<AdminGovQualificationPage />} />
         <Route path="/admin/offer-catalog" element={<AdminOfferCatalogPage />} />
         {/* Gov Dossier moved onto Our Services (16 Nov 2026); old links land on its section there. */}
         <Route path="/admin/gov-dossier" element={<Navigate to="/admin/gov-services#dossier" replace />} />
         <Route path="/admin/generator/:sourceSlug/:entrySlug" element={<AdminGeneratorPage />} />
-        <Route path="/admin/work-ledger-health" element={<AdminWorkLedgerHealthPage />} />
-        <Route path="/admin/automation" element={<AdminAutomationPage />} />
-        <Route path="/admin/reports" element={<AdminReportsPage />} />
-        <Route path="/admin/cb-system" element={<CbSystemCommand />} />
         {/* Old "Run My Day" port retired — it duplicated the advisor's /my-day.
             Redirect the old URL to the CB System Command dashboard. */}
         <Route path="/admin/ops" element={<Navigate to="/admin/cb-system" replace />} />
