@@ -1,6 +1,7 @@
 import { ContentItem, ContentItemMedia, PublishingJob } from '../../models';
 import { STATUSES_HOLDING_AN_APPROVAL } from '../content/contentWorkflow';
 import { WorkflowError } from '../content/contentWorkflowService';
+import type { PublishingJobState } from '../publishing/publishingQueueQuery';
 
 /**
  * attachedAssetGuard: an asset's posted text (alt text) is part of every post it is attached to. The publisher sends it
@@ -13,7 +14,7 @@ import { WorkflowError } from '../content/contentWorkflowService';
  */
 
 /** Job states that will still send this file: the publisher reads alt text fresh on every attempt (a retry included). */
-const LIVE_JOB_STATES = ['pending', 'retrying', 'claimed', 'publishing'];
+const LIVE_JOB_STATES: readonly PublishingJobState[] = ['pending', 'retrying', 'claimed', 'publishing'];
 
 /**
  * The ids of posts that carry this asset and either hold an approval or still have a job that will post it. The second
@@ -25,7 +26,7 @@ export async function approvedPostsCarrying(assetId: string): Promise<string[]> 
   if (links.length === 0) return [];
   const ids = links.map((l) => l.content_item_id);
   const approved = await ContentItem.findAll({ where: { id: ids, status: [...STATUSES_HOLDING_AN_APPROVAL] } });
-  const live = await PublishingJob.findAll({ where: { content_item_id: ids, state: LIVE_JOB_STATES } });
+  const live = await PublishingJob.findAll({ where: { content_item_id: ids, state: [...LIVE_JOB_STATES] } });
   return [...new Set([...approved.map((i) => i.id), ...live.map((j) => j.content_item_id)])];
 }
 

@@ -168,6 +168,20 @@ describe('alt text posts with the file', () => {
     await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
   });
 
+  it.each(['approved', 'publish_failed'])('a file on a %s post with no live job is refused (the approval alone holds it)', async (status) => {
+    const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status, revision: 2 });
+    const asset = await assetOn(item.id, 'b', ALT);
+    if (status === 'publish_failed') await models.PublishingJob.create({ content_item_id: item.id, provider: 'x', state: 'dead_lettered', attempts: 5, content_revision: 2 });
+    await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
+  });
+
+  it('a file on a post whose job is claimed by the worker right now is refused', async () => {
+    const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'partially_published', revision: 2 });
+    const asset = await assetOn(item.id, 'b', ALT);
+    await models.PublishingJob.create({ content_item_id: item.id, provider: 'x', state: 'claimed', attempts: 1, content_revision: 2 });
+    await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
+  });
+
   it('a file on a post that finished publishing (no job left) may be re-described: what went out is history', async () => {
     const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'published', revision: 2 });
     const asset = await assetOn(item.id, 'b', ALT);
