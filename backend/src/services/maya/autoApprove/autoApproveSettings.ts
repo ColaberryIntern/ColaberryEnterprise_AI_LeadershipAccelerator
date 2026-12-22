@@ -3,6 +3,7 @@ import {
   DAILY_CEILING, MIN_GAP_MINUTES, PER_PERSON_COOLDOWN_DAYS, SEND_WINDOW_END_HOUR, SEND_WINDOW_START_HOUR,
   type StricterPacing,
 } from '../outboundPacing';
+import { ALL_WEEKDAYS, TICK_MINUTES, normalizeDays, type ScheduleDials } from './autoApproveSchedule';
 
 /**
  * The dials for Explorer Growth auto-approval, their hard limits, and the tripwire state.
@@ -34,6 +35,12 @@ import {
  * them stricter. `evaluatePacing` clamps them again on use, so even a value that got past these
  * limits could not loosen a rule. They govern the auto-approval tick only; a person's click keeps
  * the rules exactly as agreed. The 25-a-day total is not a separate dial: `dailyCap` is it.
+ *
+ * ── THE SCHEDULE DIALS (Ali, 2026-12-22: "Days of the week etc... All should be configurable") ─
+ *
+ * Which days it sends, how often it looks, and whether the day's sends are spread across the window
+ * (cap 3 over 8:00-19:00 = 8:00, 11:40, 15:20) instead of bunched at the opening. All stricter-only:
+ * adding a day, looking more often or bunching the sends counts as loosening. See autoApproveSchedule.ts.
  */
 
 export const AUTO_APPROVE_SETTING = 'maya_explorer_auto_approve';
@@ -48,6 +55,7 @@ export const AUTO_APPROVE_LIMITS = Object.freeze({
   perPersonDays: { min: PER_PERSON_COOLDOWN_DAYS, max: 30 },
   windowStartHour: { min: SEND_WINDOW_START_HOUR, max: SEND_WINDOW_END_HOUR - 1 },
   windowEndHour: { min: SEND_WINDOW_START_HOUR + 1, max: SEND_WINDOW_END_HOUR },
+  checkEveryMinutes: { min: TICK_MINUTES, max: 60 },
 });
 
 export type TripReason = 'auto_send_failed' | 'recipient_became_unsendable' | 'flagged_by_reviewer';
@@ -77,6 +85,12 @@ export interface AutoApproveSettings {
   /** Central hours it may send in, start inclusive, end exclusive. Only ever inside 8:00-19:00. */
   windowStartHour: number;
   windowEndHour: number;
+  /** Central weekdays it may send on, 0 = Sunday. Empty = never. */
+  activeDays: number[];
+  /** Look for a message to send every N minutes (a multiple of 5) from the window's opening. */
+  checkEveryMinutes: number;
+  /** Spread the day's sends evenly across the window, rather than one every gap from the opening. */
+  spreadEvenly: boolean;
   /** Set when a tripwire switched it off. Cleared only by a person switching it back on. */
   tripped: AutoApproveTrip | null;
   /** When it was last switched on; tripwires look only at sends after this. */
@@ -96,6 +110,9 @@ export const AUTO_APPROVE_DEFAULTS: AutoApproveSettings = Object.freeze({
   perPersonDays: PER_PERSON_COOLDOWN_DAYS,
   windowStartHour: SEND_WINDOW_START_HOUR,
   windowEndHour: SEND_WINDOW_END_HOUR,
+  activeDays: [...ALL_WEEKDAYS],
+  checkEveryMinutes: TICK_MINUTES,
+  spreadEvenly: true,
   tripped: null,
   enabledAt: null,
   updatedBy: null,
@@ -127,6 +144,10 @@ export function normalizeSettings(raw: unknown): AutoApproveSettings {
     perPersonDays: clamp(num(src.perPersonDays, D.perPersonDays), L.perPersonDays.min, L.perPersonDays.max),
     windowStartHour: start,
     windowEndHour: end,
+    activeDays: normalizeDays(src.activeDays, D.activeDays),
+    // Rounded to the 5-minute cron the tick rides on.
+    checkEveryMinutes: Math.round(clamp(num(src.checkEveryMinutes, D.checkEveryMinutes), L.checkEveryMinutes.min, L.checkEveryMinutes.max) / TICK_MINUTES) * TICK_MINUTES,
+    spreadEvenly: src.spreadEvenly !== false,
     tripped: trip && typeof trip.reason === 'string' ? { reason: trip.reason, at: String(trip.at ?? ''), detail: String(trip.detail ?? '') } : null,
     enabledAt: typeof src.enabledAt === 'string' ? src.enabledAt : null,
     updatedBy: typeof src.updatedBy === 'string' ? src.updatedBy : null,
@@ -146,6 +167,10 @@ export const AutoApproveUpdateSchema = z.object({
   perPersonDays: z.number().int().min(AUTO_APPROVE_LIMITS.perPersonDays.min).max(AUTO_APPROVE_LIMITS.perPersonDays.max).optional(),
   windowStartHour: z.number().int().min(AUTO_APPROVE_LIMITS.windowStartHour.min).max(AUTO_APPROVE_LIMITS.windowStartHour.max).optional(),
   windowEndHour: z.number().int().min(AUTO_APPROVE_LIMITS.windowEndHour.min).max(AUTO_APPROVE_LIMITS.windowEndHour.max).optional(),
+  activeDays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  checkEveryMinutes: z.number().int().min(AUTO_APPROVE_LIMITS.checkEveryMinutes.min).max(AUTO_APPROVE_LIMITS.checkEveryMinutes.max)
+    .refine((n) => n % TICK_MINUTES === 0, { message: `must be a multiple of ${TICK_MINUTES}` }).optional(),
+  spreadEvenly: z.boolean().optional(),
 }).strict();
 export type AutoApproveUpdate = z.infer<typeof AutoApproveUpdateSchema>;
 
@@ -159,7 +184,18 @@ export function loosens(current: AutoApproveSettings, u: AutoApproveUpdate): boo
     || (u.minGapMinutes !== undefined && u.minGapMinutes < current.minGapMinutes)
     || (u.perPersonDays !== undefined && u.perPersonDays < current.perPersonDays)
     || (u.windowStartHour !== undefined && u.windowStartHour < current.windowStartHour)
-    || (u.windowEndHour !== undefined && u.windowEndHour > current.windowEndHour);
+    || (u.windowEndHour !== undefined && u.windowEndHour > current.windowEndHour)
+    || (u.activeDays !== undefined && u.activeDays.some((d) => !current.activeDays.includes(d)))
+    || (u.checkEveryMinutes !== undefined && u.checkEveryMinutes < current.checkEveryMinutes)
+    || (u.spreadEvenly === false && current.spreadEvenly);
+}
+
+/** The schedule dials, in the shape `autoApproveSchedule.ts` takes. */
+export function scheduleDialsOf(s: AutoApproveSettings): ScheduleDials {
+  return {
+    activeDays: s.activeDays, checkEveryMinutes: s.checkEveryMinutes, spreadEvenly: s.spreadEvenly,
+    dailyCap: s.dailyCap, windowStartHour: s.windowStartHour, windowEndHour: s.windowEndHour,
+  };
 }
 
 /** The pacing dials, in the shape `evaluatePacing` takes (and clamps again). */

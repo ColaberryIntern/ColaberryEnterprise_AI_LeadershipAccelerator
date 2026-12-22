@@ -6,6 +6,7 @@ import {
 } from '../../../services/mayaAutoApproveApi';
 import { when } from './outboundTime';
 import { useScrollToHash } from './useScrollToHash';
+import MayaAutoApproveSchedule from './MayaAutoApproveSchedule';
 
 /** `#maya-auto-approve` on the Outbound tab (or on `/admin/outbound-approvals`) jumps here. */
 export const MAYA_AUTO_APPROVE_ANCHOR = 'maya-auto-approve';
@@ -25,7 +26,8 @@ const anchorStyle: React.CSSProperties = { scrollMarginTop: 72 };
 
 const RULES: string[] = [
   'Only Explorer Growth email. Nothing else Maya writes is ever auto-approved.',
-  'Only inside your sending window, which can never reach outside 8:00 AM to 7:00 PM Central.',
+  'Only inside your sending window, which can never reach outside 8:00 AM to 7:00 PM Central, and only on your chosen days.',
+  'Spread evenly, the day\'s sends open in turn across the window: a cap of 3 over 8 AM to 7 PM opens at 8:00, 11:40 and 3:20.',
   'At least your gap apart (never under 5 minutes), and one message per 5-minute tick at most.',
   'Never the same person twice within your per-person days (never under 3), and never past your daily cap or the 25-a-day ceiling.',
   'Only messages younger than the max age, whose quality check found nothing and fixed nothing.',
@@ -132,7 +134,8 @@ export default function MayaAutoApprovePanel(): React.ReactElement {
 
   const s = status.settings;
   const v = { ...s, ...draft };
-  const dirty = Object.keys(draft).some((k) => (draft as Record<string, unknown>)[k] !== (s as unknown as Record<string, unknown>)[k]);
+  // JSON, because the days are an array and a fresh array is never === the saved one.
+  const dirty = Object.keys(draft).some((k) => JSON.stringify((draft as Record<string, unknown>)[k]) !== JSON.stringify((s as unknown as Record<string, unknown>)[k]));
   const lockedOn = !s.enabled && status.locked_reason !== null;
 
   const toggle = () => {
@@ -219,6 +222,13 @@ export default function MayaAutoApprovePanel(): React.ReactElement {
               onChange={(n) => setDraft({ ...draft, windowEndHour: n, windowStartHour: Math.min(v.windowStartHour, n - 1) })} />
           </div>
         </>
+      )}
+
+      {status.limits.checkEveryMinutes && v.activeDays && v.checkEveryMinutes !== undefined && v.spreadEvenly !== undefined && (
+        <MayaAutoApproveSchedule
+          activeDays={v.activeDays} checkEveryMinutes={v.checkEveryMinutes} spreadEvenly={v.spreadEvenly}
+          range={status.limits.checkEveryMinutes} plan={status.planned_send_times} dirty={dirty} busy={busy}
+          onChange={(u) => setDraft({ ...draft, ...u })} />
       )}
 
       <div className="d-flex flex-wrap align-items-center gap-2 mt-2">

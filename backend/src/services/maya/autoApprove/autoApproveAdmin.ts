@@ -1,9 +1,10 @@
 import { QueryTypes } from 'sequelize';
 import type { EvidenceStanding } from '../sendEmailEvidenceFloor';
 import {
-  AUTO_APPROVE_DECIDER, AUTO_APPROVE_DEFAULTS, AUTO_APPROVE_LIMITS, applyUpdate, loosens, trip,
+  AUTO_APPROVE_DECIDER, AUTO_APPROVE_DEFAULTS, AUTO_APPROVE_LIMITS, applyUpdate, loosens, scheduleDialsOf, trip,
   type AutoApproveSettings, type AutoApproveUpdate,
 } from './autoApproveSettings';
+import { plannedSendTimes } from './autoApproveSchedule';
 
 /**
  * What the admin screen reads and does: the dials, why the switch is locked (if it is), today's
@@ -34,6 +35,8 @@ export interface AutoApproveStatus {
   /** Null when the switch may be turned on now; otherwise the sentence saying why not. */
   locked_reason: string | null;
   auto_sent_today: number;
+  /** The earliest Central time each of the day's sends may go, from the saved dials: "8:00 AM", ... */
+  planned_send_times: string[];
   recent: AutoApproveRecent[];
 }
 
@@ -71,7 +74,8 @@ export async function readAutoApproveStatus(deps: AutoApproveAdminDeps = default
   ]);
   return {
     settings, limits: AUTO_APPROVE_LIMITS, defaults: AUTO_APPROVE_DEFAULTS, standing,
-    locked_reason: await lockedReason(deps, standing), auto_sent_today: today, recent,
+    locked_reason: await lockedReason(deps, standing), auto_sent_today: today,
+    planned_send_times: plannedSendTimes(scheduleDialsOf(settings)), recent,
   };
 }
 
