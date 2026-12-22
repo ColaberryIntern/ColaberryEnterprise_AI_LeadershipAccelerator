@@ -11,6 +11,7 @@ import LibraryPicker from './LibraryPicker';
 import ComposerVariants from './ComposerVariants';
 import ComposerPreview from './ComposerPreview';
 import ComposerConfirmation from './ComposerConfirmation';
+import { pendingTimeLabel } from './confirmSteps';
 import ComposerPublishing from './ComposerPublishing';
 import { fromCentralInput, toCentralInput } from '../centralTime';
 import { listChannelAccounts } from '../../../../services/channelAccountApi';
@@ -649,7 +650,7 @@ export default function AdminContentComposerPage() {
             </div>
           )}
           {confirmation
-            ? <ComposerConfirmation summary={confirmation} busy={busy} onAction={act} onGoToStep={goToStep} />
+            ? <ComposerConfirmation summary={confirmation} busy={busy} onAction={act} onGoToStep={goToStep} pendingTimeLabel={pendingTimeLabel(scheduledFor, item?.scheduled_for ?? null, Date.now())} />
             : <p className="text-muted mb-0">Create the draft to see the confirmation.</p>}
           {item?.status === 'ready_for_review' && (
             <div className="d-flex flex-wrap gap-2 align-items-center mt-3 pt-3 border-top" data-testid="reviewer-actions">
