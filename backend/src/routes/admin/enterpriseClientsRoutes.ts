@@ -118,6 +118,7 @@ router.post(`${BASE}/:id/research/rerun`, requireAdmin, act(async (id) => {
   const r = await rerunResearch(id);
   if (r === 'missing') throw new ActionRefused('No such client', 404);
   if (r === 'not_interviewed') throw new ActionRefused('The interview is not finished, so there is nothing to research yet.', 409);
+  if (r === 'running') throw new ActionRefused('Research is already running for this client. It takes a few minutes; reload to see it.', 409);
   return r;
 }));
 

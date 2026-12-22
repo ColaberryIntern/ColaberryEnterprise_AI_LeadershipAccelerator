@@ -64,6 +64,11 @@ function cut(s: string, max: number, what: string): string {
  * file. Typed against ClientDetail, so a field added to the admin page's record does not compile until someone decides
  * here whether the SYNAPSE E-Intake tab gets it. enterpriseClientFileCoverage.test.ts checks each "rendered" claim.
  */
+const RESEARCH_STATE_TEXT: Record<ClientDetail['researchState'], string> = {
+  not_interviewed: 'not started (no interview yet)', waiting: 'waiting for the sweep', running: 'running now', done: 'done',
+  gave_up: 'GAVE UP after every allowed attempt; use Research again on the admin page',
+};
+
 export const FILE_TEXT_COVERAGE: Record<keyof ClientDetail, string> = {
   id: 'rendered: Links (the Enterprise profile URL)',
   company: 'rendered: title', fullName: 'rendered: Contact', role: 'rendered: Contact', email: 'rendered: Contact', phone: 'rendered: Contact',
@@ -74,6 +79,7 @@ export const FILE_TEXT_COVERAGE: Record<keyof ClientDetail, string> = {
   requiredReturn: 'rendered: What they told us', otherDeciders: 'rendered: What they told us',
   writeup: 'rendered: Interview write-up', transcript: 'rendered: Interview transcript',
   research: 'rendered: Research, Ask in the meeting, Research sources', pilotOptions: 'rendered: Pilot options',
+  researchState: 'rendered: head', researchAttempts: 'rendered: head',
   optionsEmail: 'rendered: Options email', proposal: 'rendered: Proposal', signedAt: 'rendered: Signed / lost', lostAt: 'rendered: Signed / lost',
   lostReason: 'rendered: Signed / lost', plan: 'rendered: Meeting, Files they shared at booking, Timeline', businessAccount: 'rendered: Business account',
   basecampUrl: 'rendered: Links', projectUrl: 'rendered: Links',
@@ -89,6 +95,7 @@ export function renderClientFileText(f: ClientFile, cap = TEXT_CAP): string {
       `Contact: ${b.fullName}${b.role ? `, ${b.role}` : ''} <${b.email}>${b.phone ? `, ${b.phone}` : ''}`,
       `Website: ${b.website || 'none'} · Department: ${b.department || 'none'} · Stage: ${b.stage}`,
       `Booked: ${when(b.createdAt)} · Interviewed: ${when(b.interviewedAt) || 'not yet'}${b.interviewedVia ? ` (${b.interviewedVia === 'call' ? 'phone' : 'typed'})` : ''}`,
+      `Research: ${RESEARCH_STATE_TEXT[b.researchState]}${b.researchAttempts ? ` (${b.researchAttempts} ${b.researchAttempts === 1 ? 'attempt' : 'attempts'})` : ''}`,
       `Engagement: ${b.engagement}${b.engagementOverride ? ' (set by staff)' : ' (from their form)'} · Lead: ${b.leadId ?? 'none'} · Call consent: ${b.callConsent ? 'yes' : 'no'}`,
     ].join('\n') + '\n';
 

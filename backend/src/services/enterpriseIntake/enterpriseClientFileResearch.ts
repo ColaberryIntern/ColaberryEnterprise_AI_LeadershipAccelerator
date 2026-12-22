@@ -30,7 +30,7 @@ export const SECTION_LABELS: Array<[string, string]> = [
 ];
 
 /** Keys rendered by name here; any other research key falls through to "Other research". */
-const KNOWN = new Set(['summary', 'industry', 'size_signals', 'systems', 'open_questions', 'dossier']);
+const KNOWN = new Set(['summary', 'industry', 'size_signals', 'systems', 'open_questions', 'dossier', 'dossier_status']);
 
 const s = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -74,6 +74,16 @@ function sourcesText(d: Dossier | null): string {
   return [...new Set(sources)].map((u, n) => `${n + 1}. ${u}`).join('\n');
 }
 
+/** Why there is no dossier, and whether the sweep will try again (dossierBackfill). */
+function missingDossierText(r: Record<string, unknown>): string {
+  const st = (r.dossier_status && typeof r.dossier_status === 'object' ? r.dossier_status : null) as { reason?: unknown; message?: unknown; attempts?: unknown } | null;
+  if (!st) return r.dossier === null ? 'Public research: the web search could not be done for this run.' : 'Public research: researched before the dossier existed.';
+  const why = `${s(st.reason)}${s(st.message) ? `: ${s(st.message)}` : ''}`;
+  if (st.reason === 'off') return `Public research: not done, the dossier is switched off (${why}).`;
+  const tries = num(st.attempts) ?? 0;
+  return tries >= 3 ? `Public research: GAVE UP after ${tries} tries (${why}).` : `Public research: not done yet (${why}); the sweep tries again (${tries} of 3 tries used).`;
+}
+
 /** "Research" section body: summary, at a glance, the dossier, then any other research key, in full. */
 export function researchText(research: unknown, when: (v: unknown) => string, asText: (v: unknown) => string): string {
   if (!research || typeof research !== 'object') return s(research) || 'none';
@@ -86,7 +96,7 @@ export function researchText(research: unknown, when: (v: unknown) => string, as
   const out: string[] = [s(r.summary) || '(no summary)'];
   if (glance.length) out.push('', ...glance);
   if (d) out.push('', ...dossierText(d, when));
-  else out.push('', r.dossier === null ? 'Public research: the web search could not be done for this run.' : 'Public research: researched before the dossier existed.');
+  else out.push('', missingDossierText(r));
   const other = Object.fromEntries(Object.entries(r).filter(([k, v]) => !KNOWN.has(k) && v !== null && v !== undefined && !(Array.isArray(v) && !v.length)));
   if (Object.keys(other).length) out.push('\n### Other research', asText(other));
   return out.join('\n');

@@ -127,6 +127,13 @@ describe('research again (2026-12-22)', () => {
     expect((await request(app()).post(`${BASE}/not-a-uuid/research/rerun`).set('Authorization', admin()).send({})).status).toBe(404);
     expect(mockRerun).toHaveBeenCalledTimes(2);
   });
+
+  it('refuses while a run is in flight instead of resetting it (no second paid run)', async () => {
+    mockRerun.mockResolvedValueOnce('running');
+    const res = await request(app()).post(`${BASE}/${ID}/research/rerun`).set('Authorization', admin()).send({});
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/already running/);
+  });
 });
 
 describe('reads', () => {
@@ -177,7 +184,7 @@ describe('reads', () => {
     expect(Object.keys(res.body.client).sort()).toEqual([
       'basecampUrl', 'businessAccount', 'callConsent', 'company', 'createdAt', 'demo', 'department', 'email', 'engagement', 'engagementOverride', 'fullName', 'hoursPerWeek',
       'hoursPerYear', 'id', 'interviewedAt', 'interviewedVia', 'leadId', 'lostAt', 'lostReason', 'optionsEmail', 'otherDeciders', 'peopleCount',
-      'phone', 'pilotOptions', 'plan', 'pricePlaceholder', 'process', 'projectUrl', 'proposal', 'requiredReturn', 'research', 'role', 'service',
+      'phone', 'pilotOptions', 'plan', 'pricePlaceholder', 'process', 'projectUrl', 'proposal', 'requiredReturn', 'research', 'researchAttempts', 'researchState', 'role', 'service',
       'signedAt', 'stage', 'startTiming', 'transcript', 'website', 'writeup',
     ]);
     expect(res.body.client.demo).toEqual({ state: 'ready' });

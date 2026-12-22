@@ -51,6 +51,14 @@ describe('next step', () => {
     expect(nextStep(client({ ...sent, proposal: { draftedAt: 'x', sentAt: '2026-12-24T15:00:00Z' } })).title).toBe('Waiting on their decision');
   });
 
+  it('2026-12-22: research that gave up says so and points at Research again, instead of "running" forever', () => {
+    const c = client({ research: null, researchState: 'gave_up', researchAttempts: 3 });
+    expect(nextStep(c)).toMatchObject({ title: 'Research failed after 3 attempts', tab: 'research', action: 'Research again' });
+    expect(stageSteps(c)[2]).toMatchObject({ label: 'Research', state: 'now', note: 'Failed' });
+    expect(stageSteps(client({ research: null, researchState: 'running' }))[2].note).toBe('Running');
+    expect(nextStep(client({ research: null, researchState: 'waiting' })).title).toBe('Research is running');
+  });
+
   it('closed deals point nowhere (lost) or to the portal (signed)', () => {
     expect(nextStep(client({ lostAt: 'x', lostReason: 'Budget' }))).toMatchObject({ title: 'Closed as lost', detail: 'Budget', tab: null });
     expect(nextStep(client({ signedAt: 'x' })).tab).toBe('portal');
