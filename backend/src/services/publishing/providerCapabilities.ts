@@ -152,12 +152,14 @@ export const PROVIDER_CAPABILITIES: Record<ProviderKey, ProviderCapabilities> = 
   linkedin_organization: {
     provider: 'linkedin_organization',
     displayName: 'LinkedIn Page (organization)',
-    version: '2026.09.2',
-    asOf: '2026-09-15',
+    version: '2026.12.1',
+    asOf: '2026-12-22',
     contentTypes: ['text', 'image', 'video', 'carousel', 'link', 'poll', 'document'],
     text: { maxChars: 3000, maxHashtags: null, maxMentions: null },
     image: { maxSizeMb: 8, minWidthPx: 552, aspectRatios: ['1.91:1', '1:1', '4:5'], maxPerPost: 20 },
-    video: { maxSizeMb: 200, maxDurationSec: 600, codecs: ['h264'], aspectRatios: ['16:9', '1:1', '9:16'] },
+    // 2026-12-22 (LNK-2): 4:5 added. LinkedIn video accepts any ratio from 1:2.4 to 2.4:1, so a
+    // 4:5 feed video (the size Instagram and Facebook take) was refused here, not by LinkedIn.
+    video: { maxSizeMb: 200, maxDurationSec: 600, codecs: ['h264'], aspectRatios: ['16:9', '1:1', '4:5', '9:16'] },
     // Posts API `content.poll`: 2-4 options of 30 characters, question 140, 1/3/7/14 days.
     poll: { minOptions: 2, maxOptions: 4, maxOptionChars: 30, maxQuestionChars: 140, durationsDays: [1, 3, 7, 14] },
     // Documents API: one PDF per post, 100 MB, 300 pages, shown as a swipeable carousel.
@@ -178,8 +180,8 @@ export const PROVIDER_CAPABILITIES: Record<ProviderKey, ProviderCapabilities> = 
   linkedin_member: {
     provider: 'linkedin_member',
     displayName: 'LinkedIn (personal profile)',
-    version: '2026.09.2',
-    asOf: '2026-09-15',
+    version: '2026.12.1',
+    asOf: '2026-12-22',
     contentTypes: ['text', 'image', 'video', 'link', 'poll', 'document'],
     text: { maxChars: 3000, maxHashtags: null, maxMentions: null },
     // 2026-12-11 (BE2.4): was 1, which refused the brand engine's multi-image posts. LinkedIn's
@@ -187,7 +189,9 @@ export const PROVIDER_CAPABILITIES: Record<ProviderKey, ProviderCapabilities> = 
     // its permissions; its examples are organization-authored only. Unproven on a live member post
     // until the first one (M2); a refusal there dead-letters with LinkedIn's own reason.
     image: { maxSizeMb: 8, minWidthPx: 552, aspectRatios: ['1.91:1', '1:1', '4:5'], maxPerPost: 20 },
-    video: { maxSizeMb: 200, maxDurationSec: 600, codecs: ['h264'], aspectRatios: ['16:9', '1:1', '9:16'] },
+    // 2026-12-22 (LNK-2): 4:5 added. LinkedIn video accepts any ratio from 1:2.4 to 2.4:1, so a
+    // 4:5 feed video (the size Instagram and Facebook take) was refused here, not by LinkedIn.
+    video: { maxSizeMb: 200, maxDurationSec: 600, codecs: ['h264'], aspectRatios: ['16:9', '1:1', '4:5', '9:16'] },
     // Posts API `content.poll`: 2-4 options of 30 characters, question 140, 1/3/7/14 days.
     poll: { minOptions: 2, maxOptions: 4, maxOptionChars: 30, maxQuestionChars: 140, durationsDays: [1, 3, 7, 14] },
     // Documents API: one PDF per post, 100 MB, 300 pages, shown as a swipeable carousel.
@@ -221,9 +225,14 @@ export const PROVIDER_CAPABILITIES: Record<ProviderKey, ProviderCapabilities> = 
     requiredScopes: ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly', 'https://www.googleapis.com/auth/yt-analytics.readonly'],
     accountType: 'YouTube channel owned by the connected Google account',
     appReview: {
-      status: 'not_submitted',
+      // 2026-12-22: self_serve. An OAuth client in Testing mode publishes for its listed test
+      // users with no Google review, which is exactly our case (our own channels). What review
+      // gates is PUBLIC visibility: until YouTube's API audit passes, uploads are locked to private,
+      // and youtubeMeta requests private unless YOUTUBE_API_AUDITED=true. Direct publishing still
+      // needs youtube in LIVE_CONNECTORS.
+      status: 'self_serve',
       reviewedAt: null,
-      note: 'Google OAuth verification is required for the upload scope in production. Not started.',
+      note: 'Works for the OAuth client\'s listed test users without review. Uploads stay PRIVATE until the YouTube API audit passes (then set YOUTUBE_API_AUDITED=true).',
     },
     rateLimits: { postsPerDay: null, note: 'Quota-based: an upload costs ~1,600 units of a 10,000/day default quota, so ~6 uploads/day without a quota increase.' },
     requirements: { altText: 'none', disclosureForPaid: true },
@@ -308,7 +317,20 @@ export type PublishMode =
  * adapterRegistry's LIVE_ADAPTERS; a test holds the two lists equal. Being implemented is not
  * being ON: see LIVE_CONNECTORS.
  */
-export const IMPLEMENTED_CONNECTORS: ReadonlySet<ProviderKey> = new Set<ProviderKey>(['linkedin_member', 'linkedin_organization', 'meta_facebook_page', 'meta_instagram']);
+export const IMPLEMENTED_CONNECTORS: ReadonlySet<ProviderKey> = new Set<ProviderKey>(['linkedin_member', 'linkedin_organization', 'meta_facebook_page', 'meta_instagram', 'youtube']);
+
+/**
+ * Implemented providers whose adapter RENEWS its own short-lived access token from a stored
+ * refresh token (YouTube: marketing/youtubeToken). For these the access token's expiry says
+ * nothing about whether the account can publish - it is renewed on the next post - so health is
+ * judged by the connection (the refresh token), like a network with no adapter at all.
+ */
+export const SELF_REFRESHING_CONNECTORS: ReadonlySet<ProviderKey> = new Set<ProviderKey>(['youtube']);
+
+/** True when an account's health should be judged by its connection, not its access token. See overviewHealth. */
+export function judgedByConnection(provider: string): boolean {
+  return !IMPLEMENTED_CONNECTORS.has(provider as ProviderKey) || SELF_REFRESHING_CONNECTORS.has(provider as ProviderKey);
+}
 
 /**
  * Read the ON switch from the environment: `LIVE_CONNECTORS="linkedin_member,linkedin_organization"`.

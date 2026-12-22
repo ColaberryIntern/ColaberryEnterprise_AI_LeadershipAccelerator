@@ -81,9 +81,11 @@ export function accessTokenExpiry(account: AccountLike): Date | null {
  * alive - and that is the refresh token's lifetime (null: the provider states none, so it lives
  * until revoked). With no refresh token at all, the access token is all there is.
  *
- * NOT for a network with a live adapter: adapters read the access token as stored and nothing
- * renews it (see accessTokenExpiry), so there the access token IS the truth. The adapter PR that
- * brings X, YouTube or TikTok live must build renewal; this function assumes that it will.
+ * NOT for a network with a live adapter that reads its token as stored (LinkedIn, Meta): nothing
+ * renews those (see accessTokenExpiry), so there the access token IS the truth. A live adapter
+ * that DOES renew its token is judged here too - YouTube since 2026-12-22 (marketing/youtubeToken).
+ * The switch is providerCapabilities.judgedByConnection / SELF_REFRESHING_CONNECTORS; an adapter
+ * PR bringing X or TikTok live must build renewal and add itself there.
  */
 export function connectionExpiry(account: AccountLike): Date | null {
   const refresh = account.credentials.find((c) => c.credential_type === 'refresh_token');

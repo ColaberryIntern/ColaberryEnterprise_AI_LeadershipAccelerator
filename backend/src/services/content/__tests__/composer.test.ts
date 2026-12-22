@@ -179,7 +179,9 @@ describe('a variant violating provider limits blocks submission with a specific 
     expect(r.ok).toBe(true);
     const p = r.problems.find((x) => x.field === 'registry')!;
     expect(p.severity).toBe('warn');
-    expect(p.message).toMatch(/last verified on 2026-09-15/);
+    // Read from the registry, not a literal: the date moves every time the limits are re-checked
+    // (LinkedIn's moved 2026-09-15 -> 2026-12-22 with the 4:5 video change), and that is correct.
+    expect(p.message).toContain(`last verified on ${getProviderCapabilities('linkedin_member').asOf}`);
   });
 
   it('links in an Instagram caption warn with the workaround, since they will not be clickable', () => {
