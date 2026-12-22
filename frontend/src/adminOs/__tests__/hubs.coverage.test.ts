@@ -49,7 +49,7 @@ describe('every old sidebar link has exactly one hub tab', () => {
     expect(known.size).toBe(54);
   });
 
-  it('moved the live agent list to AI Workforce (Ali, 2026-12-22)', () => {
+  it('moved the live agent list to AI Workforce (owner decision, 2026-12-22)', () => {
     expect(homesOf('live:agents')[0].hub).toBe('ai-workforce');
   });
 });

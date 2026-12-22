@@ -47,7 +47,11 @@ const verify = jwt.verify as unknown as jest.Mock;
 /** Whether the real requireFullAdmin gate admits this identity. */
 function passesFullAdmin(adminRole: string, mgmtRole: string | null): boolean {
   verify.mockReturnValue({ sub: 'x', role: adminRole, ...(mgmtRole ? { mgmt_role: mgmtRole } : {}) });
+  // Minimal Express doubles: the gate reads only req.headers / req.ip and calls res.status().json(); typing the full
+  // Request/Response interfaces here would add nothing the gate looks at.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const req: any = { headers: { authorization: 'Bearer t' }, ip: '127.0.0.1' };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const res: any = { status() { return this; }, json() { return this; } };
   const next = jest.fn();
   requireFullAdmin(req, res, next);
