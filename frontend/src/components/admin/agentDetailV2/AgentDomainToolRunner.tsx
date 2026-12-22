@@ -140,10 +140,16 @@ function ToolRunnerCard({ agentId, tool }: { agentId: string; tool: DomainToolSt
     catch (e: any) { setError(e?.response?.data?.error || 'The tool could not run.'); }
     finally { setRunning(false); }
   };
-  const review = async (runId: string, v: ToolRunReviewVerdict, note?: string) => {
-    try { const r = await reviewDomainToolRun(agentId, runId, v, note); setRuns((prev) => prev.map((p) => (p.id === r.id ? r : p))); }
-    catch (e: any) { setError(e?.response?.data?.error || 'The review was not saved.'); }
+  /** Saves a sign-off; true when it was saved, so a caller can keep its panel open on a failure. */
+  const review = async (runId: string, v: ToolRunReviewVerdict, note?: string): Promise<boolean> => {
+    try { const r = await reviewDomainToolRun(agentId, runId, v, note); setRuns((prev) => prev.map((p) => (p.id === r.id ? r : p))); return true; }
+    catch (e: any) { setError(e?.response?.data?.error || 'The review was not saved.'); return false; }
   };
+
+  // Which earlier run is open for sign-off. One at a time, so an approver reads the answer they
+  // are signing and a row of Yes buttons is never one stray click away from a bulk sign-off.
+  // BC 10628052703: only the newest run could be signed, so every earlier run waited forever.
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const [latest, ...older] = runs;
   return (
@@ -176,7 +182,7 @@ function ToolRunnerCard({ agentId, tool }: { agentId: string; tool: DomainToolSt
             {!latest.recorded && <span className="adv2-pill adv2-bad">not recorded</span>}
           </div>
           <RunAnswer run={latest} />
-          <ReviewControls run={latest} tool={tool} onReview={(v, n) => review(latest.id as string, v, n)} />
+          <ReviewControls run={latest} tool={tool} onReview={async (v, n) => { await review(latest.id as string, v, n); }} />
           <button type="button" className="adv2-btn" style={{ marginTop: 8, fontSize: 12 }} onClick={() => setShowRaw((x) => !x)} aria-expanded={showRaw}>
             {showRaw ? 'Hide raw answer' : 'Show raw answer'}
           </button>
@@ -188,14 +194,32 @@ function ToolRunnerCard({ agentId, tool }: { agentId: string; tool: DomainToolSt
         <div style={{ marginTop: 12 }}>
           <strong>Earlier runs</strong>
           <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0' }}>
-            {older.map((r) => (
-              <li key={r.id ?? r.created_at} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: '4px 0' }}>
-                <span className="adv2-muted">{fmtTime(r.created_at)}</span>
-                <RunnerBadge run={r} />
-                <span>{isHealth(r.result) ? `${r.result.latest.status}, ${r.result.latest.health_score}/100${r.result.freshness.overdue ? ', overdue' : ''}` : isTimerRecord(r.result) ? timerSummary(r.result) : r.ok ? 'answered' : 'failed'}</span>
-                <span className="adv2-muted">{r.review ? `${r.review.verdict === 'matches' ? '✓ signed off' : '✕ signed off as not matching'} by ${r.review.by}` : 'awaiting sign-off'}</span>
-              </li>
-            ))}
+            {older.map((r) => {
+              const canOpen = !r.review && !!r.id && tool.can_sign_off;
+              const open = canOpen && openId === r.id;
+              return (
+                <li key={r.id ?? r.created_at} style={{ padding: '4px 0' }} data-testid="earlier-run">
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                    <span className="adv2-muted">{fmtTime(r.created_at)}</span>
+                    <RunnerBadge run={r} />
+                    <span>{isHealth(r.result) ? `${r.result.latest.status}, ${r.result.latest.health_score}/100${r.result.freshness.overdue ? ', overdue' : ''}` : isTimerRecord(r.result) ? timerSummary(r.result) : r.ok ? 'answered' : 'failed'}</span>
+                    <span className="adv2-muted">{r.review ? `${r.review.verdict === 'matches' ? '✓ signed off' : '✕ signed off as not matching'} by ${r.review.by}` : 'awaiting sign-off'}</span>
+                    {canOpen && (
+                      <button type="button" className="adv2-btn" style={{ fontSize: 12 }} aria-expanded={open}
+                        onClick={() => setOpenId(open ? null : (r.id as string))}>
+                        {open ? 'Close' : 'Review and sign off'}
+                      </button>
+                    )}
+                  </div>
+                  {open && (
+                    <div style={{ margin: '8px 0 4px', padding: '10px 12px', border: '1px solid var(--adv2-rule)', borderRadius: 6 }} data-testid="earlier-run-review">
+                      <RunAnswer run={r} />
+                      <ReviewControls run={r} tool={tool} onReview={async (v, n) => { if (await review(r.id as string, v, n)) setOpenId(null); }} />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
