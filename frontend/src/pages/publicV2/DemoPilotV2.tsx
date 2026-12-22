@@ -45,13 +45,30 @@ import {
 
 const FORM_TYPE = 'demo_pilot_request';
 
+/** BE7.2: "What brought you here?", asked only of visitors who came from the brand page. Its own component so
+ * DemoPilotV2 (already over the 100-line ceiling, a disclosed deviation) grows by one line, not fourteen. */
+function HeardFromField({ value, onChange }: { value: string; onChange: (e: React.ChangeEvent<HTMLSelectElement>) => void }): React.ReactElement | null {
+  const [ask] = useState(() => fromBrandPage());
+  if (!ask) return null;
+  return (
+    <div className="cbv2-field5">
+      <label htmlFor="dp-heard">What brought you here? <small>optional</small></label>
+      <select id="dp-heard" name="heardFrom" value={value} onChange={onChange}>
+        <option value="">Choose one</option>
+        {HEARD_FROM_CHOICES.map((c) => (
+          <option key={c.value} value={c.value}>{c.label}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 export function DemoPilotV2(): React.ReactElement {
   const [params, setParams] = useSearchParams();
   const token = params.get('intake');
   const [form, setForm] = useState<PilotForm>(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
-  const [askHeardFrom] = useState(() => fromBrandPage());
   const [serverError, setServerError] = useState('');
   // W50: funnel events, each once per visit (see demoPilotFunnel).
   const started = useRef(false);
@@ -343,18 +360,7 @@ export function DemoPilotV2(): React.ReactElement {
                 <label htmlFor="dp-phone-consent">{PHONE_CONSENT_TEXT}</label>
               </div>
 
-              {askHeardFrom ? (
-                <div className="cbv2-field5">
-                  <label htmlFor="dp-heard">What brought you here? <small>optional</small></label>
-                  <select id="dp-heard" name="heardFrom" value={form.heardFrom} onChange={change}>
-                    <option value="">Choose one</option>
-                    {HEARD_FROM_CHOICES.map((c) => (
-                      <option key={c.value} value={c.value}>{c.label}</option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
-
+              <HeardFromField value={form.heardFrom} onChange={change} />
               <div className="cbv2-consent5">
                 <input
                   type="checkbox"
