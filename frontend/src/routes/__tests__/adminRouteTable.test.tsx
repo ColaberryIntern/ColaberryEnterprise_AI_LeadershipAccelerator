@@ -4,7 +4,8 @@ import path from 'path';
 import { Route } from 'react-router-dom';
 import adminRoutes from '../adminRoutes';
 import { sectionForPath } from '../../components/Layout/adminNav';
-import { HUBS, hubForPath, tabForPath, type Hub } from '../../adminOs/hubs';
+import { HUBS, hubForPath, type Hub } from '../../adminOs/hubs';
+import { hubFrame } from '../../pages/admin/hubs/hubFrame';
 import frozenFile from '../__fixtures__/adminRouteTable.json';
 
 /**
@@ -143,9 +144,12 @@ describe('which hub frame wraps each route', () => {
     expect(wired.filter((e) => now.hubs[e.path] !== hubOf(e.path)).map((e) => e.path)).toEqual([]);
   });
 
-  it('on every framed page the frame lights a tab (path parameters filled with a sample value)', () => {
+  it('on every framed page the bar lights a tab, for a viewer who holds everything (sample ids filled in)', () => {
+    // Asks the frame itself (hubFrame), not just the registry: a tab with no page of its own (a live list) must still
+    // be lit on its detail pages, which the AN2.3 browser capture of a gov contract cockpit showed it was not.
+    const everything = { canSection: () => true, isFullAdmin: true, hasPortalAccount: true };
     const unlit = now.entries.filter((e) => now.hubs[e.path]).map((e) => sampleUrl(e.path))
-      .filter((p) => !tabForPath(HUBS.find((h) => h.key === hubOf(p)) as Hub, p));
+      .filter((p) => !hubFrame(HUBS.find((h) => h.key === hubOf(p)) as Hub, p, everything).activeKey);
     expect(unlit).toEqual([]);
   });
 

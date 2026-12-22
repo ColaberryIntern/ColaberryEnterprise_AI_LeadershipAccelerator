@@ -162,6 +162,21 @@ it('keeps the page\'s own query string (the Interns page\'s ?view= tabs) and sti
   expect(lit()).toEqual(['hub-tab-a']);
 });
 
+it('a live-list detail page shows its tab as the current item, in place and not as a link', async () => {
+  const LIVE: Hub = { ...FIX, tabs: [FIX.tabs[0],
+    { key: 'c', label: 'Contracts', section: 'sec_a', live: 'gov', livePaths: [/^\/admin\/t-alpha\/c\/[a-z0-9]+$/], old: { label: 'Contracts', from: 'live:gov' } },
+    FIX.tabs[1]] };
+  await render('/admin/t-alpha/c/7', (
+    <Route element={<HubLayout hubKey="test" hubs={[LIVE]} />}>
+      <Route path="/admin/t-alpha/c/:id" element={<Page name="contract" title="One contract" />} />
+    </Route>
+  ));
+  expect(tabKeys()).toEqual(['hub-tab-a', 'hub-tab-c', 'hub-tab-b']);
+  expect(lit()).toEqual(['hub-tab-c']);
+  expect((q('[data-testid="hub-tab-c"]') as HTMLElement).tagName).toBe('SPAN');
+  expect(q('nav[aria-label="breadcrumb"]')?.textContent).toMatch(/Test Hub.*Contracts/);
+});
+
 it('an unknown hub key shows the page with no frame instead of breaking it', async () => {
   await open('/admin/t-alpha', 'nope');
   expect(q('[data-page="alpha"]')).not.toBeNull();

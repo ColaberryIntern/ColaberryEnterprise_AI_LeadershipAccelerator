@@ -34,6 +34,15 @@ function TabLink({ t, active }: { t: FrameTab; active: boolean }): React.ReactEl
   );
 }
 
+/** The live-list tab this page belongs to (Contracts, Agents): it has no page of its own, so it is shown, not linked. */
+function LiveHere({ tab }: { tab: { key: string; label: string } }): React.ReactElement {
+  return (
+    <li className="nav-item">
+      <span className="nav-link hub-tab-link active" aria-current="page" data-testid={`hub-tab-${tab.key}`}>{tab.label}</span>
+    </li>
+  );
+}
+
 export default function HubLayout({ hubKey, hubs = HUBS }: { hubKey: string; hubs?: readonly Hub[] }): React.ReactElement {
   const { pathname } = useLocation();
   const who = useAdminViewer();
@@ -46,14 +55,18 @@ export default function HubLayout({ hubKey, hubs = HUBS }: { hubKey: string; hub
   return (
     <div className="admin-hub" data-testid={`hub-${hub.key}`}>
       <PageHeader title={frame.title} icon={frame.icon} breadcrumb={frame.crumbs} />
-      {frame.tabs.length > 1 && (
+      {frame.tabs.length + (frame.liveTab ? 1 : 0) > 1 && (
         <nav aria-label={`${hub.label} tabs`} className="hub-tab-bar mb-3" data-testid="hub-tab-bar">
           <ul className="nav nav-tabs">
-            {frame.tabs.map((t) => (
-              <li className="nav-item" key={t.key}>
-                <TabLink t={t} active={frame.activeKey === t.key} />
-              </li>
+            {frame.tabs.map((t, i) => (
+              <React.Fragment key={t.key}>
+                {frame.liveTab && frame.liveTab.at === i && <LiveHere tab={frame.liveTab} />}
+                <li className="nav-item">
+                  <TabLink t={t} active={frame.activeKey === t.key} />
+                </li>
+              </React.Fragment>
             ))}
+            {frame.liveTab && frame.liveTab.at >= frame.tabs.length && <LiveHere tab={frame.liveTab} />}
           </ul>
         </nav>
       )}

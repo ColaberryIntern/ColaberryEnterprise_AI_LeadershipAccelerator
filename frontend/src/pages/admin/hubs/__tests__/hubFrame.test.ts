@@ -83,6 +83,40 @@ describe('hubFrame on a fixture hub', () => {
   });
 });
 
+/** AN2.3: a hub whose middle tab is a live list (like Contracts or Agents): detail pages, no page of its own. */
+const LIVE: Hub = { key: 'live', label: 'Live Hub', icon: 'apps-line', group: 'grow', tabs: [
+  tab('a', 'Alpha', '/admin/t-alpha', 'sec_a'),
+  { key: 'c', label: 'Contracts', section: 'sec_c', live: 'gov', livePaths: [/^\/admin\/t-alpha\/c\/[a-z0-9]+$/], old: { label: 'Contracts', from: 'live:gov' } },
+  tab('b', 'Beta', '/admin/t-beta', 'sec_b'),
+] };
+
+describe('hubFrame on a live-list tab', () => {
+  const all = who(['sec_a', 'sec_b', 'sec_c']);
+
+  it('a detail page of the live list is lit as that tab, in its registry place, and named in the trail', () => {
+    const f = hubFrame(LIVE, '/admin/t-alpha/c/7', all);
+    expect(f.activeKey).toBe('c');
+    expect(f.liveTab).toEqual({ key: 'c', label: 'Contracts', at: 1 });
+    expect(f.tabs.map((t) => t.key)).toEqual(['a', 'b']);
+    expect(f.crumbs).toEqual([{ label: 'Admin', to: '/admin/dashboard' }, { label: 'Live Hub', to: '/admin/t-alpha' }, { label: 'Contracts' }]);
+  });
+
+  it('is never shown to a viewer who does not hold the live list', () => {
+    const f = hubFrame(LIVE, '/admin/t-alpha/c/7', who(['sec_a', 'sec_b']));
+    expect(f.liveTab).toBeNull();
+    expect(f.activeKey).toBeNull();
+  });
+
+  it('is not shown on the hub\'s other pages', () => {
+    expect(hubFrame(LIVE, '/admin/t-alpha', all).liveTab).toBeNull();
+    expect(hubFrame(LIVE, '/admin/t-beta', all).liveTab).toBeNull();
+  });
+
+  it('counts its place among the tabs the viewer holds (first when nothing before it is held)', () => {
+    expect(hubFrame(LIVE, '/admin/t-alpha/c/7', who(['sec_b', 'sec_c'])).liveTab).toEqual({ key: 'c', label: 'Contracts', at: 0 });
+  });
+});
+
 interface Identity { id: string; hasPortalAccount: boolean; sections: string[]; isFullAdmin: boolean }
 const identities = (identitiesFile as { identities: Identity[] }).identities;
 const frozen = snapshot as unknown as { identities: Record<string, { routes: Record<string, string> }> };

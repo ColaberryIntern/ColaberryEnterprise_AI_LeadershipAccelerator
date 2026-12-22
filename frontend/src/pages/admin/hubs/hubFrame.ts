@@ -12,6 +12,12 @@ export interface HubFrame {
   icon: string;
   /** The tabs this viewer may open, in registry order (a tab with no destination is not drawn). */
   tabs: FrameTab[];
+  /**
+   * AN2.3: the live-list tab the current page belongs to (Contracts, Agents), when it has no page of its own to link
+   * to. The bar shows it as the current item, not a link, so a detail page reached from the sidebar's live list
+   * still says where it is, at its registry position (`at`: how many linked tabs come before it). Null otherwise.
+   */
+  liveTab: { key: string; label: string; at: number } | null;
   /** The tab the path belongs to, if the viewer holds it; null on an unknown child path. */
   activeKey: string | null;
   crumbs: Crumb[];
@@ -30,14 +36,19 @@ export function hubFrame(hub: Hub, pathname: string, who: Viewer): HubFrame {
     .map((t) => resolveTab(t, who))
     .filter((t): t is FrameTab => !!t && !!t.href);
   const match = tabForPath(hub, pathname);
-  const active = match ? tabs.find((t) => t.key === match.tab.key) ?? null : null;
+  const linked = match ? tabs.find((t) => t.key === match.tab.key) ?? null : null;
+  const held = match && !linked ? resolveTab(match.tab, who) : null;
+  const order = (key: string) => hub.tabs.findIndex((x) => x.key === key);
+  const at = match ? tabs.filter((t) => order(t.key) < order(match.tab.key)).length : 0;
+  const liveTab = held && !held.href ? { key: held.key, label: held.label, at } : null;
+  const here = linked ?? liveTab;
   const landing = tabs.find((t) => !t.newTab && isInAppHref(t.href));
   const crumbs: Crumb[] = [{ label: 'Admin', to: '/admin/dashboard' }];
-  if (active) {
-    crumbs.push(landing && landing.key !== active.key ? { label: hub.label, to: landing.href } : { label: hub.label });
-    if (active.label !== hub.label) crumbs.push({ label: active.label });
+  if (here) {
+    crumbs.push(landing && landing.key !== here.key ? { label: hub.label, to: landing.href } : { label: hub.label });
+    if (here.label !== hub.label) crumbs.push({ label: here.label });
   } else {
     crumbs.push({ label: hub.label });
   }
-  return { title: hub.label, icon: hub.icon, tabs, activeKey: active?.key ?? null, crumbs };
+  return { title: hub.label, icon: hub.icon, tabs, liveTab, activeKey: here?.key ?? null, crumbs };
 }
