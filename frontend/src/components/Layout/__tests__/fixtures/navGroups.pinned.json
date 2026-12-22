@@ -1,19 +1,5 @@
 [
  {
-  "label": "Revenue",
-  "section": "revenue",
-  "paths": [
-   "/admin/revenue",
-   "/admin/revenue-room",
-   "/admin/refunds",
-   "/admin/leads",
-   "/admin/pipeline",
-   "/admin/enterprise-clients",
-   "/admin/opportunities",
-   "/admin/funnel"
-  ]
- },
- {
   "label": "Marketing",
   "section": "campaigns",
   "paths": [

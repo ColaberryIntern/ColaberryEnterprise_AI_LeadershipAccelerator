@@ -1,4 +1,5 @@
 import { NAV_GROUPS, PINNED_LINKS, type NavGroup, type NavLink } from '../../Layout/adminNav';
+import { resolveLink } from '../../Layout/adminNavResolve';
 import { mgmtBridgeTo } from '../../../pages/portal/mgmtNext';
 import { subNavEntries, type NavSubCards } from '../../Layout/adminSubNav';
 import type { CampusAudience } from '../campusMap';
@@ -38,10 +39,15 @@ const isExternal = (path: string) => /^https?:/.test(path);
 
 function room(link: NavLink, inherited: string, canSection: (s: string) => boolean, isStaff: boolean): HqRoom {
   // A link with no section is unreachable, never public (the rule accessibleLinksForDomain applies).
-  const section = link.section ?? inherited;
+  // RV1.4: resolved the way the sidebar resolves it, so a link with fallbacks (the one Revenue entry) opens for a sales
+  // rep or a Lead Queue reviewer and points at the page they hold, exactly as their sidebar entry does.
+  const own = { ...link, section: link.section ?? inherited };
+  const resolved = own.section ? resolveLink(own, canSection) : null;
+  const shown = resolved ?? own;
+  const section = shown.section ?? '';
   return {
-    path: link.path, label: link.label, icon: link.icon, section, newTab: !!link.newTab, external: isExternal(link.path),
-    open: isStaff && !!section && canSection(section),
+    path: shown.path, label: link.label, icon: link.icon, section, newTab: !!link.newTab, external: isExternal(shown.path),
+    open: isStaff && !!resolved,
     ...(link.inPlace ? { inPlace: true } : {}),
   };
 }

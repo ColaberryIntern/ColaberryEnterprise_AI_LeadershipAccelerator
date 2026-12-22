@@ -4,6 +4,7 @@ import {
   type NavGroup,
   type NavLink,
 } from '../../components/Layout/adminNav';
+import { resolveLink } from '../../components/Layout/adminNavResolve';
 
 /**
  * AF12.18 - what the person you are viewing as can reach in the admin sidebar.
@@ -131,7 +132,8 @@ export function viewAsAccess(sections: readonly string[], nav: ViewAsNav = LIVE_
   for (const l of nav.pinned) {
     // A link with no section is unreachable rather than public, the same rule the campus tower's
     // `room()` applies and the same one `accessibleLinksForDomain` applies in Admin OS.
-    if (l.section && canSection(l.section)) pinnedOpen.push({ label: l.label, conditional: !!l.requiresMgmtBridge });
+    // RV1.4: resolveLink, so a link with fallbacks (Revenue for a sales rep) counts as open, as the sidebar shows it.
+    if (resolveLink(l, canSection)) pinnedOpen.push({ label: l.label, conditional: !!l.requiresMgmtBridge });
     else pinnedWithheld.push(l.label);
   }
 

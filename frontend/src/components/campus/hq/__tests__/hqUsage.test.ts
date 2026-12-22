@@ -43,11 +43,11 @@ test('a non-staff viewer has no rooms', () => {
 
 test('recordHqVisit counts per sidebar room and the counts drive the order', () => {
   const room = hqPathFor('/admin/leads/42');
-  expect(room).toBe('/admin/leads'); // a detail page counts as its room; no record id is stored
+  expect(room).toBe('/admin/revenue'); // a detail page counts as its room (RV1.4: Leads is in Revenue); no record id is stored
   recordHqVisit(room, 1);
   recordHqVisit(room, 2);
   recordHqVisit(null, 3);
-  expect(readHqUsage()).toEqual({ '/admin/leads': { n: 2, at: 2 } });
+  expect(readHqUsage()).toEqual({ '/admin/revenue': { n: 2, at: 2 } });
   expect(window.localStorage.getItem(USAGE_KEY)).not.toContain('42');
 });
 

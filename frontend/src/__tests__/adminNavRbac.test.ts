@@ -4,7 +4,9 @@ import {
   UNIVERSAL_ADMIN_PATHS,
   NAV_GROUPS,
   ALL_LINKS,
+  PINNED_LINKS,
 } from '../components/Layout/adminNav';
+import { resolveLink } from '../components/Layout/adminNavResolve';
 import { roleFromAdminToken } from '../utils/adminToken';
 
 /** A canSection predicate for an identity holding exactly these sections. */
@@ -68,11 +70,14 @@ describe('nav visibility for a sales rep', () => {
       .map((g) => ({ ...g, links: g.links.filter((l) => canSection(l.section ?? g.section)) }))
       .filter((g) => g.links.length > 0);
 
-  it('shows exactly Leads and Pipeline, under the Revenue group', () => {
-    const groups = visibleGroups(SALES);
-    expect(groups).toHaveLength(1);
-    expect(groups[0].label).toBe('Revenue');
-    expect(groups[0].links.map((l) => l.path)).toEqual(['/admin/leads', '/admin/pipeline']);
+  // RV1.4: the nine REVENUE links became one pinned "Revenue" entry. A sales rep sees no group at all; the entry opens
+  // on Leads for them, and the Revenue workspace's own bar shows exactly Leads and Pipeline (RevenueLayout.test.tsx).
+  const revenueEntry = PINNED_LINKS.find((l) => l.label === 'Revenue')!;
+  it('shows the one Revenue entry, opening on Leads, and no group', () => {
+    expect(visibleGroups(SALES)).toHaveLength(0);
+    expect(resolveLink(revenueEntry, SALES)?.path).toBe('/admin/leads');
+    expect(sectionForPath('/admin/leads')).toBe('leads');
+    expect(sectionForPath('/admin/pipeline')).toBe('leads');
   });
 
   it('hides every other group', () => {
@@ -92,10 +97,10 @@ describe('nav visibility for a sales rep', () => {
   it('keeps Leads and Pipeline visible to a Revenue-scoped staff role', () => {
     // The mgmt 'revenue' role holds both sections, so moving those two links to
     // 'leads' must not have taken them away.
-    const groups = visibleGroups(holding('dashboard', 'revenue', 'leads'));
-    const revenue = groups.find((g) => g.label === 'Revenue');
-    expect(revenue?.links.map((l) => l.path)).toContain('/admin/leads');
-    expect(revenue?.links.map((l) => l.path)).toContain('/admin/pipeline');
+    const revenueRole = holding('dashboard', 'revenue', 'leads');
+    expect(resolveLink(revenueEntry, revenueRole)?.path).toBe('/admin/revenue');
+    expect(revenueRole(sectionForPath('/admin/leads')!)).toBe(true);
+    expect(revenueRole(sectionForPath('/admin/pipeline')!)).toBe(true);
   });
 });
 

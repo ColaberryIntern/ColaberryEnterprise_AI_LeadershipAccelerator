@@ -39,8 +39,10 @@ describe('the bridge allowlist is the admin sidebar', () => {
 
 describe('hqPathFor: the admin heartbeat sends the room, never the route', () => {
   it.each([
-    ['/admin/leads', '/admin/leads'],
-    ['/admin/leads/42', '/admin/leads'],
+    // RV1.4: Leads is a page of the Revenue workspace, so it counts as the Revenue room.
+    ['/admin/leads', '/admin/revenue'],
+    ['/admin/leads/42', '/admin/revenue'],
+    ['/admin/revenue/cash', '/admin/revenue'],
     ['/admin/marketing/brands', '/admin/marketing/brands'],
     ['/admin/marketing/composer', '/admin/marketing'],
     ['/admin/people/abc', null],

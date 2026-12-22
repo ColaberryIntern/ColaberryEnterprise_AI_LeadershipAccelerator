@@ -77,12 +77,28 @@ describe('the building is generated from adminNav.ts', () => {
     expect(hq.floors[0].rooms.map((r) => r.icon)).toEqual(PINNED_LINKS.map((l) => l.icon));
   });
 
-  it('a link inherits its group section unless it carries its own (Leads in Revenue stays on leads)', () => {
-    const revenue = floorOf(hq.floors, 'Revenue');
-    expect(revenue.rooms.find((r) => r.label === 'Leads')?.section).toBe('leads');
-    expect(revenue.rooms.find((r) => r.label === 'Refunds')?.section).toBe('revenue');
-    const revenueOnly = buildHq((s) => s === 'revenue', true);
-    expect(openLabels(floorOf(revenueOnly.floors, 'Revenue'))).not.toContain('Leads');
+  // RV1.4: the Revenue group (Leads carried its own 'leads') became one pinned entry, so a fixture group keeps the rule.
+  it('a link inherits its group section unless it carries its own', () => {
+    const sales: NavGroup = { label: 'Sales', section: 'revenue', links: [
+      { path: '/admin/x-leads', label: 'Leads', icon: 'x', section: 'leads' }, { path: '/admin/x-refunds', label: 'Refunds', icon: 'x' }] };
+    const fixture = buildHq(() => true, true, 'staff', { pinned: PINNED_LINKS, groups: [sales] });
+    expect(floorOf(fixture.floors, 'Sales').rooms.find((r) => r.label === 'Leads')?.section).toBe('leads');
+    expect(floorOf(fixture.floors, 'Sales').rooms.find((r) => r.label === 'Refunds')?.section).toBe('revenue');
+    const revenueOnly = buildHq((s) => s === 'revenue', true, 'staff', { pinned: PINNED_LINKS, groups: [sales] });
+    expect(openLabels(floorOf(revenueOnly.floors, 'Sales'))).not.toContain('Leads');
+    expect(hq.floors[0].rooms.find((r) => r.label === 'Revenue')?.section).toBe('revenue');
+  });
+
+  // RV1.4 (grader, attempt 1): the building agrees with the sidebar. The one Revenue room opens for a sales rep or a
+  // Lead Queue reviewer and points at the page they hold; anyone holding none of the three finds it locked.
+  it.each([
+    [['leads'], '/admin/leads', true],
+    [['lead_queue'], '/admin/lead-queue', true],
+    [['revenue', 'leads'], '/admin/revenue', true],
+    [['campaigns'], '/admin/revenue', false],
+  ])('the Revenue room for a viewer holding %j opens %s (open: %s)', (held, path, open) => {
+    const r = buildHq((s) => (held as string[]).includes(s), true).floors[0].rooms.find((x) => x.label === 'Revenue');
+    expect(r).toMatchObject({ path, open });
   });
 
   it('marks external and new-tab rooms', () => {
@@ -118,13 +134,16 @@ describe('a changed sidebar changes the building with no other edit', () => {
   });
 
   it('a moved link moves rooms and keeps its own access', () => {
-    const rev = groups.find((g) => g.label === 'Revenue')!;
+    // RV1.4: Lead Ingestion stands in for the old Revenue group (its first link moves to Marketing).
+    const rev = groups.find((g) => g.label === 'Lead Ingestion')!;
     const mk = groups.find((g) => g.label === 'Marketing')!;
-    const moved = groups.map((g) => (g === rev ? { ...g, links: g.links.filter((l) => l.label !== 'Leads') }
-      : g === mk ? { ...g, links: [...g.links, rev.links.find((l) => l.label === 'Leads')!] } : g));
-    const hq = buildHq((s) => s === 'leads', true, 'staff', { pinned: PINNED_LINKS, groups: moved });
-    expect(floorOf(hq.floors, 'Marketing').rooms.find((r) => r.label === 'Leads')).toMatchObject({ section: 'leads', open: true });
-    expect(floorOf(hq.floors, 'Revenue').rooms.map((r) => r.label)).not.toContain('Leads');
+    const link = rev.links[0];
+    const sec = link.section ?? rev.section;
+    const moved = groups.map((g) => (g === rev ? { ...g, links: g.links.filter((l) => l !== link) }
+      : g === mk ? { ...g, links: [...g.links, { ...link, section: sec }] } : g));
+    const hq = buildHq((s) => s === sec, true, 'staff', { pinned: PINNED_LINKS, groups: moved });
+    expect(floorOf(hq.floors, 'Marketing').rooms.find((r) => r.label === link.label)).toMatchObject({ section: sec, open: true });
+    expect(floorOf(hq.floors, 'Lead Ingestion').rooms.map((r) => r.path)).not.toContain(link.path);
     expect(nav().groups).toHaveLength(NAV_GROUPS.length); // the real nav is untouched
   });
 
@@ -211,8 +230,8 @@ describe('the words on the badge, the floors and the lobby', () => {
   it('floor status and button lines', () => {
     const hq = hqFor('mentor');
     expect(floorStatus(hq.floors[0], true)).toBe(`✓ 2 of ${PINNED_LINKS.length} rooms`);
-    expect(floorStatus(floorOf(hq.floors, 'Revenue'), true)).toBe('🔒 No access');
-    expect(buttonSub(floorOf(hq.floors, 'Revenue'), true)).toBe('No access');
+    expect(floorStatus(floorOf(hq.floors, 'Lead Ingestion'), true)).toBe('🔒 No access');
+    expect(buttonSub(floorOf(hq.floors, 'Lead Ingestion'), true)).toBe('No access');
     const owner = hqFor('owner');
     expect(floorStatus(floorOf(owner.floors, 'Marketing'), true)).toBe('✓ Your badge');
     expect(buttonSub(floorOf(owner.floors, 'Marketing'), true)).toBe('1 room');
@@ -248,7 +267,7 @@ describe('the words on the badge, the floors and the lobby', () => {
     const hq = hqFor('marketing');
     expect(hqSearch(hq, 'brands').map((h) => h.kind)).toEqual(['floor', 'room']);
     expect(hqSearch(hq, 'leads')).toEqual([]);
-    expect(hqSearch(hqFor('owner'), 'Leads').map((h) => h.label)).toEqual(['Leads']);
+    expect(hqSearch(hqFor('owner'), 'Revenue').map((h) => h.label)).toEqual(['Revenue']); // RV1.4: one Revenue room
     expect(hqSearch(hq, '  ')).toEqual([]);
   });
 });

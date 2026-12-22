@@ -3,7 +3,8 @@ import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import LeadQueuePage from '../LeadQueuePage';
 import api from '../../../utils/api';
-import { sectionForPath, visibleNavGroups } from '../../../components/Layout/adminNav';
+import { PINNED_LINKS, sectionForPath } from '../../../components/Layout/adminNav';
+import { resolveLink } from '../../../components/Layout/adminNavResolve';
 
 jest.mock('../../../utils/api', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
 const mockApi = api as unknown as Record<'get' | 'post' | 'put' | 'patch' | 'delete', jest.Mock>;
@@ -47,9 +48,13 @@ it('says so when the queue is empty, and when it cannot load', async () => {
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not load');
 });
 
-it('is in the sidebar for a holder only', () => {
-  const links = (sections: string[]) => visibleNavGroups((s) => sections.includes(s), () => false).flatMap((g) => g.links.map((l) => l.path));
+// RV1.4: the queue is the Revenue workspace's Leads > Review queue tab; the sidebar's one Revenue entry opens it for a
+// reviewer who holds only lead_queue, and nobody without lead_queue is sent there.
+it('is reached from the sidebar by a holder only', () => {
+  const entry = PINNED_LINKS.find((l) => l.label === 'Revenue')!;
+  const opens = (sections: string[]) => resolveLink(entry, (s) => sections.includes(s))?.path ?? null;
   expect(sectionForPath('/admin/lead-queue')).toBe('lead_queue');
-  expect(links(['revenue', 'lead_queue'])).toContain('/admin/lead-queue');
-  expect(links(['revenue'])).not.toContain('/admin/lead-queue');
+  expect(opens(['lead_queue'])).toBe('/admin/lead-queue');
+  expect(opens(['revenue'])).toBe('/admin/revenue');
+  expect(opens(['dashboard'])).toBeNull();
 });
