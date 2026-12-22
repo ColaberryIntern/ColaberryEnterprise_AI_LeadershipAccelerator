@@ -254,6 +254,36 @@ function renderAside(a: { title: string; items: ReadonlyArray<string> }): string
     + `<span class="dot dot--${tileTone(n)}" aria-hidden="true"></span>${esc(x)}</li>`).join('')}</ul></aside>`;
 }
 
+type SectionOf<T extends LandingPageSection['type']> = Extract<LandingPageSection, { type: T }>;
+
+// renderTextSection and renderDoors are split out of renderSectionBody to keep it under the 100-line ceiling.
+function renderTextSection(section: SectionOf<'text'>): string {
+  const prose = `<div class="prose">${section.paragraphs
+    .map((para) => `<p>${paintMany(para, section.emphasis)}</p>`).join('')}</div>`
+    + `${section.kicker ? `<p class="kicker">${esc(section.kicker)}</p>` : ''}`
+    + renderWatch(section.watch)
+    + `${section.cta ? `<div class="cta-row">${renderCta(section.cta)}</div>` : ''}`;
+  // Heading left, body right. A heading stacked on top of a 42rem column leaves half the
+  // page empty at desktop width, which is most of what makes a page read as a document
+  // rather than as a designed one. With no heading there is no left column to make.
+  const head = `${renderEyebrow(section.eyebrow)}${headingWith(section.heading, section.headingAccent)}`;
+  const tail = section.callout ? renderCallout(section.callout) : '';
+  // A contrast visual or a side card claims the right column, so the prose moves LEFT under
+  // the heading. With neither, the original shape stands: heading left, prose right.
+  if (section.contrast) return split(`${head}${prose}`, renderContrast(section.contrast)) + tail;
+  if (section.aside) return split(`${head}${prose}`, renderAside(section.aside)) + tail;
+  return (section.heading ? split(head, prose) : `${head}${prose}`) + tail;
+}
+
+function renderDoors(section: SectionOf<'doors'>): string {
+  return `${renderEyebrow(section.eyebrow)}
+${heading(section.heading)}
+${section.intro ? `<p class="intro">${esc(section.intro)}</p>` : ''}
+<div class="doors">${section.doors.map((d, n) => `<div class="door door--${tileTone(n)}">`
+    + `<p class="door-who">${esc(d.who)}</p><h3 class="door-title">${esc(d.title)}</h3><p class="door-body">${esc(d.body)}</p>`
+    + `<div class="cta-row">${renderCta(d.cta)}</div></div>`).join('')}</div>`;
+}
+
 export function renderSectionBody(section: LandingPageSection): string {
   switch (section.type) {
     case 'hero':
@@ -273,23 +303,8 @@ ${section.audience ? renderAudience(section.audience) : ''}
 ${section.panel ? renderPanel(section.panel) : ''}${!section.panel && section.image ? `<div class="hero-img">${renderImage(section.image)}</div>` : ''}
 </div>`;
 
-    case 'text': {
-      const prose = `<div class="prose">${section.paragraphs
-        .map((para) => `<p>${paintMany(para, section.emphasis)}</p>`).join('')}</div>`
-        + `${section.kicker ? `<p class="kicker">${esc(section.kicker)}</p>` : ''}`
-        + renderWatch(section.watch)
-        + `${section.cta ? `<div class="cta-row">${renderCta(section.cta)}</div>` : ''}`;
-      // Heading left, body right. A heading stacked on top of a 42rem column leaves half the
-      // page empty at desktop width, which is most of what makes a page read as a document
-      // rather than as a designed one. With no heading there is no left column to make.
-      const head = `${renderEyebrow(section.eyebrow)}${headingWith(section.heading, section.headingAccent)}`;
-      const tail = section.callout ? renderCallout(section.callout) : '';
-      // A contrast visual or a side card claims the right column, so the prose moves LEFT under
-      // the heading. With neither, the original shape stands: heading left, prose right.
-      if (section.contrast) return split(`${head}${prose}`, renderContrast(section.contrast)) + tail;
-      if (section.aside) return split(`${head}${prose}`, renderAside(section.aside)) + tail;
-      return (section.heading ? split(head, prose) : `${head}${prose}`) + tail;
-    }
+    case 'text':
+      return renderTextSection(section);
 
     case 'bullets': {
       const variant = section.variant ?? 'cards';
@@ -350,12 +365,7 @@ ${section.ctaNote ? `<p class="cta-note">${esc(section.ctaNote)}</p>` : ''}
 </div>`;
 
     case 'doors':
-      return `${renderEyebrow(section.eyebrow)}
-${heading(section.heading)}
-${section.intro ? `<p class="intro">${esc(section.intro)}</p>` : ''}
-<div class="doors">${section.doors.map((d, n) => `<div class="door door--${tileTone(n)}">`
-        + `<p class="door-who">${esc(d.who)}</p><h3 class="door-title">${esc(d.title)}</h3><p class="door-body">${esc(d.body)}</p>`
-        + `<div class="cta-row">${renderCta(d.cta)}</div></div>`).join('')}</div>`;
+      return renderDoors(section);
 
     default: {
       // Exhaustiveness guard: a new section type must be handled above or this fails to compile.

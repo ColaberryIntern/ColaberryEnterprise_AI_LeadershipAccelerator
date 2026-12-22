@@ -118,15 +118,22 @@ function assignmentRow(index: number, item: { title: string; minutes: number; no
             </tr>`;
 }
 
+/**
+ * The magic link ESCAPED FOR AN ATTRIBUTE, not used raw. The link carries `?token=...&next=...`,
+ * and a bare `&` inside an attribute is ambiguous markup that a strict parser is
+ * entitled to read as the start of an entity. Email clients vary in how lenient
+ * they are, and a sign-in link that works in nine of them is still a broken
+ * link. `&amp;` is the same URL to every client that follows the spec.
+ * (Split out of buildExplorerWelcomeHtml to keep it under the 100-line ceiling.)
+ */
+function attributeLink(portalLink: string): string {
+  return esc(portalLink);
+}
+
 export function buildExplorerWelcomeHtml(data: ExplorerWelcomeData): string {
   const name = greetingName(data.fullName);
   const event = EVENT_LINES[data.door ?? 'open_house'];
-  // ESCAPED FOR AN ATTRIBUTE, not used raw. The link carries `?token=...&next=...`,
-  // and a bare `&` inside an attribute is ambiguous markup that a strict parser is
-  // entitled to read as the start of an entity. Email clients vary in how lenient
-  // they are, and a sign-in link that works in nine of them is still a broken
-  // link. `&amp;` is the same URL to every client that follows the spec.
-  const link = esc(data.portalLink);
+  const link = attributeLink(data.portalLink);
   const greeting = name ? `You&#39;re in, ${esc(name)}.` : 'You&#39;re in.';
 
   return `<!doctype html>

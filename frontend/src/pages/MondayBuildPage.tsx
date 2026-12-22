@@ -74,6 +74,31 @@ function Done({ result }: { result: MondaySignupResult }): React.ReactElement {
   );
 }
 
+interface SignupFields { name: string; email: string; phone: string; marketingOptIn: boolean; phoneConsent: boolean; heardFrom: string }
+
+/** The sign-up request. Split out of MondayBuildPage to keep it under the 100-line ceiling. */
+function signupBody(f: SignupFields): Parameters<typeof signUpForMonday>[0] {
+  // Read from this page's own address first: it sits outside the layouts that store the campaign tags.
+  const utm = getSignupAcquisitionFields();
+  return {
+    name: f.name.trim(), email: f.email.trim(), phone: f.phone.trim(),
+    // Sent only when ticked: an absence records nothing, which is not the same as a refusal.
+    ...(f.marketingOptIn ? { marketing_opt_in: true } : {}),
+    ...(f.phoneConsent ? { phone_consent: true } : {}),
+    ...(utm.utm_source ? { utm_source: utm.utm_source } : {}),
+    ...(utm.utm_medium ? { utm_medium: utm.utm_medium } : {}),
+    ...(utm.utm_campaign ? { utm_campaign: utm.utm_campaign } : {}),
+    page_url: window.location.href.slice(0, 2000),
+    ...(f.heardFrom ? { heard_from: f.heardFrom } : {}),
+  };
+}
+
+function signupErrorText(err: unknown): string {
+  const r = (err as { response?: { status?: number } })?.response;
+  if (r?.status === 429) return 'That is a few too many tries from here. Please wait a few minutes and try again.';
+  return r?.status === 400 ? 'Please check your name, email and phone number.' : 'Could not sign you up just now. Please try again.';
+}
+
 function MondayBuildPage(): React.ReactElement {
   const [session, setSession] = useState<MondaySession | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -103,29 +128,14 @@ function MondayBuildPage(): React.ReactElement {
     if (bad) { setError(bad); return; }
     setSending(true);
     try {
-      // Read from this page's own address first: it sits outside the layouts that store the campaign tags.
-      const utm = getSignupAcquisitionFields();
-      const res = await signUpForMonday({
-        name: name.trim(), email: email.trim(), phone: phone.trim(),
-        // Sent only when ticked: an absence records nothing, which is not the same as a refusal.
-        ...(marketingOptIn ? { marketing_opt_in: true } : {}),
-        ...(phoneConsent ? { phone_consent: true } : {}),
-        ...(utm.utm_source ? { utm_source: utm.utm_source } : {}),
-        ...(utm.utm_medium ? { utm_medium: utm.utm_medium } : {}),
-        ...(utm.utm_campaign ? { utm_campaign: utm.utm_campaign } : {}),
-        page_url: window.location.href.slice(0, 2000),
-        ...(heardFrom ? { heard_from: heardFrom } : {}),
-      });
+      const res = await signUpForMonday(signupBody({ name, email, phone, marketingOptIn, phoneConsent, heardFrom }));
       try {
         identifyVisitor(email.trim(), { name: name.trim(), metadata: { source_form: 'monday_build' } });
       } catch { /* tracking must never break a sign-up */ }
       setResult(res);
       window.scrollTo?.({ top: 0 });
     } catch (err) {
-      const r = (err as { response?: { status?: number; data?: { error?: string } } })?.response;
-      setError(r?.status === 429
-        ? 'That is a few too many tries from here. Please wait a few minutes and try again.'
-        : r?.status === 400 ? 'Please check your name, email and phone number.' : 'Could not sign you up just now. Please try again.');
+      setError(signupErrorText(err));
     } finally {
       setSending(false);
     }

@@ -321,6 +321,13 @@ async function publishOne(job: PublishingJob, adapter: SocialProviderAdapter, de
     return transientFailure(job, String(e?.message ?? err), errorClass, now, deps.random, deadline);
   }
 
+  await settlePublished(job, receipt, variant, now);
+  return 'published';
+}
+
+/** After the provider accepted the post: record it once (reconciling a retry that already landed), make its short
+ * link live, and mark the job published. Split out of publishOne to keep it under the 100-line ceiling. */
+async function settlePublished(job: PublishingJob, receipt: PublishReceipt, variant: ContentVariant | null, now: Date): Promise<void> {
   // The reconciliation guard: (provider, external_id) is unique. A retry after an ambiguous
   // timeout that DID land finds the existing row instead of creating a second post record.
   const [publication, created] = await ExternalPublication.findOrCreate({
@@ -357,7 +364,6 @@ async function publishOne(job: PublishingJob, adapter: SocialProviderAdapter, de
   }
 
   await job.update({ state: 'published' as PublishingJobState, claimed_by: null });
-  return 'published';
 }
 
 /** The switch as a verdict: an injected reader that throws counts as stopped (fail closed). */

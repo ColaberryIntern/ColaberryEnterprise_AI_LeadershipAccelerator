@@ -31,6 +31,96 @@ function merge(old: QueueSlot, next: QueueSlot): QueueSlot {
   return next;
 }
 
+// runAction, BrandPicker, LoadNotice and TabBar are split out of AdminBrandEnginePage to keep it under the 100-line ceiling.
+
+/** One queue action against the server; `back` = the post went back for approval. */
+async function runAction(brandId: string, slot: QueueSlot, action: QueueAction, revision: number): Promise<{ next: QueueSlot; back: boolean }> {
+  if (action.kind === 'approve') return { next: (await (action.allowLink ? queue.approve(brandId, slot.id, revision, true) : queue.approve(brandId, slot.id, revision))).slot, back: false };
+  if (action.kind === 'edit') { const r = await queue.edit(brandId, slot.id, revision, action.body); return { next: r.slot, back: r.invalidated }; }
+  if (action.kind === 'move') return { next: (await queue.reschedule(brandId, slot.id, revision, action.scheduledFor)).slot, back: slot.state === 'scheduled' || slot.state === 'approved' };
+  return { next: (await queue.skip(brandId, slot.id)).slot, back: false };
+}
+
+function BrandPicker({ brands, onPick }: { brands: Brand[] | null; onPick: (id: string) => void }): React.ReactElement {
+  return (
+    <div className="be-page container-fluid px-2 px-sm-3 py-3" data-testid="brand-engine-page">
+      <h1 className="h4 mb-1">Brand engine</h1>
+      <p className="text-secondary small">Choose the brand whose posts you approve.</p>
+      {brands === null && <div className="text-secondary small" role="status">Loading brands…</div>}
+      <div className="d-grid gap-2">
+        {(brands ?? []).map((b) => (
+          <button key={b.id} type="button" className="btn btn-outline-primary text-start" onClick={() => onPick(b.id)}>{b.name}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LoadNotice({ load, onRetry }: { load: Load; onRetry: () => void }): React.ReactElement | null {
+  if (load === 'loading') return <div className="text-secondary small" role="status">Loading the week…</div>;
+  if (load === 'no_program') return <div className="alert alert-secondary small" role="status" data-testid="brand-engine-empty">This brand has no content program, so it has no posts to approve.</div>;
+  if (load === 'off') return <div className="alert alert-secondary small" role="status" data-testid="brand-engine-off">The brand engine is not switched on yet on this site.</div>;
+  if (load === 'not_approver') return <div className="alert alert-secondary small" role="status" data-testid="brand-engine-not-approver">Only this brand's approver can review its posts.</div>;
+  if (load === 'error') {
+    return (
+      <div className="alert alert-danger small d-flex align-items-center gap-2" role="alert" data-testid="brand-engine-error">
+        <span>Could not load the week.</span>
+        <button type="button" className="btn btn-sm btn-outline-dark ms-auto be-tap" onClick={onRetry}>Try again</button>
+      </div>
+    );
+  }
+  return null;
+}
+
+function TabBar({ tab, todayCount, onTab }: { tab: Tab; todayCount: number; onTab: (t: Tab) => void }): React.ReactElement {
+  return (
+    <ul className="nav nav-tabs be-tabs mb-3" role="tablist">
+      {TABS.map((t) => (
+        <li className="nav-item flex-fill text-center" role="presentation" key={t}>
+          <button type="button" role="tab" aria-selected={tab === t} className={`nav-link w-100${tab === t ? ' active' : ''}`} data-tab={t} onClick={() => onTab(t)}>
+            {t === 'today' ? `Today (${todayCount})` : TAB_NAMES[t]}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface WeekPanelProps {
+  brandId: string; data: QueueWeek; sentBack: Set<string>; selected: string | null;
+  onSelect: (id: string) => void; card: (s: QueueSlot) => React.ReactElement; onWeek: (weekStart: string) => void;
+}
+
+function WeekPanel({ brandId, data, sentBack, selected, onSelect, card, onWeek }: WeekPanelProps): React.ReactElement {
+  const selectedSlot = data.week.find((s) => s.id === selected) ?? null;
+  return (
+    <section role="tabpanel" data-testid="week-panel">
+      <div className="d-flex justify-content-between align-items-center mb-2 gap-2">
+        <button type="button" className="btn btn-outline-secondary be-tap" onClick={() => onWeek(shiftWeek(data.week_start, -1))}>‹ Previous</button>
+        <span className="small fw-semibold">Week of {data.week_start}</span>
+        <button type="button" className="btn btn-outline-secondary be-tap" onClick={() => onWeek(shiftWeek(data.week_start, 1))}>Next ›</button>
+      </div>
+      <WeekGrid weekStart={data.week_start} today={data.today} slots={data.week} sentBack={sentBack} selected={selected} onSelect={onSelect} />
+      {selectedSlot && <div className="mt-3">{card(selectedSlot)}</div>}
+      <ProfileLinkCard brandId={brandId} />
+    </section>
+  );
+}
+
+/** Our router answers a brand without a program with NoProgram; any other 404 means the routes are not mounted,
+ * i.e. the engine is switched off on this server. Only the brand's approver works its queue (403, BE2.6). */
+function loadStateFor(err: unknown): Load {
+  if (statusOf(err) === 404) return errorClass(err) === 'NoProgram' ? 'no_program' : 'off';
+  return statusOf(err) === 403 ? 'not_approver' : 'error';
+}
+
+/** The "sent back for approval" marks after an action: added when the post went back, cleared by approve or skip. */
+function nextSentBack(s: Set<string>, slotId: string, back: boolean, kind: QueueAction['kind']): Set<string> {
+  const n = new Set(s);
+  if (back) n.add(slotId); else if (kind === 'approve' || kind === 'skip') n.delete(slotId);
+  return n;
+}
+
 export default function AdminBrandEnginePage() {
   const [params, setParams] = useSearchParams();
   const brandId = params.get('brand');
@@ -55,11 +145,7 @@ export default function AdminBrandEnginePage() {
       setData(await queue.getWeek(brandId, weekParam));
       setLoad('ready');
     } catch (err) {
-      // Our router answers a brand without a program with NoProgram; any other 404 means the routes
-      // are not mounted, i.e. the engine is switched off on this server.
-      if (statusOf(err) === 404) setLoad(errorClass(err) === 'NoProgram' ? 'no_program' : 'off');
-      else if (statusOf(err) === 403) setLoad('not_approver'); // only the brand's approver works its queue (BE2.6)
-      else setLoad('error');
+      setLoad(loadStateFor(err));
     }
   }, [brandId, weekParam]);
 
@@ -80,18 +166,9 @@ export default function AdminBrandEnginePage() {
     setErrors((e) => ({ ...e, [slot.id]: '' }));
     setLinkRefused(null);
     try {
-      let next: QueueSlot;
-      let back = false;
-      if (action.kind === 'approve') next = (await (action.allowLink ? queue.approve(brandId, slot.id, revision, true) : queue.approve(brandId, slot.id, revision))).slot;
-      else if (action.kind === 'edit') { const r = await queue.edit(brandId, slot.id, revision, action.body); next = r.slot; back = r.invalidated; }
-      else if (action.kind === 'move') { next = (await queue.reschedule(brandId, slot.id, revision, action.scheduledFor)).slot; back = slot.state === 'scheduled' || slot.state === 'approved'; }
-      else next = (await queue.skip(brandId, slot.id)).slot;
+      const { next, back } = await runAction(brandId, slot, action, revision);
       replace(next);
-      setSentBack((s) => {
-        const n = new Set(s);
-        if (back) n.add(slot.id); else if (action.kind === 'approve' || action.kind === 'skip') n.delete(slot.id);
-        return n;
-      });
+      setSentBack((s) => nextSentBack(s, slot.id, back, action.kind));
       return true;
     } catch (err) {
       setErrors((e) => ({ ...e, [slot.id]: errorText(err, 'That did not go through. Reload and try again.') }));
@@ -109,49 +186,18 @@ export default function AdminBrandEnginePage() {
     <QueuePostCard key={s.id} slot={s} sentBack={sentBack.has(s.id)} busy={busy === s.id} error={errors[s.id] || null} linkRefused={linkRefused === s.id} onAction={onAction} />
   );
 
-  if (!brandId) {
-    return (
-      <div className="be-page container-fluid px-2 px-sm-3 py-3" data-testid="brand-engine-page">
-        <h1 className="h4 mb-1">Brand engine</h1>
-        <p className="text-secondary small">Choose the brand whose posts you approve.</p>
-        {brands === null && <div className="text-secondary small" role="status">Loading brands…</div>}
-        <div className="d-grid gap-2">
-          {(brands ?? []).map((b) => (
-            <button key={b.id} type="button" className="btn btn-outline-primary text-start" onClick={() => setParams({ brand: b.id })}>{b.name}</button>
-          ))}
-        </div>
-      </div>
-    );
-  }
+  if (!brandId) return <BrandPicker brands={brands} onPick={(id) => setParams({ brand: id })} />;
 
-  const selectedSlot = data?.week.find((s) => s.id === selected) ?? null;
   return (
     <div className="be-page container-fluid px-2 px-sm-3 py-3" data-testid="brand-engine-page">
       <h1 className="h4 mb-0">{brand?.name ?? 'Brand engine'}</h1>
       <p className="text-secondary small mb-2">You approve every post before it goes out. Times are Central Time (CT).</p>
 
-      {load === 'loading' && <div className="text-secondary small" role="status">Loading the week…</div>}
-      {load === 'no_program' && <div className="alert alert-secondary small" role="status" data-testid="brand-engine-empty">This brand has no content program, so it has no posts to approve.</div>}
-      {load === 'off' && <div className="alert alert-secondary small" role="status" data-testid="brand-engine-off">The brand engine is not switched on yet on this site.</div>}
-      {load === 'not_approver' && <div className="alert alert-secondary small" role="status" data-testid="brand-engine-not-approver">Only this brand's approver can review its posts.</div>}
-      {load === 'error' && (
-        <div className="alert alert-danger small d-flex align-items-center gap-2" role="alert" data-testid="brand-engine-error">
-          <span>Could not load the week.</span>
-          <button type="button" className="btn btn-sm btn-outline-dark ms-auto be-tap" onClick={() => { setLoad('loading'); refresh(); }}>Try again</button>
-        </div>
-      )}
+      <LoadNotice load={load} onRetry={() => { setLoad('loading'); refresh(); }} />
 
       {load === 'ready' && data && (
         <>
-          <ul className="nav nav-tabs be-tabs mb-3" role="tablist">
-            {TABS.map((t) => (
-              <li className="nav-item flex-fill text-center" role="presentation" key={t}>
-                <button type="button" role="tab" aria-selected={tab === t} className={`nav-link w-100${tab === t ? ' active' : ''}`} data-tab={t} onClick={() => setTab(t)}>
-                  {t === 'today' ? `Today (${data.today_slots.length})` : TAB_NAMES[t]}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <TabBar tab={tab} todayCount={data.today_slots.length} onTab={setTab} />
 
           {tab === 'today' && (
             <section role="tabpanel" data-testid="today-panel">
@@ -159,18 +205,9 @@ export default function AdminBrandEnginePage() {
               {data.today_slots.map(card)}
             </section>
           )}
-
           {tab === 'week' && (
-            <section role="tabpanel" data-testid="week-panel">
-              <div className="d-flex justify-content-between align-items-center mb-2 gap-2">
-                <button type="button" className="btn btn-outline-secondary be-tap" onClick={() => setParams({ brand: brandId, week: shiftWeek(data.week_start, -1) })}>‹ Previous</button>
-                <span className="small fw-semibold">Week of {data.week_start}</span>
-                <button type="button" className="btn btn-outline-secondary be-tap" onClick={() => setParams({ brand: brandId, week: shiftWeek(data.week_start, 1) })}>Next ›</button>
-              </div>
-              <WeekGrid weekStart={data.week_start} today={data.today} slots={data.week} sentBack={sentBack} selected={selected} onSelect={setSelected} />
-              {selectedSlot && <div className="mt-3">{card(selectedSlot)}</div>}
-              <ProfileLinkCard brandId={brandId} />
-            </section>
+            <WeekPanel brandId={brandId} data={data} sentBack={sentBack} selected={selected} onSelect={setSelected}
+              card={card} onWeek={(week) => setParams({ brand: brandId, week })} />
           )}
 
           {tab === 'ideas' && <IdeasPanel brandId={brandId} />}

@@ -71,6 +71,99 @@ function logJson(level: 'info' | 'warn' | 'error', event: string, context: Recor
   else console.warn(JSON.stringify(line));
 }
 
+type Models = typeof import('../models');
+type LinkRow = InstanceType<Models['TrackedLink']>;
+type ClickIds = ReturnType<typeof extractClickIds>;
+
+// taggedDestination and recordClick are split out of the GET /r/:shortCode handler to keep it under the 100-line ceiling.
+function taggedDestination(link: LinkRow, destinationUrl: string, clickIds: ClickIds): string {
+  // Forward the platform click IDs the ad network appended, so the landing page and its
+  // own tag can see them. Without this the click ID dies at the redirect and the platform
+  // cannot reconcile its click with our conversion.
+  const forward: Record<string, string> = {};
+  for (const key of ['fbclid', 'gclid', 'msclkid', 'ttclid'] as const) {
+    const v = clickIds[key];
+    if (v) forward[key] = v;
+  }
+  for (const [k, v] of Object.entries(clickIds.click_ids)) forward[k] = v;
+
+  // The link's own UTM values, then the click ids. The preview an operator confirms shows them on the destination, but
+  // until BE7.1 nothing added them here, so the landing page could not tell which link a visitor came through. Stored
+  // values win over anything already in the destination's query, which is what the preview shows too.
+  const { url: tagged } = applyUtmParams(destinationUrl, {
+    utm_source: link.utm_source, utm_medium: link.utm_medium, utm_campaign: link.utm_campaign, utm_content: link.utm_content, utm_term: link.utm_term,
+  });
+  // The brand's content links also carry their own code (BE7.2), so a later form can name the post or video. Every other
+  // link's address is unchanged.
+  if (link.metadata?.source === 'brand_content') forward[LINK_CODE_PARAM] = link.short_code;
+  return applyUtmParams(tagged, forward).url;
+}
+
+function recordClick(
+  LinkClick: Models['LinkClick'], TrackedLink: Models['TrackedLink'], link: LinkRow, req: Request,
+  verdict: ReturnType<typeof classifyUserAgent>, clickIds: ClickIds, shortCode: string,
+): void {
+  // FAIL-SOFT: fire-and-forget, exactly as qrRedirectRoutes does. The redirect below does
+  // not await this and is not conditional on it.
+  //
+  // Wrapped in try/catch AS WELL AS `.catch()`, because those cover different failures and
+  // only one of them was covered originally. `.catch()` handles a REJECTED PROMISE. It does
+  // nothing for a SYNCHRONOUS throw — if `LinkClick.create` throws before returning a
+  // promise (an uninitialised model, a bad argument), there is no promise to attach a
+  // handler to, the exception escapes into the request handler, and the visitor gets a 500
+  // from the exact code path that exists to guarantee they never do. Found by a test written
+  // for that specific shape.
+  try {
+    LinkClick.create({
+      tracked_link_id: link.id,
+      tenant_id: link.tenant_id ?? null,
+      brand_id: link.brand_id ?? null,
+      campaign_id: link.campaign_id ?? null,
+      occurred_at: new Date(),
+      ip_hash: hashIp(clientIpFrom(req.headers as Record<string, unknown>, req.ip)),
+      user_agent: (req.headers['user-agent'] as string | undefined) ?? null,
+      referrer: ((req.headers.referer || req.headers.referrer) as string | undefined) ?? null,
+      visitor_fingerprint: null,
+      session_id: null,
+      is_bot: verdict.isBot,
+      bot_reason: verdict.reason,
+      fbclid: clickIds.fbclid,
+      gclid: clickIds.gclid,
+      msclkid: clickIds.msclkid,
+      ttclid: clickIds.ttclid,
+      click_ids: clickIds.click_ids,
+    })
+      // The link's own counters. Declared on the model since T001 and written by nothing
+      // until the live verification of T032 showed a human click leaving click_count at 0:
+      // a column with no writer, exactly the producer-without-consumer shape this build
+      // kept finding. Bot clicks are recorded above but not counted here, so the count
+      // means "people", the same rule the registry's trusted click metrics follow. The
+      // increment is a SQL expression, not a read-modify-write, so concurrent clicks add.
+      ?.then?.(() => (verdict.isBot ? undefined : TrackedLink.update(
+        {
+          click_count: sequelize.literal('click_count + 1'),
+          first_click_at: sequelize.literal('COALESCE(first_click_at, NOW())'),
+          last_click_at: new Date(),
+        },
+        { where: { id: link.id } },
+      )))
+      ?.catch?.((err: Error) => {
+      logJson('error', 'click_write_failed', {
+        shortCode,
+        error_class: err?.constructor?.name ?? 'Error',
+        message: err?.message,
+      });
+    });
+  } catch (err: any) {
+    // Synchronous throw. Logged and swallowed - the visitor still gets their redirect.
+    logJson('error', 'click_write_threw', {
+      shortCode,
+      error_class: err?.constructor?.name ?? 'Error',
+      message: err?.message,
+    });
+  }
+}
+
 router.get('/r/:shortCode', redirectRateLimiter, async (req: Request, res: Response) => {
   const parsed = trackedLinkRedirectParamsSchema.safeParse(req.params);
   if (!parsed.success) {
@@ -109,89 +202,11 @@ router.get('/r/:shortCode', redirectRateLimiter, async (req: Request, res: Respo
       return res.status(410).send('Gone');
     }
 
-    // Forward the platform click IDs the ad network appended, so the landing page and its
-    // own tag can see them. Without this the click ID dies at the redirect and the platform
-    // cannot reconcile its click with our conversion.
     const clickIds = extractClickIds(req.query as Record<string, unknown>);
-    const forward: Record<string, string> = {};
-    for (const key of ['fbclid', 'gclid', 'msclkid', 'ttclid'] as const) {
-      const v = clickIds[key];
-      if (v) forward[key] = v;
-    }
-    for (const [k, v] of Object.entries(clickIds.click_ids)) forward[k] = v;
-
-    // The link's own UTM values, then the click ids. The preview an operator confirms shows them on the destination, but
-    // until BE7.1 nothing added them here, so the landing page could not tell which link a visitor came through. Stored
-    // values win over anything already in the destination's query, which is what the preview shows too.
-    const { url: tagged } = applyUtmParams(destination.url as string, {
-      utm_source: link.utm_source, utm_medium: link.utm_medium, utm_campaign: link.utm_campaign, utm_content: link.utm_content, utm_term: link.utm_term,
-    });
-    // The brand's content links also carry their own code (BE7.2), so a later form can name the post or video. Every other
-    // link's address is unchanged.
-    if (link.metadata?.source === 'brand_content') forward[LINK_CODE_PARAM] = link.short_code;
-    const { url: finalUrl } = applyUtmParams(tagged, forward);
-
+    const finalUrl = taggedDestination(link, destination.url as string, clickIds);
     const verdict = classifyUserAgent(req.headers['user-agent'] as string | undefined);
 
-    // FAIL-SOFT: fire-and-forget, exactly as qrRedirectRoutes does. The redirect below does
-    // not await this and is not conditional on it.
-    //
-    // Wrapped in try/catch AS WELL AS `.catch()`, because those cover different failures and
-    // only one of them was covered originally. `.catch()` handles a REJECTED PROMISE. It does
-    // nothing for a SYNCHRONOUS throw — if `LinkClick.create` throws before returning a
-    // promise (an uninitialised model, a bad argument), there is no promise to attach a
-    // handler to, the exception escapes into the request handler, and the visitor gets a 500
-    // from the exact code path that exists to guarantee they never do. Found by a test written
-    // for that specific shape.
-    try {
-      LinkClick.create({
-        tracked_link_id: link.id,
-        tenant_id: link.tenant_id ?? null,
-        brand_id: link.brand_id ?? null,
-        campaign_id: link.campaign_id ?? null,
-        occurred_at: new Date(),
-        ip_hash: hashIp(clientIpFrom(req.headers as Record<string, unknown>, req.ip)),
-        user_agent: (req.headers['user-agent'] as string | undefined) ?? null,
-        referrer: ((req.headers.referer || req.headers.referrer) as string | undefined) ?? null,
-        visitor_fingerprint: null,
-        session_id: null,
-        is_bot: verdict.isBot,
-        bot_reason: verdict.reason,
-        fbclid: clickIds.fbclid,
-        gclid: clickIds.gclid,
-        msclkid: clickIds.msclkid,
-        ttclid: clickIds.ttclid,
-        click_ids: clickIds.click_ids,
-      })
-        // The link's own counters. Declared on the model since T001 and written by nothing
-        // until the live verification of T032 showed a human click leaving click_count at 0:
-        // a column with no writer, exactly the producer-without-consumer shape this build
-        // kept finding. Bot clicks are recorded above but not counted here, so the count
-        // means "people", the same rule the registry's trusted click metrics follow. The
-        // increment is a SQL expression, not a read-modify-write, so concurrent clicks add.
-        ?.then?.(() => (verdict.isBot ? undefined : TrackedLink.update(
-          {
-            click_count: sequelize.literal('click_count + 1'),
-            first_click_at: sequelize.literal('COALESCE(first_click_at, NOW())'),
-            last_click_at: new Date(),
-          },
-          { where: { id: link.id } },
-        )))
-        ?.catch?.((err: Error) => {
-        logJson('error', 'click_write_failed', {
-          shortCode,
-          error_class: err?.constructor?.name ?? 'Error',
-          message: err?.message,
-        });
-      });
-    } catch (err: any) {
-      // Synchronous throw. Logged and swallowed - the visitor still gets their redirect.
-      logJson('error', 'click_write_threw', {
-        shortCode,
-        error_class: err?.constructor?.name ?? 'Error',
-        message: err?.message,
-      });
-    }
+    recordClick(LinkClick, TrackedLink, link, req, verdict, clickIds, shortCode);
 
     return res.redirect(302, finalUrl);
   } catch (err: any) {
