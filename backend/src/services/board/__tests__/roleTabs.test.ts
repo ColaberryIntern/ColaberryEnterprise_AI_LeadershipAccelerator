@@ -42,6 +42,18 @@ describe('roleTabs (AB1.1)', () => {
     expect(roleTabFor({ email: 'i@x.com', mgmtRole: null, agentDomains: ['marketing'] }, ALL)).toBeNull();
   });
 
+  it('RND-43: a person who MANAGES a domain (but does not build it) keeps the manager step (Swati, curriculum)', () => {
+    expect(managerDomains({ email: 'swati@x.com', mgmtRole: 'curriculum', agentDomains: ['curriculum'], builtDomains: [] })).toEqual(['curriculum']);
+  });
+
+  it('RND-43: a person who both manages and builds a domain still never approves it (builtDomains wins)', () => {
+    expect(managerDomains({ email: 'megan@x.com', mgmtRole: 'communications', agentDomains: ['communications'], builtDomains: ['communications'] })).toEqual([]);
+  });
+
+  it('RND-43: without builtDomains the old, stricter rule holds (a caller that cannot tell cannot widen access)', () => {
+    expect(managerDomains({ email: 'swati@x.com', mgmtRole: 'curriculum', agentDomains: ['curriculum'] })).toEqual([]);
+  });
+
   it('a role holder never manages the domain they build (Megan holds communications and builds it)', () => {
     expect(managerDomains({ email: 'megan@x.com', mgmtRole: 'communications', agentDomains: ['communications'] })).toEqual([]);
   });

@@ -33,12 +33,18 @@ export const viewAsEmails = (raw: string | undefined = process.env.ROLE_VIEW_AS_
 /** Who gives the FINAL capability approval ("then the request comes to me"). CAPABILITY_FINAL_APPROVERS overrides; default Ali. */
 export const finalApproverEmails = (raw: string | undefined = process.env.CAPABILITY_FINAL_APPROVERS): string[] => list(raw, ['ali@colaberry.com']);
 
-export interface RoleViewer { email: string; mgmtRole?: string | null; agentDomains: readonly string[] }
+/**
+ * `agentDomains` is every domain the person manages OR builds (BoardIdentity.agentDomains). `builtDomains` is only the ones they
+ * build (intended_builder). RND-43 (CC-20261222-r7k2): the manager step used to subtract `agentDomains`, which holds the domains a
+ * person manages, so every recorded domain manager (Swati: curriculum) lost the step. Absent `builtDomains` falls back to
+ * `agentDomains` (the old, stricter reading), so a caller that does not know who builds what can never widen access.
+ */
+export interface RoleViewer { email: string; mgmtRole?: string | null; agentDomains: readonly string[]; builtDomains?: readonly string[] }
 
 /** The domains this person decides for as a manager. Never a domain they build themselves (no one approves their own). */
 export function managerDomains(who: RoleViewer): string[] {
   if (!isMgmtRole(who.mgmtRole)) return [];
-  const mine = new Set(who.agentDomains);
+  const mine = new Set(who.builtDomains ?? who.agentDomains);
   return ROLE_DOMAINS[who.mgmtRole].filter((d) => !mine.has(d));
 }
 
