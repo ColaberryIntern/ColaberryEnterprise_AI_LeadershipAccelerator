@@ -31,6 +31,7 @@ import { schedule, sendForApproval } from '../../content/composerActionService';
 import { decideApproval } from '../../content/contentApprovalService';
 import { withChangeRecorded } from '../../content/composerEdits';
 import { attachExistingAsset, attachMedia, detachMedia } from '../mediaAssetService';
+import { assertAltTextEditable } from '../attachedAssetGuard';
 
 const models = mockedModels as unknown as FakeModelSet;
 
@@ -63,6 +64,10 @@ async function expectBackToDraft(id: string, revision: number): Promise<void> {
   expect(item.human_approved).toBeFalsy();
   expect(item.revision).toBe(revision + 1);
   expect(pendingJobs(id)).toHaveLength(0);
+  // The invalidation names who made the change.
+  const inval = models.ContentApprovalEvent.rows.filter((e) => e.content_item_id === id && e.event_type === 'invalidated');
+  expect(inval).toHaveLength(1);
+  expect(inval[0]).toMatchObject({ actor_admin_id: AUTHOR.adminId, actor_email: AUTHOR.email });
 }
 
 beforeAll(async () => { await fs.mkdir(tmpRoot, { recursive: true }); });
@@ -140,5 +145,52 @@ describe('withChangeRecorded', () => {
     const revision = (await models.ContentItem.findByPk(id))!.revision;
     await withChangeRecorded(id, AUTHOR, async () => undefined);
     expect((await models.ContentItem.findByPk(id))!.revision).toBe(revision);
+  });
+});
+
+describe('alt text posts with the file', () => {
+  async function assetOn(itemId: string, brandId: string, alt: string | null) {
+    const asset = await models.MediaAsset.create({ tenant_id: 't-1', brand_id: brandId, kind: 'image', mime_type: 'image/png', storage_key: 'k', alt_text: alt });
+    await models.ContentItemMedia.create({ content_item_id: itemId, media_asset_id: asset.id, position: 0 });
+    return asset;
+  }
+
+  it('changing the description of a file on a scheduled post is refused', async () => {
+    const { id, brandId } = await scheduledPost();
+    const asset = await assetOn(id, brandId, ALT);
+    await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
+  });
+
+  it('a file on a draft post, or on no post, may be re-described', async () => {
+    const draft = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 1 });
+    const onDraft = await assetOn(draft.id, 'b', ALT);
+    await expect(assertAltTextEditable(onDraft.id)).resolves.toBeUndefined();
+    const loose = await models.MediaAsset.create({ tenant_id: 't-1', brand_id: 'b', kind: 'image', mime_type: 'image/png', storage_key: 'k2', alt_text: ALT });
+    await expect(assertAltTextEditable(loose.id)).resolves.toBeUndefined();
+  });
+
+  it('re-uploading a file does not fill in a missing description while an approved post carries it', async () => {
+    const { id, brandId } = await scheduledPost();
+    const other = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brandId, title: 'Other', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 1 });
+    const bytes = await png();
+    const first = await attachMedia({ contentItemId: other.id, bytes, claimedMimeType: 'image/png', originalFilename: 'x.png', altText: ALT, uploadedBy: AUTHOR.adminId });
+    const asset = (await models.MediaAsset.findByPk(first.mediaAssetId))!;
+    await asset.update({ alt_text: null });
+    await models.ContentItemMedia.create({ content_item_id: id, media_asset_id: asset.id, position: 0 }); // the approved post carries it
+    const third = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brandId, title: 'Third', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 1 });
+    await attachMedia({ contentItemId: third.id, bytes, claimedMimeType: 'image/png', originalFilename: 'x.png', altText: 'Words nobody approved', uploadedBy: AUTHOR.adminId });
+    expect((await models.MediaAsset.findByPk(asset.id))!.alt_text).toBeNull();
+    expect((await models.ContentItem.findByPk(id))!.status).toBe('scheduled');
+  });
+
+  it('re-uploading a file still fills in a missing description when no approved post carries it', async () => {
+    const brand = await models.Brand.create({ id: '22222222-2222-4222-8222-222222222222', tenant_id: 't-1', slug: 'c', name: 'C', status: 'active', timezone: 'America/Chicago' });
+    const a = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brand.id, title: 'A', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 1 });
+    const bytes = await png();
+    const first = await attachMedia({ contentItemId: a.id, bytes, claimedMimeType: 'image/png', originalFilename: 'x.png', altText: ALT, uploadedBy: AUTHOR.adminId });
+    await (await models.MediaAsset.findByPk(first.mediaAssetId))!.update({ alt_text: null });
+    const b = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brand.id, title: 'B', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 1 });
+    await attachMedia({ contentItemId: b.id, bytes, claimedMimeType: 'image/png', originalFilename: 'x.png', altText: 'Filled later', uploadedBy: AUTHOR.adminId });
+    expect((await models.MediaAsset.findByPk(first.mediaAssetId))!.alt_text).toBe('Filled later');
   });
 });
