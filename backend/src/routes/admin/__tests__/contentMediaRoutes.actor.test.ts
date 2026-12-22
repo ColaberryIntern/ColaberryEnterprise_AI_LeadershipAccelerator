@@ -108,10 +108,17 @@ describe('PATCH /api/admin/marketing/library/:id: a description change on a file
     expect(mockRecordAlt).not.toHaveBeenCalled();
   });
 
-  it('when allowed, records the change on the unapproved posts carrying the file, as the acting admin', async () => {
+  it('when allowed, records the change on the unapproved posts carrying the file, as the acting admin, before writing it', async () => {
     expect((await patch({ alt_text: 'A clearer description' })).status).toBe(200);
     expect(mockUpdateAsset).toHaveBeenCalledTimes(1);
     expect(mockRecordAlt).toHaveBeenCalledWith(ASSET_ID, ACTOR);
+    expect(mockRecordAlt.mock.invocationCallOrder[0]).toBeLessThan(mockUpdateAsset.mock.invocationCallOrder[0]);
+  });
+
+  it('if recording the change fails, the description is not written, so a retry still records it', async () => {
+    mockRecordAlt.mockRejectedValue(new Error('database down'));
+    expect((await patch({ alt_text: 'A clearer description' })).status).toBe(500);
+    expect(mockUpdateAsset).not.toHaveBeenCalled();
   });
 
   it('is not checked when the description is unchanged or not sent (tags only)', async () => {

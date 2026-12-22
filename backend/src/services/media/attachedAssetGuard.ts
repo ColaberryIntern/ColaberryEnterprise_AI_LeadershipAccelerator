@@ -54,7 +54,8 @@ const NOT_YET_APPROVED: readonly ContentItemStatus[] = ['idea', 'draft', 'ready_
  * approve the post after the change and it would publish words they never saw: approval compares only the revision
  * (found by pre-deploy audit pair 8, Release 4). Posts holding an approval never get here: assertAltTextEditable
  * refuses first. Imported history is read-only and never publishes, so it is skipped. Returns the posts recorded.
- * Not handled: an approval landing in the milliseconds between the asset update and this call (as residual (c)).
+ * The library PATCH calls it BEFORE writing the asset, so a failure on either side is safe to retry. Not handled: an
+ * approval of the bumped revision landing in the milliseconds before the asset write (as residual (c)).
  */
 export async function recordAltTextEdit(assetId: string, actor: Actor): Promise<string[]> {
   const links = await ContentItemMedia.findAll({ where: { media_asset_id: assetId } });
