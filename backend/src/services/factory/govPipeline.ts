@@ -397,7 +397,9 @@ export async function listGovPipeline(tenantId: string): Promise<GovPipelineCard
     // Every other active builder is staff working the pursuit themselves (staffBuilders).
     // A passed-on pursuit (no_bid) lists NO staff builders. "Not bidding" (boardGovPass) revokes only the interns, so a
     // staff member's builder row survives it; listing them would keep a cancelled contract in the admin sidebar and
-    // Campus HQ until its close date. Interns need no such rule here: their rows are revoked, so they drop out anyway.
+    // Campus HQ until its close date. Interns are deliberately NOT filtered here (hasActiveIntern feeds the intern
+    // surfaces): "Not bidding" from the board revokes their rows, but a no_bid recorded in the workspace
+    // (govQualificationRoutes) does not, so an intern-built contract passed there still shows. Known; a follow-up.
     let assignedInterns: GovAssignedIntern[] = [];
     let staffBuilders: GovAssignedIntern[] = [];
     if (deliveryProjectId) {
