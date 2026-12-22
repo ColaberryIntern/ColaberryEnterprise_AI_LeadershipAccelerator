@@ -44,17 +44,9 @@ const LOCK_PATH = path.resolve(REPO, 'tmp/ops-engine/inbound.lock');
 const CB_SYSTEM_ID = 37708014;
 const ALI_ID = 17454835;
 const ALI_SGID = 'BAh7BkkiC19yYWlscwY6BkVUewdJIglkYXRhBjsAVEkiKWdpZDovL2JjMy9QZXJzb24vMTc0NTQ4MzU_ZXhwaXJlc19pbgY7AFRJIghwdXIGOwBUSSIPYXR0YWNoYWJsZQY7AFQ=--119f405284666f646ff92128b896da907f10c3ab';
-const CB_SGID_MARKER = '/Person/37708014';   // appears inside any sgid for CB System
-// Plain-text variants Ali uses: "CB System", "CB", "Cb", "cb" with word boundary.
-// Doesn't match CB inside larger words (CBC, FCB, etc).
-const CB_PLAINTEXT_RE = /\b(CB System|CB Sys|CB)\b/i;
-function isCBMention(content) {
-  if (!content) return false;
-  if (content.includes(CB_SGID_MARKER)) return true;
-  // Strip HTML tags for plain-text match
-  const stripped = content.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
-  return CB_PLAINTEXT_RE.test(stripped);
-}
+// What wakes CB System lives in one shared module (PF3.2): a real @mention, or plain text
+// addressed to CB. The letters "CB" partway through a comment no longer count.
+const { isCBMention } = require('./cb-mention');
 
 // --- Automated-agent card guard --------------------------------------------
 // Some threads (notably the launch "Launch Readiness Dashboard - daily

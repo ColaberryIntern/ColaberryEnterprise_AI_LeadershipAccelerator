@@ -104,8 +104,10 @@ const NURTURE_5D = `<div><strong style="color:#d97706">Escalation (5 days overdu
 <div><bc-attachment sgid="x"></bc-attachment> please review.</div>`;
 const NURTURE_7D = `<div><strong style="color:#dc2626">CRITICAL RISK</strong> - this task is 7 days overdue (due 2026-11-16). Owner: Sam. Marking on Launch Readiness Dashboard.</div>`;
 
-test('the old 3-day nurture text trips isCBMention (why the guard is needed)', () => {
-  assert.equal(isCBMention(NURTURE_3D), true);
+// PF3.2 (2026-12-22): "CB" partway through a comment no longer wakes CB, so the old 3-day text
+// is now stopped by the mention filter itself; the card guard stays as a second line.
+test('the old 3-day nurture text no longer trips isCBMention (PF3.2)', () => {
+  assert.equal(isCBMention(NURTURE_3D), false);
 });
 
 test('skips every Launch PMO overdue nurture level', () => {

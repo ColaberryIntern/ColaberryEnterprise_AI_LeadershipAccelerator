@@ -26,15 +26,10 @@ const ACCOUNT = '3945211';
 const BASE = `https://3.basecampapi.com/${ACCOUNT}`;
 const ALI_ID = 17454835;
 const ALI_SGID = 'BAh7BkkiC19yYWlscwY6BkVUewdJIglkYXRhBjsAVEkiKWdpZDovL2JjMy9QZXJzb24vMTc0NTQ4MzU_ZXhwaXJlc19pbgY7AFRJIghwdXIGOwBUSSIPYXR0YWNoYWJsZQY7AFQ=--119f405284666f646ff92128b896da907f10c3ab';
-const CB_SGID_MARKER = '/Person/37708014';
-const CB_PLAINTEXT_RE = /\b(CB System|CB Sys|CB)\b/i;
 const ALLOWED = new Set([17454835, 52330127, 47335940, 48041031, 47335967, 50567410, 37184021, 33623344, 34920126, 17346350, 30193051]);
 
-function isCBMention(content) {
-  if (!content) return false;
-  if (content.includes(CB_SGID_MARKER)) return true;
-  return CB_PLAINTEXT_RE.test(content.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' '));
-}
+// Same wake rule as the live dispatcher (PF3.2).
+const { isCBMention } = require('./cb-mention');
 
 // ---------------------------------------------------------------------------
 // Offline reconstruction: prove the fix against the exact screenshot leak.
