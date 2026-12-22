@@ -123,3 +123,15 @@ describe('drill-down contract', () => {
     expect(hasRequiredFilters(blank, ['period'])).toBe(false);
   });
 });
+
+// RV1.3 (A2): /admin/revenue is Today; revenue transactions open the Cash section, where the old dashboard moved.
+describe('revenue.transactions target', () => {
+  const t: DrilldownTarget = { kind: 'revenue.transactions', metricKey: 'revenue.collected', filters: { period: '30d' } };
+  it('opens /admin/revenue/cash and round-trips', () => {
+    const url = toDrilldownUrl(t);
+    expect(url.split('?')[0]).toBe('/admin/revenue/cash');
+    const [pathname, search] = url.split('?');
+    expect(fromDrilldownUrl(pathname, `?${search}`)?.kind).toBe('revenue.transactions');
+    expect(fromDrilldownUrl('/admin/revenue', `?${search}`)).toBeNull();
+  });
+});

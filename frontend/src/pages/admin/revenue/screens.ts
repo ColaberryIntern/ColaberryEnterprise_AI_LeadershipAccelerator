@@ -48,7 +48,9 @@ const R: SectionKey[] = ['revenue'];
 const ANY: SectionKey[] = ['revenue', 'leads', 'lead_queue'];
 
 export const SCREENS: readonly RevenueScreen[] = [
-  { id: 'today', path: '/admin/revenue', title: 'Today', place: 'work', parent: 'today', sections: ANY, release: 1,
+  // A6 (amended at RV1.3): Today and Ask Cory sit under /admin/revenue, which the route gate maps to 'revenue'
+  // (sectionForPath, unchanged by RV1.4), so they need 'revenue' until a release changes that gate on purpose.
+  { id: 'today', path: '/admin/revenue', title: 'Today', place: 'work', parent: 'today', sections: R, release: 1,
     holds: 'The morning briefing, the monthly cash target, the money flow, KPI tiles and one Needs-attention queue, each item with its source.' },
   { id: 'traffic', path: '/admin/funnel', title: 'Traffic', place: 'work', parent: 'traffic', sections: R, release: 2, absorbs: '/admin/funnel',
     holds: 'The page funnel with a window toggle, linked forward to the leads it produced.' },
@@ -92,7 +94,7 @@ export const SCREENS: readonly RevenueScreen[] = [
   { id: 'revenueRoomCard', path: '/admin/revenue-room/:cardKey', title: 'Revenue Room card', place: 'inner', parent: 'revenueRoom', sections: R, release: 1,
     holds: 'One Revenue Room card, drilled down.' },
 
-  { id: 'agent', path: '/admin/revenue/agent', title: 'Ask Cory', place: 'tool', parent: 'agent', sections: ANY, release: 3,
+  { id: 'agent', path: '/admin/revenue/agent', title: 'Ask Cory', place: 'tool', parent: 'agent', sections: R, release: 3,
     holds: 'Answers over the hub\'s own data, with sources. Answer mode only.' },
   { id: 'approvals', path: '/admin/revenue/approvals', title: 'Approvals', place: 'tool', parent: 'approvals', sections: R, release: 3,
     holds: 'Everything waiting on a decision, each linking to the screen where it is made.' },
@@ -149,6 +151,32 @@ export function screenHref(id: RevenueScreenId, held: readonly string[] = ANY, p
     return param ? s.path.replace(/:[A-Za-z]+/, encodeURIComponent(param)) : screenHref(s.parent, held);
   }
   return s.path;
+}
+
+/** The release now being built; bump it when a release ships. */
+export const CURRENT_RELEASE: 1 | 2 | 3 = 1;
+
+/**
+ * Whether a tab appears in its section's tab bar yet. A tab that is an existing page (it absorbs an old link) is
+ * live from Release 1; a new tab (Forecast, At risk, Payments) appears in its own release, so no tab ever opens a
+ * page that does not yet do what its name says.
+ */
+export function isTabLive(s: RevenueScreen): boolean {
+  return Boolean(s.absorbs) || s.release <= CURRENT_RELEASE;
+}
+
+/** The breadcrumb for a screen: Revenue, its section, then the tab or inner screen when it is not the section. */
+export function breadcrumbFor(s: RevenueScreen, held: readonly string[] = ANY): Array<{ label: string; to?: string }> {
+  const section = screenById(s.parent);
+  const crumbs: Array<{ label: string; to?: string }> = [{ label: 'Revenue', to: screenHref('today', held) }];
+  if (section.id === 'today') return [{ label: 'Revenue' }, { label: 'Today' }];
+  crumbs.push({ label: section.title, to: screenHref(section.id, held) });
+  if (s.id !== section.id) {
+    if (s.tab) crumbs.push({ label: screenById(s.tab).title, to: screenHref(s.tab, held) });
+    crumbs.push({ label: s.title });
+  }
+  delete crumbs[crumbs.length - 1].to;
+  return crumbs;
 }
 
 /** Section-bar entries: work sections left, tools right, in registry order. */

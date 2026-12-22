@@ -11,6 +11,8 @@ import { revenueChildRoutes } from '../revenueRoutes';
  * route table: every path still renders the same page component, both redirects still land on the Revenue Room, and
  * /admin/leads/:id still forwards to the People 360. Each page is replaced by a marker so the test reads which
  * component a path resolves to without loading the real page.
+ * RV1.3 (A2): /admin/revenue is Today now and the old dashboard is at /admin/revenue/cash; an unknown
+ * /admin/revenue/* path renders the workspace's own not-found.
  */
 const marker = (name: string) => ({ __esModule: true, default: () => <div data-page={name}>{name}</div> });
 jest.mock('../../pages/admin/AdminRevenueDashboardPage', () => marker('AdminRevenueDashboardPage'));
@@ -23,12 +25,16 @@ jest.mock('../../pages/admin/AdminEnterpriseClientsPage', () => marker('AdminEnt
 jest.mock('../../pages/admin/AdminOpportunitiesPage', () => marker('AdminOpportunitiesPage'));
 jest.mock('../../pages/admin/AdminFunnelPage', () => marker('AdminFunnelPage'));
 jest.mock('../../pages/admin/LeadQueuePage', () => marker('LeadQueuePage'));
+// RV1.3: the real shell renders around the pages; it reads the viewer's sections from useAuth.
+jest.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ canSection: () => true }) }));
 
 function Where(): React.ReactElement {
   const { pathname } = useLocation();
   return <div data-page={`at:${pathname}`}>{pathname}</div>;
 }
 
+// A fresh key per render remounts the router, so each open() is a real page load (a refresh), not a re-render.
+let renders = 0;
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); });
@@ -37,7 +43,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); });
 async function pageAt(url: string): Promise<string | null> {
   await act(async () => {
     root.render(
-      <MemoryRouter initialEntries={[url]}>
+      <MemoryRouter key={(renders += 1)} initialEntries={[url]}>
         <Suspense fallback={<div data-page="loading" />}>
           <Routes>
             {revenueChildRoutes()}
@@ -53,12 +59,15 @@ async function pageAt(url: string): Promise<string | null> {
     // eslint-disable-next-line no-await-in-loop
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   }
+  if (host.querySelector('[data-testid="rev-not-found"]')) return 'rev-not-found';
+  if (host.querySelector('[data-testid="rev-placeholder-today"]')) return 'TodayPlaceholder';
   return host.querySelector('[data-page]')?.getAttribute('data-page') ?? null;
 }
 
 describe('revenueRoutes: the same route table adminRoutes.tsx declared before RV1.1', () => {
   const table: Array<[string, string]> = [
-    ['/admin/revenue', 'AdminRevenueDashboardPage'],
+    ['/admin/revenue', 'TodayPlaceholder'],
+    ['/admin/revenue/cash', 'AdminRevenueDashboardPage'],
     ['/admin/revenue-room', 'AdminRevenueRoomPage'],
     ['/admin/revenue-room/memberships', 'AdminRevenueRoomDrilldownPage'],
     ['/admin/refunds', 'AdminRefundsPage'],
@@ -82,8 +91,9 @@ describe('revenueRoutes: the same route table adminRoutes.tsx declared before RV
     expect(await pageAt('/admin/leads/17')).toBe('at:/admin/people/lead%3A17');
   });
 
-  it('an unknown Revenue path is still not found', async () => {
-    expect(await pageAt('/admin/revenue/nope')).toBe('not-found');
+  it('an unknown /admin/revenue/* path is the workspace not-found; other unknown paths fall through', async () => {
+    expect(await pageAt('/admin/revenue/nope')).toBe('rev-not-found');
+    expect(await pageAt('/admin/revenue-roomx')).toBe('not-found');
   });
 
   it('adminRoutes.tsx no longer declares any Revenue route itself, and mounts revenueChildRoutes()', () => {

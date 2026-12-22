@@ -93,13 +93,13 @@ describe('visibleScreens and screenHref by section held', () => {
     expect(ids(visibleScreens(['revenue', 'leads', 'lead_queue']))).toEqual(ids([...SCREENS]));
   });
 
-  it('a leads-only identity sees Today, Leads (All leads, lead detail), Pipeline (Board) and Ask Cory only', () => {
-    expect(ids(visibleScreens(['leads']))).toEqual(['today', 'leads', 'leadsAll', 'leadDetail', 'pipeline', 'pipelineBoard', 'agent']);
+  it('a leads-only identity sees Leads (All leads, lead detail) and Pipeline (Board) only', () => {
+    expect(ids(visibleScreens(['leads']))).toEqual(['leads', 'leadsAll', 'leadDetail', 'pipeline', 'pipelineBoard']);
     expect(screenHref('leads', ['leads'])).toBe('/admin/leads');
   });
 
   it('a lead_queue-only identity sees only the Review queue tab under Leads', () => {
-    expect(ids(visibleScreens(['lead_queue']))).toEqual(['today', 'leads', 'leadsQueue', 'agent']);
+    expect(ids(visibleScreens(['lead_queue']))).toEqual(['leads', 'leadsQueue']);
     expect(screenHref('leads', ['lead_queue'])).toBe('/admin/lead-queue');
   });
 

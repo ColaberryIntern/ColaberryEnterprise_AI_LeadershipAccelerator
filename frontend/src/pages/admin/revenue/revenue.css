@@ -1,0 +1,37 @@
+/*
+ * Revenue Command Center shell (RV1.3), model admissionsOps.css. Tokens only (src/colaberry/tokens); no hex values.
+ * The section bar wraps instead of scrolling sideways, so nothing overflows at 390px.
+ */
+.revenue-hub { min-width: 0; contain: inline-size; }
+
+.rev-section-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.375rem;
+  border: 1px solid var(--neutral-200);
+  border-radius: var(--radius-lg);
+  background: var(--neutral-0);
+}
+.rev-section-group { flex-wrap: wrap; gap: 0.125rem; }
+.rev-section-tools { margin-left: auto; justify-content: flex-end; }
+.rev-section-link {
+  color: var(--neutral-800);
+  font-weight: 500;
+  border-radius: var(--radius-md);
+  padding: 0.5rem 0.75rem;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.rev-section-link:hover,
+.rev-section-link:focus-visible { background: var(--neutral-100); color: var(--neutral-950); }
+.rev-section-link.active { background: var(--neutral-950); color: var(--neutral-0); }
+
+.rev-tab-bar .nav-link { color: var(--neutral-700); min-height: 44px; display: flex; align-items: center; }
+.rev-tab-bar .nav-link.active { color: var(--neutral-950); font-weight: 600; }
+
+.rev-muted { color: var(--neutral-600); font-size: 0.875rem; }
+.rev-moved-list { margin: 0; padding-left: 1.25rem; columns: 2 18rem; }
+.rev-moved-list li { margin-bottom: 0.25rem; break-inside: avoid; }
