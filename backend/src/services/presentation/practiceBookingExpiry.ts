@@ -5,7 +5,7 @@
  * (RoomBooking.isDeadBooking), never when its end time had passed. A learner whose
  * rehearsal date went by kept the old room on PREP-3; about a month later Zoom deletes the
  * meeting, Record shows "Invalid meeting ID", and the panel never offered a new booking
- * (Chuks, reported 17 Dec 2026). Rebooking also reused the open attempt, whose booking
+ * (a learner report, 17 Dec 2026). Rebooking also reused the open attempt, whose booking
  * idempotency key hands back the same old booking.
  *
  * The rule here: a practice booking has EXPIRED once its end (or its start, when no end
