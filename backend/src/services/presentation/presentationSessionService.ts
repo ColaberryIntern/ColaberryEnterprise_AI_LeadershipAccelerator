@@ -2,6 +2,7 @@ import { getOwnedProjectTree } from '../projects/projectReadService';
 import PresentationAssignment from '../../models/PresentationAssignment';
 import PresentationAttempt from '../../models/PresentationAttempt';
 import RoomBooking, { isDeadBooking } from '../../models/RoomBooking';
+import { isExpiredUnusedBooking } from './practiceBookingExpiry';
 import type { PresentationAttemptMode } from '../../models/PresentationAttempt';
 import { presentationTypeLabel } from './takePresentationType';
 
@@ -312,6 +313,11 @@ export async function resolveSessionForAssignment(
   // `booking_id` is written only after createBooking has returned the row, and the
   // "Still being created" chip tracks the Zoom link, not the booking.
   if (isDeadBooking(booking)) return { ok: true, session: null };
+
+  // RND-42: a room whose time ended over a day ago, with nothing recorded in it, is no
+  // room either. Reporting it kept the panel on a meeting Zoom later deletes ("Invalid
+  // meeting ID") and hid the form. A room that was recorded in stays, as history.
+  if (await isExpiredUnusedBooking(booking, String(booked.id))) return { ok: true, session: null };
 
   // A booking that names a DIFFERENT project is an inconsistency, not something to
   // render. Showing it would leak another project's room title and timing into this

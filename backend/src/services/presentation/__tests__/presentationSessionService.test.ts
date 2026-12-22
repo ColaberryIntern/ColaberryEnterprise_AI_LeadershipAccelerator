@@ -68,6 +68,13 @@ const booking = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+// RND-42: these fixtures are dated 2026-11-04 and describe a room that is still current.
+// A room more than a day past now counts as expired, so "now" is pinned to the fixture day.
+const FIXTURE_NOW = Date.parse('2026-11-04T18:00:00Z');
+let nowSpy: jest.SpyInstance;
+beforeEach(() => { nowSpy = jest.spyOn(Date, 'now').mockReturnValue(FIXTURE_NOW); });
+afterEach(() => { nowSpy.mockRestore(); });
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockTree.mockResolvedValue({ id: 'p1', name: 'Load Intake Agent', lists: [] });
@@ -397,5 +404,37 @@ describe('a booking id that no longer names a room', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.session?.bookingId).toBe('b1');
+  });
+});
+
+describe('RND-42: a room whose time has passed', () => {
+  const TWO_DAYS_AFTER = Date.parse('2026-11-06T20:00:00Z'); // the 19:30 end + more than a day
+
+  it('an expired room nobody recorded in is no room: the panel offers to book again', async () => {
+    nowSpy.mockReturnValue(TWO_DAYS_AFTER);
+    attempts.findAll.mockResolvedValue([attempt({ id: 'a1', booking_id: 'b1', attempt_state: 'scheduled' })]);
+    bookings.findByPk.mockResolvedValue(booking({ state: 'scheduled' }));
+    (PresentationRecording as unknown as { findAll: jest.Mock }).findAll.mockResolvedValueOnce([]);
+
+    expect(await resolveSessionForAssignment('e1', 'p1', 'PREP-4')).toEqual({ ok: true, session: null });
+  });
+
+  it('an expired room that HAS a recording stays, so the take is never hidden', async () => {
+    nowSpy.mockReturnValue(TWO_DAYS_AFTER);
+    attempts.findAll.mockResolvedValue([attempt({ id: 'a1', booking_id: 'b1', attempt_state: 'scheduled' })]);
+    bookings.findByPk.mockResolvedValue(booking({ state: 'scheduled' }));
+    (PresentationRecording as unknown as { findAll: jest.Mock }).findAll.mockResolvedValueOnce([{ id: 'rec1' }]);
+
+    const r = await resolveSessionForAssignment('e1', 'p1', 'PREP-4');
+    expect(r.ok && r.session?.bookingId).toBe('b1');
+  });
+
+  it('within a day of the end (a slow take may still be arriving) the room is kept', async () => {
+    nowSpy.mockReturnValue(Date.parse('2026-11-05T19:00:00Z')); // 23.5 hours after the end
+    attempts.findAll.mockResolvedValue([attempt({ id: 'a1', booking_id: 'b1', attempt_state: 'scheduled' })]);
+    bookings.findByPk.mockResolvedValue(booking({ state: 'scheduled' }));
+
+    const r = await resolveSessionForAssignment('e1', 'p1', 'PREP-4');
+    expect(r.ok && r.session?.bookingId).toBe('b1');
   });
 });

@@ -146,3 +146,22 @@ describe('what it refuses, and how quietly', () => {
     await expect(launchAttempt(input())).rejects.toThrow('connection terminated');
   });
 });
+
+describe('RND-42: a room whose time has passed', () => {
+  it('refuses to hand out the link of a room that ended over a day ago', async () => {
+    bookings.findByPk.mockResolvedValue(bookingRow({ start_at: new Date('2026-11-04T19:00:00Z'), end_at: new Date('2026-11-04T19:30:00Z') }));
+    const spy = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-06T20:00:00Z'));
+    try {
+      expect(await launchAttempt(input())).toEqual({ ok: false, reason: 'expired' });
+      expect(join).not.toHaveBeenCalled();
+    } finally { spy.mockRestore(); }
+  });
+
+  it('a room within its day still issues the link (the control)', async () => {
+    bookings.findByPk.mockResolvedValue(bookingRow({ start_at: new Date('2026-11-04T19:00:00Z'), end_at: new Date('2026-11-04T19:30:00Z') }));
+    const spy = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-04T19:10:00Z'));
+    try {
+      expect((await launchAttempt(input())).ok).toBe(true);
+    } finally { spy.mockRestore(); }
+  });
+});
