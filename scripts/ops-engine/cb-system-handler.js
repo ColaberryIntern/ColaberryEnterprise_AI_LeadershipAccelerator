@@ -35,7 +35,6 @@ const nodemailer = require(path.resolve(REPO, 'node_modules/nodemailer'));
 const { looksLikeToolCallLeak } = require('./cb-reply-sanitizer');
 const { composeReplyBody } = require('./cb-reply-body');
 const cbPeople = require('./cb-people');
-const { closePermission } = require('./cb-mention');
 
 // Durable self-improvement lessons. Each confirmed failure pattern gets one
 // line appended here (by cb-quality-audit.js) and is injected into the system
@@ -465,7 +464,7 @@ function appendLog(entry) {
 }
 
 // Build the toolImpls closure that has access to bc functions + state.
-function buildToolImpls({ bcGet, bcPost, bucketId, recId, mention, requesterRef, invocationId, requesterId, requesterName, aliId, triggerHtml }) {
+function buildToolImpls({ bcGet, bcGetAll, bcPost, bucketId, recId, mention, requesterRef, invocationId, requesterId, requesterName, aliId, triggerHtml }) {
   const sideEffects = { repliedHtml: null, emailMessageId: null, followupTodoId: null, qualityFlags: [] };
   // Resolve a bare @Name (first name is enough) to a project member's sgid.
   // Scoped to THIS project so first names are unambiguous; null on miss/ambiguity.
@@ -499,19 +498,10 @@ function buildToolImpls({ bcGet, bcPost, bucketId, recId, mention, requesterRef,
   async function complete_todo({ todo_id, closure_note }) {
     const targetId = todo_id || recId;
     try {
-      // CB closes a to-do someone else created only when the comment that woke it asked for the
-      // close, and only on that comment's own thread (PF3.2, 2026-12-22). A failed lookup refuses.
-      const todo = await bcGet(`/buckets/${bucketId}/todos/${targetId}.json`);
-      const sameThread = String(targetId) === String(recId);
-      const perm = closePermission({ todoCreatorId: todo && todo.creator && todo.creator.id, triggerHtml: sameThread ? triggerHtml : '' });
-      if (!perm.ok) {
-        console.warn(JSON.stringify({ level: 'warn', service: 'cb-system', event: 'complete_todo_refused', outcome: 'failure', error_class: 'CloseNotRequested', context: { invocationId, todoId: targetId, reason: perm.reason } }));
-        return { ok: false, error: 'Refused: this to-do was not created by CB System and the comment did not ask for it to be closed. Do not close it; reply instead.' };
-      }
-      // Only through the two-PDF close gate (Ali, 2026-12-04). A refusal comes back to the model with what to fix.
-      const { closeTodoWithGate } = require('./cb-close-todo');
+      // Only a requested close (or CB's own to-do), and only through the two-PDF gate: cb-close-todo.js.
+      const { closeTodoAsCb } = require('./cb-close-todo');
       const noteHtml = closure_note ? `<div>${mention(requesterRef)} closing this todo. <em>${stripEmDashes(closure_note)}</em></div>` : '';
-      const r = await closeTodoWithGate({ bcGet, bcPost, bucketId, todoId: targetId, noteHtml });
+      const r = await closeTodoAsCb({ bcGet, bcPost, bucketId, todoId: targetId, recId, triggerHtml, noteHtml, invocationId });
       if (r.ok) sideEffects.completedTodoId = targetId;
       return r;
     } catch (e) {
@@ -713,7 +703,7 @@ function buildToolImpls({ bcGet, bcPost, bucketId, recId, mention, requesterRef,
     try {
       const { buildPdf, uploadAndAttach } = require('./cb-artifact-tools');
       const localPath = await buildPdf({ title, sections, filename });
-      const result = await uploadAndAttach({ bcGet, bcPost, bucketId, recId, localFilePath: localPath, filename, caption });
+      const result = await uploadAndAttach({ bcGet, bcGetAll, bcPost, bucketId, recId, localFilePath: localPath, filename, caption });
       sideEffects.artifactCreated = { kind: 'pdf', filename: result.filename, commentId: result.commentId };
       return { ok: true, kind: 'pdf', ...result };
     } catch (e) { return { ok: false, error: e.message }; }
@@ -722,7 +712,7 @@ function buildToolImpls({ bcGet, bcPost, bucketId, recId, mention, requesterRef,
     try {
       const { buildXlsx, uploadAndAttach } = require('./cb-artifact-tools');
       const localPath = await buildXlsx({ sheets, filename });
-      const result = await uploadAndAttach({ bcGet, bcPost, bucketId, recId, localFilePath: localPath, filename, caption });
+      const result = await uploadAndAttach({ bcGet, bcGetAll, bcPost, bucketId, recId, localFilePath: localPath, filename, caption });
       sideEffects.artifactCreated = { kind: 'xlsx', filename: result.filename, commentId: result.commentId };
       return { ok: true, kind: 'xlsx', ...result };
     } catch (e) { return { ok: false, error: e.message }; }
@@ -731,7 +721,7 @@ function buildToolImpls({ bcGet, bcPost, bucketId, recId, mention, requesterRef,
     try {
       const { buildImage, uploadAndAttach } = require('./cb-artifact-tools');
       const localPath = await buildImage({ prompt, size, filename });
-      const result = await uploadAndAttach({ bcGet, bcPost, bucketId, recId, localFilePath: localPath, filename, caption });
+      const result = await uploadAndAttach({ bcGet, bcGetAll, bcPost, bucketId, recId, localFilePath: localPath, filename, caption });
       sideEffects.artifactCreated = { kind: 'image', filename: result.filename, commentId: result.commentId };
       return { ok: true, kind: 'image', ...result };
     } catch (e) { return { ok: false, error: e.message }; }
@@ -981,7 +971,7 @@ Decide and act. Always end with basecamp_reply, then finish.`;
     { role: 'user', content: userMessage },
   ];
 
-  const { impls, sideEffects } = buildToolImpls({ bcGet, bcPost, bucketId, recId, mention, requesterRef, invocationId, requesterId, requesterName, aliId, triggerHtml: comment.content || '' });
+  const { impls, sideEffects } = buildToolImpls({ bcGet, bcGetAll, bcPost, bucketId, recId, mention, requesterRef, invocationId, requesterId, requesterName, aliId, triggerHtml: comment.content || '' });
   const toolsCalled = [];
   let finished = false;
   let lastError = null;

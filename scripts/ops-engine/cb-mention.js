@@ -66,25 +66,50 @@ function isCBMention(html) {
   return isRealCbMention(html) || isAddressedToCb(html);
 }
 
-// Close requests that name what to close: "close this", "complete the task", "mark it done",
-// "check this off", "I am closing this ticket", "this can be closed", "ok to close". A bare "complete" is not enough ("the build is complete"),
-// and a statement about the future ("CB will close it", "I'll complete this") is not a request,
-// so the verb must not follow will/'ll/would/to.
+// Close requests, read one sentence at a time. A sentence counts when it names what to close
+// ("close this", "close the ticket", "mark it done", "check this off", "complete the task",
+// "I am closing this ticket", "this can be closed", "ok to close") AND it is not:
+//   - a question ("should I close this?", "why did you close this?"),
+//   - negated ("do not close this", "don't close it yet", "never mark it done"),
+//   - about the future or someone else ("CB will close it", "I'll complete this").
+// "Complete this" alone is not a close: "please complete this and also provide a void check"
+// (a real comment, 2026-12-02) asks for a form to be filled in. Only "complete the task / to-do /
+// ticket" counts. Any doubt reads as "no": the cost of a missed close is one more comment.
 const OBJECT = '(?:it|this|that|this one|the (?:task|todo|to-do|ticket|item))';
+const TASK = '(?:the|this|that) (?:task|todo|to-do|ticket|item)';
 const CLOSE_RE = new RegExp(
-  `(?<!\\bwill |'ll |\\bwould |\\bto )\\b(?:close|complete) ${OBJECT}\\b` +
+  `\\bclose (?:${OBJECT}|out ${OBJECT}|${OBJECT} out)\\b` +
+  `|\\bcomplete ${TASK}\\b` +
   `|\\bmark ${OBJECT} (?:as )?(?:done|complete|completed|closed)\\b` +
   `|\\bcheck ${OBJECT} off\\b` +
   // The requester saying they are closing it, or that it may be closed (Taiwo, 2026-12-10).
   `|\\b(?:am|are|'m|'re) closing ${OBJECT}\\b` +
-  `|\\b(?:can|should|may) be (?:closed|marked (?:as )?(?:done|complete))\\b` +
+  `|\\b(?:can|may) be (?:closed|marked (?:as )?(?:done|complete))\\b` +
   `|\\b(?:ok|okay|safe|fine|good) to close\\b`,
   'i'
 );
+const NEGATION_RE = /\b(?:not|no|never|don'?t|doesn'?t|isn'?t|won'?t|shouldn'?t|can'?t|cannot|without|hold off|wait)\b|n't\b/i;
+const FUTURE_RE = /\b(?:will|would|going to|gonna)\b|'ll\b/i;
+const QUESTION_LEAD_RE = /^(?:why|did|should|shall|can|could|is|are|was|were|do|does|have|has|who|when|what|how)\b/i;
+
+function sentences(text) {
+  return text.split(/(?<=[.!?;])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
+}
+
+function sentenceAsksToClose(sentence) {
+  const m = CLOSE_RE.exec(sentence);
+  if (!m) return false;
+  if (/\?\s*$/.test(sentence)) return false;
+  const before = sentence.slice(0, m.index);
+  if (NEGATION_RE.test(before) || FUTURE_RE.test(before)) return false;
+  // "CB, should I close this" with the question mark left off.
+  if (QUESTION_LEAD_RE.test(before.replace(/^(?:@?CB(?: System| Sys)?|hi|hey|hello|ok|okay|thanks)[\s,:!-]*/i, ''))) return false;
+  return true;
+}
 
 /** Does the comment explicitly ask for the to-do to be closed? */
 function asksToClose(html) {
-  return CLOSE_RE.test(toPlainText(html));
+  return sentences(toPlainText(html)).some(sentenceAsksToClose);
 }
 
 /**

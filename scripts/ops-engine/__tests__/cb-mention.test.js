@@ -97,6 +97,23 @@ test('explicit close requests are recognized', () => {
   }
 });
 
+test('negations and questions are never close requests (attempt 1 found these permitted)', () => {
+  for (const t of ['CB, do not close this', "CB please don't close this yet", 'CB, never close this ticket', 'CB can you check whether we should close this?', 'CB should I close this?', 'CB should I close this', 'CB, why did you close this?', 'CB do NOT mark it done', 'CB is this ok to close?', 'this should not be closed', 'Wait, close this after the review']) {
+    assert.equal(asksToClose(t), false, t);
+  }
+});
+
+test('"complete this" meaning fill it in is not a close (real comment, 2026-12-02)', () => {
+  const VOID_CHECK = '<div>Hi, please find attached the Direct Deposit form. Please complete this and also provide a void check.</div>';
+  assert.equal(asksToClose(VOID_CHECK), false);
+  assert.equal(closePermission({ todoCreatorId: 17454835, triggerHtml: VOID_CHECK }).ok, false);
+  assert.equal(asksToClose('Please complete the task now'), true);
+});
+
+test('a close request in a later sentence still counts after an unrelated negation', () => {
+  assert.equal(asksToClose('CB, the client did not reply. Close this.'), true);
+});
+
 test('statements that merely contain close words are not requests', () => {
   for (const t of [FILED, ESCALATE, 'the build is complete', 'CB will close it', "I'll complete this tomorrow", 'closing remarks below', 'Course complete', 'how to close the gap']) {
     assert.equal(asksToClose(t), false, t);
@@ -114,10 +131,17 @@ test('closePermission: someone else\'s to-do needs an explicit ask', () => {
 });
 
 // --- complete_todo end to end (gate stubbed) ---------------------------------
+// The 2-PDF gate (scripts/lib/bcCloseGate) is stubbed so these tests exercise the real
+// cb-close-todo.js guard and the real handler wiring, and nothing reaches Basecamp.
+const gateCalls = [];
+const gatePath = require.resolve(path.resolve(__dirname, '../../lib/bcCloseGate'));
+require.cache[gatePath] = { id: gatePath, filename: gatePath, loaded: true, exports: {
+  checkClose: async () => ({ ok: true }),
+  closeWithGate: async (_api, _bucket, todoId) => { gateCalls.push(todoId); return { ok: true }; },
+} };
+
 function loadImpls({ creatorId, triggerHtml, recId = 555, todoLookupFails = false }) {
-  const gatePath = require.resolve(path.resolve(__dirname, '../cb-close-todo'));
-  const gateCalls = [];
-  require.cache[gatePath] = { id: gatePath, filename: gatePath, loaded: true, exports: { closeTodoWithGate: async (a) => { gateCalls.push(a.todoId); return { ok: true, todo_id: a.todoId }; } } };
+  gateCalls.length = 0;
   const { buildToolImpls } = require('../cb-system-handler');
   const bcGet = async (p) => {
     if (todoLookupFails) throw new Error('GET -> 500');

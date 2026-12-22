@@ -139,7 +139,7 @@ async function buildImage({ prompt, size = '1024x1024', filename }) {
 // =============================================================================
 // Upload + attach to Basecamp comment
 // =============================================================================
-async function uploadAndAttach({ bcGet, bcPost, bucketId, recId, localFilePath, filename, caption }) {
+async function uploadAndAttach({ bcGet, bcGetAll, bcPost, bucketId, recId, localFilePath, filename, caption }) {
   // Step 1: POST /attachments.json with the file body to get an attachable_sgid
   const buf = fs.readFileSync(localFilePath);
   const ACCOUNT = '3945211';
@@ -157,9 +157,9 @@ async function uploadAndAttach({ bcGet, bcPost, bucketId, recId, localFilePath, 
   if (!finalAuth) {
     // Fall back: use the same hardcoded token the dispatcher carries
     const FALLBACK = '';
-    return uploadAndAttachWithAuth({ bcGet, bcPost, bucketId, recId, buf, filename, caption, auth: `Bearer ${FALLBACK}` });
+    return uploadAndAttachWithAuth({ bcGet, bcGetAll, bcPost, bucketId, recId, buf, filename, caption, auth: `Bearer ${FALLBACK}` });
   }
-  return uploadAndAttachWithAuth({ bcGet, bcPost, bucketId, recId, buf, filename, caption, auth: tokenHeader });
+  return uploadAndAttachWithAuth({ bcGet, bcGetAll, bcPost, bucketId, recId, buf, filename, caption, auth: tokenHeader });
 }
 
 // PF3.2. Three defects this function used to have, each one now pinned by a test in
@@ -203,13 +203,26 @@ async function registerBlob({ auth, buf, filename }) {
     headers: { Authorization: auth, 'Content-Type': mimeFor(filename), 'User-Agent': 'CB System Artifact Tools' },
     body: buf,
   });
-  if (!r.ok) throw new Error(`UPLOAD ${url} -> ${r.status} ${await r.text()}`);
-  return (await r.json()).attachable_sgid;
+  return (await okJson(r, 'UPLOAD attachment')).attachable_sgid;
 }
 
-/** A comment on this thread that already carries this file, or null. */
-async function findExistingAttachment({ bcGet, bucketId, recId, filename }) {
-  const comments = await bcGet(`/buckets/${bucketId}/recordings/${recId}/comments.json`);
+/** Parse a Basecamp response, or throw a classified error (a 429 body is not a project). */
+async function okJson(r, what) {
+  if (r.ok) return r.json();
+  const err = new Error(`${what} -> ${r.status}`);
+  err.name = r.status === 429 ? 'RateLimitError' : r.status === 401 || r.status === 403 ? 'AuthError' : 'UpstreamUnavailable';
+  throw err;
+}
+
+/**
+ * A comment on this thread that already carries this file, or null. Reads EVERY page: Basecamp
+ * returns 15 comments a page, oldest first, so page one alone misses a recent copy on any longer
+ * thread. Without bcGetAll it falls back to page one and says so.
+ */
+async function findExistingAttachment({ bcGet, bcGetAll, bucketId, recId, filename }) {
+  const p = `/buckets/${bucketId}/recordings/${recId}/comments.json`;
+  if (!bcGetAll) console.warn(JSON.stringify({ level: 'warn', service: 'cb-artifact-tools', event: 'dedupe_first_page_only', context: { recId } }));
+  const comments = bcGetAll ? await bcGetAll(p) : await bcGet(p);
   const needle = `filename="${filename}"`;
   const hit = (Array.isArray(comments) ? comments : []).find((c) => String(c.content || '').includes(needle) && !attachmentRendering(c.content).broken);
   return hit || null;
@@ -218,28 +231,28 @@ async function findExistingAttachment({ bcGet, bucketId, recId, filename }) {
 async function fileInVault({ auth, bucketId, sgid, baseName, caption }) {
   const H = { Authorization: auth, Accept: 'application/json', 'User-Agent': 'CB System' };
   const A = 'https://3.basecampapi.com/3945211';
-  const proj = await (await timedFetch(`${A}/projects/${bucketId}.json`, { headers: H })).json();
+  const proj = await okJson(await timedFetch(`${A}/projects/${bucketId}.json`, { headers: H }), 'GET project');
   const vault = (proj.dock || []).find((d) => d.name === 'vault');
   if (!vault) return null;
-  const subs = await (await timedFetch(`${A}/buckets/${bucketId}/vaults/${vault.id}/vaults.json`, { headers: H })).json();
+  const subs = await okJson(await timedFetch(`${A}/buckets/${bucketId}/vaults/${vault.id}/vaults.json`, { headers: H }), 'GET vaults');
   let folder = Array.isArray(subs) ? subs.find((v) => v.title === 'CB Artifacts') : null;
   if (!folder) {
-    folder = await (await timedFetch(`${A}/buckets/${bucketId}/vaults/${vault.id}/vaults.json`, {
+    folder = await okJson(await timedFetch(`${A}/buckets/${bucketId}/vaults/${vault.id}/vaults.json`, {
       method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'CB Artifacts' }),
-    })).json();
+    }), 'POST vault folder');
   }
-  const upload = await (await timedFetch(`${A}/buckets/${bucketId}/vaults/${folder.id}/uploads.json`, {
+  const upload = await okJson(await timedFetch(`${A}/buckets/${bucketId}/vaults/${folder.id}/uploads.json`, {
     method: 'POST', headers: { ...H, 'Content-Type': 'application/json' },
     body: JSON.stringify({ attachable_sgid: sgid, base_name: baseName, description: caption || '' }),
-  })).json();
+  }), 'POST vault upload');
   return upload.app_url || null;
 }
 
-async function uploadAndAttachWithAuth({ bcGet, bcPost, bucketId, recId, buf, filename: rawName, caption, auth }) {
+async function uploadAndAttachWithAuth({ bcGet, bcGetAll, bcPost, bucketId, recId, buf, filename: rawName, caption, auth }) {
   const ext = extOf(rawName) || 'pdf';
   const filename = normalizeFilename(rawName, ext);
 
-  const existing = await findExistingAttachment({ bcGet, bucketId, recId, filename });
+  const existing = await findExistingAttachment({ bcGet, bcGetAll, bucketId, recId, filename });
   if (existing) return { sgid: null, filename, commentId: existing.id, commentUrl: existing.app_url, vaultUrl: null, reused: true };
 
   // Two uploads, two sgids: one for Docs & Files, one for the comment. Basecamp de-duplicates the blob.
@@ -248,7 +261,7 @@ async function uploadAndAttachWithAuth({ bcGet, bcPost, bucketId, recId, buf, fi
     const vaultSgid = await registerBlob({ auth, buf, filename });
     vaultUploadUrl = await fileInVault({ auth, bucketId, sgid: vaultSgid, baseName: baseNameFor(filename, ext), caption });
   } catch (e) {
-    console.warn(JSON.stringify({ level: 'warn', service: 'cb-artifact-tools', event: 'vault_upload_failed', error_class: e.name === 'TimeoutError' ? 'TimeoutError' : 'UpstreamUnavailable', message: e.message }));
+    console.warn(JSON.stringify({ level: 'warn', service: 'cb-artifact-tools', event: 'vault_upload_failed', error_class: ['TimeoutError', 'RateLimitError', 'AuthError'].includes(e.name) ? e.name : 'UpstreamUnavailable', message: e.message }));
   }
   const sgid = await registerBlob({ auth, buf, filename });
 

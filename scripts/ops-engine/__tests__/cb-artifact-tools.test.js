@@ -11,12 +11,13 @@ const realFetch = global.fetch;
 let calls;
 let sgidSeq;
 
-function fakeFetch({ vaultFails = false } = {}) {
+function fakeFetch({ vaultFails = false, vaultStatus = 200 } = {}) {
   return async (url, opts = {}) => {
     calls.push({ url: String(url), method: opts.method || 'GET', body: opts.body });
     const json = (o) => ({ ok: true, status: 200, json: async () => o, text: async () => JSON.stringify(o) });
     if (String(url).includes('/attachments.json')) return json({ attachable_sgid: `sgid-${++sgidSeq}` });
     if (vaultFails) throw Object.assign(new Error('vault down'), { name: 'TimeoutError' });
+    if (vaultStatus !== 200) return { ok: false, status: vaultStatus, json: async () => ({ error: 'slow down' }), text: async () => 'slow down' };
     if (/\/projects\/\d+\.json$/.test(url)) return json({ dock: [{ name: 'vault', id: 500 }] });
     if (/\/vaults\/500\/vaults\.json$/.test(url)) return json([{ title: 'CB Artifacts', id: 600 }]);
     if (/\/vaults\/600\/uploads\.json$/.test(url)) return json({ app_url: 'https://app.basecamp.com/x/uploads/1' });
@@ -33,6 +34,8 @@ function fakeBc({ existing = [], readBack = '<figure><img previewable="true"></f
       if (/\/comments\/77\.json$/.test(p)) return { id: 77, content: readBack };
       throw new Error(`unexpected GET ${p}`);
     },
+    // The dispatcher passes its paginated getter; the default fake has a single page.
+    bcGetAll: async (p) => { if (/\/recordings\/9\/comments\.json$/.test(p)) return existing; throw new Error(`unexpected GET-ALL ${p}`); },
     bcPost: async (p, body) => { posts.push({ p, body }); return { id: 77, app_url: 'https://app.basecamp.com/x/comments/77' }; },
   };
 }
@@ -118,4 +121,46 @@ test('the shared read-back check: preview, glyph, and an attachment that never p
   assert.deepStrictEqual(attachmentRendering('<div>\u2612</div>'), { rendered: false, broken: true });
   assert.deepStrictEqual(attachmentRendering('<figure><a href="x.xlsx">x.xlsx</a></figure>'), { rendered: false, broken: false });
   assert.deepStrictEqual(attachmentRendering(undefined), { rendered: false, broken: false });
+});
+
+// --- PF3.2 attempt 2: gaps the grader and the BREAK pass found ----------------------------
+const ATTACHED = (name) => ({ id: 41, app_url: 'https://app.basecamp.com/x/comments/41', content: `<bc-attachment filename="${name}" previewable="true"><figure></figure></bc-attachment>` });
+
+test('an uppercase .PDF arriving on the upload path is filed as .pdf (not .PDF.pdf)', async () => {
+  const r = await run(fakeBc(), 'Report.PDF');
+  assert.strictEqual(r.filename, 'Report.pdf');
+  assert.strictEqual(vaultBaseName(), 'Report');
+  assert.ok(calls.some((c) => c.url.includes('/attachments.json?name=Report.pdf')));
+});
+
+test('idempotency on a long thread: a copy on page two of the comments is found, so nothing is posted', async () => {
+  const pageOne = Array.from({ length: 15 }, (_, i) => ({ id: i + 1, content: '<div>older comment</div>' }));
+  const all = [...pageOne, ...Array.from({ length: 5 }, (_, i) => ({ id: 20 + i, content: '<div>newer</div>' })), ATTACHED('report.pdf')];
+  const bc = fakeBc({ existing: pageOne });
+  bc.bcGetAll = async (path) => { assert.match(path, /\/recordings\/9\/comments\.json$/); return all; };
+  const r = await run(bc, 'report.pdf');
+  assert.strictEqual(r.reused, true);
+  assert.strictEqual(r.commentId, 41);
+  assert.strictEqual(bc.posts.length, 0);
+  assert.strictEqual(calls.length, 0);
+});
+
+test('BREAK: a 429 from Docs & Files is logged as RateLimitError and the comment still posts', async () => {
+  global.fetch = fakeFetch({ vaultStatus: 429 });
+  const warns = [];
+  const origWarn = console.warn;
+  console.warn = (m) => warns.push(String(m));
+  try {
+    const bc = fakeBc();
+    const r = await run(bc, 'report.pdf');
+    assert.strictEqual(r.vaultUrl, null);
+    assert.strictEqual(bc.posts.length, 1);
+  } finally { console.warn = origWarn; }
+  const logged = warns.map((w) => { try { return JSON.parse(w); } catch (_e) { return null; } }).filter(Boolean);
+  assert.ok(logged.some((l) => l.event === 'vault_upload_failed' && l.error_class === 'RateLimitError'), warns.join('\n'));
+});
+
+test('BREAK: a 429 on the comment upload itself throws a RateLimitError (never a silent success)', async () => {
+  global.fetch = async (url) => (String(url).includes('/attachments.json') ? { ok: false, status: 429, json: async () => ({}), text: async () => '' } : fakeFetch()(url));
+  await assert.rejects(run(fakeBc(), 'report.pdf'), (e) => e.name === 'RateLimitError');
 });
