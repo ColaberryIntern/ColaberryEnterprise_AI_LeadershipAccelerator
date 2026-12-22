@@ -208,18 +208,16 @@ describe('alt text posts with the file', () => {
     return item;
   }
 
-  it('a live job on the SECOND post carrying the file refuses, not only the first', async () => {
-    const first = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'published', revision: 2 });
-    const asset = await assetOn(first.id, 'b', ALT);
-    const second = await alsoOn(asset.id, 'published');
-    await models.PublishingJob.create({ content_item_id: second.id, provider: 'y', state: 'pending', attempts: 0, content_revision: 5 });
-    await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
-  });
-
-  it('an APPROVED post that is the second one carrying the file refuses the change, not only the first', async () => {
-    const first = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 3 });
-    const asset = await assetOn(first.id, 'b', ALT);
-    await alsoOn(asset.id, 'approved');
+  // One file on three posts, with the single post that must refuse placed first, in the middle and last: a guard that
+  // looks at only one carrying post (the first, the last, any one) fails at least one position (pair 11 fix grade
+  // mutants O2, N1, N2). The other posts are ones that never refuse on their own.
+  it.each([0, 1, 2].flatMap((at) => [[at, 'approved status'], [at, 'live job']]))('a file on three posts refuses when post #%i has an %s', async (at, why) => {
+    const asset = await models.MediaAsset.create({ tenant_id: 't-1', brand_id: 'b', kind: 'image', mime_type: 'image/png', storage_key: 'k3', alt_text: ALT });
+    for (let i = 0; i < 3; i += 1) {
+      const holds = i === at;
+      const post = await alsoOn(asset.id, holds && why === 'approved status' ? 'approved' : why === 'live job' ? 'published' : 'draft');
+      if (holds && why === 'live job') await models.PublishingJob.create({ content_item_id: post.id, provider: 'y', state: 'pending', attempts: 0, content_revision: 5 });
+    }
     await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
   });
 
