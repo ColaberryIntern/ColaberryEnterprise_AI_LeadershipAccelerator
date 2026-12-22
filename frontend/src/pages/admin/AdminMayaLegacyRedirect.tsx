@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { getMayaGoLive, mayaErrorMessage } from '../../services/mayaConsoleApi';
 
 /**
@@ -25,23 +25,27 @@ import { getMayaGoLive, mayaErrorMessage } from '../../services/mayaConsoleApi';
  *
  * If the lookup fails, this falls back to the agent list rather than to a blank page: the reader
  * asked for an agent's workspace, and the list is the nearest honest answer.
+ *
+ * The `#fragment` rides along (2026-12-21), so `/admin/outbound-approvals#maya-auto-approve` lands
+ * on the auto-approval dials rather than the top of the queue.
  */
 export default function AdminMayaLegacyRedirect({ tab }: { tab?: 'outbound' }): React.ReactElement {
   const [to, setTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { hash } = useLocation();
 
   useEffect(() => {
     let cancelled = false;
     getMayaGoLive()
       .then((r) => {
         if (cancelled) return;
-        setTo(r.agent ? `/admin/agents/${r.agent.id}${tab ? `?tab=${tab}` : ''}` : '/admin/agents');
+        setTo(r.agent ? `/admin/agents/${r.agent.id}${tab ? `?tab=${tab}` : ''}${hash}` : '/admin/agents');
       })
       .catch((e) => {
         if (!cancelled) setError(mayaErrorMessage(e, 'Could not find her workspace.'));
       });
     return () => { cancelled = true; };
-  }, [tab]);
+  }, [tab, hash]);
 
   if (to) return <Navigate to={to} replace />;
 

@@ -125,3 +125,28 @@ it('a read failure is shown, not hidden', async () => {
   await mount();
   expect(container.textContent).toContain('boom');
 });
+
+describe('the #maya-auto-approve anchor', () => {
+  const scroll = jest.fn();
+  beforeEach(() => {
+    scroll.mockClear();
+    Element.prototype.scrollIntoView = scroll;
+  });
+  afterEach(() => { window.history.replaceState(null, '', '/'); });
+
+  it('carries the anchor id and scrolls to it once the dials have loaded', async () => {
+    window.history.replaceState(null, '', '/admin/agents/1?tab=outbound#maya-auto-approve');
+    mocked.getAutoApprove.mockResolvedValue(status());
+    await mount();
+    expect(container.querySelector('#maya-auto-approve')).not.toBeNull();
+    expect(scroll).toHaveBeenCalled();
+    expect(scroll.mock.instances[0]).toBe(container.querySelector('#maya-auto-approve'));
+  });
+
+  it('does not scroll when the link has no anchor', async () => {
+    window.history.replaceState(null, '', '/admin/agents/1?tab=outbound');
+    mocked.getAutoApprove.mockResolvedValue(status());
+    await mount();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+});
