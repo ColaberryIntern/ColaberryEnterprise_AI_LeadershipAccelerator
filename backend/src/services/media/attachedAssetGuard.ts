@@ -1,6 +1,8 @@
 import { ContentItem, ContentItemMedia, PublishingJob } from '../../models';
-import { STATUSES_HOLDING_AN_APPROVAL } from '../content/contentWorkflow';
-import { WorkflowError } from '../content/contentWorkflowService';
+import type { ContentItemStatus } from '../../models/ContentItem';
+import { snapshotItem } from '../content/composerEdits';
+import { isReadOnlyImport, STATUSES_HOLDING_AN_APPROVAL } from '../content/contentWorkflow';
+import { recordEdit, WorkflowError, type Actor } from '../content/contentWorkflowService';
 import type { PublishingJobState } from '../publishing/publishingQueueQuery';
 
 /**
@@ -41,4 +43,29 @@ export async function assertAltTextEditable(assetId: string): Promise<void> {
       'AssetOnApprovedPost',
     );
   }
+}
+
+/** Statuses with no approval yet, where a reviewer may be reading the file's description right now. */
+const NOT_YET_APPROVED: readonly ContentItemStatus[] = ['idea', 'draft', 'ready_for_review', 'changes_requested', 'validation_failed'];
+
+/**
+ * Record an alt-text change as an edit on every not-yet-approved post that carries the asset, so its revision moves.
+ * Without this, an approver who read the old description (the digest email and the queue card both show it) could
+ * approve the post after the change and it would publish words they never saw: approval compares only the revision
+ * (found by pre-deploy audit pair 8, Release 4). Posts holding an approval never get here: assertAltTextEditable
+ * refuses first. Imported history is read-only and never publishes, so it is skipped. Returns the posts recorded.
+ * Not handled: an approval landing in the milliseconds between the asset update and this call (as residual (c)).
+ */
+export async function recordAltTextEdit(assetId: string, actor: Actor): Promise<string[]> {
+  const links = await ContentItemMedia.findAll({ where: { media_asset_id: assetId } });
+  if (links.length === 0) return [];
+  const posts = await ContentItem.findAll({ where: { id: links.map((l) => l.content_item_id), status: [...NOT_YET_APPROVED] } });
+  const recorded: string[] = [];
+  for (const post of posts) {
+    if (isReadOnlyImport(post.metadata)) continue;
+    const snapshot = await snapshotItem(post.id);
+    await recordEdit(post.id, snapshot, snapshot, actor);
+    recorded.push(post.id);
+  }
+  return recorded;
 }

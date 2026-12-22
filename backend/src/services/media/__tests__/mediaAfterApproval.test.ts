@@ -31,7 +31,7 @@ import { schedule, sendForApproval } from '../../content/composerActionService';
 import { decideApproval } from '../../content/contentApprovalService';
 import { withChangeRecorded } from '../../content/composerEdits';
 import { attachExistingAsset, attachMedia, detachMedia } from '../mediaAssetService';
-import { assertAltTextEditable } from '../attachedAssetGuard';
+import { assertAltTextEditable, recordAltTextEdit } from '../attachedAssetGuard';
 
 const models = mockedModels as unknown as FakeModelSet;
 
@@ -195,6 +195,54 @@ describe('alt text posts with the file', () => {
     await expect(assertAltTextEditable(onDraft.id)).resolves.toBeUndefined();
     const loose = await models.MediaAsset.create({ tenant_id: 't-1', brand_id: 'b', kind: 'image', mime_type: 'image/png', storage_key: 'k2', alt_text: ALT });
     await expect(assertAltTextEditable(loose.id)).resolves.toBeUndefined();
+  });
+
+  // Pair 8 (cycle 2) probe: the approver reads the description (digest email, queue card), it changes, and they approve.
+  async function postInReview(): Promise<{ id: string; brandId: string }> {
+    const brand = await models.Brand.create({ id: '22222222-2222-4222-8222-222222222222', tenant_id: 't-1', slug: 'colaberry', name: 'Colaberry', status: 'active', timezone: 'America/Chicago' });
+    const item = await models.ContentItem.create({
+      tenant_id: 't-1', brand_id: brand.id, title: 'AI class', canonical_body: 'Join our AI class this Thursday at 6pm CT.',
+      content_type: 'text', status: 'draft', revision: 1,
+    });
+    await generateItemVariants(item.id, ['x']);
+    expect((await validateItem(item.id)).ok).toBe(true);
+    return { id: item.id, brandId: brand.id };
+  }
+
+  it('a description changed while a post awaits approval moves its revision, so the old approval is refused', async () => {
+    const { id, brandId } = await postInReview();
+    const asset = await assetOn(id, brandId, ALT);
+    await sendForApproval(id, AUTHOR);
+    const seen = (await models.ContentItem.findByPk(id))!;
+    expect(seen.status).toBe('ready_for_review');
+    const seenRevision = seen.revision; // the fakes hand back the live row, so keep the number
+    await expect(assertAltTextEditable(asset.id)).resolves.toBeUndefined();
+    await (await models.MediaAsset.findByPk(asset.id))!.update({ alt_text: 'Words the reviewer never saw' });
+    expect(await recordAltTextEdit(asset.id, AUTHOR)).toEqual([id]);
+    expect((await models.ContentItem.findByPk(id))!.revision).toBe(seenRevision + 1);
+    await expect(decideApproval(id, 'approved', REVIEWER, 'Looks good.')).rejects.toMatchObject({ status: 409, errorClass: 'StaleRequest' });
+    expect((await models.ContentItem.findByPk(id))!.status).not.toBe('approved');
+  });
+
+  it.each(['idea', 'draft', 'changes_requested', 'validation_failed'])('a description change moves the revision of a %s post carrying the file', async (status) => {
+    const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status, revision: 4 });
+    const asset = await assetOn(item.id, 'b', ALT);
+    expect(await recordAltTextEdit(asset.id, AUTHOR)).toEqual([item.id]);
+    const after = (await models.ContentItem.findByPk(item.id))!;
+    expect(after.revision).toBe(5);
+    expect(after.status).toBe(status);
+  });
+
+  it('a description change leaves published posts, imported history and loose files alone', async () => {
+    const published = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'published', revision: 2 });
+    const imported = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 2, metadata: { readOnly: true, provenance: 'linkedin_import' } });
+    const asset = await assetOn(published.id, 'b', ALT);
+    await models.ContentItemMedia.create({ content_item_id: imported.id, media_asset_id: asset.id, position: 0 });
+    expect(await recordAltTextEdit(asset.id, AUTHOR)).toEqual([]);
+    expect((await models.ContentItem.findByPk(published.id))!.revision).toBe(2);
+    expect((await models.ContentItem.findByPk(imported.id))!.revision).toBe(2);
+    const loose = await models.MediaAsset.create({ tenant_id: 't-1', brand_id: 'b', kind: 'image', mime_type: 'image/png', storage_key: 'k3', alt_text: ALT });
+    expect(await recordAltTextEdit(loose.id, AUTHOR)).toEqual([]);
   });
 
   it('re-uploading a file does not fill in a missing description while an approved post carries it', async () => {

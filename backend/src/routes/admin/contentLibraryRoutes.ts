@@ -6,7 +6,7 @@ import { adminTenantScope, scopeAllows } from '../../modules/tenancy/adminScopeB
 import { WorkflowError } from '../../services/content/contentWorkflowService';
 import { MediaStoreError, MAX_VIDEO_BYTES } from '../../services/media/mediaStore';
 import { attachExistingAsset, IMAGE_ALT_TEXT_MAX } from '../../services/media/mediaAssetService';
-import { assertAltTextEditable } from '../../services/media/attachedAssetGuard';
+import { assertAltTextEditable, recordAltTextEdit } from '../../services/media/attachedAssetGuard';
 import {
   archiveLibraryAsset,
   createLinkAsset,
@@ -262,7 +262,8 @@ router.patch('/api/admin/marketing/library/:id', requireAdmin, async (req: Reque
     const asset = await loadScopedAsset(req, id.data);
     if (!asset) return void res.status(404).json({ error: 'That asset is not in the library.', error_class: 'NotFound' });
     // Alt text posts with the file, so it may not change under a post that holds an approval (attachedAssetGuard).
-    if (body.data.alt_text !== undefined && body.data.alt_text !== (asset.alt_text ?? '')) await assertAltTextEditable(asset.id);
+    const altChanges = body.data.alt_text !== undefined && body.data.alt_text !== (asset.alt_text ?? '');
+    if (altChanges) await assertAltTextEditable(asset.id);
     const updated = await updateLibraryAsset(asset, {
       altText: body.data.alt_text,
       tags: body.data.tags,
@@ -271,6 +272,8 @@ router.patch('/api/admin/marketing/library/:id', requireAdmin, async (req: Reque
         ? undefined
         : (body.data.rights_expires_at === null ? null : new Date(body.data.rights_expires_at)),
     });
+    // A reviewer may have read the old description: move the revision of every unapproved post carrying the file.
+    if (altChanges) await recordAltTextEdit(asset.id, { adminId: req.admin?.sub ?? null, email: req.admin?.email ?? null });
     res.json({ asset: await toLibraryViewResolved(updated) });
   } catch (err) { fail(res, err, 'library_update_failed'); }
 });

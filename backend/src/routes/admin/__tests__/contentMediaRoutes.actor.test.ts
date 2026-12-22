@@ -21,7 +21,12 @@ jest.mock('../../../models', () => ({
   MediaAsset: { findByPk: (...a: unknown[]) => mockAssetFindByPk(...a) },
 }));
 const mockGuard = jest.fn();
-jest.mock('../../../services/media/attachedAssetGuard', () => ({ assertAltTextEditable: (...a: unknown[]) => mockGuard(...a), approvedPostsCarrying: jest.fn(async () => []) }));
+const mockRecordAlt = jest.fn();
+jest.mock('../../../services/media/attachedAssetGuard', () => ({
+  assertAltTextEditable: (...a: unknown[]) => mockGuard(...a),
+  recordAltTextEdit: (...a: unknown[]) => mockRecordAlt(...a),
+  approvedPostsCarrying: jest.fn(async () => []),
+}));
 const mockUpdateAsset = jest.fn();
 jest.mock('../../../services/media/mediaLibraryService', () => {
   const actual = jest.requireActual('../../../services/media/mediaLibraryService');
@@ -65,6 +70,7 @@ beforeEach(() => {
   mockDetach.mockReset().mockResolvedValue(undefined);
   mockAssetFindByPk.mockReset().mockResolvedValue({ id: ASSET_ID, tenant_id: 'tenant-1', alt_text: 'The old description' });
   mockGuard.mockReset().mockResolvedValue(undefined);
+  mockRecordAlt.mockReset().mockResolvedValue([]);
   mockUpdateAsset.mockReset().mockImplementation(async (a: unknown) => a);
   mockAttachExisting.mockReset().mockResolvedValue({ mediaAssetId: ASSET_ID, position: 0, alreadyAttached: false });
 });
@@ -99,12 +105,20 @@ describe('PATCH /api/admin/marketing/library/:id: a description change on a file
     expect(res.status).toBe(409);
     expect(mockGuard).toHaveBeenCalledWith(ASSET_ID);
     expect(mockUpdateAsset).not.toHaveBeenCalled();
+    expect(mockRecordAlt).not.toHaveBeenCalled();
+  });
+
+  it('when allowed, records the change on the unapproved posts carrying the file, as the acting admin', async () => {
+    expect((await patch({ alt_text: 'A clearer description' })).status).toBe(200);
+    expect(mockUpdateAsset).toHaveBeenCalledTimes(1);
+    expect(mockRecordAlt).toHaveBeenCalledWith(ASSET_ID, ACTOR);
   });
 
   it('is not checked when the description is unchanged or not sent (tags only)', async () => {
     expect((await patch({ tags: ['class'] })).status).toBe(200);
     expect((await patch({ alt_text: 'The old description' })).status).toBe(200);
     expect(mockGuard).not.toHaveBeenCalled();
+    expect(mockRecordAlt).not.toHaveBeenCalled();
     expect(mockUpdateAsset).toHaveBeenCalledTimes(2);
   });
 });
