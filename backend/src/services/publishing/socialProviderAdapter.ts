@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import type { ProviderCapabilities, ProviderKey } from './providerCapabilities';
+import type { YoutubeVideoMeta } from './youtubeMeta';
 
 /**
  * SocialProviderAdapter — spec section 9, verbatim in shape.
@@ -87,6 +88,12 @@ export interface PublishPayload {
   /** The UTC instant the job was due. */
   scheduledFor: string;
   contentRevision: number;
+  /**
+   * YouTube only: title, tags and privacy, resolved by youtubeMeta from the item title and
+   * `variant.metadata.youtube`. Optional so every other provider's payload is unchanged; the
+   * YouTube adapter refuses a payload without it.
+   */
+  youtube?: YoutubeVideoMeta | null;
 }
 
 export type ValidationResult =

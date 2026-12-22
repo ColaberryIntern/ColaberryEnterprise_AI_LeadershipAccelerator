@@ -1,4 +1,5 @@
-import { ALL_LINKS, NAV_GROUPS } from '../../components/Layout/adminNav';
+import { ALL_LINKS, NAV_GROUPS, type NavLink } from '../../components/Layout/adminNav';
+import { linkPaths } from '../../components/Layout/adminNavResolve';
 
 /**
  * Where the Management Portal bridge (/portal/mgmt-enter) may send someone after it opens their admin session
@@ -14,8 +15,10 @@ import { ALL_LINKS, NAV_GROUPS } from '../../components/Layout/adminNav';
 const C6_DESTINATIONS = ['/admin/growth-journey?tab=handoffs', '/admin/people', '/admin/accelerator'];
 
 /** The allowlist for a given sidebar (an injectable nav keeps "add a link and it is allowed" testable). */
-export function mgmtNextAllowlist(links: ReadonlyArray<{ path: string }> = ALL_LINKS): readonly string[] {
-  return Array.from(new Set([...C6_DESTINATIONS, ...links.map((l) => l.path).filter((p) => p.startsWith('/admin/'))]));
+// RV1.4: a link's fallback paths count too (the Revenue entry opens /admin/leads or /admin/lead-queue for some viewers).
+export function mgmtNextAllowlist(links: ReadonlyArray<Pick<NavLink, 'path' | 'fallbacks'>> = ALL_LINKS): readonly string[] {
+  const paths = links.flatMap((l) => linkPaths(l as NavLink));
+  return Array.from(new Set([...C6_DESTINATIONS, ...paths.filter((p) => p.startsWith('/admin/'))]));
 }
 export const MGMT_NEXT_ALLOWLIST: readonly string[] = mgmtNextAllowlist();
 

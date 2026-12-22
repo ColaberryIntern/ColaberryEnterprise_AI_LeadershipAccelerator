@@ -1,7 +1,7 @@
 import { Op } from 'sequelize';
 import { Brand, ContentItem, ContentVariant, ExternalPublication } from '../../models';
 import { listAccounts } from './channelAccountService';
-import { IMPLEMENTED_CONNECTORS, LIVE_CONNECTORS, PROVIDER_KEYS, type ProviderKey } from '../publishing/providerCapabilities';
+import { judgedByConnection, LIVE_CONNECTORS, PROVIDER_KEYS, type ProviderKey } from '../publishing/providerCapabilities';
 import {
   accountHealth, accessTokenExpiry, canPublish, connectionExpiry, daysUntil, handoffProviders, isLate,
   type AccountHealth,
@@ -156,7 +156,7 @@ async function accountRows(scope: OverviewScope, now: Date): Promise<AccountRow[
   return accounts.map((a) => {
     // A network with an adapter is judged by the token the adapter uses; one without, by whether
     // the connection is still alive. See overviewHealth.connectionExpiry.
-    const byConnection = !IMPLEMENTED_CONNECTORS.has(a.provider as ProviderKey);
+    const byConnection = judgedByConnection(a.provider);
     const expiry = byConnection ? connectionExpiry(a) : accessTokenExpiry(a);
     return {
       id: a.id,

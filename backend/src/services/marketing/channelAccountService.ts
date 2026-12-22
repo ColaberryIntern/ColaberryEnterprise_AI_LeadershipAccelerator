@@ -6,7 +6,7 @@ import { WorkflowError } from '../content/contentWorkflowService';
 import { isVaultAvailable, seal, open, activeKeyId, CredentialVaultError } from '../security/credentialVault';
 import { redactedJson } from '../security/secretRedaction';
 import { accountHealth, accessTokenExpiry, connectionExpiry, type AccountHealth } from './overviewHealth';
-import { IMPLEMENTED_CONNECTORS, type ProviderKey } from '../publishing/providerCapabilities';
+import { judgedByConnection, type ProviderKey } from '../publishing/providerCapabilities';
 
 /**
  * channelAccountService — connect, read, refresh and revoke social accounts.
@@ -114,7 +114,7 @@ function toView(account: ChannelAccount, credentials: ConnectorCredential[]): Ac
   const now = Date.now();
   const lifecycle = credentials.map((c) => ({ credential_type: c.credential_type, token_expires_at: c.token_expires_at }));
   const judged = { status: account.status, revoked_at: account.revoked_at, last_health_ok: account.last_health_ok, credentials: lifecycle };
-  const byConnection = !IMPLEMENTED_CONNECTORS.has(account.provider as ProviderKey);
+  const byConnection = judgedByConnection(account.provider);
   return {
     id: account.id,
     tenant_id: account.tenant_id,

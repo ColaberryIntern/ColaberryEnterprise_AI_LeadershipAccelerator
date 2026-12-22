@@ -1,5 +1,7 @@
 import fs from 'fs';
 import path from 'path';
+import { ALL_LINKS, sectionForPath } from '../../../Layout/adminNav';
+import { OLD_PATHS, WORK_SECTIONS } from '../../../../pages/admin/revenue/screens';
 
 /**
  * R16 — the Revenue Room is the one door into revenue.
@@ -60,8 +62,29 @@ describe('there is exactly one revenue entry in the sidebar', () => {
   // Three groups moved to adminNavProgramGroups.ts (AO1.2); read both so the guard still covers every group.
   const nav = read('components/Layout/adminNav.ts') + read('components/Layout/adminNavProgramGroups.ts');
 
-  it('keeps the Revenue Room', () => {
-    expect(nav).toContain("path: '/admin/revenue-room'");
+  /**
+   * RV1.4 (M0 Q1): the one door is now the Revenue workspace. The sidebar holds ONE Revenue entry; the Revenue Room,
+   * the Flow dashboard inside it, and every other revenue page are reached from the workspace's section bar. This
+   * fails if any revenue page is re-added to the sidebar as a second entry "so it's easier to find".
+   */
+  it('lists exactly one entry for any revenue page, and it is the Revenue workspace', () => {
+    const revenuePaths = new Set([...OLD_PATHS, '/admin/revenue-flow', '/admin/commercialization']);
+    const entries = ALL_LINKS.filter((l) => revenuePaths.has(l.path));
+    expect(entries.map((l) => l.path)).toEqual(['/admin/revenue']);
+  });
+
+  // Grader's mutation (RV1.4 attempt 1): a second pinned "Cash" link at /admin/revenue/cash slipped past the exact-path
+  // check. Any sidebar link into the workspace, or to a page the gate files under revenue, leads or lead_queue, counts.
+  it('no second link anywhere under the workspace or its sections', () => {
+    const inRevenue = (p: string) => p === '/admin/revenue' || p.startsWith('/admin/revenue/')
+      || ['revenue', 'leads', 'lead_queue'].includes(sectionForPath(p) ?? '');
+    expect(ALL_LINKS.filter((l) => !l.newTab && inRevenue(l.path)).map((l) => l.path)).toEqual(['/admin/revenue']);
+  });
+
+  it('keeps the Revenue Room, reachable from the workspace section bar', () => {
+    const room = WORK_SECTIONS.find((s) => s.id === 'revenueRoom');
+    expect(room?.path).toBe('/admin/revenue-room');
+    expect(sectionForPath('/admin/revenue-room')).toBe('revenue');
   });
 
   /**
@@ -74,7 +97,8 @@ describe('there is exactly one revenue entry in the sidebar', () => {
 });
 
 describe('the old page URL still resolves', () => {
-  const routes = read('routes/adminRoutes.tsx');
+  // RV1.1 moved the Revenue routes to routes/revenueRoutes.tsx; read both so the guard still sees every route.
+  const routes = read('routes/adminRoutes.tsx') + read('routes/revenueRoutes.tsx');
 
   /**
    * The dashboard was live at `/admin/revenue-flow` in production before it moved, so

@@ -31,7 +31,8 @@ export interface DrilldownTarget {
 /** Where each target kind renders. */
 const TARGET_ROUTES: Record<DrilldownTargetKind, string> = {
   'people.roster': '/admin/people',
-  'revenue.transactions': '/admin/revenue',
+  // RV1.3 (A2): the old Revenue dashboard moved to Cash; /admin/revenue is Today now.
+  'revenue.transactions': '/admin/revenue/cash',
   'learning.learners': '/admin/learning',
   'growth.sessions': '/admin/growth',
   'operations.items': '/admin/operations',

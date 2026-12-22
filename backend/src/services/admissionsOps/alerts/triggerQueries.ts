@@ -54,18 +54,21 @@ export function readPaymentFailures(): Promise<PaymentFailureRow[]> {
      LIMIT ${ROW_CAP}`, {});
 }
 
-export interface ActivityRow { id: string; full_name: string; since: Date | string; last_card: Date | string | null; last_nav: Date | string | null }
-/** Paid, active students with portal access who enrolled before the cutoff, with their latest card and page activity. */
-export function readActivity(cutoff: Date): Promise<ActivityRow[]> {
-  return select<ActivityRow>(`
+export interface ActivityRow { id: string; full_name: string; since: Date | string; last_card: Date | string | null }
+/** Paid, active students with portal access who enrolled before the cutoff, with the time of their latest COMPLETED
+ *  lesson card. Only a completed card counts as activity (Taiwo, 2026-12-22, on the Task 1 request ticket): opening a
+ *  card or visiting a page does not, so a student who browses without finishing anything still surfaces. */
+export const ACTIVITY_SQL = `
     SELECT e.id, e.full_name, COALESCE(e.enrolled_at, e.created_at) AS since,
-           (SELECT MAX(p.updated_at) FROM timeline_card_progress p WHERE p.enrollment_id = e.id AND p.status IN ('in_progress', 'completed')) AS last_card,
-           (SELECT MAX(n.created_at) FROM student_navigation_events n WHERE n.enrollment_id = e.id) AS last_nav
+           (SELECT MAX(COALESCE(p.completed_at, p.updated_at)) FROM timeline_card_progress p
+             WHERE p.enrollment_id = e.id AND p.status = 'completed') AS last_card
       FROM enrollments e
      WHERE e.payment_status = 'paid' AND e.status = 'active' AND e.portal_enabled IS TRUE
        AND COALESCE(e.enrolled_at, e.created_at) <= :cutoff
      ORDER BY e.id
-     LIMIT ${ROW_CAP * 4}`, { cutoff });
+     LIMIT ${ROW_CAP * 4}`;
+export function readActivity(cutoff: Date): Promise<ActivityRow[]> {
+  return select<ActivityRow>(ACTIVITY_SQL, { cutoff });
 }
 
 export interface RenewalRow { id: string; full_name: string; plan: string; current_period_end: Date | string; autopay: boolean }

@@ -100,6 +100,8 @@ export const ROUTE_FILE_PATHS: ReadonlyArray<string> = [
   'frontend/src/App.tsx',
   'frontend/src/routes/publicRoutes.tsx',
   'frontend/src/routes/adminRoutes.tsx',
+  // RV1.1: the Revenue routes moved out of adminRoutes.tsx into their own module.
+  'frontend/src/routes/revenueRoutes.tsx',
   'frontend/src/routes/portalRoutes.tsx',
   'frontend/src/routes/referralRoutes.tsx',
 ];

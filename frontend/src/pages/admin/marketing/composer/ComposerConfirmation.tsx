@@ -2,7 +2,7 @@ import React from 'react';
 import { StatusBadge } from '../../../../components/admin/shell';
 import type { ComposerAction, ConfirmationSummary } from '../../../../services/contentComposerApi';
 import { formatCentral } from '../centralTime';
-import { confirmLadder, type ConfirmStep } from './confirmSteps';
+import { canScheduleWith, confirmLadder, type ConfirmStep } from './confirmSteps';
 
 /**
  * The final confirmation (spec 8.1 step 10). Pure: renders exactly what the server built.
@@ -37,6 +37,13 @@ export interface ComposerConfirmationProps {
    * act on it from where the operator was standing.
    */
   onGoToStep?: (step: 'setup' | 'channels' | 'preview') => void;
+  /**
+   * A future time typed in the box but not saved with "Set time", as a Central label. Schedule
+   * sends it with the action, so Schedule is enabled by it (2026-12-22, see confirmSteps).
+   */
+  pendingTimeLabel?: string | null;
+  /** Asks before posting immediately while a future time is chosen. Injected for tests. */
+  confirmPublishNow?: (message: string) => boolean;
 }
 
 /**
@@ -99,10 +106,21 @@ function approvalTone(label: ConfirmationSummary['approval']['label']): 'success
   return 'neutral';
 }
 
-export default function ComposerConfirmation({ summary, busy, onAction, onGoToStep }: ComposerConfirmationProps) {
+export default function ComposerConfirmation({
+  summary, busy, onAction, onGoToStep, pendingTimeLabel = null, confirmPublishNow = (m) => window.confirm(m),
+}: ComposerConfirmationProps) {
   const { brand, campaign, accounts, schedule, copy, assets, links, linkGaps, approval, validation, readiness } = summary;
   const poll = summary.item.poll;
-  const ladder = confirmLadder(summary);
+  const pending = Boolean(pendingTimeLabel);
+  const ladder = confirmLadder(summary, pending);
+  const scheduleEnabled = canScheduleWith(readiness, pending);
+  // The time this post is meant for, if it is still ahead: the typed one wins over the saved one.
+  const futureLabel = pendingTimeLabel
+    ?? (schedule && Date.parse(schedule.utc) > Date.now() ? formatCentral(schedule.utc) : null);
+  const publishNow = () => {
+    if (futureLabel && !confirmPublishNow(`This posts RIGHT NOW, not at ${futureLabel}. To post at that time, press Schedule instead.\n\nPost now?`)) return;
+    onAction('publish_now');
+  };
 
   return (
     <div className="composer-confirmation">
@@ -125,7 +143,7 @@ export default function ComposerConfirmation({ summary, busy, onAction, onGoToSt
         {ladder.blockers.length > 0 && (
           // Not muted, and not last. These are the sentences that explain the dead buttons.
           <ul className="small text-warning-emphasis mb-0 mt-2" data-testid="confirm-blockers">
-            {ladder.blockers.map((r) => <li key={r}>{r}</li>)}
+            {ladder.blockers.filter((r) => !(pending && r.startsWith('Set a time'))).map((r) => <li key={r}>{r}</li>)}
           </ul>
         )}
       </div>
@@ -242,11 +260,11 @@ export default function ComposerConfirmation({ summary, busy, onAction, onGoToSt
       <div className="d-flex flex-wrap gap-2 align-items-center mt-3" data-testid="confirm-actions">
         <button type="button" className="btn btn-outline-secondary btn-sm" disabled={busy || !readiness.canSaveDraft} onClick={() => onAction('save_draft')}>Save draft</button>
         <button type="button" className="btn btn-outline-primary btn-sm" disabled={busy || !readiness.canSendForApproval} onClick={() => onAction('send_for_approval')}>Send for approval</button>
-        <button type="button" className="btn btn-primary btn-sm" disabled={busy || !readiness.canSchedule} onClick={() => onAction('schedule')}>Schedule</button>
+        <button type="button" className="btn btn-primary btn-sm" disabled={busy || !scheduleEnabled} onClick={() => onAction('schedule')}>Schedule</button>
         {/* The label is the server's, from the registry's per-account decision: "Publish now"
             only when every account publishes directly, "Create handoff packages" when none
             does. Spec 8.2: never a fake Publish button. */}
-        <button type="button" className="btn btn-danger btn-sm" disabled={busy || !readiness.canPublishNow} onClick={() => onAction('publish_now')}>{readiness.publishLabel}</button>
+        <button type="button" className="btn btn-danger btn-sm" disabled={busy || !readiness.canPublishNow} onClick={publishNow}>{readiness.publishLabel}</button>
       </div>
 
     </div>

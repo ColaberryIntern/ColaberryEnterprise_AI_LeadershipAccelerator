@@ -4,6 +4,8 @@ import { LinkedInAdapter } from './linkedInAdapter';
 import { MetaAdapter } from './metaAdapter';
 import { makeMetaHttp } from './metaHttp';
 import { makeLinkedInHttp } from './linkedInHttp';
+import { YoutubeAdapter } from './youtubeAdapter';
+import { makeYoutubeHttp } from './youtubeHttp';
 import { decidePublishMode, getProviderCapabilities, PROVIDER_KEYS, type ProviderKey } from './providerCapabilities';
 import { ProviderPublishError, type SocialProviderAdapter } from './socialProviderAdapter';
 
@@ -70,6 +72,12 @@ export interface LiveAdapterDeps {
    * so an adapter for it needs a URL where LinkedIn needs a Buffer.
    */
   signedUrlFor: (ref: string) => Promise<string>;
+  /**
+   * A token that is valid NOW, refreshed when the stored one has expired. Google access tokens
+   * live one hour, so YouTube cannot use `getToken`, which returns the row as stored. Optional so
+   * existing callers that inject deps keep compiling; absent, YouTube falls back to `getToken`.
+   */
+  getFreshToken?: (accountId: string) => Promise<string>;
 }
 
 /**
@@ -123,6 +131,19 @@ function defaultLiveDeps(): LiveAdapterDeps {
       const { signedUrl } = await import('../media/mediaStore');
       return signedUrl(ref, base).url;
     },
+    getFreshToken: youtubeTokenGetter(),
+  };
+}
+
+/** One refreshing getter per process, built on first use so a dry-run factory never loads the models. */
+function youtubeTokenGetter(): (accountId: string) => Promise<string> {
+  let getter: ((accountId: string) => Promise<string>) | null = null;
+  return async (accountId) => {
+    if (!getter) {
+      const { makeYoutubeTokenGetter, defaultYoutubeTokenDeps } = await import('../marketing/youtubeToken');
+      getter = makeYoutubeTokenGetter(defaultYoutubeTokenDeps());
+    }
+    return getter(accountId);
   };
 }
 
@@ -148,6 +169,9 @@ const LIVE_ADAPTERS: Partial<Record<ProviderKey, (deps: LiveAdapterDeps, clock: 
   meta_instagram: (deps, clock) => new MetaAdapter({
     provider: 'meta_instagram', getToken: deps.getToken, getTargetId: deps.getTargetId,
     signedUrlFor: deps.signedUrlFor, http: makeMetaHttp(), clock,
+  }),
+  youtube: (deps, clock) => new YoutubeAdapter({
+    getToken: deps.getFreshToken ?? deps.getToken, readMedia: deps.readMedia, http: makeYoutubeHttp(), clock,
   }),
 };
 

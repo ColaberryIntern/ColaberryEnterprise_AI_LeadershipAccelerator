@@ -240,6 +240,28 @@ Limits: Instagram allows 100 API-published posts per account per 24 hours.
 uploaded through the API is **locked to private**. Connecting works at once; public uploads
 need the audit, which is applied for from the Google Cloud console.
 
+### Publishing to YouTube (added 2026-12-22)
+
+The platform uploads videos itself once switched on (`services/publishing/youtubeAdapter.ts`).
+It renews the one-hour Google token on its own from the stored refresh token
+(`services/marketing/youtubeToken.ts`), so a connected channel stays usable.
+
+1. Set the two variables above, restart the backend, and connect the channel from the Brands page.
+2. Add `youtube` to `LIVE_CONNECTORS` (comma-separated, beside the networks already on) and
+   restart. Until then YouTube posts are handed off, not uploaded.
+3. Publish one test video. It will be **private**: the request asks for private until the audit
+   passes, and the receipt records `privacy_forced_private` when the post asked for more.
+4. After the audit passes, set `YOUTUBE_API_AUDITED=true` and restart. The privacy on each post
+   (`content_variants.metadata.youtube.privacy`: private / unlisted / public) is then honored.
+
+Per post, YouTube reads `metadata.youtube` on the variant: `title` (else the post title, at most
+100 characters), `tags`, `privacy`, `categoryId` (default 27, Education) and `madeForKids`.
+The post body becomes the description. Exactly one MP4, MOV or WebM video per post.
+Quota: an upload costs about 1,600 of the default 10,000 daily units, so roughly 6 a day.
+
+If the refresh token is revoked, the channel is marked *needs reconnect* and the post
+dead-letters with "Reconnect the YouTube channel". Quota exhaustion retries later instead.
+
 ## TikTok
 
 1. https://developers.tiktok.com → **Manage apps → Connect an app**.

@@ -6,3 +6,4 @@ export { default as SectionCard } from './SectionCard';
 export { default as EmptyState } from './EmptyState';
 export { default as TrustBadge } from './TrustBadge';
 export * from './trust';
+export { PageHeaderNestingContext, usePageHeaderNesting, type PageHeaderNesting } from './pageHeaderNesting';

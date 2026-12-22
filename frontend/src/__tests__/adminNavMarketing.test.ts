@@ -234,7 +234,8 @@ describe('icon convention', () => {
   it('every unlisted path section names a section that some link also uses', () => {
     // UNLISTED_PATH_SECTIONS is the contract for routes with no sidebar entry. A section key
     // invented here and used nowhere else is a typo that resolves to a permission nobody holds.
-    const known = new Set(ALL_LINKS.map((l) => l.section).filter(Boolean));
+    // RV1.4: a link's fallback sections count (leads and lead_queue reach the sidebar through the Revenue entry).
+    const known = new Set(ALL_LINKS.flatMap((l) => [l.section, ...(l.fallbacks ?? []).map((f) => f.section)]).filter(Boolean));
     for (const [, section] of UNLISTED_PATH_SECTIONS) {
       expect(known.has(section)).toBe(true);
     }

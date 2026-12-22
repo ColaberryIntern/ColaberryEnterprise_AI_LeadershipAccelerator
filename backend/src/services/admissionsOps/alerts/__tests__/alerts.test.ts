@@ -72,20 +72,26 @@ describe('AO5.1 trigger rules (pure)', () => {
     expect(r.map((x) => [x.subject_ref, x.reason])).toEqual([['e1', 'Recurring monthly payment is past due in PaySimple.'], ['e2', 'The enrollment payment failed.']]);
     expect(paymentFailures([])).toEqual([]);
   });
-  it('inactivity: 7 to 29 days idle is one alert each; 30+ days is one group alert; recent activity is not an alert', () => {
+  it('inactivity: 7 to 29 days without a completed card is one alert each; 30+ days is one group alert; a recent completed card is not an alert', () => {
     const r = inactive([
-      { id: 'old', full_name: 'Old', since: ago(60), last_card: ago(12), last_nav: ago(9) },
-      { id: 'never', full_name: 'Never', since: ago(20), last_card: null, last_nav: null },
-      { id: 'recent', full_name: 'Recent', since: ago(60), last_card: ago(30), last_nav: ago(2) },
-      { id: 'edge', full_name: 'Edge', since: ago(60), last_card: ago(6.9), last_nav: null },
-      { id: 'gone1', full_name: 'Gone', since: ago(300), last_card: ago(45), last_nav: null },
-      { id: 'gone2', full_name: 'Gone too', since: ago(200), last_card: null, last_nav: null },
+      { id: 'old', full_name: 'Old', since: ago(60), last_card: ago(9) },
+      { id: 'never', full_name: 'Never', since: ago(20), last_card: null },
+      { id: 'recent', full_name: 'Recent', since: ago(60), last_card: ago(2) },
+      { id: 'edge', full_name: 'Edge', since: ago(60), last_card: ago(6.9) },
+      { id: 'gone1', full_name: 'Gone', since: ago(300), last_card: ago(45) },
+      { id: 'gone2', full_name: 'Gone too', since: ago(200), last_card: null },
     ], NOW);
     expect(r.map((x) => x.subject_ref)).toEqual(['old', 'never', 'group:idle_30_days']);
     expect(r[2]).toMatchObject({ subject_kind: 'group', subject_label: '2 paid students idle 30+ days' });
     expect(inactive([], NOW)).toEqual([]);
-    expect(r[0].reason).toBe(`No card or page activity in 9 days (last on ${centralDay(new Date(ago(9)))}).`);
-    expect(r[1].reason).toBe('No card or page activity since enrolling 20 days ago.');
+    expect(r[0].reason).toBe(`No lesson card completed in 9 days (last on ${centralDay(new Date(ago(9)))}).`);
+    expect(r[1].reason).toBe('No lesson card completed since enrolling 20 days ago.');
+    expect(r[2].reason).toBe('2 paid, active students have not completed a lesson card for 30 days or more.');
+  });
+  it('inactivity: a page visit alone no longer keeps a student off the list (only last_card is read)', () => {
+    // A row still carrying a fresh navigation timestamp (an older reader's shape) must be judged on its card alone.
+    const browsing = { id: 'b', full_name: 'Browsing', since: ago(60), last_card: ago(12), last_nav: ago(1) };
+    expect(inactive([browsing] as never, NOW).map((x) => x.subject_ref)).toEqual(['b']);
   });
   it('upcoming renewal: annual within 14 days; monthly only without autopay within 7', () => {
     const r = renewals([
@@ -192,7 +198,7 @@ describe('a run is stamped with the sources as checked at run time, not a stale 
 describe('AO8.3 thresholds set in Setup change what fires', () => {
   const T = jest.requireActual('../thresholds').DEFAULT_THRESHOLDS;
   it('a student idle 8 days alerts at the default 7 and not at 10; renewals follow the windows', () => {
-    const row = { id: 's1', full_name: 'A', last_card: new Date(NOW.getTime() - 8 * 86_400_000).toISOString(), last_nav: null, since: null };
+    const row = { id: 's1', full_name: 'A', last_card: new Date(NOW.getTime() - 8 * 86_400_000).toISOString(), since: null };
     expect(inactive([row] as never, NOW)).toHaveLength(1);
     expect(inactive([row] as never, NOW, { ...T, inactive_days: 10 })).toHaveLength(0);
     const r = { id: 'r1', full_name: 'B', plan: 'annual', autopay: true, current_period_end: new Date(NOW.getTime() + 20 * 86_400_000).toISOString() };
