@@ -18,7 +18,7 @@
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
-import { ViewAsAccessPanel } from '../ViewAsAccessPanel';
+import ViewAsAccessSheet, { ViewAsAccessPanel } from '../ViewAsAccessPanel';
 import ReadOnlyBanner from '../ReadOnlyBanner';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -92,6 +92,13 @@ describe('the scoped-access panel', () => {
     const chips = text();
     for (const s of SARBJIT) expect(chips).toContain(s);
   });
+
+  it.each([['owner', true], ['admin', true], ['marketing', false], ['support', false]])(
+    'the sheet treats role %s as full admin: %s (Voice Studio opens only then)', async (role, full) => {
+      mockMgmt = { ...mockMgmt, role, sections: ['dashboard'] };
+      await mount(<ViewAsAccessSheet email="member@example.com" onClose={() => undefined} />);
+      expect(text().includes('Voice Studio') && !!q('[data-testid="va-area-communications-open"]')).toBe(full);
+    });
 
   it('shows something open and something reachable only through a list', async () => {
     // AN1.4: in the hub sidebar AI Workforce also holds the Agent dashboard tab (on `dashboard`), so a badge with
