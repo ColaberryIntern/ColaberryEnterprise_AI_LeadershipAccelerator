@@ -38,6 +38,9 @@ const AGNOSTIC = [
   // The coarse check moves to the route because the route can express what this
   // table cannot.
   '/api/admin/people',
+  // RV2.1: the Revenue workspace API serves three sections (revenue, leads, lead_queue), the People case again.
+  // Enforced by requireAnyRevenueSection on every route, and filtered per field by the summary service.
+  '/api/admin/revenue-hub',
   // Campus HQ: the Management Portal's presence heartbeat. About the CALLER only (the enrollment comes from the token),
   // writes their own online time and HQ floor, returns no data. Every admin identity needs it, like /api/admin/me.
   '/api/admin/campus/here',

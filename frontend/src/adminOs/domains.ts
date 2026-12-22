@@ -83,6 +83,8 @@ export const DOMAINS: readonly DomainDef[] = [
     absorbs: [
       '/admin/visitors',
       '/admin/leads',
+      // RV1.4: unlisted now, so it needs a domain; it is the Leads review queue.
+      '/admin/lead-queue',
       '/admin/pipeline',
       '/admin/funnel',
       '/admin/campaigns',
@@ -127,8 +129,9 @@ export const DOMAINS: readonly DomainDef[] = [
     label: 'Revenue',
     icon: 'money-dollar-circle-line',
     path: '/admin/revenue',
-    // Refunds becomes a view inside Revenue — non-negotiable #8.
-    absorbs: ['/admin/refunds'],
+    // Refunds becomes a view inside Revenue (non-negotiable #8). RV1.4: the Revenue Room and Enterprise Clients left the
+    // sidebar for the Revenue workspace, so they are classified (UNLISTED) and need a domain like every other route.
+    absorbs: ['/admin/refunds', '/admin/revenue-room', '/admin/enterprise-clients'],
   },
   {
     key: 'people',

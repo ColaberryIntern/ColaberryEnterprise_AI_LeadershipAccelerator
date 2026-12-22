@@ -19,12 +19,18 @@ import { recordHqVisit } from '../campus/hq/hqUsage';
 export const BEAT_MS = 45_000;
 const TIMEOUT_MS = 8_000;
 
-/** The sidebar link a route belongs to (longest prefix, `/`-delimited), or null. New-tab links are not pages here. */
+/**
+ * The sidebar link a route belongs to (longest prefix, `/`-delimited), or null. New-tab links are not pages here.
+ * RV1.4: a page a link's workspace wraps (`alsoActiveOn`, e.g. /admin/leads under Revenue) belongs to that link.
+ */
 export function hqPathFor(pathname: string): string | null {
   let best: string | null = null;
+  let bestLen = 0;
   for (const l of ALL_LINKS) {
     if (l.newTab || !l.path.startsWith('/admin/')) continue;
-    if ((pathname === l.path || pathname.startsWith(l.path + '/')) && (!best || l.path.length > best.length)) best = l.path;
+    for (const p of [l.path, ...(l.alsoActiveOn ?? [])]) {
+      if ((pathname === p || pathname.startsWith(p + '/')) && p.length > bestLen) { best = l.path; bestLen = p.length; }
+    }
   }
   return best;
 }

@@ -76,17 +76,17 @@ describe('staff (Marketing): the badge, the ride, the rooms', () => {
     expect(scene()).toBe('lobby');
     expect($('[data-testid="cm-hq-concierge"]').textContent).toMatch(/^CONCIERGE · REESEGood (morning|afternoon|evening), Sarbjit\. Your badge opens 5 floors: Executive Floor, Marketing, Brands…/);
     expect($('[data-testid="cm-hq-reader"]').textContent).toContain('Tap your badge · 5 floors');
-    expect($('[data-testid="cm-hq-directory"]').textContent).toContain('Revenue🔒'); // upper case is CSS; the lock is the state
+    expect($('[data-testid="cm-hq-directory"]').textContent).toContain('Lead Ingestion🔒'); // upper case is CSS; the lock is the state
   });
 
   it('a locked button says why and does not move the cab', async () => {
     await render('staff');
     await click($('[data-testid="cm-hq-walk-in"]'));
     await click($('[data-testid="cm-hq-call"]'));
-    const revenue = $(`[data-testid="cm-hq-fb-${numOf('Revenue')}"]`);
+    const revenue = $(`[data-testid="cm-hq-fb-${numOf('Lead Ingestion')}"]`);
     expect(revenue.getAttribute('aria-disabled')).toBe('true');
     await click(revenue);
-    expect($('[data-testid="cm-hq-toast"]').textContent).toBe('Your badge doesn’t open Revenue. Ask an admin to add it to your role.');
+    expect($('[data-testid="cm-hq-toast"]').textContent).toBe('Your badge doesn’t open Lead Ingestion. Ask an admin to add it to your role.');
     expect($('[data-testid="cm-hq-indicator"]').textContent).toBe('G');
     expect(scene()).toBe('cab');
   });
@@ -152,7 +152,7 @@ describe('members and explorers: the ground floor only', () => {
     await click($('[data-testid="cm-hq-call"]'));
     const fbs = $$('.fb');
     expect(fbs.filter((b) => b.getAttribute('aria-disabled') !== 'true').map((b) => b.getAttribute('data-testid'))).toEqual(['cm-hq-fb-G']);
-    const revenue = $(`[data-testid="cm-hq-fb-${numFor('Revenue', aud)}"]`);
+    const revenue = $(`[data-testid="cm-hq-fb-${numFor('Lead Ingestion', aud)}"]`);
     expect(revenue.textContent).toContain('Staff only');
     await act(async () => { revenue.dispatchEvent(new FocusEvent('focus', { bubbles: false })); revenue.focus(); });
     const guide = $('[data-testid="cm-hq-guide"]').textContent || '';

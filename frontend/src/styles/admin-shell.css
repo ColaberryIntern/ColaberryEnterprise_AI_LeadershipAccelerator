@@ -38,6 +38,9 @@
   flex-wrap: wrap;
 }
 .admin-page-header__actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+/* Inside a workspace shell (RV1.3): the page's header is a section heading under the shell's h1. */
+.admin-page-header--nested { margin-bottom: var(--space-4, 16px); }
+.admin-page-header--nested .admin-page-header__title { font-size: 1.25rem; }
 .admin-page-header__extra { margin-top: var(--space-4, 16px); }
 
 /* ---------- StatCard ---------- */

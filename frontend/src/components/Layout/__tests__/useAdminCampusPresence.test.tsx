@@ -36,7 +36,7 @@ it('sends the room of the page, with the admin token, on mount', async () => {
   expect(mockPost).toHaveBeenCalledTimes(1);
   const [url, b, cfg] = mockPost.mock.calls[0] as unknown as [string, unknown, { headers: Record<string, string>; timeout: number }];
   expect(url).toMatch(/\/api\/admin\/campus\/here$/);
-  expect(b).toEqual({ path: '/admin/leads', share: true });
+  expect(b).toEqual({ path: '/admin/revenue', share: true }); // RV1.4: Leads is a room of the Revenue workspace
   expect(cfg.headers.Authorization).toBe('Bearer admin.jwt');
   expect(cfg.timeout).toBeGreaterThan(0);
 });

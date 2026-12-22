@@ -99,10 +99,10 @@ describe('EVERY DOOR IS A REAL DOOR — checked against the router, not proof-re
   // It reads the frontend router from the backend test suite, which is unusual and deliberate:
   // the claim being checked is a cross-stack one, and the only alternative is a second hand-kept
   // list that can drift in the same silent way.
-  const routerSource = readFileSync(
-    join(__dirname, '..', '..', '..', '..', '..', 'frontend', 'src', 'routes', 'adminRoutes.tsx'),
-    'utf8',
-  );
+  // RV1.1: the Revenue routes live in their own module, revenueRoutes.tsx, which adminRoutes.tsx mounts.
+  const routerSource = ['adminRoutes.tsx', 'revenueRoutes.tsx']
+    .map((f) => readFileSync(join(__dirname, '..', '..', '..', '..', '..', 'frontend', 'src', 'routes', f), 'utf8'))
+    .join('\n');
   const mounted = new Set(
     [...routerSource.matchAll(/path="(\/admin\/[^"]*)"/g)].map((m) => m[1]),
   );

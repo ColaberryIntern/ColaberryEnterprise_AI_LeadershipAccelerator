@@ -20,7 +20,16 @@
 // link would always 403 for them.
 import { PROGRAM_NAV_GROUPS } from './adminNavProgramGroups';
 
-export interface NavLink { path: string; label: string; icon: string; section?: string; newTab?: boolean; requiresMgmtBridge?: boolean; /** Career Prep v27: open in the same tab from the campus tower (default: a new admin tab). */ inPlace?: boolean; }
+export interface NavLink {
+  path: string; label: string; icon: string; section?: string; newTab?: boolean; requiresMgmtBridge?: boolean;
+  /** Career Prep v27: open in the same tab from the campus tower (default: a new admin tab). */ inPlace?: boolean;
+  /** RV1.4: where the link goes for a viewer who lacks `section` but holds one of these (first held wins). See adminNavResolve.ts. */
+  fallbacks?: ReadonlyArray<{ section: string; path: string }>;
+  /** RV1.4: other words the Jump-to search matches (the old page names a consolidated entry replaced). */
+  keywords?: readonly string[];
+  /** RV1.4: other path prefixes on which this link is highlighted (the pages its workspace wraps). */
+  alsoActiveOn?: readonly string[];
+}
 /**
  * C92: a LIVE sub-list under a group (its entries come from the server, row-scoped for the viewer), e.g. Interns -> Gov Contracts.
  * Declared here, not in the sidebar component, so the admin sidebar AND the Campus HQ building both render it from this one
@@ -47,6 +56,14 @@ export const PINNED_LINKS: NavLink[] = [
   // Admissions & Ops Command Center (AO1.3): Taiwo's workspace. One entry; its 16 screens are reached from the
   // page's own section bar (the Marketing consolidation pattern), so the child paths resolve here by prefix.
   { path: '/admin/admissions-ops', label: 'Admissions & Ops', icon: 'graduation-cap-line', section: 'admissions_ops' },
+  // Revenue Command Center (RV1.4): one entry replaces the nine REVENUE links (M0 Q1); its sections, tabs and the old
+  // pages are reached from the workspace's own section bar. A sales rep (leads) or a Lead Queue reviewer (lead_queue)
+  // gets the same entry, opening on the section they hold. The old paths keep their sections in UNLISTED below.
+  { path: '/admin/revenue', label: 'Revenue', icon: 'money-dollar-circle-line', section: 'revenue',
+    fallbacks: [{ section: 'leads', path: '/admin/leads' }, { section: 'lead_queue', path: '/admin/lead-queue' }],
+    keywords: ['Revenue Room', 'Refunds', 'Leads', 'Pipeline', 'Enterprise Clients', 'Opportunities', 'Funnel', 'Lead Queue', 'Cash'],
+    alsoActiveOn: ['/admin/revenue-room', '/admin/refunds', '/admin/leads', '/admin/pipeline', '/admin/enterprise-clients',
+      '/admin/opportunities', '/admin/funnel', '/admin/lead-queue'] },
   // Support role's sole surface (also visible to owner/admin who hold 'students').
   { path: '/admin/students', label: 'Student Story', icon: 'file-user-line', section: 'students' },
   // Portfolio review. Its own section so a Mentor can be granted THIS and nothing
@@ -62,33 +79,6 @@ export const PINNED_LINKS: NavLink[] = [
 ];
 
 export const NAV_GROUPS: NavGroup[] = [
-  // Leads and Pipeline carry their own 'leads' section: it is the narrow slice
-  // of this group a sales rep may reach (backend requireSalesOrAdmin covers
-  // exactly these two surfaces). Everyone who holds 'revenue' also holds
-  // 'leads', so this changes nothing for owner/admin/revenue identities.
-  { label: 'Revenue', section: 'revenue', links: [
-    { path: '/admin/revenue', label: 'Revenue', icon: 'money-dollar-circle-line' },
-    // C8.2's Commercialization board was removed from the sidebar in R13: its ten tiles are
-    // business-proof cards on the Revenue Room, and /admin/commercialization now redirects
-    // there. Ali, 11 Nov 2026: "I do not understand the difference between the two. I only
-    // need one." The path keeps its section classification through the redirect target.
-    // R1. Listed here for the same reason as the line below: a nav entry maps the
-    // frontend half of the section contract through this group's own 'revenue' key, so
-    // the backend gate and the sidebar cannot drift the way an unlisted surface can.
-    // The API sits under /api/admin/commercialization, which is already classified.
-    { path: '/admin/revenue-room', label: 'Revenue Room', icon: 'bank-line' },
-    { path: '/admin/refunds', label: 'Refunds', icon: 'refund-2-line' },
-    { path: '/admin/leads', label: 'Leads', icon: 'group-line', section: 'leads' },
-    { path: '/admin/pipeline', label: 'Pipeline', icon: 'filter-3-line', section: 'leads' },
-    // W32: Enterprise clients, from Book a demo pilot to signed (API: /api/admin/enterprise-clients).
-    { path: '/admin/enterprise-clients', label: 'Enterprise Clients', icon: 'briefcase-line' },
-    // W41 (Ali, 2026-11-29): one Enterprise Client. Business Accounts left the menu; each client
-    // links to its account page, which keeps its route and its 'revenue' section (UNLISTED below).
-    { path: '/admin/opportunities', label: 'Opportunities', icon: 'line-chart-line' },
-    { path: '/admin/funnel', label: 'Funnel', icon: 'filter-2-line' },
-    // Change request 6f942dff: the pending Lead Intelligence queue, to read only. Its own section.
-    { path: '/admin/lead-queue', label: 'Lead Queue', icon: 'list-check-2', section: 'lead_queue' },
-  ]},
   // Marketing — the social publishing workflow, in the order the work happens.
   //
   // Every one of these pages was built and routed, and until 2026-09-17 not one of them
@@ -301,6 +291,16 @@ export const API_ENFORCED_PATHS: readonly string[] = ['/admin/people'];
 export const UNLISTED_PATH_SECTIONS: ReadonlyArray<readonly [string, string]> = [
   // W41: off the menu, still reached from each Enterprise Client. Same section it had as a Revenue link.
   ['/admin/business-accounts', 'revenue'],
+  // RV1.4: the eight Revenue pages that left the sidebar for the Revenue workspace's section bar, each with the
+  // section it had as a sidebar link, so sectionForPath and ProtectedRoute answer exactly as before.
+  ['/admin/revenue-room', 'revenue'],
+  ['/admin/refunds', 'revenue'],
+  ['/admin/enterprise-clients', 'revenue'],
+  ['/admin/opportunities', 'revenue'],
+  ['/admin/funnel', 'revenue'],
+  ['/admin/leads', 'leads'],
+  ['/admin/pipeline', 'leads'],
+  ['/admin/lead-queue', 'lead_queue'],
   // Acquisition tooling — sits with the lead-ingestion surfaces it feeds.
   ['/admin/apollo', 'lead_ingestion'],
   ['/admin/import', 'lead_ingestion'],
@@ -416,7 +416,8 @@ export function sectionForPath(pathname: string): string | null {
 // Where a role would rather land, in order, before falling back to whatever it
 // can reach. Keeps a sales rep on Leads instead of Pipeline purely because
 // Pipeline sorts earlier in some future nav edit.
-const LANDING_PREFERENCE = ['/admin/dashboard', '/admin/leads', '/admin/students'];
+// '/admin/lead-queue' (RV1.4): a Lead Queue reviewer used to land there through ALL_LINKS; it is unlisted now.
+const LANDING_PREFERENCE = ['/admin/dashboard', '/admin/leads', '/admin/students', '/admin/lead-queue'];
 
 /**
  * The best landing route for an identity, given its section predicate. Used for

@@ -8,7 +8,11 @@
  * /trust-badges even though that route doesn't exist anywhere — the
  * operator clicks the resulting ui_review task and gets a 404.
  */
-import { discoverFrontendPages, readRegisteredRoutes } from '../frontendPageDiscovery';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import {
+  discoverFrontendPages, readRegisteredRoutes, readRegisteredRoutesFromContents, ROUTE_FILE_PATHS,
+} from '../frontendPageDiscovery';
 
 describe('discoverFrontendPages route-aware gate', () => {
   it('still creates a page for routes that ARE registered', () => {
@@ -112,5 +116,20 @@ describe('readRegisteredRoutes', () => {
     ], '/nonexistent');
     // Files don't exist on disk at /nonexistent → result is null (empty set).
     expect(result).toBeNull();
+  });
+});
+
+// RV1.1: the Revenue routes moved out of adminRoutes.tsx into routes/revenueRoutes.tsx. The engine refresh reads
+// only ROUTE_FILE_PATHS from GitHub, so without that file the nine Revenue pages would read as unregistered.
+describe('ROUTE_FILE_PATHS covers the Revenue route module', () => {
+  const repoRoot = join(__dirname, '..', '..', '..', '..');
+  it('lists revenueRoutes.tsx', () => {
+    expect(ROUTE_FILE_PATHS).toContain('frontend/src/routes/revenueRoutes.tsx');
+  });
+  it('the real route files yield the Revenue paths', () => {
+    const routes = readRegisteredRoutesFromContents(ROUTE_FILE_PATHS.map((p) => readFileSync(join(repoRoot, p), 'utf8')));
+    for (const p of ['/admin/revenue', '/admin/leads', '/admin/revenue-room', '/admin/refunds', '/admin/lead-queue']) {
+      expect(routes?.has(p)).toBe(true);
+    }
   });
 });

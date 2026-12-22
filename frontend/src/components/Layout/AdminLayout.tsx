@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import ErrorBoundary from '../ui/ErrorBoundary';
 import SafeModeBanner from '../admin/SafeModeBanner';
 import { PINNED_LINKS, NAV_GROUPS, ALL_LINKS, visibleNavGroups, NavLink as NavLinkT } from './adminNav';
+import { resolveLink, linkMatchesQuery, linkActiveOn } from './adminNavResolve';
 import { useAdminCampusPresence } from './useAdminCampusPresence';
 import { useAdminGovContractsNav } from './useAdminGovContractsNav';
 import { useAdminAgentsNav } from './useAdminAgentsNav';
@@ -172,9 +173,9 @@ function AdminLayout() {
   // RBAC: only show pinned links / groups / search hits the logged-in admin's
   // role may access (canSection is permissive until /me resolves, so legacy
   // admins never flash an empty nav). The backend enforces the same per-section.
-  const pinned = PINNED_LINKS.filter(
-    (l) => canSection(l.section as string) && (!l.requiresMgmtBridge || hasPortalAccount),
-  );
+  const pinned = PINNED_LINKS.map((l) => resolveLink(l, canSection)).filter(
+    (l): l is NavLinkT => !!l && (!l.requiresMgmtBridge || hasPortalAccount),
+  ); // resolveLink (RV1.4): the one Revenue entry opens a sales rep's or reviewer's own section.
   // Per-contract sub-items for the nested "Interns → Gov Contracts" node. The fetch only fires for a
   // viewer who holds `gov_contracts` (owner/Kes), and the list is already row-scoped server-side, so
   // owner/Kes see every contract. Empty ⇒ the node is not rendered at all.
@@ -204,10 +205,8 @@ function AdminLayout() {
 
   const q = query.trim().toLowerCase();
   const searchResults = q
-    ? [...ALL_LINKS.filter(
-        (l) => l.label.toLowerCase().includes(q)
-          && canSection(l.section as string)
-          && (!l.requiresMgmtBridge || hasPortalAccount),
+    ? [...ALL_LINKS.map((l) => resolveLink(l, canSection)).filter(
+        (l): l is NavLinkT => !!l && linkMatchesQuery(l, q) && (!l.requiresMgmtBridge || hasPortalAccount),
       ), ...fullAdminLinks.filter((l) => l.label.toLowerCase().includes(q))]
     : null;
 
@@ -351,10 +350,10 @@ function AdminLayout() {
             {railed ? (
               <div className="admin-nav-group admin-nav-group--pinned">
                 {pinned.map((link) => (
-                  <NavItem key={link.path} link={link} active={isActive(link.path)} onNavigate={closeMobile} railed />
+                  <NavItem key={link.path} link={link} active={linkActiveOn(link, location.pathname)} onNavigate={closeMobile} railed />
                 ))}
                 {fullAdminLinks.map((link) => (
-                  <NavItem key={link.path} link={link} active={isActive(link.path)} onNavigate={closeMobile} railed />
+                  <NavItem key={link.path} link={link} active={linkActiveOn(link, location.pathname)} onNavigate={closeMobile} railed />
                 ))}
               </div>
             ) : searchResults ? (
@@ -363,17 +362,17 @@ function AdminLayout() {
                   <div className="admin-nav-empty">No matches</div>
                 )}
                 {searchResults.map((link) => (
-                  <NavItem key={link.path} link={link} active={isActive(link.path)} onNavigate={closeMobile} />
+                  <NavItem key={link.path} link={link} active={linkActiveOn(link, location.pathname)} onNavigate={closeMobile} />
                 ))}
               </div>
             ) : (
               <>
                 <div className="admin-nav-group admin-nav-group--pinned">
                   {pinned.map((link) => (
-                    <NavItem key={link.path} link={link} active={isActive(link.path)} onNavigate={closeMobile} />
+                    <NavItem key={link.path} link={link} active={linkActiveOn(link, location.pathname)} onNavigate={closeMobile} />
                   ))}
                   {fullAdminLinks.map((link) => (
-                    <NavItem key={link.path} link={link} active={isActive(link.path)} onNavigate={closeMobile} />
+                    <NavItem key={link.path} link={link} active={linkActiveOn(link, location.pathname)} onNavigate={closeMobile} />
                   ))}
                 </div>
 
@@ -393,7 +392,7 @@ function AdminLayout() {
                         <i className={`ri-arrow-${isCollapsed ? 'right' : 'down'}-s-line`} aria-hidden="true" />
                       </button>
                       {!isCollapsed && group.links.map((link) => (
-                        <NavItem key={link.path} link={link} active={isActive(link.path)} onNavigate={closeMobile} />
+                        <NavItem key={link.path} link={link} active={linkActiveOn(link, location.pathname)} onNavigate={closeMobile} />
                       ))}
                       {/* C92: a group's LIVE sub-lists, declared in adminNav.ts (`subLists`), one expandable node each (e.g. Interns ->
                           Gov Contracts, Agents). Shown only for a holder of the sub-list's section and only when its feed returned rows.
