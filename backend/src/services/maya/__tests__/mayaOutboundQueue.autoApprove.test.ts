@@ -96,3 +96,10 @@ it('two concurrent calls produce one delivery', async () => {
 it('a missing row is refused', async () => {
   expect(await autoApproveExplorerOutbound('nope', 'auto', deps())).toMatchObject({ ok: false, refusal: 'row_not_found' });
 });
+
+it('passes the pacing dials to the pacing check', async () => {
+  const seen: unknown[] = [];
+  const d = deps({ pacing: async (_row, stricter) => { seen.push(stricter); return { allowed: true, checks: [] }; } });
+  await autoApproveExplorerOutbound(queue(), 'auto', d, { minGapMinutes: 30 });
+  expect(seen).toEqual([{ minGapMinutes: 30 }]);
+});

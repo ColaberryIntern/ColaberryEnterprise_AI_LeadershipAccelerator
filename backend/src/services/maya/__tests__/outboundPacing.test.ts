@@ -12,7 +12,7 @@ jest.mock('../../../models/MayaOutboundApproval', () => ({
 import { Op } from 'sequelize';
 import {
   DAILY_CEILING, MIN_GAP_MINUTES, PER_PERSON_COOLDOWN_DAYS,
-  evaluatePacing, isReplyToThem, pacingRules,
+  effectivePacing, evaluatePacing, isReplyToThem, pacingRules,
 } from '../outboundPacing';
 
 /**
@@ -252,5 +252,41 @@ describe('this module cannot send, defer, or schedule anything', () => {
     // replayed 851 DMs. It refuses; it never queues.
     expect(code).not.toMatch(/setTimeout|setInterval|cron|schedule/i);
     expect(code).not.toMatch(/\.update\(|\.create\(|\.destroy\(|\.save\(/);
+  });
+});
+
+
+describe('stricter-only overrides (the auto-approval dials, Ali 2026-12-22 option A)', () => {
+  it('cannot loosen any rule: lower gaps and cadences are raised, the window cannot widen', () => {
+    expect(effectivePacing({ minGapMinutes: 1, perPersonDays: 0, windowStartHour: 3, windowEndHour: 23 }))
+      .toEqual({ gapMinutes: MIN_GAP_MINUTES, cooldownDays: PER_PERSON_COOLDOWN_DAYS, startHour: 8, endHour: 19 });
+    expect(effectivePacing({ minGapMinutes: Number.NaN })).toEqual(effectivePacing());
+  });
+
+  it('can tighten every rule', () => {
+    expect(effectivePacing({ minGapMinutes: 30, perPersonDays: 7, windowStartHour: 9, windowEndHour: 17 }))
+      .toEqual({ gapMinutes: 30, cooldownDays: 7, startHour: 9, endHour: 17 });
+  });
+
+  it('a 30-minute gap refuses a send 10 minutes after the last one, which the base rule allows', async () => {
+    const tenAgo = at(new Date(NOON_CT.getTime() - 10 * 60000).toISOString());
+    mockFindOne.mockResolvedValueOnce(tenAgo).mockResolvedValueOnce(null);
+    expect((await evaluatePacing(row(), { now: () => NOON_CT })).allowed).toBe(true);
+    mockFindOne.mockResolvedValueOnce(tenAgo).mockResolvedValueOnce(null);
+    const v = await evaluatePacing(row(), { now: () => NOON_CT }, { minGapMinutes: 30 });
+    expect(v).toMatchObject({ allowed: false, refusal: 'sending_too_soon' });
+    expect(v.message).toContain('30 minutes apart');
+  });
+
+  it('a 7-day cadence refuses someone emailed 4 days ago', async () => {
+    const fourDays = at(new Date(NOON_CT.getTime() - 4 * 86_400_000).toISOString());
+    mockFindOne.mockResolvedValueOnce(fourDays).mockResolvedValueOnce(fourDays);
+    const v = await evaluatePacing(row(), { now: () => NOON_CT }, { perPersonDays: 7 });
+    expect(v).toMatchObject({ allowed: false, refusal: 'person_contacted_too_recently' });
+  });
+
+  it('a window ending at noon refuses a noon send', async () => {
+    const v = await evaluatePacing(row(), { now: () => NOON_CT }, { windowEndHour: 12 });
+    expect(v).toMatchObject({ allowed: false, refusal: 'outside_send_window' });
   });
 });

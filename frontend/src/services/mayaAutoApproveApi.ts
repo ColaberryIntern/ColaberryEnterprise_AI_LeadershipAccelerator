@@ -22,6 +22,11 @@ export interface AutoApproveSettings {
   copyTo: string;
   maxAgeHours: number;
   minScore: number;
+  /** Stricter-only pacing dials: never below 5 minutes, 3 days, or outside 8:00-19:00 Central. */
+  minGapMinutes: number;
+  perPersonDays: number;
+  windowStartHour: number;
+  windowEndHour: number;
   tripped: AutoApproveTrip | null;
   enabledAt: string | null;
   updatedBy: string | null;
@@ -50,7 +55,12 @@ export interface AutoApproveRecent {
 
 export interface AutoApproveStatus {
   settings: AutoApproveSettings;
-  limits: { dailyCap: AutoApproveRange; maxAgeHours: AutoApproveRange; minScore: AutoApproveRange };
+  limits: {
+    dailyCap: AutoApproveRange; maxAgeHours: AutoApproveRange; minScore: AutoApproveRange;
+    /** Absent from a backend older than the pacing dials; the panel then hides them. */
+    minGapMinutes?: AutoApproveRange; perPersonDays?: AutoApproveRange;
+    windowStartHour?: AutoApproveRange; windowEndHour?: AutoApproveRange;
+  };
   defaults: AutoApproveSettings;
   standing: AutoApproveStanding;
   locked_reason: string | null;
@@ -59,7 +69,8 @@ export interface AutoApproveStatus {
 }
 
 export type AutoApproveUpdate = Partial<Pick<AutoApproveSettings,
-  'enabled' | 'dailyCap' | 'copyToReviewer' | 'copyTo' | 'maxAgeHours' | 'minScore'>>;
+  'enabled' | 'dailyCap' | 'copyToReviewer' | 'copyTo' | 'maxAgeHours' | 'minScore'
+  | 'minGapMinutes' | 'perPersonDays' | 'windowStartHour' | 'windowEndHour'>>;
 
 export async function getAutoApprove(): Promise<AutoApproveStatus> {
   return (await api.get<AutoApproveStatus>('/api/admin/maya/auto-approve')).data;

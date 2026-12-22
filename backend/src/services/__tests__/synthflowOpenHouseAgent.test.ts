@@ -1,3 +1,6 @@
+// These suites test the legacy Synthflow dispatch, kept behind SYNTHFLOW_RETIRED=false for rollback;
+// retirement itself is covered by synthflowRetirement.test.ts.
+jest.mock('../voice/synthflowRetirement', () => ({ ...jest.requireActual('../voice/synthflowRetirement'), isSynthflowRetired: () => false }));
 /**
  * OH1m (T7): the Open House countdown call runs on our own agent, never a neighbor's, and a
  * refused dial keeps Synthflow's HTTP status and raw body. fetch is mocked; nothing dials.

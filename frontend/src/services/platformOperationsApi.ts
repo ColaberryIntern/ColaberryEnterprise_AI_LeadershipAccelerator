@@ -133,3 +133,45 @@ export async function getFailures(
   const res = await api.get<FailuresPage>('/api/admin/system/operations/failures', { params });
   return res.data;
 }
+
+// --- New since last look (twin of backend/src/services/platformOperations/coverageWatch/coverageWatchTypes.ts) ---
+
+export type SnapshotItemKind = 'unwatched_timer' | 'silent_row';
+
+export interface CoverageChange {
+  kind: SnapshotItemKind;
+  key: string;
+  label: string;
+  location: string | null;
+  schedule: string | null;
+  first_seen: string;
+  first_seen_exact: boolean;
+}
+
+export interface CoverageRecovery {
+  kind: SnapshotItemKind;
+  key: string;
+  label: string;
+  location: string | null;
+  last_seen: string;
+}
+
+export interface CoverageNewSince {
+  since: string;
+  latest_snapshot: string | null;
+  baseline_snapshot: string | null;
+  tracking_since: string | null;
+  missing_days: string[];
+  totals: { timer_sites: number; untracked_sites: number; silent_rows: number } | null;
+  new_unwatched: CoverageChange[];
+  new_silent: CoverageChange[];
+  recovered: CoverageRecovery[];
+}
+
+/** Not caught here, for the reason given on getFleetPanels: an empty panel reads as "nothing changed". */
+export async function getCoverageNewSince(since?: string): Promise<CoverageNewSince> {
+  const res = await api.get<CoverageNewSince>('/api/admin/system/operations/fleet/new-since', {
+    params: since ? { since } : undefined,
+  });
+  return res.data;
+}

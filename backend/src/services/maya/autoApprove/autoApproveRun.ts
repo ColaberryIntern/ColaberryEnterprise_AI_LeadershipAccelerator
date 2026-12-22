@@ -1,10 +1,10 @@
 import { QueryTypes } from 'sequelize';
 import type { OutboundDecisionResult } from '../mayaOutboundQueue';
 import type { EvidenceStanding } from '../sendEmailEvidenceFloor';
-import { SEND_WINDOW_END_HOUR, SEND_WINDOW_START_HOUR } from '../outboundPacing';
+import { effectivePacing, inSendWindow, type StricterPacing } from '../outboundPacing';
 import { centralClock, centralDayBounds, formatCentral } from '../centralTime';
 import {
-  AUTO_APPROVE_DECIDER, trip, type AutoApproveSettings, type TripReason,
+  AUTO_APPROVE_DECIDER, stricterPacingOf, trip, type AutoApproveSettings, type TripReason,
 } from './autoApproveSettings';
 import { evaluateEligibility, type AutoApproveCandidate, type IneligibleReason } from './autoApproveEligibility';
 
@@ -56,7 +56,8 @@ export interface AutoApproveRunDeps {
   autoSentToday: (now: Date) => Promise<number>;
   candidates: (maxAgeHours: number, now: Date) => Promise<AutoApproveCandidate[]>;
   guardBlock: (c: AutoApproveCandidate) => Promise<string | null>;
-  approve: (id: string, note: string) => Promise<OutboundDecisionResult>;
+  /** `stricter` is the pacing dials; the queue's pacing check clamps them so they can only tighten. */
+  approve: (id: string, note: string, stricter: StricterPacing) => Promise<OutboundDecisionResult>;
   sendCopy: (approvalId: string, to: string) => Promise<void>;
   log: (event: string, outcome: 'success' | 'failure', context: Record<string, unknown>) => void;
 }
@@ -95,8 +96,8 @@ async function tick(deps: AutoApproveRunDeps, dryRun: boolean): Promise<TickResu
   if (!(await deps.standing()).meetsFloor) return { outcome: 'floor_not_met' };
 
   // 5. Cheap global stops before reading any message.
-  const hour = centralClock(now).hour;
-  if (hour < SEND_WINDOW_START_HOUR || hour >= SEND_WINDOW_END_HOUR) return { outcome: 'outside_window' };
+  const pacing = stricterPacingOf(s);
+  if (!inSendWindow(centralClock(now).hour, effectivePacing(pacing))) return { outcome: 'outside_window' };
   if ((await deps.autoSentToday(now)) >= s.dailyCap) return { outcome: 'daily_cap_reached' };
 
   // 6. Newest first.
@@ -108,8 +109,9 @@ async function tick(deps: AutoApproveRunDeps, dryRun: boolean): Promise<TickResu
     if (await deps.guardBlock(c)) { bump('send_guard'); continue; }
     if (dryRun) return { outcome: 'would_send', approvalId: c.id, skipped };
 
-    const note = `auto-approved ${formatCentral(now)}: daily cap ${s.dailyCap}, max age ${s.maxAgeHours}h, min score ${s.minScore}`;
-    const r = await deps.approve(c.id, note);
+    const note = `auto-approved ${formatCentral(now)}: daily cap ${s.dailyCap}, max age ${s.maxAgeHours}h, min score ${s.minScore}, `
+      + `gap ${s.minGapMinutes}m, per person ${s.perPersonDays}d, window ${s.windowStartHour}:00-${s.windowEndHour}:00`;
+    const r = await deps.approve(c.id, note, pacing);
     if (r.ok) {
       deps.log('maya_auto_approve_sent', 'success', { id: c.id, recipient_ref: c.recipient_ref });
       if (s.copyToReviewer) {
@@ -203,7 +205,7 @@ function defaultDeps(): AutoApproveRunDeps {
       );
     },
     guardBlock: async (c) => (await import('../../explorerGrowth/send/explorerSendGuards')).explorerSendBlock(c),
-    approve: async (id, note) => (await import('../mayaOutboundQueue')).autoApproveExplorerOutbound(id, note),
+    approve: async (id, note, stricter) => (await import('../mayaOutboundQueue')).autoApproveExplorerOutbound(id, note, undefined, stricter),
     sendCopy: async (id, to) => (await import('./autoApproveCopy')).sendReviewerCopy(id, to),
     log: (event, outcome, context) => console.log(JSON.stringify({
       timestamp: new Date().toISOString(), level: outcome === 'failure' ? 'warn' : 'info',

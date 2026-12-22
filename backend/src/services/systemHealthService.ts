@@ -286,8 +286,11 @@ async function checkEmailDelivery(checks: HealthCheck[]): Promise<void> {
 async function checkExternalAPIs(checks: HealthCheck[]): Promise<void> {
   const { env } = require('../config/env');
 
+  // Synthflow plan cancelled 2026-12-19: report retired, never ping the dead account (false critical).
+  const { isSynthflowRetired, retiredHealthCheck } = require('./voice/synthflowRetirement');
+  if (isSynthflowRetired()) checks.push(retiredHealthCheck());
   // Synthflow API check — reachability + auth + recent call success rate
-  if (env.synthflowApiKey) {
+  else if (env.synthflowApiKey) {
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 5000);

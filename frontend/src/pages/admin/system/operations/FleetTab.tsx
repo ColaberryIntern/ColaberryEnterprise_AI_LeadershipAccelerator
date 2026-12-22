@@ -7,6 +7,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { Card, Empty, Pill, PlannedButton, RowMain } from './OperationsChrome';
+import NewSinceCard from './NewSinceCard';
 import { FleetPanels, getFleetPanels } from '../../../../services/platformOperationsApi';
 
 /** "2 min ago", "3 days ago" — the template's relative phrasing for a fire time. */
@@ -85,6 +86,9 @@ export default function FleetTab() {
       </p>
 
       <div className="ops-grid">
+        {/* Today's figures say what is unwatched now; this says what changed, and since when. */}
+        <NewSinceCard />
+
         <Card
           title="Live fleet"
           basis={`registry vs last ${panels.window_hours} hours`}
