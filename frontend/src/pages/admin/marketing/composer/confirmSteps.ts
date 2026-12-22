@@ -1,4 +1,5 @@
 import type { ComposerAction, ConfirmationSummary } from '../../../../services/contentComposerApi';
+import { formatCentral, fromCentralInput, toCentralInput } from '../centralTime';
 
 /**
  * Where this post is on the way out, and the one thing to do next.
@@ -38,6 +39,31 @@ export interface ConfirmLadder {
   blockers: string[];
 }
 
+/**
+ * May Schedule be pressed? The server's `canSchedule` requires a SAVED time. A time typed in the
+ * box but not saved is sent with the Schedule action itself, so when everything else is ready
+ * (`canPublishNow` is the same verdict minus the time) that typed time is enough.
+ */
+export function canScheduleWith(
+  readiness: ConfirmationSummary['readiness'],
+  pendingTime: boolean,
+): boolean {
+  return readiness.canSchedule || (pendingTime && readiness.canPublishNow);
+}
+
+/**
+ * The Central label of a time typed in the box but NOT saved, when it is still in the future.
+ * Null when the box is empty, unreadable, in the past, or the same as the saved time (then the
+ * server already counts it and `canSchedule` is true on its own).
+ */
+export function pendingTimeLabel(typed: string, savedIso: string | null, nowMs: number): string | null {
+  if (!typed) return null;
+  const iso = fromCentralInput(typed);
+  if (!iso || Number.isNaN(Date.parse(iso)) || Date.parse(iso) <= nowMs) return null;
+  if (savedIso && toCentralInput(savedIso) === typed) return null;
+  return formatCentral(iso);
+}
+
 const PUBLISHED: ReadonlySet<string> = new Set(['published', 'partially_published', 'publishing']);
 
 /**
@@ -47,7 +73,14 @@ const PUBLISHED: ReadonlySet<string> = new Set(['published', 'partially_publishe
  * opinion here could disagree with the buttons it is describing. What this adds is ORDER - which
  * refusal to act on first - because `readiness.reasons` is a flat list.
  */
-export function confirmLadder(summary: ConfirmationSummary): ConfirmLadder {
+export function confirmLadder(
+  summary: ConfirmationSummary,
+  /**
+   * A future time is typed in the "Scheduled time" box but not yet saved with "Set time".
+   * Pressing Schedule sends that time with the action, so it counts as a time here.
+   */
+  pendingTime = false,
+): ConfirmLadder {
   const { validation, approval, readiness, schedule, item } = summary;
   const status = item.status;
 
@@ -103,28 +136,29 @@ export function confirmLadder(summary: ConfirmationSummary): ConfirmLadder {
       ? null
       : !approved
         ? 'Needs approval first.'
-        : schedule === null
-          ? 'Set a time, or publish now.'
+        : schedule === null && !pendingTime
+          ? 'Set a time and press Schedule, or use the red button below to post right now.'
           : null,
   };
 
   const steps = [validate, approve, scheduleStep];
 
-  const nextAction: ComposerAction | null = readiness.canSchedule
+  // THE LADDER NEVER PUBLISHES IMMEDIATELY (2026-12-22). It used to fall back to `publish_now`
+  // when no time was saved. A time typed into the box but not saved with "Set time" left
+  // Schedule disabled, so this blue button read "Publish now", and an operator who had just
+  // chosen next Monday pressed it and posted at once (Sohail, 22 Dec, Facebook + Instagram).
+  // Posting now stays available, only on the explicit red button, which confirms first.
+  const nextAction: ComposerAction | null = canScheduleWith(readiness, pendingTime)
     ? 'schedule'
-    : readiness.canPublishNow
-      ? 'publish_now'
-      : readiness.canSendForApproval
-        ? 'send_for_approval'
-        : null;
+    : readiness.canSendForApproval
+      ? 'send_for_approval'
+      : null;
 
   const nextLabel = nextAction === 'schedule'
     ? 'Schedule'
-    : nextAction === 'publish_now'
-      ? readiness.publishLabel
-      : nextAction === 'send_for_approval'
-        ? 'Send for approval'
-        : null;
+    : nextAction === 'send_for_approval'
+      ? 'Send for approval'
+      : null;
 
   const current = steps.find((s) => s.state === 'current');
   const headline = scheduled && schedule

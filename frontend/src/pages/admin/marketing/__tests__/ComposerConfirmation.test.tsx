@@ -309,3 +309,83 @@ describe('a blocked step offers the way out', () => {
     expect(container.querySelector('[data-testid="confirm-ladder"]')).not.toBeNull();
   });
 });
+
+/**
+ * 2026-12-22: Sohail typed Monday 28 Dec into the time box, did not press "Set time", and pressed
+ * the blue ladder button, which read "Publish now". The post went to Facebook and Instagram at once.
+ */
+describe('a chosen future time cannot be published early by accident', () => {
+  const NO_SAVED_TIME: ConfirmationSummary = {
+    ...SUMMARY,
+    schedule: null,
+    item: { ...SUMMARY.item, status: 'approved' },
+    readiness: { canSaveDraft: true, canSendForApproval: false, canSchedule: false, canPublishNow: true, publishLabel: 'Publish now', reasons: ['Set a time to schedule, or publish now.'] },
+  };
+
+  function renderWith(summary: ConfirmationSummary, props: { pendingTimeLabel?: string | null; confirmPublishNow?: (m: string) => boolean }, onAction: (a: ComposerAction) => void) {
+    act(() => { root.render(<ComposerConfirmation summary={summary} busy={false} onAction={onAction} {...props} />); });
+  }
+
+  function actionButtons(): Record<string, HTMLButtonElement> {
+    const out: Record<string, HTMLButtonElement> = {};
+    for (const b of Array.from(block('confirm-actions').querySelectorAll('button'))) out[b.textContent ?? ''] = b;
+    return out;
+  }
+
+  it('with no time at all, the blue ladder button is not "Publish now"', () => {
+    renderWith(NO_SAVED_TIME, {}, () => undefined);
+    expect(container.querySelector('[data-testid="confirm-next-action"]')).toBeNull();
+  });
+
+  it('a typed, unsaved future time enables Schedule and makes it the ladder button', () => {
+    const seen: ComposerAction[] = [];
+    renderWith(NO_SAVED_TIME, { pendingTimeLabel: 'Mon Dec 28, 6:30 PM CST' }, (a) => seen.push(a));
+    expect(actionButtons()['Schedule'].disabled).toBe(false);
+    const next = block('confirm-next-action');
+    expect(next.textContent).toBe('Schedule');
+    act(() => { (next as HTMLButtonElement).click(); });
+    expect(seen).toEqual(['schedule']);
+    // The server's "Set a time" reason no longer applies once a time is typed.
+    expect(container.textContent).not.toContain('Set a time to schedule, or publish now.');
+  });
+
+  it('the red button asks first while a future time is chosen, and a "no" posts nothing', () => {
+    const seen: ComposerAction[] = [];
+    const asked: string[] = [];
+    renderWith(NO_SAVED_TIME, { pendingTimeLabel: 'Mon Dec 28, 6:30 PM CST', confirmPublishNow: (m) => { asked.push(m); return false; } }, (a) => seen.push(a));
+    act(() => { actionButtons()['Publish now'].click(); });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain('RIGHT NOW, not at Mon Dec 28, 6:30 PM CST');
+    expect(seen).toEqual([]);
+  });
+
+  it('a "yes" posts now, deliberately', () => {
+    const seen: ComposerAction[] = [];
+    renderWith(NO_SAVED_TIME, { pendingTimeLabel: 'Mon Dec 28, 6:30 PM CST', confirmPublishNow: () => true }, (a) => seen.push(a));
+    act(() => { actionButtons()['Publish now'].click(); });
+    expect(seen).toEqual(['publish_now']);
+  });
+
+  it('a SAVED future time also triggers the question', () => {
+    const asked: string[] = [];
+    const future = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    renderWith({ ...SUMMARY, schedule: { ...SUMMARY.schedule!, utc: future } }, { confirmPublishNow: (m) => { asked.push(m); return false; } }, () => undefined);
+    act(() => { actionButtons()['Publish now'].click(); });
+    expect(asked).toHaveLength(1);
+  });
+
+  it('the red button carries the server label, so a handoff is never called a publish', () => {
+    renderWith({ ...NO_SAVED_TIME, readiness: { ...NO_SAVED_TIME.readiness, publishLabel: 'Create handoff packages' } }, {}, () => undefined);
+    expect(actionButtons()['Create handoff packages']).toBeDefined();
+    expect(actionButtons()['Publish now']).toBeUndefined();
+  });
+
+  it('with no future time, publishing now asks nothing', () => {
+    const asked: string[] = [];
+    const seen: ComposerAction[] = [];
+    renderWith(NO_SAVED_TIME, { confirmPublishNow: (m) => { asked.push(m); return true; } }, (a) => seen.push(a));
+    act(() => { actionButtons()['Publish now'].click(); });
+    expect(asked).toEqual([]);
+    expect(seen).toEqual(['publish_now']);
+  });
+});

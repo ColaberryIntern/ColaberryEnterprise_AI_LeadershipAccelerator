@@ -1,4 +1,4 @@
-import { confirmLadder } from '../composer/confirmSteps';
+import { confirmLadder, pendingTimeLabel } from '../composer/confirmSteps';
 import type { ConfirmationSummary } from '../../../../services/contentComposerApi';
 
 /**
@@ -98,22 +98,41 @@ describe('approved and waiting on a time', () => {
     readiness: { canSaveDraft: true, canSendForApproval: false, canSchedule: false, canPublishNow: true, publishLabel: 'Publish now', reasons: ['Set a time to schedule, or publish now.'] },
   } as Partial<ConfirmationSummary>));
 
-  it('says to set a time or publish now', () => {
-    expect(ladder.steps.find((s) => s.key === 'schedule')!.detail).toBe('Set a time, or publish now.');
+  it('says to set a time and press Schedule, or post right now with the red button', () => {
+    expect(ladder.steps.find((s) => s.key === 'schedule')!.detail).toBe('Set a time and press Schedule, or use the red button below to post right now.');
   });
 
-  it('prefers publishing now when that is the only thing enabled', () => {
-    expect(ladder.nextAction).toBe('publish_now');
+  // Reversed 2026-12-22. This used to assert 'publish_now': with no saved time the blue ladder
+  // button read "Publish now", and an operator who had typed next Monday into the box (but not
+  // pressed "Set time") pressed it and posted immediately. The ladder never posts immediately.
+  it('NEVER offers publishing now as the next step, even when it is the only thing enabled', () => {
+    expect(ladder.nextAction).toBeNull();
+    expect(ladder.nextLabel).toBeNull();
   });
 
-  it('uses the server label, so a handoff is never called a publish', () => {
+  it('a future time typed but not yet saved makes Schedule the next step', () => {
+    const typed = confirmLadder(summary({
+      item: { id: 'i-1', title: 'Reel 10', status: 'approved', contentType: 'video', revision: 8, poll: null },
+      validation: { ran: true, ok: true, blockerCount: 0, blockers: [] },
+      approval: { label: 'Approved', itemStatus: 'approved', humanApproved: true, request: null },
+      readiness: { canSaveDraft: true, canSendForApproval: false, canSchedule: false, canPublishNow: true, publishLabel: 'Publish now', reasons: ['Set a time to schedule, or publish now.'] },
+    } as Partial<ConfirmationSummary>), true);
+    expect(typed.nextAction).toBe('schedule');
+    expect(typed.steps.find((s) => s.key === 'schedule')!.detail).toBeNull();
+  });
+
+  // Was: the ladder button carried the server's publish label. Since 2026-12-22 the ladder never
+  // offers an immediate post, handoff or direct; the label lives on the red button, where
+  // ComposerConfirmation.test pins it.
+  it('offers no immediate post for a handoff either', () => {
     const l = confirmLadder(summary({
       item: { id: 'i-1', title: 'R', status: 'approved', contentType: 'video', revision: 8, poll: null },
       validation: { ran: true, ok: true, blockerCount: 0, blockers: [] },
       approval: { label: 'Approved', itemStatus: 'approved', humanApproved: true, request: null },
       readiness: { canSaveDraft: true, canSendForApproval: false, canSchedule: false, canPublishNow: true, publishLabel: 'Create handoff packages', reasons: [] },
     } as Partial<ConfirmationSummary>));
-    expect(l.nextLabel).toBe('Create handoff packages');
+    expect(l.nextAction).toBeNull();
+    expect(l.nextLabel).toBeNull();
   });
 });
 
@@ -138,5 +157,23 @@ describe('scheduled, and beyond', () => {
   it('a post mid-flight says so, rather than claiming it is done', () => {
     const l = confirmLadder(summary({ item: { id: 'i-1', title: 'R', status: 'publishing', contentType: 'video', revision: 8, poll: null } } as Partial<ConfirmationSummary>));
     expect(l.headline).toBe('This post is going out now.');
+  });
+});
+
+describe('pendingTimeLabel', () => {
+  const NOW = Date.parse('2026-12-22T15:00:00Z'); // 9:00 AM CST
+
+  it('labels a future time typed in the box (Central)', () => {
+    expect(pendingTimeLabel('2026-12-28T18:30', null, NOW)).toMatch(/6:30/);
+  });
+
+  it('is null for an empty box, an unreadable value, or a time already past', () => {
+    expect(pendingTimeLabel('', null, NOW)).toBeNull();
+    expect(pendingTimeLabel('not a time', null, NOW)).toBeNull();
+    expect(pendingTimeLabel('2026-12-21T09:00', null, NOW)).toBeNull();
+  });
+
+  it('is null when the typed time is the one already saved - the server counts that itself', () => {
+    expect(pendingTimeLabel('2026-12-28T18:30', '2026-12-29T00:30:00.000Z', NOW)).toBeNull();
   });
 });
