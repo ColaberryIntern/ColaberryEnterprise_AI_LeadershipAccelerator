@@ -1,52 +1,69 @@
 import React from 'react';
-import type { ClientDossier as Dossier } from './clientTypes';
+import { SectionCard } from '../../../components/admin/shell';
+import type { ClientDossier as Dossier, DossierFact } from './clientTypes';
 
-/** The section order and labels match the backend's SECTIONS (companyDossier.ts). */
-const SECTIONS: Array<[keyof Dossier['sections'], string]> = [
-  ['profile', 'The company'],
-  ['customers_and_work', 'Customers and typical work'],
-  ['how_they_work', 'How they work today'],
-  ['industry_problem', 'How their industry handles this problem'],
-  ['ai_in_industry', 'AI in their industry'],
-  ['competitors', 'Peers and competitors'],
-  ['unknowns', 'What we could not confirm'],
+/**
+ * The public research dossier, one card per section. Every fact carries its source: the interview, or a
+ * numbered tag linking to a page the search read. Only http(s) sources are ever linked.
+ * The section order matches the backend's SECTIONS (companyDossier.ts); "unknowns" render in ClientResearch.
+ */
+export const DOSSIER_SECTIONS: Array<[keyof Dossier['sections'], string, string]> = [
+  ['profile', 'Company profile', 'Who they are'],
+  ['customers_and_work', 'Customers and work', 'Who they serve and what they do'],
+  ['how_they_work', 'How they work today', 'The process we would change'],
+  ['industry_problem', 'The industry problem', 'How their industry handles this'],
+  ['ai_in_industry', 'AI in their industry', 'What others already use'],
+  ['competitors', 'Peers and competitors', 'Who they are measured against'],
 ];
 
 const hostOf = (url: string): string => {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return 'source'; }
 };
+export const isWeb = (s: string): boolean => /^https?:\/\//i.test(s);
 
-/** The public research dossier: every fact with its source, the interview or a page the search read. */
-export default function ClientDossier({ d }: { d: Dossier }): React.ReactElement {
-  const total = SECTIONS.reduce((n, [k]) => n + (d.sections[k]?.length || 0), 0);
+/** One fact's source tag. `index` maps a URL to its number in the source list. */
+export function SourceTag({ source, index }: { source: string; index: Map<string, number> }): React.ReactElement {
+  if (source === 'interview') return <span className="ecp-src ecp-src--int" title="Said in the AI interview">Interview</span>;
+  if (!isWeb(source)) return <span className="ecp-src ecp-src--none">Source not shown</span>;
+  const n = index.get(source);
   return (
-    <div className="mb-3" data-testid="dossier">
-      <div className="fw-semibold">Public research ({total} facts, {d.sources.length} sources)</div>
-      <div className="text-muted mb-2">{d.industry}. {d.location}.</div>
-      {SECTIONS.map(([key, label]) => {
+    <a className="ecp-src" href={source} target="_blank" rel="noopener noreferrer" title={source}>
+      {n ? <b>{n}</b> : null}{hostOf(source)}
+    </a>
+  );
+}
+
+export function FactList({ facts, index, testId }: { facts: DossierFact[]; index: Map<string, number>; testId?: string }): React.ReactElement {
+  return (
+    <ul className="ecp-facts" data-testid={testId}>
+      {facts.map((f, n) => (
+        <li key={n}><span className="ecp-facts__t">{f.text}</span><SourceTag source={f.source} index={index} /></li>
+      ))}
+    </ul>
+  );
+}
+
+export const sourceIndex = (d: Dossier): Map<string, number> => {
+  const m = new Map<string, number>();
+  d.sources.forEach((u) => { if (!m.has(u)) m.set(u, m.size + 1); });
+  return m;
+};
+
+export default function ClientDossier({ d }: { d: Dossier }): React.ReactElement {
+  const index = sourceIndex(d);
+  return (
+    <div data-testid="dossier">
+      {DOSSIER_SECTIONS.map(([key, label, sub]) => {
         const facts = d.sections[key] || [];
         if (!facts.length) return null;
         return (
-          <div key={key} className="mb-2">
-            <div className="fw-semibold">{label}</div>
-            <ul className="mb-1">
-              {facts.map((f, n) => (
-                <li key={n}>
-                  {f.text}{' '}
-                  {f.source === 'interview' ? (
-                    <span className="text-muted">(interview)</span>
-                  ) : !/^https?:\/\//i.test(f.source) ? (
-                    <span className="text-muted">(source not shown)</span>
-                  ) : (
-                    <a href={f.source} target="_blank" rel="noopener noreferrer">({hostOf(f.source)})</a>
-                  )}
-                </li>
-              ))}
-            </ul>
+          <div key={key} id={`ecp-r-${key}`}>
+            <SectionCard title={label} subtitle={sub} actions={<span className="ecp-count">{facts.length}</span>}>
+              <FactList facts={facts} index={index} />
+            </SectionCard>
           </div>
         );
       })}
-      {d.dropped ? <div className="text-muted fst-italic">{d.dropped} statement(s) dropped because their source was not a page the search read.</div> : null}
     </div>
   );
 }
