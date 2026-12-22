@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { OpenHouseEvent } from '../models';
 import { OpenHouseView } from './openHouseTypes';
 import { centralWallClockToInstant, CCPP_NOW_CENTRAL } from './centralDate';
+import { readHiddenPublicEventIds, withoutHidden } from './hiddenPublicEvents';
 
 export { centralWallClockToInstant };
 
@@ -257,6 +258,8 @@ async function loadUpcoming(): Promise<OpenHouseView[]> {
   // Fold our OWN registrations into the counts before caching, so every viewer of
   // the calendar sees one number for the event rather than Eventbrite's share of it.
   events = await addOwnRegistrations(events);
+  // Events we chose not to show while they are still live in Eventbrite (hiddenPublicEvents.ts).
+  events = withoutHidden(events, await readHiddenPublicEventIds());
   cache = { at: Date.now(), events };
   return events;
 }

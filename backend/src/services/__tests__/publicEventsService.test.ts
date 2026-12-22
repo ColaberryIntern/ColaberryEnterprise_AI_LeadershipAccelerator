@@ -12,6 +12,11 @@ jest.mock('../../config/env', () => ({
   env: { mssqlHost: 'h', mssqlPort: 1433, mssqlUser: 'u', mssqlPass: 'p', mssqlDatabase: 'CCPP' },
 }));
 jest.mock('../../models', () => ({ OpenHouseEvent: { findAll: jest.fn() } }));
+// The hidden-events setting (hiddenPublicEvents.ts): hides nothing unless a test says otherwise.
+jest.mock('../hiddenPublicEvents', () => ({
+  ...jest.requireActual('../hiddenPublicEvents'),
+  readHiddenPublicEventIds: jest.fn(async () => new Set<string>()),
+}));
 
 import {
   ccppRowToView, centralWallClockToInstant, withinDays, getNextPublicEvent,
@@ -147,6 +152,17 @@ describe('publicEventsService', () => {
       ]});
       const evs = await getUpcomingPublicEvents(30, now);
       expect(evs.map((e) => e.id)).toEqual(['1']);
+    });
+
+    it('leaves out events hidden from our side (Ali, 2026-12-22: no sessions on Christmas)', async () => {
+      const { readHiddenPublicEventIds } = require('../hiddenPublicEvents');
+      (readHiddenPublicEventIds as jest.Mock).mockResolvedValueOnce(new Set(['1']));
+      const now = new Date('2026-07-12T00:00:00Z').getTime();
+      sqlMock.__request.query.mockResolvedValue({ recordset: [
+        ccppRow('1', 'AI Friday Trends', '2026-07-16T09:00:00Z'),
+        ccppRow('2', 'AI Strategy Session', '2026-07-17T10:00:00Z'),
+      ]});
+      expect((await getUpcomingPublicEvents(30, now)).map((e) => e.id)).toEqual(['2']);
     });
 
     it('getNextPublicEvent prefers the Open House over a sooner non-open-house event', async () => {
