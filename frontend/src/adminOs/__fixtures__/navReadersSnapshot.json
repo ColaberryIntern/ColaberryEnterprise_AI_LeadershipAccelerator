@@ -1,0 +1,682 @@
+{
+ "campus": {
+  "staff with every section": [
+   {
+    "num": "PH",
+    "label": "Executive Floor",
+    "access": "all",
+    "rooms": [
+     "open dashboard /admin/dashboard Dashboard",
+     "open war_room /admin/war-room War Room",
+     "open trust /admin/trust Trust Center",
+     "open admissions_ops /admin/admissions-ops Admissions & Ops",
+     "open revenue /admin/revenue Revenue",
+     "open students /admin/students Student Story",
+     "open career_review /admin/career-review Portfolio Review",
+     "open students https://advisor.colaberry.ai/my-day/ My Day",
+     "open students /admin/ai-training-enter AI Training"
+    ]
+   },
+   {
+    "num": "13",
+    "label": "Marketing",
+    "access": "all",
+    "rooms": [
+     "open campaigns /admin/marketing Marketing"
+    ]
+   },
+   {
+    "num": "12",
+    "label": "Brands",
+    "access": "all",
+    "rooms": [
+     "open brands /admin/marketing/brands Brands"
+    ]
+   },
+   {
+    "num": "11",
+    "label": "Campaigns",
+    "access": "all",
+    "rooms": [
+     "open campaigns /admin/campaigns Campaigns",
+     "open campaigns /admin/communications Communications",
+     "open campaigns /admin/visitors Visitors",
+     "open campaigns /admin/growth-journey Growth Journey"
+    ]
+   },
+   {
+    "num": "10",
+    "label": "Lead Ingestion",
+    "access": "all",
+    "rooms": [
+     "open lead_ingestion /admin/sources Sources",
+     "open lead_ingestion /admin/ingest-logs Ingest Logs",
+     "open lead_ingestion /admin/routing-rules Routing Rules",
+     "open lead_ingestion /admin/autonomous Autonomous"
+    ]
+   },
+   {
+    "num": "9",
+    "label": "Interns",
+    "access": "all",
+    "rooms": [
+     "open internship /admin/internship Interns",
+     "open agents /admin/internship/agent/curriculum Curriculum agent"
+    ]
+   },
+   {
+    "num": "8",
+    "label": "Gov Contracts",
+    "access": "all",
+    "rooms": [
+     "open program /admin/gov-opportunities Gov Opportunities",
+     "open gov_contracts /admin/my-gov-contracts Waiting on me",
+     "open gov_contracts /admin/internship/gov-contract/11111111-2222-4333-8444-555555555555 Sample contract"
+    ]
+   },
+   {
+    "num": "7",
+    "label": "Communications Hub",
+    "access": "all",
+    "rooms": [
+     "open comms_hub /admin/comms-hub Communications Hub"
+    ]
+   },
+   {
+    "num": "6",
+    "label": "Placement",
+    "access": "all",
+    "rooms": [
+     "open placement /admin/placement/students Student prep",
+     "open placement /admin/placement/queue Review queue",
+     "open placement /admin/placement/inboxes Inbox health",
+     "open placement /admin/placement/bookings Bookings",
+     "open placement /admin/placement/fees Placements and fees"
+    ]
+   },
+   {
+    "num": "5",
+    "label": "Inbox & Content",
+    "access": "all",
+    "rooms": [
+     "open inbox_content /admin/inbox Inbox COS",
+     "open inbox_content /admin/missed-opportunities Missed Opportunities",
+     "open inbox_content /admin/content-queue Content Queue"
+    ]
+   },
+   {
+    "num": "4",
+    "label": "Program",
+    "access": "all",
+    "rooms": [
+     "open program /admin/accelerator Accelerator",
+     "open program /admin/live/studio Live Studio setup",
+     "open program /admin/orchestration Curriculum",
+     "open program /admin/workforce AI Organization",
+     "open dashboard /admin/agent-dashboard Agents",
+     "open program /admin/tools Tools",
+     "open program /admin/factory Project Factory"
+    ]
+   },
+   {
+    "num": "3",
+    "label": "Intelligence",
+    "access": "all",
+    "rooms": [
+     "open intelligence /admin/ceo CEO Command",
+     "open intelligence /admin/cb-system CB System",
+     "open intelligence /admin/intelligence Intelligence OS",
+     "open program /admin/brain Enterprise Intelligence",
+     "open intelligence /admin/insights Insights",
+     "open intelligence /admin/governance Governance",
+     "open intelligence /admin/governance-policy Governance Policies"
+    ]
+   },
+   {
+    "num": "2",
+    "label": "System",
+    "access": "all",
+    "rooms": [
+     "open system /admin/system/operations Platform Operations",
+     "open orchestration_health /admin/orchestration-health Orchestration Health",
+     "open system /admin/tickets Tickets",
+     "open system /admin/reports Automated Reports",
+     "open system /admin/settings Settings"
+    ]
+   }
+  ],
+  "staff: marketing + agents": [
+   {
+    "num": "PH",
+    "label": "Executive Floor",
+    "access": "some",
+    "rooms": [
+     "open dashboard /admin/dashboard Dashboard",
+     "shut war_room /admin/war-room War Room",
+     "shut trust /admin/trust Trust Center",
+     "shut admissions_ops /admin/admissions-ops Admissions & Ops",
+     "shut revenue /admin/revenue Revenue",
+     "shut students /admin/students Student Story",
+     "shut career_review /admin/career-review Portfolio Review",
+     "shut students https://advisor.colaberry.ai/my-day/ My Day",
+     "shut students /admin/ai-training-enter AI Training"
+    ]
+   },
+   {
+    "num": "13",
+    "label": "Marketing",
+    "access": "all",
+    "rooms": [
+     "open campaigns /admin/marketing Marketing"
+    ]
+   },
+   {
+    "num": "12",
+    "label": "Brands",
+    "access": "all",
+    "rooms": [
+     "open brands /admin/marketing/brands Brands"
+    ]
+   },
+   {
+    "num": "11",
+    "label": "Campaigns",
+    "access": "all",
+    "rooms": [
+     "open campaigns /admin/campaigns Campaigns",
+     "open campaigns /admin/communications Communications",
+     "open campaigns /admin/visitors Visitors",
+     "open campaigns /admin/growth-journey Growth Journey"
+    ]
+   },
+   {
+    "num": "10",
+    "label": "Lead Ingestion",
+    "access": "none",
+    "rooms": [
+     "shut lead_ingestion /admin/sources Sources",
+     "shut lead_ingestion /admin/ingest-logs Ingest Logs",
+     "shut lead_ingestion /admin/routing-rules Routing Rules",
+     "shut lead_ingestion /admin/autonomous Autonomous"
+    ]
+   },
+   {
+    "num": "9",
+    "label": "Interns",
+    "access": "some",
+    "rooms": [
+     "shut internship /admin/internship Interns",
+     "open agents /admin/internship/agent/curriculum Curriculum agent"
+    ]
+   },
+   {
+    "num": "8",
+    "label": "Gov Contracts",
+    "access": "none",
+    "rooms": [
+     "shut program /admin/gov-opportunities Gov Opportunities",
+     "shut gov_contracts /admin/my-gov-contracts Waiting on me"
+    ]
+   },
+   {
+    "num": "7",
+    "label": "Communications Hub",
+    "access": "none",
+    "rooms": [
+     "shut comms_hub /admin/comms-hub Communications Hub"
+    ]
+   },
+   {
+    "num": "6",
+    "label": "Placement",
+    "access": "none",
+    "rooms": [
+     "shut placement /admin/placement/students Student prep",
+     "shut placement /admin/placement/queue Review queue",
+     "shut placement /admin/placement/inboxes Inbox health",
+     "shut placement /admin/placement/bookings Bookings",
+     "shut placement /admin/placement/fees Placements and fees"
+    ]
+   },
+   {
+    "num": "5",
+    "label": "Inbox & Content",
+    "access": "none",
+    "rooms": [
+     "shut inbox_content /admin/inbox Inbox COS",
+     "shut inbox_content /admin/missed-opportunities Missed Opportunities",
+     "shut inbox_content /admin/content-queue Content Queue"
+    ]
+   },
+   {
+    "num": "4",
+    "label": "Program",
+    "access": "some",
+    "rooms": [
+     "shut program /admin/accelerator Accelerator",
+     "shut program /admin/live/studio Live Studio setup",
+     "shut program /admin/orchestration Curriculum",
+     "shut program /admin/workforce AI Organization",
+     "open dashboard /admin/agent-dashboard Agents",
+     "shut program /admin/tools Tools",
+     "shut program /admin/factory Project Factory"
+    ]
+   },
+   {
+    "num": "3",
+    "label": "Intelligence",
+    "access": "none",
+    "rooms": [
+     "shut intelligence /admin/ceo CEO Command",
+     "shut intelligence /admin/cb-system CB System",
+     "shut intelligence /admin/intelligence Intelligence OS",
+     "shut program /admin/brain Enterprise Intelligence",
+     "shut intelligence /admin/insights Insights",
+     "shut intelligence /admin/governance Governance",
+     "shut intelligence /admin/governance-policy Governance Policies"
+    ]
+   },
+   {
+    "num": "2",
+    "label": "System",
+    "access": "none",
+    "rooms": [
+     "shut system /admin/system/operations Platform Operations",
+     "shut orchestration_health /admin/orchestration-health Orchestration Health",
+     "shut system /admin/tickets Tickets",
+     "shut system /admin/reports Automated Reports",
+     "shut system /admin/settings Settings"
+    ]
+   }
+  ],
+  "staff: support": [
+   {
+    "num": "PH",
+    "label": "Executive Floor",
+    "access": "some",
+    "rooms": [
+     "shut dashboard /admin/dashboard Dashboard",
+     "shut war_room /admin/war-room War Room",
+     "shut trust /admin/trust Trust Center",
+     "shut admissions_ops /admin/admissions-ops Admissions & Ops",
+     "shut revenue /admin/revenue Revenue",
+     "open students /admin/students Student Story",
+     "shut career_review /admin/career-review Portfolio Review",
+     "open students https://advisor.colaberry.ai/my-day/ My Day",
+     "open students /admin/ai-training-enter AI Training"
+    ]
+   },
+   {
+    "num": "13",
+    "label": "Marketing",
+    "access": "none",
+    "rooms": [
+     "shut campaigns /admin/marketing Marketing"
+    ]
+   },
+   {
+    "num": "12",
+    "label": "Brands",
+    "access": "none",
+    "rooms": [
+     "shut brands /admin/marketing/brands Brands"
+    ]
+   },
+   {
+    "num": "11",
+    "label": "Campaigns",
+    "access": "none",
+    "rooms": [
+     "shut campaigns /admin/campaigns Campaigns",
+     "shut campaigns /admin/communications Communications",
+     "shut campaigns /admin/visitors Visitors",
+     "shut campaigns /admin/growth-journey Growth Journey"
+    ]
+   },
+   {
+    "num": "10",
+    "label": "Lead Ingestion",
+    "access": "none",
+    "rooms": [
+     "shut lead_ingestion /admin/sources Sources",
+     "shut lead_ingestion /admin/ingest-logs Ingest Logs",
+     "shut lead_ingestion /admin/routing-rules Routing Rules",
+     "shut lead_ingestion /admin/autonomous Autonomous"
+    ]
+   },
+   {
+    "num": "9",
+    "label": "Interns",
+    "access": "none",
+    "rooms": [
+     "shut internship /admin/internship Interns"
+    ]
+   },
+   {
+    "num": "8",
+    "label": "Gov Contracts",
+    "access": "none",
+    "rooms": [
+     "shut program /admin/gov-opportunities Gov Opportunities",
+     "shut gov_contracts /admin/my-gov-contracts Waiting on me"
+    ]
+   },
+   {
+    "num": "7",
+    "label": "Communications Hub",
+    "access": "none",
+    "rooms": [
+     "shut comms_hub /admin/comms-hub Communications Hub"
+    ]
+   },
+   {
+    "num": "6",
+    "label": "Placement",
+    "access": "none",
+    "rooms": [
+     "shut placement /admin/placement/students Student prep",
+     "shut placement /admin/placement/queue Review queue",
+     "shut placement /admin/placement/inboxes Inbox health",
+     "shut placement /admin/placement/bookings Bookings",
+     "shut placement /admin/placement/fees Placements and fees"
+    ]
+   },
+   {
+    "num": "5",
+    "label": "Inbox & Content",
+    "access": "none",
+    "rooms": [
+     "shut inbox_content /admin/inbox Inbox COS",
+     "shut inbox_content /admin/missed-opportunities Missed Opportunities",
+     "shut inbox_content /admin/content-queue Content Queue"
+    ]
+   },
+   {
+    "num": "4",
+    "label": "Program",
+    "access": "none",
+    "rooms": [
+     "shut program /admin/accelerator Accelerator",
+     "shut program /admin/live/studio Live Studio setup",
+     "shut program /admin/orchestration Curriculum",
+     "shut program /admin/workforce AI Organization",
+     "shut dashboard /admin/agent-dashboard Agents",
+     "shut program /admin/tools Tools",
+     "shut program /admin/factory Project Factory"
+    ]
+   },
+   {
+    "num": "3",
+    "label": "Intelligence",
+    "access": "none",
+    "rooms": [
+     "shut intelligence /admin/ceo CEO Command",
+     "shut intelligence /admin/cb-system CB System",
+     "shut intelligence /admin/intelligence Intelligence OS",
+     "shut program /admin/brain Enterprise Intelligence",
+     "shut intelligence /admin/insights Insights",
+     "shut intelligence /admin/governance Governance",
+     "shut intelligence /admin/governance-policy Governance Policies"
+    ]
+   },
+   {
+    "num": "2",
+    "label": "System",
+    "access": "none",
+    "rooms": [
+     "shut system /admin/system/operations Platform Operations",
+     "shut orchestration_health /admin/orchestration-health Orchestration Health",
+     "shut system /admin/tickets Tickets",
+     "shut system /admin/reports Automated Reports",
+     "shut system /admin/settings Settings"
+    ]
+   }
+  ],
+  "member (not staff)": [
+   {
+    "num": "PH",
+    "label": "Executive Floor",
+    "access": "none",
+    "rooms": [
+     "shut dashboard /admin/dashboard Dashboard",
+     "shut war_room /admin/war-room War Room",
+     "shut trust /admin/trust Trust Center",
+     "shut admissions_ops /admin/admissions-ops Admissions & Ops",
+     "shut revenue /admin/revenue Revenue",
+     "shut students /admin/students Student Story",
+     "shut career_review /admin/career-review Portfolio Review",
+     "shut students https://advisor.colaberry.ai/my-day/ My Day",
+     "shut students /admin/ai-training-enter AI Training"
+    ]
+   },
+   {
+    "num": "12",
+    "label": "Marketing",
+    "access": "none",
+    "rooms": [
+     "shut campaigns /admin/marketing Marketing"
+    ]
+   },
+   {
+    "num": "11",
+    "label": "Brands",
+    "access": "none",
+    "rooms": [
+     "shut brands /admin/marketing/brands Brands"
+    ]
+   },
+   {
+    "num": "10",
+    "label": "Campaigns",
+    "access": "none",
+    "rooms": [
+     "shut campaigns /admin/campaigns Campaigns",
+     "shut campaigns /admin/communications Communications",
+     "shut campaigns /admin/visitors Visitors",
+     "shut campaigns /admin/growth-journey Growth Journey"
+    ]
+   },
+   {
+    "num": "9",
+    "label": "Lead Ingestion",
+    "access": "none",
+    "rooms": [
+     "shut lead_ingestion /admin/sources Sources",
+     "shut lead_ingestion /admin/ingest-logs Ingest Logs",
+     "shut lead_ingestion /admin/routing-rules Routing Rules",
+     "shut lead_ingestion /admin/autonomous Autonomous"
+    ]
+   },
+   {
+    "num": "8",
+    "label": "Interns",
+    "access": "none",
+    "rooms": [
+     "shut internship /admin/internship Interns"
+    ]
+   },
+   {
+    "num": "7",
+    "label": "Gov Contracts",
+    "access": "none",
+    "rooms": [
+     "shut program /admin/gov-opportunities Gov Opportunities",
+     "shut gov_contracts /admin/my-gov-contracts Waiting on me"
+    ]
+   },
+   {
+    "num": "6",
+    "label": "Communications Hub",
+    "access": "none",
+    "rooms": [
+     "shut comms_hub /admin/comms-hub Communications Hub"
+    ]
+   },
+   {
+    "num": "5",
+    "label": "Inbox & Content",
+    "access": "none",
+    "rooms": [
+     "shut inbox_content /admin/inbox Inbox COS",
+     "shut inbox_content /admin/missed-opportunities Missed Opportunities",
+     "shut inbox_content /admin/content-queue Content Queue"
+    ]
+   },
+   {
+    "num": "4",
+    "label": "Program",
+    "access": "none",
+    "rooms": [
+     "shut program /admin/accelerator Accelerator",
+     "shut program /admin/live/studio Live Studio setup",
+     "shut program /admin/orchestration Curriculum",
+     "shut program /admin/workforce AI Organization",
+     "shut dashboard /admin/agent-dashboard Agents",
+     "shut program /admin/tools Tools",
+     "shut program /admin/factory Project Factory"
+    ]
+   },
+   {
+    "num": "3",
+    "label": "Intelligence",
+    "access": "none",
+    "rooms": [
+     "shut intelligence /admin/ceo CEO Command",
+     "shut intelligence /admin/cb-system CB System",
+     "shut intelligence /admin/intelligence Intelligence OS",
+     "shut program /admin/brain Enterprise Intelligence",
+     "shut intelligence /admin/insights Insights",
+     "shut intelligence /admin/governance Governance",
+     "shut intelligence /admin/governance-policy Governance Policies"
+    ]
+   },
+   {
+    "num": "2",
+    "label": "System",
+    "access": "none",
+    "rooms": [
+     "shut system /admin/system/operations Platform Operations",
+     "shut orchestration_health /admin/orchestration-health Orchestration Health",
+     "shut system /admin/tickets Tickets",
+     "shut system /admin/reports Automated Reports",
+     "shut system /admin/settings Settings"
+    ]
+   }
+  ]
+ },
+ "careerPrepFloorNum": "6",
+ "staffPopOfficeGroup": {
+  "/admin/marketing": "Marketing",
+  "/admin/marketing/brands": "Brands",
+  "/admin/campaigns": "Campaigns",
+  "/admin/communications": "Campaigns",
+  "/admin/visitors": "Campaigns",
+  "/admin/growth-journey": "Campaigns",
+  "/admin/sources": "Lead Ingestion",
+  "/admin/ingest-logs": "Lead Ingestion",
+  "/admin/routing-rules": "Lead Ingestion",
+  "/admin/autonomous": "Lead Ingestion",
+  "/admin/internship": "Interns",
+  "/admin/gov-opportunities": "Gov Contracts",
+  "/admin/my-gov-contracts": "Gov Contracts",
+  "/admin/comms-hub": "Communications Hub",
+  "/admin/placement/students": "Placement",
+  "/admin/placement/queue": "Placement",
+  "/admin/placement/inboxes": "Placement",
+  "/admin/placement/bookings": "Placement",
+  "/admin/placement/fees": "Placement",
+  "/admin/inbox": "Inbox & Content",
+  "/admin/missed-opportunities": "Inbox & Content",
+  "/admin/content-queue": "Inbox & Content",
+  "/admin/accelerator": "Program",
+  "/admin/live/studio": "Program",
+  "/admin/orchestration": "Program",
+  "/admin/workforce": "Program",
+  "/admin/agent-dashboard": "Program",
+  "/admin/tools": "Program",
+  "/admin/factory": "Program",
+  "/admin/ceo": "Intelligence",
+  "/admin/cb-system": "Intelligence",
+  "/admin/intelligence": "Intelligence",
+  "/admin/brain": "Intelligence",
+  "/admin/insights": "Intelligence",
+  "/admin/governance": "Intelligence",
+  "/admin/governance-policy": "Intelligence",
+  "/admin/system/operations": "System",
+  "/admin/orchestration-health": "System",
+  "/admin/tickets": "System",
+  "/admin/reports": "System",
+  "/admin/settings": "System"
+ },
+ "studioRailPinned": [
+  "/admin/dashboard Dashboard",
+  "/admin/war-room War Room",
+  "/admin/trust Trust Center",
+  "/admin/admissions-ops Admissions & Ops",
+  "/admin/revenue Revenue",
+  "/admin/students Student Story",
+  "/admin/career-review Portfolio Review",
+  "https://advisor.colaberry.ai/my-day/ My Day",
+  "/admin/ai-training-enter AI Training"
+ ],
+ "mgmtNextAllowlist": [
+  "/admin/growth-journey?tab=handoffs",
+  "/admin/people",
+  "/admin/accelerator",
+  "/admin/dashboard",
+  "/admin/war-room",
+  "/admin/trust",
+  "/admin/admissions-ops",
+  "/admin/revenue",
+  "/admin/leads",
+  "/admin/lead-queue",
+  "/admin/students",
+  "/admin/career-review",
+  "/admin/ai-training-enter",
+  "/admin/marketing",
+  "/admin/marketing/brands",
+  "/admin/campaigns",
+  "/admin/communications",
+  "/admin/visitors",
+  "/admin/growth-journey",
+  "/admin/sources",
+  "/admin/ingest-logs",
+  "/admin/routing-rules",
+  "/admin/autonomous",
+  "/admin/internship",
+  "/admin/gov-opportunities",
+  "/admin/my-gov-contracts",
+  "/admin/comms-hub",
+  "/admin/placement/students",
+  "/admin/placement/queue",
+  "/admin/placement/inboxes",
+  "/admin/placement/bookings",
+  "/admin/placement/fees",
+  "/admin/inbox",
+  "/admin/missed-opportunities",
+  "/admin/content-queue",
+  "/admin/live/studio",
+  "/admin/orchestration",
+  "/admin/workforce",
+  "/admin/agent-dashboard",
+  "/admin/tools",
+  "/admin/factory",
+  "/admin/ceo",
+  "/admin/cb-system",
+  "/admin/intelligence",
+  "/admin/brain",
+  "/admin/insights",
+  "/admin/governance",
+  "/admin/governance-policy",
+  "/admin/system/operations",
+  "/admin/orchestration-health",
+  "/admin/tickets",
+  "/admin/reports",
+  "/admin/settings"
+ ],
+ "mgmtNextPatterns": [
+  "/^\\/admin\\/agents\\/[A-Za-z0-9_-]{1,64}$/",
+  "/^\\/admin\\/internship\\/agent\\/[A-Za-z0-9_-]{1,64}$/",
+  "/^\\/admin\\/internship\\/gov-contract\\/[A-Za-z0-9-]{1,64}$/"
+ ]
+}

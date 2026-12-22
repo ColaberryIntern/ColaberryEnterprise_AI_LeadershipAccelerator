@@ -94,7 +94,9 @@ describe('the scoped-access panel', () => {
   });
 
   it('shows something open and something reachable only through a list', async () => {
-    await mount(panel());
+    // AN1.4: in the hub sidebar AI Workforce also holds the Agent dashboard tab (on `dashboard`), so a badge with
+    // `dashboard` opens it outright. Without `dashboard`, `agents` reaches AI Workforce only through its live list.
+    await mount(panel({ sections: ['campaigns', 'agents'] }));
     expect(all('[data-testid$="-open"]').length).toBeGreaterThan(0);
     expect(all('[data-testid$="-via_list"]').length).toBeGreaterThan(0);
     // The sub-list case has to say what it depends on, or it reads as a grant it is not.

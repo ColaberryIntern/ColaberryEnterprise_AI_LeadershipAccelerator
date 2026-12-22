@@ -70,7 +70,11 @@ export interface Viewer {
 export interface VisibleTab extends HubTab { href: string | null }
 export interface VisibleHub extends Omit<Hub, 'tabs'> { tabs: VisibleTab[]; href: string | null }
 
-function resolveTab(tab: HubTab, who: Viewer): VisibleTab | null {
+/**
+ * THE RULE for one tab: the viewer gets it (with where it opens) or null. visibleHubs and View as (portal/viewAsAccess.ts)
+ * both call this, so the sidebar and the panel describing it cannot disagree.
+ */
+export function resolveTab(tab: HubTab, who: Viewer): VisibleTab | null {
   if (tab.requiresMgmtBridge && !who.hasPortalAccount) return null;
   if (tab.fullAdmin) return who.isFullAdmin ? { ...tab, href: tab.path ?? null } : null;
   if (tab.section && who.canSection(tab.section)) return { ...tab, href: tab.path ?? null };
