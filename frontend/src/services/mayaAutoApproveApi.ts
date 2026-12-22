@@ -27,6 +27,10 @@ export interface AutoApproveSettings {
   perPersonDays: number;
   windowStartHour: number;
   windowEndHour: number;
+  /** Schedule dials; absent from a backend older than them. 0 = Sunday. */
+  activeDays?: number[];
+  checkEveryMinutes?: number;
+  spreadEvenly?: boolean;
   tripped: AutoApproveTrip | null;
   enabledAt: string | null;
   updatedBy: string | null;
@@ -60,17 +64,21 @@ export interface AutoApproveStatus {
     /** Absent from a backend older than the pacing dials; the panel then hides them. */
     minGapMinutes?: AutoApproveRange; perPersonDays?: AutoApproveRange;
     windowStartHour?: AutoApproveRange; windowEndHour?: AutoApproveRange;
+    checkEveryMinutes?: AutoApproveRange;
   };
   defaults: AutoApproveSettings;
   standing: AutoApproveStanding;
   locked_reason: string | null;
   auto_sent_today: number;
+  /** Earliest Central time each of the day's sends may go, from the saved dials. */
+  planned_send_times?: string[];
   recent: AutoApproveRecent[];
 }
 
 export type AutoApproveUpdate = Partial<Pick<AutoApproveSettings,
   'enabled' | 'dailyCap' | 'copyToReviewer' | 'copyTo' | 'maxAgeHours' | 'minScore'
-  | 'minGapMinutes' | 'perPersonDays' | 'windowStartHour' | 'windowEndHour'>>;
+  | 'minGapMinutes' | 'perPersonDays' | 'windowStartHour' | 'windowEndHour'
+  | 'activeDays' | 'checkEveryMinutes' | 'spreadEvenly'>>;
 
 export async function getAutoApprove(): Promise<AutoApproveStatus> {
   return (await api.get<AutoApproveStatus>('/api/admin/maya/auto-approve')).data;

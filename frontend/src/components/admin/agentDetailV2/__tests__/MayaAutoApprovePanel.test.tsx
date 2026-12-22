@@ -18,6 +18,7 @@ jest.mock('../../../../services/mayaAutoApproveApi', () => ({
 const settings: client.AutoApproveSettings = {
   enabled: false, dailyCap: 3, copyToReviewer: true, copyTo: 'ali@colaberry.com', maxAgeHours: 48, minScore: 0,
   minGapMinutes: 5, perPersonDays: 3, windowStartHour: 8, windowEndHour: 19,
+  activeDays: [0, 1, 2, 3, 4, 5, 6], checkEveryMinutes: 5, spreadEvenly: true,
   tripped: null, enabledAt: null, updatedBy: null, updatedAt: null,
 };
 const status = (over: Partial<client.AutoApproveStatus> = {}): client.AutoApproveStatus => ({
@@ -26,11 +27,13 @@ const status = (over: Partial<client.AutoApproveStatus> = {}): client.AutoApprov
     dailyCap: { min: 1, max: 25 }, maxAgeHours: { min: 1, max: 168 }, minScore: { min: 0, max: 100 },
     minGapMinutes: { min: 5, max: 240 }, perPersonDays: { min: 3, max: 30 },
     windowStartHour: { min: 8, max: 18 }, windowEndHour: { min: 9, max: 19 },
+    checkEveryMinutes: { min: 5, max: 60 },
   },
   defaults: settings,
   standing: { decisions: 9, rejections: 2, decisionsShort: 11, rejectionsShort: 3, meetsFloor: false, floor: { decisions: 20, rejections: 5 } },
   locked_reason: 'Locked until the evidence floor is met: 9 of 20 decisions and 2 of 5 rejections.',
   auto_sent_today: 0,
+  planned_send_times: ['8:00 AM', '11:40 AM', '3:20 PM'],
   recent: [],
   ...over,
 });
@@ -56,6 +59,18 @@ async function click(el: Element | null): Promise<void> {
   await act(async () => { (el as HTMLElement).click(); });
   await settle();
 }
+
+/** React tracks a range input's value itself; set it through the native setter so onChange fires. */
+async function slide(id: string, value: number): Promise<void> {
+  const el = container.querySelector<HTMLInputElement>(`#${id}`);
+  expect(el).not.toBeNull();
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  await act(async () => {
+    setter.call(el, String(value));
+    el!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+const saveButton = () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Save dials') ?? null;
 
 const theSwitch = () => container.querySelector<HTMLInputElement>('#maya-auto-approve-switch');
 
@@ -158,17 +173,6 @@ describe('the #maya-auto-approve anchor', () => {
 
 
 describe('the pacing dials', () => {
-  /** React tracks a range input's value itself; set it through the native setter so onChange fires. */
-  async function slide(id: string, value: number): Promise<void> {
-    const el = container.querySelector<HTMLInputElement>(`#${id}`);
-    expect(el).not.toBeNull();
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-    await act(async () => {
-      setter.call(el, String(value));
-      el!.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  }
-  const saveButton = () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Save dials') ?? null;
 
   it('shows all four, each starting at the agreed rule and unable to go below it', async () => {
     mocked.getAutoApprove.mockResolvedValue(status());
@@ -205,5 +209,47 @@ describe('the pacing dials', () => {
     await mount();
     expect(container.querySelector('#maya-auto-gap')).toBeNull();
     expect(container.querySelector('#maya-auto-cap')).not.toBeNull();
+  });
+});
+
+describe('schedule dials (Ali, 2026-12-22: days, how often, spread)', () => {
+  const dayButton = (name: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('[aria-labelledby="maya-auto-days-label"] button'))
+    .find((b) => b.textContent === name) ?? null;
+
+  it('shows when each of the day\'s sends may go', async () => {
+    mocked.getAutoApprove.mockResolvedValue(status());
+    await mount();
+    expect(container.querySelector('[data-testid="maya-auto-plan"]')?.textContent).toContain('8:00 AM, 11:40 AM, 3:20 PM');
+  });
+
+  it('turning off weekends saves the remaining days', async () => {
+    mocked.getAutoApprove.mockResolvedValue(status());
+    mocked.updateAutoApprove.mockResolvedValue({ ...settings, activeDays: [1, 2, 3, 4, 5] });
+    await mount();
+    await click(dayButton('Sun'));
+    await click(dayButton('Sat'));
+    expect(dayButton('Sat')?.getAttribute('aria-pressed')).toBe('false');
+    await click(saveButton());
+    expect(mocked.updateAutoApprove).toHaveBeenCalledWith({ activeDays: [1, 2, 3, 4, 5] });
+  });
+
+  it('the check interval and spread are saved too', async () => {
+    mocked.getAutoApprove.mockResolvedValue(status());
+    mocked.updateAutoApprove.mockResolvedValue(settings);
+    await mount();
+    await slide('maya-auto-check', 30);
+    expect(container.textContent).toContain('Looks for a message every 30 min');
+    await click(container.querySelector('#maya-auto-spread'));
+    await click(saveButton());
+    expect(mocked.updateAutoApprove).toHaveBeenCalledWith({ checkEveryMinutes: 30, spreadEvenly: false });
+  });
+
+  it('a backend without the schedule dials hides them', async () => {
+    const { checkEveryMinutes, ...older } = status().limits;
+    void checkEveryMinutes;
+    mocked.getAutoApprove.mockResolvedValue(status({ limits: older }));
+    await mount();
+    expect(container.querySelector('#maya-auto-check')).toBeNull();
+    expect(container.querySelector('#maya-auto-gap')).not.toBeNull();
   });
 });
