@@ -118,6 +118,8 @@ export function groundingToPromptText(g: Grounding): string {
   if (g.facts.length) { lines.push('Approved company facts (the ONLY specific facts you may assert):'); for (const f of g.facts) lines.push(`- ${f}`); }
   else lines.push('No approved company facts are available — insert a [PLACEHOLDER: …] for any specific fact rather than inventing one.');
   const references = g.references ?? [];
+  // Accompanies the deterministic rail (draftGuards.caseStudiesForDoc keeps case studies out of past performance).
+  if (!references.length) lines.push('No approved client references are available: never present a case study or anything else as a reference, and insert a [PLACEHOLDER: …] for each reference instead.');
   if (references.length) {
     const tagged = references.some((r) => r.subject && r.subject !== 'general');
     lines.push('Approved past-performance references (human-approved; you MAY name the client and cite these):'
