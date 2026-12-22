@@ -132,6 +132,20 @@ describe('a published hosted page', () => {
     expect(csp).toContain("frame-ancestors 'none'");
   });
 
+  it('sets every security header: a deny-all default, a strict referrer and no type sniffing', async () => {
+    const res = await request(app).get(URL);
+    expect(res.headers['content-security-policy'].startsWith("default-src 'none'")).toBe(true);
+    expect(res.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+  });
+
+  it('lets a brand with a Meta pixel load it, under this response\'s nonce only', async () => {
+    (brands[0] as { meta_pixel_id?: string }).meta_pixel_id = '123456789012345';
+    const res = await request(app).get(URL);
+    const scriptSrc = res.headers['content-security-policy'].split('; ').find((d: string) => d.startsWith('script-src'));
+    expect(scriptSrc).toMatch(/^script-src 'self' https:\/\/connect\.facebook\.net 'nonce-[A-Za-z0-9+/=]+'$/);
+  });
+
   it('is cacheable, but briefly - a fixed typo must not wait an hour', async () => {
     const res = await request(app).get(URL);
     expect(res.headers['cache-control']).toBe('public, max-age=60, s-maxage=300');
