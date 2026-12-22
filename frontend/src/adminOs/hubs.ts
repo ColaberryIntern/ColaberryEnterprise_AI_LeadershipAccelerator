@@ -107,12 +107,26 @@ export function hubForPath(pathname: string): { hub: Hub; tab: HubTab } | null {
   let best: { hub: Hub; tab: HubTab } | null = null;
   let bestLen = 0;
   for (const hub of HUBS) {
-    for (const tab of hub.tabs) {
-      if ((tab.livePaths ?? []).some((re) => re.test(pathname))) return { hub, tab };
-      const own = tab.path && tab.path.startsWith('/admin') ? [tab.path] : [];
-      for (const p of [...own, ...(tab.fallbacks ?? []).map((f) => f.path), ...(tab.alsoActiveOn ?? [])]) {
-        if (under(pathname, p) && p.length > bestLen) { best = { hub, tab }; bestLen = p.length; }
-      }
+    const m = tabForPath(hub, pathname);
+    if (!m) continue;
+    if (m.strength === Infinity) return { hub, tab: m.tab };
+    if (m.strength > bestLen) { best = { hub, tab: m.tab }; bestLen = m.strength; }
+  }
+  return best;
+}
+
+/**
+ * The tab of ONE hub a pathname belongs to, by the same rule as hubForPath: a live list's detail pattern wins outright
+ * (strength Infinity), otherwise the longest matching prefix (strength = its length), first tab on a tie.
+ * The hub page frame (pages/admin/hubs/hubFrame.ts) uses it to light the active tab.
+ */
+export function tabForPath(hub: Hub, pathname: string): { tab: HubTab; strength: number } | null {
+  let best: { tab: HubTab; strength: number } | null = null;
+  for (const tab of hub.tabs) {
+    if ((tab.livePaths ?? []).some((re) => re.test(pathname))) return { tab, strength: Infinity };
+    const own = tab.path && tab.path.startsWith('/admin') ? [tab.path] : [];
+    for (const p of [...own, ...(tab.fallbacks ?? []).map((f) => f.path), ...(tab.alsoActiveOn ?? [])]) {
+      if (under(pathname, p) && p.length > (best?.strength ?? 0)) best = { tab, strength: p.length };
     }
   }
   return best;

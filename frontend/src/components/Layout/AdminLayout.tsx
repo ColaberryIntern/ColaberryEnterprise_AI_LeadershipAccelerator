@@ -6,7 +6,7 @@ import SafeModeBanner from '../admin/SafeModeBanner';
 import { useAdminCampusPresence } from './useAdminCampusPresence';
 import { useAdminGovContractsNav } from './useAdminGovContractsNav';
 import { useAdminAgentsNav } from './useAdminAgentsNav';
-import { isFullAdmin } from './fullAdminNav';
+import { useAdminViewer } from './useAdminViewer';
 import { subNavEntries, type NavSubCards } from './adminSubNav';
 import { adminShellKind, showsPageChrome, showsSidebar } from './adminNavRail';
 import { canGoBack } from './adminBackNav';
@@ -20,7 +20,7 @@ import { useRailPrefs } from './sidebar/useSidebarPrefs';
  * (adminOs/hubs.ts) only; adminNav.ts stays as the legacy grouping that Campus HQ and the portal readers use.
  */
 function AdminLayout() {
-  const { logout, canSection, hasPortalAccount, adminRole, mgmtRole, meLoaded, meFallback, retryMe } = useAuth();
+  const { logout, canSection, hasPortalAccount, meFallback, retryMe } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   useAdminCampusPresence(location.pathname, hasPortalAccount); // Campus HQ: online + on this page's floor
@@ -41,9 +41,8 @@ function AdminLayout() {
   const handleLogout = () => { logout(); navigate('/admin/login'); };
   const closeMobile = () => setSidebarOpen(false);
 
-  // RBAC: the viewer's sections (permissive until /me resolves, so legacy admins never flash an empty nav; full-admin
-  // tabs stay hidden until then) and the portal-account flag. The backend enforces the same sections.
-  const viewer = { canSection, isFullAdmin: isFullAdmin({ adminRole, mgmtRole, meLoaded }), hasPortalAccount };
+  // RBAC: the viewer (useAdminViewer.ts), the same hook every hub's tab bar reads, so the two cannot disagree.
+  const viewer = useAdminViewer();
   // Live lists (Agents, Contracts). Each fetch only fires for a holder of its section, and each list is already
   // row-scoped server-side. An empty feed hides its list, and a hub left with nothing is dropped (sidebarModel.ts).
   const subCards: NavSubCards = {

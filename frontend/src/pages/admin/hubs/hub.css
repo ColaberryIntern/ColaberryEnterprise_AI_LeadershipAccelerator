@@ -1,0 +1,5 @@
+/* AN2.1: a hub's tab bar (HubLayout.tsx). One row; scrolls sideways on a phone instead of wrapping or overflowing. */
+.hub-tab-bar .nav-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.hub-tab-bar .nav-item { flex: 0 0 auto; }
+.hub-tab-bar .nav-link { color: var(--neutral-700); min-height: 44px; display: flex; align-items: center; white-space: nowrap; }
+.hub-tab-bar .nav-link.active { color: var(--neutral-950); font-weight: 600; }
