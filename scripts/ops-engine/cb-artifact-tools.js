@@ -178,7 +178,7 @@ async function uploadAndAttach({ bcGet, bcGetAll, bcPost, bucketId, recId, local
 // throws to the caller (cb-system-handler turns it into { ok: false, error }); the vault copy is
 // best-effort and its failure is logged with its class, never swallowed silently. No retries here:
 // the model's tool loop decides whether to try again, and the duplicate check makes that safe.
-const { attachmentRendering } = require(path.resolve(__dirname, '../lib/attachmentReadBack'));
+const { attachmentRendering } = require(path.resolve(__dirname, '../artifacts/attachArtifactToTicket'));
 
 const CB_TIMEOUT_MS = 30000;
 const timedFetch = (url, opts = {}) => fetch(url, { ...opts, signal: AbortSignal.timeout(CB_TIMEOUT_MS) });

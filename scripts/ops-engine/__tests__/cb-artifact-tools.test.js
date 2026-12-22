@@ -5,7 +5,9 @@
 const { test, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert');
 const { uploadAndAttachWithAuth, baseNameFor, normalizeFilename } = require('../cb-artifact-tools');
-const { attachmentRendering } = require('../../lib/attachmentReadBack');
+const fs = require('fs');
+const path = require('path');
+const { attachmentRendering } = require('../../artifacts/attachArtifactToTicket');
 
 const realFetch = global.fetch;
 let calls;
@@ -163,4 +165,10 @@ test('BREAK: a 429 from Docs & Files is logged as RateLimitError and the comment
 test('BREAK: a 429 on the comment upload itself throws a RateLimitError (never a silent success)', async () => {
   global.fetch = async (url) => (String(url).includes('/attachments.json') ? { ok: false, status: 429, json: async () => ({}), text: async () => '' } : fakeFetch()(url));
   await assert.rejects(run(fakeBc(), 'report.pdf'), (e) => e.name === 'RateLimitError');
+});
+
+test('attachArtifactToTicket.js stays self-contained: closeout.js copies it ALONE into the container', () => {
+  const src = fs.readFileSync(path.resolve(__dirname, '../../artifacts/attachArtifactToTicket.js'), 'utf8');
+  const local = [...src.matchAll(/require\(([^)]*)\)/g)].map((m) => m[1]).filter((r) => /['"`]\.{1,2}\/|__dirname/.test(r));
+  assert.deepStrictEqual(local, [], 'a relative require breaks the /tmp copy: ' + local.join(', '));
 });
