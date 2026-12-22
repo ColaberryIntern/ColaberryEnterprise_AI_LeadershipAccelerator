@@ -66,6 +66,41 @@ export const DAILY_CEILING = 25;
 export const SEND_WINDOW_START_HOUR = 8;
 export const SEND_WINDOW_END_HOUR = 19;
 
+/**
+ * Stricter-only overrides of the four rules above (Ali, 2026-12-22, option A: "dials that can only
+ * be set stricter than today's limits"). Used by the auto-approval tick; a person's click passes
+ * none and gets the rules exactly as above.
+ */
+export interface StricterPacing {
+  minGapMinutes?: number;
+  perPersonDays?: number;
+  windowStartHour?: number;
+  windowEndHour?: number;
+}
+
+export interface EffectivePacing { gapMinutes: number; cooldownDays: number; startHour: number; endHour: number }
+
+/**
+ * The rules after the overrides, clamped so nothing can loosen them: a gap or cadence below the
+ * constant is raised to it, and the window can only shrink inside 8:00-19:00. This clamp is here,
+ * in the rule itself, so a bad stored value or a careless caller still cannot send faster, more
+ * often or at other hours than the constants allow. An inverted window means nothing is in it.
+ */
+export function effectivePacing(s: StricterPacing = {}): EffectivePacing {
+  const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : d);
+  return {
+    gapMinutes: Math.max(MIN_GAP_MINUTES, n(s.minGapMinutes, MIN_GAP_MINUTES)),
+    cooldownDays: Math.max(PER_PERSON_COOLDOWN_DAYS, n(s.perPersonDays, PER_PERSON_COOLDOWN_DAYS)),
+    startHour: Math.max(SEND_WINDOW_START_HOUR, n(s.windowStartHour, SEND_WINDOW_START_HOUR)),
+    endHour: Math.min(SEND_WINDOW_END_HOUR, n(s.windowEndHour, SEND_WINDOW_END_HOUR)),
+  };
+}
+
+/** Is this Central hour inside the effective window? */
+export function inSendWindow(hour: number, p: EffectivePacing): boolean {
+  return hour >= p.startHour && hour < p.endHour;
+}
+
 /** Why a send was refused on pacing grounds. Each is a sentence the screen shows. */
 export type PacingRefusal =
   | 'sending_too_soon'
@@ -204,8 +239,10 @@ async function deliveredTodayCount(at: Date): Promise<number> {
 export async function evaluatePacing(
   row: Pick<MayaOutboundApproval, 'capability' | 'composed_by' | 'recipient_address'>,
   deps: PacingDeps = defaultDeps(),
+  stricter: StricterPacing = {},
 ): Promise<PacingVerdict> {
   const now = deps.now();
+  const { gapMinutes: GAP, cooldownDays: DAYS, startHour: START, endHour: END } = effectivePacing(stricter);
   const reply = isReplyToThem(row);
 
   const [lastAny, lastToThem, todayCount] = await Promise.all([
@@ -218,27 +255,27 @@ export async function evaluatePacing(
 
   // 1. The gap between any two sends.
   const gapMinutes = lastAny ? minutesSince(lastAny, now) : Infinity;
-  const gapOk = gapMinutes >= MIN_GAP_MINUTES;
+  const gapOk = gapMinutes >= GAP;
   checks.push({
     rule: 'sending_too_soon',
     passed: gapOk,
     detail: lastAny
-      ? `last send ${humanGap(gapMinutes)} ago, floor is ${MIN_GAP_MINUTES}m`
-      : `nothing has been sent yet, floor is ${MIN_GAP_MINUTES}m`,
+      ? `last send ${humanGap(gapMinutes)} ago, floor is ${GAP}m`
+      : `nothing has been sent yet, floor is ${GAP}m`,
   });
 
   // 2. This person's own cadence.
-  const cooldownMs = PER_PERSON_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+  const cooldownMs = DAYS * 24 * 60 * 60 * 1000;
   const personOk = reply || !lastToThem || now.getTime() - lastToThem.getTime() >= cooldownMs;
   checks.push({
     rule: 'person_contacted_too_recently',
     passed: personOk,
     exempt: reply || undefined,
     detail: reply
-      ? 'this is a reply to them, so the 3-day cadence does not apply'
+      ? `this is a reply to them, so the ${DAYS}-day cadence does not apply`
       : lastToThem
-        ? `they last heard from us ${humanGap(minutesSince(lastToThem, now))} ago, cadence is ${PER_PERSON_COOLDOWN_DAYS} days`
-        : `they have never been sent anything, cadence is ${PER_PERSON_COOLDOWN_DAYS} days`,
+        ? `they last heard from us ${humanGap(minutesSince(lastToThem, now))} ago, cadence is ${DAYS} days`
+        : `they have never been sent anything, cadence is ${DAYS} days`,
   });
 
   // 3. The day's ceiling.
@@ -251,20 +288,20 @@ export async function evaluatePacing(
 
   // 4. The hours.
   const hour = centralClock(now).hour;
-  const windowOk = hour >= SEND_WINDOW_START_HOUR && hour < SEND_WINDOW_END_HOUR;
+  const windowOk = hour >= START && hour < END;
   checks.push({
     rule: 'outside_send_window',
     passed: windowOk,
-    detail: `it is ${formatCentral(now)}, window is ${SEND_WINDOW_START_HOUR}:00 to ${SEND_WINDOW_END_HOUR}:00 Central`,
+    detail: `it is ${formatCentral(now)}, window is ${START}:00 to ${END}:00 Central`,
   });
 
   if (!gapOk) {
-    const readyAt = new Date((lastAny as Date).getTime() + MIN_GAP_MINUTES * 60000);
+    const readyAt = new Date((lastAny as Date).getTime() + GAP * 60000);
     return {
       allowed: false,
       refusal: 'sending_too_soon',
       message: `Not sent: the last message left ${humanGap(gapMinutes)} ago and messages go out at least `
-        + `${MIN_GAP_MINUTES} minutes apart. Nothing changed. The same click will work at ${formatCentral(readyAt)}.`,
+        + `${GAP} minutes apart. Nothing changed. The same click will work at ${formatCentral(readyAt)}.`,
       checks,
     };
   }
@@ -273,7 +310,7 @@ export async function evaluatePacing(
     return {
       allowed: false,
       refusal: 'person_contacted_too_recently',
-      message: `Not sent: this person already heard from us within the last ${PER_PERSON_COOLDOWN_DAYS} days. `
+      message: `Not sent: this person already heard from us within the last ${DAYS} days. `
         + `Nothing changed. They can be contacted again from ${formatCentral(readyAt)}, and a reply to something `
         + 'they send is exempt from this rule.',
       checks,
@@ -292,8 +329,8 @@ export async function evaluatePacing(
     return {
       allowed: false,
       refusal: 'outside_send_window',
-      message: `Not sent: it is ${formatCentral(now)} and messages go out between ${SEND_WINDOW_START_HOUR}:00 `
-        + `and ${SEND_WINDOW_END_HOUR}:00 Central. Nothing changed. This can be sent inside those hours.`,
+      message: `Not sent: it is ${formatCentral(now)} and messages go out between ${START}:00 `
+        + `and ${END}:00 Central. Nothing changed. This can be sent inside those hours.`,
       checks,
     };
   }

@@ -25,8 +25,9 @@ const anchorStyle: React.CSSProperties = { scrollMarginTop: 72 };
 
 const RULES: string[] = [
   'Only Explorer Growth email. Nothing else Maya writes is ever auto-approved.',
-  'Only between 8:00 AM and 7:00 PM Central, at most one message every 5 minutes.',
-  'Never the same person twice in 3 days, and never past your daily cap or the 25-a-day ceiling.',
+  'Only inside your sending window, which can never reach outside 8:00 AM to 7:00 PM Central.',
+  'At least your gap apart (never under 5 minutes), and one message per 5-minute tick at most.',
+  'Never the same person twice within your per-person days (never under 3), and never past your daily cap or the 25-a-day ceiling.',
   'Only messages younger than the max age, whose quality check found nothing and fixed nothing.',
   'Never a message that names a date already past, or says "tomorrow" or a weekday after the day it was written.',
   'Never anyone unsubscribed, bounced, suppressed or otherwise blocked by the send guards.',
@@ -38,6 +39,25 @@ const TRIP_TEXT: Record<string, string> = {
   recipient_became_unsendable: 'someone it emailed became unsendable (unsubscribed or bounced)',
   flagged_by_reviewer: 'a reviewer flagged an automatic send',
 };
+
+/** 13 -> "1 PM". Central hours on the window dials. */
+const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
+
+interface DialProps {
+  id: string; label: string; hint: string; value: number; disabled: boolean;
+  range: { min: number; max: number }; onChange: (n: number) => void;
+}
+
+function Dial({ id, label, hint, value, disabled, range, onChange }: DialProps): React.ReactElement {
+  return (
+    <div className="col-md-3">
+      <label className="form-label small fw-medium" htmlFor={id}>{label}</label>
+      <input id={id} type="range" className="form-range" min={range.min} max={range.max} value={value}
+        disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} />
+      <div className="form-text">{hint}</div>
+    </div>
+  );
+}
 
 function Progress({ label, have, need }: { label: string; have: number; need: number }): React.ReactElement {
   const pct = Math.min(100, Math.round((have / Math.max(1, need)) * 100));
@@ -180,6 +200,26 @@ export default function MayaAutoApprovePanel(): React.ReactElement {
           <div className="form-text">Scores today run about 31% to 53%, so anything above 50 will stop almost everything.</div>
         </div>
       </div>
+
+      {status.limits.minGapMinutes && status.limits.perPersonDays && status.limits.windowStartHour && status.limits.windowEndHour && (
+        <>
+          <h6 className="small fw-medium text-muted mt-3 mb-2">Pacing: these can only be made stricter than the agreed rules</h6>
+          <div className="row g-3">
+            <Dial id="maya-auto-gap" label={`Gap between sends: ${v.minGapMinutes} min`} hint="Never under 5 minutes."
+              value={v.minGapMinutes} range={status.limits.minGapMinutes} disabled={busy}
+              onChange={(n) => setDraft({ ...draft, minGapMinutes: n })} />
+            <Dial id="maya-auto-person" label={`Same person at most every ${v.perPersonDays} days`} hint="Never under 3 days. Replies to people who wrote in are never auto-sent."
+              value={v.perPersonDays} range={status.limits.perPersonDays} disabled={busy}
+              onChange={(n) => setDraft({ ...draft, perPersonDays: n })} />
+            <Dial id="maya-auto-start" label={`Window opens: ${hourLabel(v.windowStartHour)}`} hint="Central. Never before 8 AM."
+              value={v.windowStartHour} range={status.limits.windowStartHour} disabled={busy}
+              onChange={(n) => setDraft({ ...draft, windowStartHour: n, windowEndHour: Math.max(v.windowEndHour, n + 1) })} />
+            <Dial id="maya-auto-end" label={`Window closes: ${hourLabel(v.windowEndHour)}`} hint="Central. Never after 7 PM."
+              value={v.windowEndHour} range={status.limits.windowEndHour} disabled={busy}
+              onChange={(n) => setDraft({ ...draft, windowEndHour: n, windowStartHour: Math.min(v.windowStartHour, n - 1) })} />
+          </div>
+        </>
+      )}
 
       <div className="d-flex flex-wrap align-items-center gap-2 mt-2">
         <div className="form-check mb-0">

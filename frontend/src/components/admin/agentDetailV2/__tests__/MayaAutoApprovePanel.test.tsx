@@ -17,11 +17,16 @@ jest.mock('../../../../services/mayaAutoApproveApi', () => ({
 
 const settings: client.AutoApproveSettings = {
   enabled: false, dailyCap: 3, copyToReviewer: true, copyTo: 'ali@colaberry.com', maxAgeHours: 48, minScore: 0,
+  minGapMinutes: 5, perPersonDays: 3, windowStartHour: 8, windowEndHour: 19,
   tripped: null, enabledAt: null, updatedBy: null, updatedAt: null,
 };
 const status = (over: Partial<client.AutoApproveStatus> = {}): client.AutoApproveStatus => ({
   settings,
-  limits: { dailyCap: { min: 1, max: 25 }, maxAgeHours: { min: 1, max: 168 }, minScore: { min: 0, max: 100 } },
+  limits: {
+    dailyCap: { min: 1, max: 25 }, maxAgeHours: { min: 1, max: 168 }, minScore: { min: 0, max: 100 },
+    minGapMinutes: { min: 5, max: 240 }, perPersonDays: { min: 3, max: 30 },
+    windowStartHour: { min: 8, max: 18 }, windowEndHour: { min: 9, max: 19 },
+  },
   defaults: settings,
   standing: { decisions: 9, rejections: 2, decisionsShort: 11, rejectionsShort: 3, meetsFloor: false, floor: { decisions: 20, rejections: 5 } },
   locked_reason: 'Locked until the evidence floor is met: 9 of 20 decisions and 2 of 5 rejections.',
@@ -148,5 +153,57 @@ describe('the #maya-auto-approve anchor', () => {
     mocked.getAutoApprove.mockResolvedValue(status());
     await mount();
     expect(scroll).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('the pacing dials', () => {
+  /** React tracks a range input's value itself; set it through the native setter so onChange fires. */
+  async function slide(id: string, value: number): Promise<void> {
+    const el = container.querySelector<HTMLInputElement>(`#${id}`);
+    expect(el).not.toBeNull();
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(el, String(value));
+      el!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  const saveButton = () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Save dials') ?? null;
+
+  it('shows all four, each starting at the agreed rule and unable to go below it', async () => {
+    mocked.getAutoApprove.mockResolvedValue(status());
+    await mount();
+    for (const [id, min] of [['maya-auto-gap', '5'], ['maya-auto-person', '3'], ['maya-auto-start', '8']]) {
+      expect(container.querySelector<HTMLInputElement>(`#${id}`)?.min).toBe(min);
+    }
+    expect(container.querySelector<HTMLInputElement>('#maya-auto-end')?.max).toBe('19');
+    expect(container.textContent).toContain('Window closes: 7 PM');
+  });
+
+  it('a moved dial is saved with Save dials', async () => {
+    mocked.getAutoApprove.mockResolvedValue(status());
+    mocked.updateAutoApprove.mockResolvedValue({ ...settings, minGapMinutes: 30 });
+    await mount();
+    await slide('maya-auto-gap', 30);
+    expect(container.textContent).toContain('Gap between sends: 30 min');
+    await click(saveButton());
+    expect(mocked.updateAutoApprove).toHaveBeenCalledWith({ minGapMinutes: 30 });
+  });
+
+  it('opening the window later never leaves it closing before it opens', async () => {
+    mocked.getAutoApprove.mockResolvedValue(status({ settings: { ...settings, windowEndHour: 12 } }));
+    await mount();
+    await slide('maya-auto-start', 14);
+    expect(container.textContent).toContain('Window opens: 2 PM');
+    expect(container.textContent).toContain('Window closes: 3 PM');
+  });
+
+  it('a backend without the pacing dials hides them instead of breaking the panel', async () => {
+    const { minGapMinutes, perPersonDays, windowStartHour, windowEndHour, ...older } = status().limits;
+    void minGapMinutes; void perPersonDays; void windowStartHour; void windowEndHour;
+    mocked.getAutoApprove.mockResolvedValue(status({ limits: older }));
+    await mount();
+    expect(container.querySelector('#maya-auto-gap')).toBeNull();
+    expect(container.querySelector('#maya-auto-cap')).not.toBeNull();
   });
 });
