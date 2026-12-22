@@ -5,7 +5,8 @@ import { applyUtmParams, validateDestination } from '../marketing/trackedLinkDes
 import type { UtmParams, UtmSource } from '../marketing/marketingTaxonomyService';
 import { PROVIDER_KEYS, type ProviderKey } from '../publishing/providerCapabilities';
 import { env } from '../../config/env';
-import { WorkflowError } from './contentWorkflowService';
+import { assertWritable, recordEdit, WorkflowError, type Actor } from './contentWorkflowService';
+import { snapshotItem } from './composerEdits';
 
 /**
  * composerLinkService — spec 8.1 step 6: one tracked link per platform variant.
@@ -64,9 +65,12 @@ export async function generateItemLinks(
   destinationUrl: string,
   /** The admin's id (`req.admin.sub`) - `tracked_links.created_by` is a UUID column, not an email. */
   createdBy: string | null,
+  /** Who the recorded edit is attributed to. Defaults to the creator. */
+  actor: Actor = { adminId: createdBy },
 ): Promise<ItemLink[]> {
   const item = await ContentItem.findByPk(itemId);
   if (!item) throw new WorkflowError('Content item not found', 404, 'NotFound');
+  assertWritable(item);
 
   const campaign = item.campaign_id ? await Campaign.findByPk(item.campaign_id) : null;
   const slug = campaign?.utm_campaign_slug ?? null;
@@ -83,6 +87,12 @@ export async function generateItemLinks(
     throw new WorkflowError('Generate platform variants before tracked links; each variant gets its own.', 409, 'NoVariants');
   }
 
+  // A new link changes where the post sends people, which is part of what the approver read (the snapshot's
+  // `destination`). So minting one is a RECORDED edit, like every other composer write: an approval earned on the old
+  // link is invalidated and the post goes back for review, instead of the publisher adding a link nobody approved
+  // (found by the Release 4 pre-deploy audit, pair 6). Reusing the same links changes nothing and records nothing,
+  // which keeps "Generate links" safe to click twice.
+  const before = await snapshotItem(itemId);
   const allowedHosts = await getLinkableHostnames();
   const origin = env.publicAppUrl;
   const out: ItemLink[] = [];
@@ -144,6 +154,7 @@ export async function generateItemLinks(
     out.push({ provider, trackedLinkId: link.id, shortUrl: preview.shortUrl!, finalUrl: preview.finalUrl!, utm: preview.utm!, reused: false });
   }
 
+  if (out.some((l) => !l.reused)) await recordEdit(itemId, before, await snapshotItem(itemId), actor);
   return out;
 }
 

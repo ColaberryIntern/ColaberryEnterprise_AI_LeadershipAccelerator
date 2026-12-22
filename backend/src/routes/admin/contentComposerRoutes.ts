@@ -395,7 +395,7 @@ router.post('/api/admin/content/:id/links', requireAdmin, async (req: Request, r
       });
     }
 
-    res.json({ links: await generateItemLinks(id.data, destination, req.admin?.sub ?? null) });
+    res.json({ links: await generateItemLinks(id.data, destination, req.admin?.sub ?? null, actorOf(req)) });
   } catch (err) { fail(res, err, 'composer_links_failed'); }
 });
 
