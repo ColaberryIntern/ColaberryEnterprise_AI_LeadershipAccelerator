@@ -4,7 +4,7 @@ import { looksLikePdf, probePdf, PdfParseError, type PdfFacts } from './pdfProbe
 import { ContentItem, ContentItemMedia, MediaAsset } from '../../models';
 import { WorkflowError, assertWritable, type Actor } from '../content/contentWorkflowService';
 import { withChangeRecorded } from '../content/composerEdits';
-import { approvedPostsCarrying } from './attachedAssetGuard';
+import { fillMissingAltText } from './attachedAssetGuard';
 import { MediaStoreError, assertAcceptable, put, signedUrl } from './mediaStore';
 import { mediaPublicBaseUrl } from '../publishing/adapterRegistry';
 
@@ -263,9 +263,8 @@ export async function findOrCreateLibraryAsset(
         ...(ingest.document ? { document: { pages: ingest.document.pages, pdf_version: ingest.document.version } } : {}),
       },
     } as any);
-  } else if (!asset.alt_text && (await approvedPostsCarrying(asset.id)).length === 0) {
-    // Filled only when no approved post carries the asset: its alt text posts with it (attachedAssetGuard).
-    await asset.update({ alt_text: input.altText });
+  } else if (!asset.alt_text) {
+    await fillMissingAltText(asset as MediaAsset, input.altText, { adminId: input.uploadedBy ?? null });
   }
   return { asset: asset as MediaAsset, reused };
 }

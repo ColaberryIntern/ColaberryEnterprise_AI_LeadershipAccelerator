@@ -1,4 +1,4 @@
-import { ContentItem, ContentItemMedia, PublishingJob } from '../../models';
+import { ContentItem, ContentItemMedia, MediaAsset, PublishingJob } from '../../models';
 import type { ContentItemStatus } from '../../models/ContentItem';
 import { snapshotItem } from '../content/composerEdits';
 import { isReadOnlyImport, STATUSES_HOLDING_AN_APPROVAL } from '../content/contentWorkflow';
@@ -69,4 +69,17 @@ export async function recordAltTextEdit(assetId: string, actor: Actor): Promise<
     recorded.push(post.id);
   }
   return recorded;
+}
+
+/**
+ * An upload that reuses an asset with NO description fills it in (findOrCreateLibraryAsset). That is the same change
+ * as a library alt-text edit, so it follows the same two rules: skipped while a post holding an approval carries the
+ * file, and otherwise recorded on every unapproved carrying post BEFORE the write (found by pre-deploy audit pair 9,
+ * cycle 1: the fill had only the first rule). Returns whether it filled.
+ */
+export async function fillMissingAltText(asset: MediaAsset, altText: string, actor: Actor): Promise<boolean> {
+  if ((await approvedPostsCarrying(asset.id)).length > 0) return false;
+  await recordAltTextEdit(asset.id, actor);
+  await asset.update({ alt_text: altText });
+  return true;
 }

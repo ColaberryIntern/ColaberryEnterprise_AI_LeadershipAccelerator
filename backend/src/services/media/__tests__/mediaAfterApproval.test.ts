@@ -265,8 +265,12 @@ describe('alt text posts with the file', () => {
     const bytes = await png();
     const first = await attachMedia({ contentItemId: a.id, bytes, claimedMimeType: 'image/png', originalFilename: 'x.png', altText: ALT, uploadedBy: AUTHOR.adminId });
     await (await models.MediaAsset.findByPk(first.mediaAssetId))!.update({ alt_text: null });
+    const aRevision = (await models.ContentItem.findByPk(a.id))!.revision;
     const b = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brand.id, title: 'B', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 1 });
     await attachMedia({ contentItemId: b.id, bytes, claimedMimeType: 'image/png', originalFilename: 'x.png', altText: 'Filled later', uploadedBy: AUTHOR.adminId });
     expect((await models.MediaAsset.findByPk(first.mediaAssetId))!.alt_text).toBe('Filled later');
+    // Post A already carried the file and has no approval: a reviewer may have read it with no description, so the
+    // fill is recorded on it as an edit (pair 9 cycle 1), the same rule as a library edit.
+    expect((await models.ContentItem.findByPk(a.id))!.revision).toBe(aRevision + 1);
   });
 });
