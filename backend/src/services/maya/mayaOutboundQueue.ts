@@ -5,7 +5,7 @@ import MayaOutboundApproval, { type MayaOutboundStatus } from '../../models/Maya
 import { resolveRecordedHumans } from '../agentDomain/recordedHumans';
 import { classifyError } from '../../utils/errorClassifier';
 import { deliverOutboundRow, type OutboundDelivery } from './mayaOutboundDelivery';
-import { evaluatePacing, type PacingRefusal, type PacingVerdict } from './outboundPacing';
+import { evaluatePacing, type PacingRefusal, type PacingVerdict, type StricterPacing } from './outboundPacing';
 
 /**
  * The queue where every message Maya composes for a real person waits for Ali's decision.
@@ -14,6 +14,11 @@ import { evaluatePacing, type PacingRefusal, type PacingVerdict } from './outbou
  *
  *   No message Maya composes for a real person is delivered without Ali deciding that exact
  *   message. Not by a retry, a replay, a cron, a timeout, a second tool call, or a bulk button.
+ *
+ *   ONE STATED EXCEPTION (Ali, 2026-12-21): `autoApproveExplorerOutbound`, for Explorer Growth email
+ *   only, while his `maya_explorer_auto_approve` setting is on. It is HIS standing decision, recorded
+ *   on each row as `setting:maya_explorer_auto_approve`, one id per call, through every rule below.
+ *   This module still contains no timer; the 5-minute tick lives in `autoApprove/autoApproveRun.ts`.
  *
  * Each clause of that sentence is a specific defence here, and each one is a specific defect
  * that has already happened in this repository:
@@ -95,7 +100,7 @@ export interface MayaOutboundQueueDeps {
   recordedHumans: (email: string) => Promise<string[]>;
   deliver: (row: MayaOutboundApproval) => Promise<OutboundDelivery>;
   /** How fast, how often and when a message may leave. Read-only; it cannot send anything. */
-  pacing: (row: MayaOutboundApproval) => Promise<PacingVerdict>;
+  pacing: (row: MayaOutboundApproval, stricter?: StricterPacing) => Promise<PacingVerdict>;
   now: () => Date;
 }
 
@@ -103,7 +108,7 @@ function defaultDeps(): MayaOutboundQueueDeps {
   return {
     recordedHumans: (email) => resolveRecordedHumans(sequelize, email),
     deliver: deliverOutboundRow,
-    pacing: (row) => evaluatePacing(row),
+    pacing: (row, stricter) => evaluatePacing(row, undefined, stricter),
     now: () => new Date(),
   };
 }
@@ -281,7 +286,17 @@ export async function approveOutbound(
       `This message is ${current?.status ?? 'gone'}, not awaiting approval. It was not sent again.`);
   }
   await row.reload();
+  return deliverClaimed(row, approver.trim(), deps);
+}
 
+/**
+ * Deliver a row that has ALREADY been claimed (`sending`), and settle it. Shared by the person's
+ * approval and the auto-approval so both record sent / withdrawn / failed identically.
+ */
+async function deliverClaimed(
+  row: MayaOutboundApproval, decider: string, deps: MayaOutboundQueueDeps,
+): Promise<OutboundDecisionResult> {
+  const id = row.id;
   try {
     const delivery = await deps.deliver(row);
     await MayaOutboundApproval.update(
@@ -291,7 +306,7 @@ export async function approveOutbound(
     log('maya_outbound_delivered', 'success', {
       correlation_id: row.correlation_id,
       context: {
-        id, capability: row.capability, channel: row.channel, decided_by: approver.trim(),
+        id, capability: row.capability, channel: row.channel, decided_by: decider,
         recipient_ref: row.recipient_ref, provider_ref: delivery.providerRef ?? null,
       },
     });
@@ -323,6 +338,49 @@ export async function approveOutbound(
     // NOT rethrown and NOT retried. The row records the failure and a person decides what to do.
     return { ok: false, id, status: 'failed', message: `Delivery failed (${errorClass}). Nothing was sent.` };
   }
+}
+
+/**
+ * The ONE exception to "a person decides": an Explorer Growth email approved by Ali's standing
+ * setting (`maya_explorer_auto_approve`, Ali 2026-12-21, option A: locked until the evidence floor).
+ *
+ * Narrow on purpose. One id per call, never a list. Only `explorer_growth:` rows. The decider is a
+ * fixed `setting:` string that cannot be passed in, so no caller can label a machine decision as a
+ * person. Then exactly what a person's click runs, in the same order: body re-hash, pacing (gap,
+ * cadence, ceiling, window), the conditional claim, and delivery through the same guards (kill
+ * switch, consent, the Explorer send guards, send-once). Which rows are ELIGIBLE, and the dials, live
+ * in `autoApprove/`; only `autoApproveRun.ts` may call this, and a test pins that.
+ *
+ * `stricter` carries Ali's pacing dials (2026-12-22). `evaluatePacing` clamps them, so they can
+ * only make the gap, cadence and window stricter than a person's click gets, never looser.
+ */
+export async function autoApproveExplorerOutbound(
+  id: string, note: string, deps: MayaOutboundQueueDeps = defaultDeps(), stricter: StricterPacing = {},
+): Promise<OutboundDecisionResult> {
+  const { AUTO_APPROVE_DECIDER } = await import('./autoApprove/autoApproveSettings');
+  const row = await MayaOutboundApproval.findByPk(id);
+  if (!row) return refuse(id, 'pending_approval', 'row_not_found', `No queued message ${id}`);
+  if (!String(row.composed_by || '').startsWith('explorer_growth:')) {
+    return refuse(id, row.status, 'approver_is_non_human', 'Only Explorer Growth email may be auto-approved.');
+  }
+  if (computeBodyHash(row.body) !== row.body_hash) {
+    return refuse(id, row.status, 'body_changed_since_review', 'This message changed after it was composed. It was not sent.');
+  }
+  const paced = await deps.pacing(row, stricter);
+  if (!paced.allowed && paced.refusal) {
+    return refuse(id, row.status, paced.refusal, paced.message ?? `Refused: ${paced.refusal}`);
+  }
+  const at = deps.now();
+  const [claimed] = await MayaOutboundApproval.update(
+    { status: 'sending', decided_by: AUTO_APPROVE_DECIDER, decided_at: at, decision_note: note, updated_at: at },
+    { where: { id, status: 'pending_approval' } },
+  );
+  if (claimed === 0) {
+    const current = await MayaOutboundApproval.findByPk(id);
+    return refuse(id, current?.status ?? 'expired', 'not_awaiting_approval', 'Not awaiting approval. It was not sent again.');
+  }
+  await row.reload();
+  return deliverClaimed(row, AUTO_APPROVE_DECIDER, deps);
 }
 
 /** Say no. Terminal, and the row keeps who said it and why. */

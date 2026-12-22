@@ -143,7 +143,7 @@ open handoff's value; and the human's own moves are not race-safe.
 **Intended (§10):** a bounded modern adapter for calendars, users and appointments, leaving
 the stable contact sync alone.
 **Owned by:** `backend/src/services/ghl/ghlV2Transport.ts:29` → "export const GHL_V2_BASE = 'https://services.leadconnectorhq.com';"
-**Routing:** `backend/src/services/leads/ghlAccountRouting.ts:179` → "  const routed = routes[group];"
+**Routing:** `backend/src/services/leads/ghlAccountRouting.ts:193` → "  const routed = routeForGroup(routes, group);"
 **Moved 2026-12-08:** v1 was retired on 2026-12-06 and the contact path is now v2. The host and
 the now-mandatory `Version` header moved out of `ghlService.ts` into `ghl/ghlV2Transport.ts`,
 which is the only place either appears, and routing gained a brand layer that wins over the

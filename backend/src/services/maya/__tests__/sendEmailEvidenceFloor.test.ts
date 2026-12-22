@@ -228,6 +228,14 @@ describe('the real query: status AND decided_at, not status alone', () => {
     expect(wheres[1].status[Op.in]).toEqual(['rejected']);
   });
 
+  it('never counts a setting as a decision, so auto-approval cannot earn its own floor', async () => {
+    const wheres = await whereClauses();
+
+    for (const where of wheres) {
+      expect(where.decided_by[Op.notLike]).toBe('setting:%');
+    }
+  });
+
   it('CONTROL: the mocked model really is what answered', async () => {
     // Without this, the assertions above would pass vacuously against zero recorded calls.
     mockCount.mockResolvedValueOnce(20).mockResolvedValueOnce(5);

@@ -148,19 +148,19 @@ export const LANDING_PAGE_THEMES: Readonly<Record<string, BrandBaseTheme>> = {
   /**
    * Refactored.ai, copied from apps/refactored-public/src/assets/design/tokens/colors.css.
    *
-   * The only DARK-first brand here: its ground is #0C141B and its text is near-white. The
-   * renderer's surfaces used to be hardcoded light, so wiring this brand needed the stylesheet
-   * tokenised first - see SURFACE_PALETTES.
+   * Light-first since 2026-12-22: the upstream system moved its :root to a light ground and
+   * Ali chose to follow it. It was the only dark-first brand here, which is why SURFACE_PALETTES
+   * exists; that override was removed in the same change.
    */
   'refactored': {
-    '--bg': '#0C141B',
-    '--bg-elevated': '#14202A',
-    '--fg': '#E8F0F6',
-    '--fg-muted': '#9FB3C2',
-    '--accent': '#5CA7DA',
-    '--accent-contrast': '#06202F',
-    '--accent-soft': '#123246',
-    '--line': '#263743',
+    '--bg': '#F7FAFC',
+    '--bg-elevated': '#FFFFFF',
+    '--fg': '#16222C',
+    '--fg-muted': '#4E6172',
+    '--accent': '#1F76B4',
+    '--accent-contrast': '#FFFFFF',
+    '--accent-soft': '#DDEEF9',
+    '--line': '#D5E0E8',
   },
   /**
    * Colaberry Enterprise, copied from apps/colaberry-enterprise-design/src/assets/design/tokens/colors.css.
@@ -224,32 +224,29 @@ export const EXTENDED_PALETTES: Readonly<Record<string, ExtendedPalette>> = {
 /**
  * Surface overrides, for a brand whose ground is not light.
  *
- * Refactored is the only one. Its system is dark-first - #0C141B ground, #E8F0F6 text - and
- * EVERY value below is one of its own published tokens, so none of this is invented:
- * `--bg-elevated` lifts a card, `--bg-sunk` is the deepest ground and so makes the contrast
- * band, `--line-strong` rules it, `--fg-muted` is its quiet text.
- *
- * THE CONTRAST BAND STAYS DARK rather than inverting to light. On a dark page an inverted light
- * band would be the loudest thing on the screen, and this system publishes no light surface to
- * build one from - I would have had to invent the ground, its rule colour and its muted text.
- * Going a shade DEEPER than the page keeps the band's job (break the rhythm, carry the strongest
- * argument) using only colours the brand has actually decided.
+ * None today. Refactored was the only one (dark-first, #0C141B ground) until 2026-12-22, when its
+ * system moved to a light :root and its entry here was removed; a light brand needs no override.
+ * The mechanism stays for the next brand whose ground is not light: every value in an entry must
+ * be one of that brand's own published tokens.
  */
-export const SURFACE_PALETTES: Readonly<Record<string, SurfacePalette>> = {
-  refactored: {
-    '--surface-raised': '#14202A', // --bg-elevated
-    '--head-bg': '#0C141B', // --bg; the light default is translucent, this one is solid
-    '--contrast-bg': '#0A1016', // --bg-sunk, deeper than the page
-    '--contrast-fg': '#E8F0F6', // --fg
-    '--contrast-raised': '#14202A', // --bg-elevated
-    '--contrast-line': '#354B5C', // --line-strong
-    '--contrast-muted': '#9FB3C2', // --fg-muted
-    '--tile-wash-b': '#123246', // --accent-soft
-    '--tile-wash-c': '#10331F', // --success-soft
-    '--tile-ink-c': '#5FD59B', // --success
-    '--ok-wash': '#10331F', // --success-soft
-    '--ok-ink': '#5FD59B', // --success
-    '--ok-line': '#354B5C', // --line-strong
+export const SURFACE_PALETTES: Readonly<Record<string, SurfacePalette>> = {};
+
+/**
+ * Brands whose palette exists only for their landing page: no portal theme and no design system in this repo, so they are
+ * not part of the frontend registry that LANDING_PAGE_THEMES copies.
+ *
+ * Split the Work: the navy ground and the two role colors Ali approved for its posts. Blue is the agent and amber is the
+ * person (positioning.diagram_colors in services/brandContent/seedData/brand_profile.json, pinned by test), so the page
+ * colors mean what they mean in every post.
+ */
+export const PAGE_ONLY_THEMES: Readonly<Record<string, LandingPageTheme>> = {
+  'split-the-work': {
+    '--bg': '#0A1828', '--bg-elevated': '#0F2238', '--fg': '#E9F0F8', '--fg-muted': '#B4C4D6',
+    '--accent': '#5FCBFF', '--accent-contrast': '#0A1828', '--accent-soft': '#15395A', '--line': '#2A4664',
+    '--accent-2': '#FFB65C', '--accent-3': '#FFB65C', '--accent-deep': '#5FCBFF', '--bg-cool': '#0F2238', '--bg-warm': '#0A1828',
+    '--surface-raised': '#132B46', '--head-bg': '#0A1828', '--contrast-bg': '#071120', '--contrast-fg': '#E9F0F8', '--contrast-raised': '#132B46',
+    '--contrast-line': '#2A4664', '--contrast-muted': '#B4C4D6', '--tile-wash-b': '#3A2C1A', '--tile-wash-c': '#15395A', '--tile-ink-c': '#5FCBFF',
+    '--ok-wash': '#12352A', '--ok-ink': '#7FE0A8', '--ok-line': '#2A4664',
   },
 };
 
@@ -305,6 +302,8 @@ export interface ResolvedTheme {
  * fail to paint because a palette has not been agreed yet.
  */
 export function themeForLandingPage(themeKey: string | null | undefined): ResolvedTheme {
+  const own = themeKey ? PAGE_ONLY_THEMES[themeKey] : undefined;
+  if (own) return { theme: { ...own, ...onDarkAccents({ ...own }) }, branded: true };
   const base = themeKey ? LANDING_PAGE_THEMES[themeKey] : undefined;
   if (!base) return { theme: NEUTRAL_THEME, branded: false };
   // Sourced where the brand's style guide names one, derived from its own eight where it does
@@ -335,8 +334,9 @@ export function themeForLandingPage(themeKey: string | null | undefined): Resolv
  * same discipline the extended palette above is held to.
  *
  * WHY THE PASSING BRANDS DO NOT MOVE. The lift returns its input unchanged when the ratio already
- * clears, so Training and Refactored resolve these to exactly their own accents and render
- * byte-identically. Only the three brands that actually fail change.
+ * clears, so Training resolves these to exactly its own accents and renders byte-identically.
+ * Only the brands that actually fail change (Refactored's eyebrow joined them on 2026-12-22,
+ * when its light-first accent became darker).
  */
 function onDarkAccents(theme: Readonly<Record<string, string>>): Record<string, string> {
   // The band's ground: the brand's own where it declares one, the stylesheet's fallback

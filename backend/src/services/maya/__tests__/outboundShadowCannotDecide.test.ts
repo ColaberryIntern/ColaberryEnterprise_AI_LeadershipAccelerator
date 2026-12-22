@@ -193,7 +193,7 @@ describe('the invariant this build does not touch', () => {
 
   it('still reports a person approving every message as enforced', () => {
     expect(controls).toContain("key: 'human_approval'");
-    expect(controls).toContain('there is no control that turns it off');
+    expect(controls).toContain("Not a setting. The one exception is Explorer auto-approval");
   });
 
   it('still reports the auto-approve threshold as not built', () => {
@@ -208,7 +208,7 @@ describe('the invariant this build does not touch', () => {
     const at = controls.indexOf("key: 'auto_approve_confidence'");
     const block = controls.slice(at, at + 1200);
     expect(block).toContain('/api/admin/maya/outbound-shadow-record');
-    expect(block).toContain('Nothing reads a threshold yet');
+    expect(block).toContain('No score alone sends anything');
   });
 
   it('has no setter in the controls module', () => {

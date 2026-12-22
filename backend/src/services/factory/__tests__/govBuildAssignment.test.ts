@@ -398,6 +398,18 @@ describe('listAssignableBuilders — only real builders, via the real grant map'
     expect(builders.find((b) => b.identityId === 'b-1')!.email).toBe('b1@x.com');
     expect(await listAssignableBuilders('')).toEqual([]);
   });
+
+  // Uses the filter-honoring table from beforeEach. The admin sidebar names a contract's owner from this list, so a
+  // revoked builder appearing here would keep a removed staff member on the contract with no test noticing.
+  it('EXCLUDES a builder whose membership was revoked, and only reads this project', async () => {
+    members = [
+      member('b-1', 'associate_builder'),
+      member('gone-1', 'associate_builder', 'revoked'),
+      { ...member('other-1', 'builder'), delivery_project_id: 'dp-2' },
+    ];
+    idFindAll.mockResolvedValue([]);
+    expect((await listAssignableBuilders('dp-1')).map((b) => b.identityId)).toEqual(['b-1']);
+  });
 });
 
 describe('listActiveInternsForAssignment — all active interns, UNASSIGNED first', () => {

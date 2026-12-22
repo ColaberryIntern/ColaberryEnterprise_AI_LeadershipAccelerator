@@ -9,9 +9,11 @@
  *      'passed', so the contract leaves the board, the queue and its 15-minute Basecamp poster;
  *   2. clears any "We're bidding" mark (board_gov_decisions);
  *   3. stands the intern(s) down by revoking their ACTIVE builder membership on the delivery project. Every intern surface keys on
- *      "has an active intern", not on the stage: the 14:00 nudge cadence (portfolioReport/collect.ts), the admin nav, the morning
- *      Gov pursuit email and the intern portal. Only interns on the live roster are revoked (the same set govPipeline shows as
- *      assigned); the approver's reviewer membership is untouched;
+ *      "has an active intern", not on the stage: the 14:00 nudge cadence (portfolioReport/collect.ts), the morning Gov pursuit
+ *      email and the intern portal. Only interns on the live roster are revoked (the same set govPipeline shows as assigned); the
+ *      approver's reviewer membership and any staff member's builder membership are untouched. The admin nav also lists a
+ *      contract a staff member builds (staffBuilders), and it drops a cancelled one through step 1: govPipeline lists no staff
+ *      builders on a no_bid pursuit;
  *   4. posts ONE note on the contract's Basecamp to-do (idempotent through board_ticket_events) and completes it. The turn watcher
  *      reads only Basecamp, so a completed to-do is what stops "your turn" mail.
  *      BC_CLOSE_RULE_OVERRIDE: like a declined intern request (internRequestTickets.completeTodo), a cancelled contract has no work

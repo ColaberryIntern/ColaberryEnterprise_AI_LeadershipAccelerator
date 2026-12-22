@@ -32,6 +32,8 @@
 const SITE_SLUG_EXCEPTIONS: Readonly<Record<string, string>> = {
   'colaberry-training': 'training',
   'colaberry-enterprise': 'enterprise',
+  // Served on the Enterprise site, whose tracker it shares (BE7.2). Its visits are told apart by page and by tracked link.
+  'split-the-work': 'enterprise',
 };
 
 /** The property a page for this brand reports into, or null when the brand is unknown. */

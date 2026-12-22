@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Session CC-20261218-cd73 — Change Report</title>
+<style>
+  :root{
+    --navy:#0f2942; --navy-2:#1a365d; --blue:#2b6cb0; --blue-l:#3b82f6;
+    --ink:#1e293b; --muted:#64748b; --line:#e2e8f0; --bg:#f1f5f9; --card:#ffffff;
+    --green:#059669; --green-bg:#ecfdf5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+  header{background:linear-gradient(135deg,var(--navy),var(--blue));color:#fff;padding:38px 40px 30px;}
+  header .eyebrow{font-size:11px;letter-spacing:.16em;text-transform:uppercase;opacity:.8;font-weight:600}
+  header h1{margin:8px 0 6px;font-size:26px;font-weight:700;letter-spacing:-.01em}
+  header .meta{font-size:13px;opacity:.85}
+  header .sid{display:inline-block;margin-top:14px;background:rgba(255,255,255,.14);
+    border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:6px 12px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;font-weight:600}
+  header .count{margin-left:10px;opacity:.8;font-size:13px}
+  main{max-width:980px;margin:0 auto;padding:28px 24px 60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;
+    box-shadow:0 1px 3px rgba(15,41,66,.06);margin-bottom:18px;overflow:hidden}
+  .card-head{display:flex;align-items:center;gap:14px;padding:18px 22px;border-bottom:1px solid var(--line);
+    background:linear-gradient(to bottom,#fafcff,#fff)}
+  .card-head .num{font-family:ui-monospace,monospace;font-size:13px;font-weight:700;color:#fff;
+    background:var(--blue-l);border-radius:7px;padding:5px 9px;flex:none}
+  .card-head h2{flex:1;margin:0;font-size:16px;font-weight:650;color:var(--navy-2);letter-spacing:-.01em}
+  .badge{flex:none;font-size:12px;color:var(--muted);background:#f8fafc;border:1px solid var(--line);
+    border-radius:999px;padding:3px 11px;font-weight:600}
+  .card-body{padding:18px 22px 20px}
+  .row{display:flex;gap:16px;padding:7px 0;border-bottom:1px dashed #eef2f7}
+  .row:last-child{border-bottom:none}
+  .k{flex:none;width:120px;font-size:12px;font-weight:700;color:var(--muted);
+    text-transform:uppercase;letter-spacing:.04em;padding-top:2px}
+  .v{flex:1;color:var(--ink)}
+  .v.ver{color:var(--green);font-weight:550}
+  .files{margin-top:14px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .files-label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;
+    letter-spacing:.06em;margin-bottom:8px}
+  .files table{width:100%;border-collapse:collapse;font-size:13px}
+  .files td{padding:6px 8px;vertical-align:top;border-top:1px solid #eef2f7}
+  .files tr:first-child td{border-top:none}
+  .files td.path{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;
+    color:var(--navy-2);white-space:nowrap;font-weight:600}
+  .empty{background:#fff;border:1px dashed var(--line);border-radius:14px;padding:40px;
+    text-align:center;color:var(--muted)}
+  footer{max-width:980px;margin:0 auto;padding:0 24px 40px;color:var(--muted);font-size:12px}
+  code{font-family:ui-monospace,monospace;background:#eef2f7;padding:1px 6px;border-radius:5px;font-size:.92em}
+</style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">Colaberry Accelerator · Session Change Report</div>
+    <h1>What changed this session</h1>
+    <div class="meta">Generated Friday, December 18, 2026 at 8:54 AM</div>
+    <div><span class="sid">CC-20261218-cd73</span><span class="count">1 change</span></div>
+  </header>
+  <main>
+    
+      <article class="card">
+        <div class="card-head">
+          <span class="num">01</span>
+          <h2>design_token_drift_scan: Maru&#39;s read-only design-token drift audit tool (request a3d013b3, Mihret Netsereab; approved by Ali 2026-12-17)</h2>
+          <span class="badge">2026-12-18</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><span class="k">What changed</span><span class="v">New tool `backend/src/services/agentDomain/scaffold/design_token_drift_scan/`, one tool with four operations. `repo_read` does a shallow, sparse git fetch of one commit into a temp folder that is deleted after the run. `css_token_parser` works out the four-layer cascade and runs the R0 7.1 stop checks. `typescript_ast_scan` is a lexical scan for colour and spacing literals that reproduces the L1 rules. `report_renderer` writes the four-part report, gaps first, with file and line. The signed rules are in `rules/signedRules.ts`. Mihret&#39;s recorded decisions ship as `rules/l1-48fb4906.decisions.json` (3,883 rows), validated at load. The tool is registered on ProductExperienceDomainAgent, with an executor in domainToolRunService and a TOOL_CAPABILITIES entry (produces nothing). It is added to `required_tools` of `product_experience.design_token_drift_audit`, keeping the four existing names (Ali&#39;s condition 2). Config `DESIGN_TOKEN_DRIFT_REPO_URL` defaults to the public platform repo. Two new scripts: `buildDesignTokenDriftLedger.ts` builds the ledger and `designTokenDriftAcceptance.ts` runs the comparison. Write-up: `docs/agent-tools/DESIGN_TOKEN_DRIFT_SCAN_ACCEPTANCE.md`.</span></div>
+          <div class="row"><span class="k">Verification</span><span class="v ver">Acceptance at 48fb4906 PASSES. It compared 3,874 colour rows by file and line, including the 362 reported-only rows, and 3,342 spacing occurrences across 72 values: 11 differences, 0 unexplained (9 J12 inventory corrections, plus 2 computed values that R0 3.2 makes unclassified). The totals match: 21/513/534 confirmed, 211 near, 1,358 unresolved, D6 215, A3 70, A1 52, dark-only 18, open 7, D9 1,129 reads in 104 files. jest: the new suites pass 47/47, and `src/services/agentDomain` plus `src/services/reese` pass 139 suites (1 skipped, as before). tsc 5.9 `--noEmit` on the backend is clean for this change: the planted control error was caught, and the only other errors are packages missing from the borrowed install. The new test files typecheck clean.</span></div>
+          
+        <div class="row"><span class="k">Notes</span><span class="v">The comparison pinned down two rules. First, the role family is matched by name prefix in any layer (her run log, step 7). Second, a decision&#39;s key includes the line&#39;s position among identical lines in its file; without that, one of two identical `#E53E3E` lines lost its decision, and a mutation test proves the unit test catches it. D9 reports both counts: 93 legacy-only names declared, 61 read. Five suites fail locally only because of CRLF line endings (core.autocrlf=true); CI runs on Linux. Nothing is merged or deployed; Ali approves each. After the deploy, the capability needs re-confirming and the tool needs granting from the review console (Ali or Kes). No sandbox runs (condition 3).</span></div>
+          
+        </div>
+      </article>
+  </main>
+  <footer>
+    Sourced from <code>docs/sessions/CC-20261218-cd73.md</code>.
+    Regenerated after each change per <code>CLAUDE.md</code> → Per-session change report.
+  </footer>
+</body>
+</html>

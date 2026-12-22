@@ -144,6 +144,10 @@ function defaultDeps(): SendEmailEvidenceDeps {
           // `[Op.not]: null` renders `IS NOT NULL`. `[Op.ne]: null` is the one that has produced
           // `!= NULL` - always false - in other dialects, so it is not used here.
           decided_at: { [Op.not]: null },
+          // A `setting:` decider is a standing setting, not a person reading one message: Maya's
+          // auto-reply and, since 2026-12-21, Explorer auto-approval. Neither may count toward the
+          // floor, or the machine could approve its way past the gate that unlocks it.
+          decided_by: { [Op.notLike]: 'setting:%' },
         },
       });
     },

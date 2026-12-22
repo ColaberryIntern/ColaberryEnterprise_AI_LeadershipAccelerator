@@ -35,7 +35,7 @@ import admissionsRoutes from './admin/admissionsRoutes';
 import mayaCapabilityRoutes from './admin/mayaCapabilityRoutes';
 import mayaOutboundRoutes from './admin/mayaOutboundRoutes';
 import mayaOutboundHistoryRoutes from './admin/mayaOutboundHistoryRoutes';
-import mayaGoLiveRoutes from './admin/mayaGoLiveRoutes';
+import mayaAutomationMounts from './admin/mayaAutomationMounts'; // go-live console + Explorer auto-approval
 import growthJourneyContentApprovalRoutes from './admin/growthJourneyContentApprovalRoutes';
 import agentDomainRoutes from './admin/agentDomainRoutes';
 import agentDomainCandidateRoutes from './admin/agentDomainCandidateRoutes';
@@ -162,6 +162,7 @@ import placementRoutes from './admin/placementRoutes';
 import careerDeskRoutes from './admin/careerDeskRoutes';
 import commsHubRoutes from './admin/commsHubRoutes';
 import admissionsOpsRoutes from './admin/admissionsOpsRoutes';
+import leadQueueRoutes from './admin/leadQueueRoutes';
 import govProposalSourceRoutes from './admin/govProposalSourceRoutes';
 import govCompanyDossierRoutes from './admin/govCompanyDossierRoutes';
 import agentFactoryRoutes from './admin/agentFactoryRoutes';
@@ -292,7 +293,7 @@ router.use(mayaOutboundRoutes);
 // Its paths are `outbound-history` and `outbound-automation`, NOT children of `/outbound/`, so
 // they cannot be captured by `/outbound/:id` above whichever order these two end up in.
 router.use(mayaOutboundHistoryRoutes);
-router.use(mayaGoLiveRoutes);
+router.use(mayaAutomationMounts);
 router.use(growthJourneyContentApprovalRoutes); // R2: content approval from the admin Content tab
 // The ten AI employee domain projects. Read-only; every route carries its own
 // requireSection guard, because the repo's route-auth lint is per FILE not per route.
@@ -489,6 +490,7 @@ router.use(commsHubRoutes);
 // Admissions & Ops Command Center (AO2.1): Taiwo's workspace. Gated 'admissions_ops' per route; mgmtSectionGate maps
 // /api/admin/admissions-ops.
 router.use(admissionsOpsRoutes);
+router.use(leadQueueRoutes); // read-only pending lead queue, gated 'lead_queue'
 router.use(govProposalSourceRoutes);
 // Gov Company Dossier (Dossier Phase 2a): tenant-wide library portal under /api/admin/factory/dossier/*, which
 // mgmtSectionGate already maps to 'program' (its routes also self-declare requireSection('program')).

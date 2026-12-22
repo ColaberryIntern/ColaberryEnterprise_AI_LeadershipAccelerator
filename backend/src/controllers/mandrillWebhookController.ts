@@ -222,7 +222,8 @@ export async function handleMandrillWebhook(req: Request, res: Response): Promis
           const scheduledEmail = await ScheduledEmail.findByPk(scheduledEmailId, { attributes: ['id', 'lead_id', 'campaign_id'] });
           if (scheduledEmail) {
             const source = event.event === 'spam' ? 'mandrill_spam' : 'mandrill_unsub';
-            await processOptOut(scheduledEmail.lead_id, 'email', `Mandrill ${event.event} event`, source);
+            await processOptOut(scheduledEmail.lead_id, 'email', `Mandrill ${event.event} event`, source,
+              scheduledEmail.campaign_id || null);
             console.log(`[MandrillWebhook] Processed opt-out for lead ${scheduledEmail.lead_id} via ${source}`);
           }
         } catch (optOutErr: any) {

@@ -48,6 +48,7 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
   beforeAll(async () => {
     ({ sequelize } = await import('../../config/database'));
     const { ensureMultiTenantSchema } = await import('../ensureMultiTenantSchema');
+    const { ensureMarketingTrackingSchema } = await import('../ensureMarketingTrackingSchema');
     const { ensureContentOsSchema } = await import('../ensureContentOsSchema');
     const { ensureBrandGovernanceSchema } = await import('../ensureBrandGovernanceSchema');
     ({ ensureBrandContentSchema } = await import('../ensureBrandContentSchema'));
@@ -55,10 +56,22 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     ({ ENGINE_BRAND } = await import('../../services/brandContent/brandContentSeedPlan'));
     ({ sequelizeSeedRepo: repo } = await import('../../seeds/seedBrandContentEngine'));
 
-    // The boot order in server.ts: tenants and brands, content, governance, then this engine.
+    // The boot order in server.ts: tenants and brands, tracked links, content, governance, then this engine.
     await ensureMultiTenantSchema();
+    await ensureMarketingTrackingSchema();
     await ensureContentOsSchema();
     await ensureBrandGovernanceSchema();
+    // BE7.5: the brand's /split-the-work page lives in landing_pages. Production makes the table by model sync, then
+    // ensureLandingPageSchema adds the brand columns (server.ts boot order); this database is built table by table.
+    await (await import('../../models')).LandingPage.sync();
+    await (await import('../ensureLandingPageSchema')).ensureLandingPageSchema();
+    // Production has landing_pages_brand_id_fkey (read 2026-12-21: FOREIGN KEY (brand_id) REFERENCES brands(id)) because the
+    // table predates the column; model sync makes the column first here, so the ALTER above skips it. Add it the same way.
+    await sequelize.query(`DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'landing_pages_brand_id_fkey') THEN
+        ALTER TABLE landing_pages ADD CONSTRAINT landing_pages_brand_id_fkey FOREIGN KEY (brand_id) REFERENCES brands(id);
+      END IF;
+    END $$`);
 
     await sequelize.query(
       `INSERT INTO tenants (slug, name) VALUES (:slug, 'Colaberry') ON CONFLICT (slug) DO NOTHING`,
@@ -87,6 +100,30 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     for (const t of ['brand_content_programs', 'brand_content_program_edits', 'content_plan_slots', 'brand_ai_usage', 'brand_content_action_tokens', 'content_approval_digests']) {
       expect(await count(`SELECT count(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = :t`, { t })).toBe(1);
     }
+  });
+
+  it('an existing brand_ai_usage table is never altered: its CHECK keeps the same oid and allows draft and transcribe only', async () => {
+    // Production's table has the two-kind CHECK (read 2026-12-18): recreate that state, then boot twice.
+    await sequelize.query('ALTER TABLE brand_ai_usage DROP CONSTRAINT IF EXISTS brand_ai_usage_kind_check');
+    await sequelize.query("ALTER TABLE brand_ai_usage ADD CONSTRAINT brand_ai_usage_kind_check CHECK (kind IN ('draft', 'transcribe'))");
+    const [[brand]] = (await sequelize.query("SELECT id FROM brands WHERE slug = 'bystander-brand'")) as [Array<{ id: string }>, unknown];
+    const insert = (kind: string) => sequelize.query(
+      "INSERT INTO brand_ai_usage (brand_id, usage_date, kind, cost_usd, calls) VALUES (:brandId, '2026-12-18', :kind, 0.0001, 1) ON CONFLICT (brand_id, usage_date, kind) DO UPDATE SET calls = brand_ai_usage.calls + 1",
+      { replacements: { brandId: brand.id, kind } },
+    );
+    const constraintOid = async (): Promise<string> => String(((await sequelize.query(
+      "SELECT oid FROM pg_constraint WHERE conname = 'brand_ai_usage_kind_check'",
+    )) as [Array<{ oid: string }>, unknown])[0][0].oid);
+    const before = await constraintOid();
+    expect(await ensureBrandContentSchema()).toEqual({ ok: true, missing: [], missingIndexes: [] });
+    expect(await ensureBrandContentSchema()).toEqual({ ok: true, missing: [], missingIndexes: [] });
+    expect(await constraintOid()).toBe(before);
+    await insert('draft');
+    await insert('transcribe');
+    await expect(insert('talent_review')).rejects.toThrow(/brand_ai_usage_kind_check/);
+    await expect(insert('something_else')).rejects.toThrow(/brand_ai_usage_kind_check/);
+    expect(await count("SELECT count(*) AS n FROM pg_constraint WHERE conname = 'brand_ai_usage_kind_check'", {})).toBe(1);
+    await sequelize.query('DELETE FROM brand_ai_usage WHERE brand_id = :brandId', { replacements: { brandId: brand.id } });
   });
 
   it('--dry writes nothing', async () => {
@@ -125,7 +162,44 @@ describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () 
     const brandId = (await runBrandContentSeed(repo, 'dry')).brand.id;
     // BE4.2: a sent evening email points at the brand; undo must clear it, not fail on the foreign key.
     await sequelize.query("INSERT INTO content_approval_digests (brand_id, digest_date, sent_at) VALUES (:brandId, '2026-12-14', NOW())", { replacements: { brandId } });
+    // BE7.1: a minted link nobody clicked goes with the brand.
+    const { mintProfileLink } = await import('../../services/brandContent/trackedLinks');
+    const { BrandDomain } = await import('../../models');
+    const { brandLandingUrl } = await import('../../services/brandContent/trackedLinks');
+    const [other] = (await sequelize.query("SELECT id FROM brands WHERE slug = 'bystander-brand'"))[0];
+    await BrandDomain.create({ tenant_id: tenantId, brand_id: other.id, hostname: new URL(brandLandingUrl()).hostname, purpose: 'web' } as never);
+    (await import('../../services/journeyLinkRewriter')).__resetLinkableHostnameCache();
+    await mintProfileLink({ tenantId, brandId });
+    // BE7.5: the engine's own page goes with the brand; before, its foreign key made the whole undo fail.
+    const { seedLandingPage } = await import('../../services/brandContent/landingPageSeed');
+    const { sequelizePageRepo } = await import('../../seeds/seedSplitTheWorkPage');
+    await seedLandingPage(sequelizePageRepo, 'draft');
+    const { BRAND_PAGE_SLUG } = await import('../../services/brandContent/landingPage');
+    const { LandingPage } = await import('../../models');
+    const pagesOf = (b: string, slug: string) => count('SELECT count(*) AS n FROM landing_pages WHERE brand_id = :b AND slug = :slug', { b, slug });
+    expect(await pagesOf(brandId, BRAND_PAGE_SLUG)).toBe(1);
+    const engine = await LandingPage.findOne({ where: { brand_id: brandId, slug: BRAND_PAGE_SLUG } });
+    const copyOf = (brand: string, slug: string, kind: 'hosted' | 'external_path' = 'hosted') => LandingPage.create({
+      name: `${slug} page`, path: `/lp/test/${brand.slice(0, 8)}/${kind}/${slug}`, kind, status: 'draft', slug, tenant_id: tenantId, brand_id: brand,
+      site_slug: `test-${brand.slice(0, 8)}`, snackbar_enabled: false, content: engine!.content,
+    } as never);
+    // A bystander brand's own 'home' page is not the engine's: it must survive the undo.
+    await copyOf(other.id, BRAND_PAGE_SLUG);
+    // Any other page on the engine brand still blocks the undo (production's foreign key), and nothing is removed.
+    const extra = await copyOf(brandId, 'other-page');
+    await expect(runBrandContentSeed(repo, 'undo')).rejects.toThrow(/landing_pages_brand_id_fkey/);
+    expect(await count('SELECT count(*) AS n FROM brands WHERE id = :brandId', { brandId })).toBe(1);
+    expect(await pagesOf(brandId, BRAND_PAGE_SLUG)).toBe(1);
+    await extra.destroy();
+    // Only the engine's hosted page goes: an external_path page with the same slug still blocks.
+    const external = await copyOf(brandId, BRAND_PAGE_SLUG, 'external_path');
+    await expect(runBrandContentSeed(repo, 'undo')).rejects.toThrow(/landing_pages_brand_id_fkey/);
+    expect(await pagesOf(brandId, BRAND_PAGE_SLUG)).toBe(2);
+    await external.destroy();
     const report = await runBrandContentSeed(repo, 'undo');
+    expect(report.removed).toMatchObject({ tracked_links: 1, landing_pages: 1 });
+    expect(await pagesOf(brandId, BRAND_PAGE_SLUG)).toBe(0);
+    expect(await pagesOf(other.id, BRAND_PAGE_SLUG)).toBe(1);
     expect(report.brand.action).toBe('removed');
     expect(report.removed).toMatchObject({ content_approval_digests: 1 });
     expect(report.otherBrands.unchanged).toBe(true);

@@ -100,6 +100,8 @@ export interface PilotForm {
   startTiming: string;
   otherDeciders: string;
   growthPreference: string;
+  /** BE7.2: "What brought you here?", asked only of visitors from the Split the Work page. */
+  heardFrom: string;
   consentContact: boolean;
 }
 
@@ -120,6 +122,7 @@ export const EMPTY: PilotForm = {
   startTiming: '',
   otherDeciders: '',
   growthPreference: '',
+  heardFrom: '',
   consentContact: false,
 };
 
@@ -181,6 +184,7 @@ export function toIntakeBody(
     startTiming: f.startTiming,
     otherDeciders: f.otherDeciders.trim(),
     growthPreference: GROWTH_CHOICES.some((c) => c.value === f.growthPreference) ? f.growthPreference : '',
+    ...(f.heardFrom ? { heardFrom: f.heardFrom } : {}),
     consentContact: f.consentContact,
     utmSource: tracking.utmSource || '',
     utmMedium: tracking.utmMedium || '',

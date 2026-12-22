@@ -8,10 +8,12 @@ import { parseDraft } from '../draftPrompt';
 import type { DraftableSlot, DrafterStore, NewDraft } from '../drafterStore';
 import type { UsageStore } from '../aiUsage';
 import type { ProgramView } from '../programStore';
+import { findLinks, linkPlacementRefusal } from '../linkPlacement';
 
 /** BE3.4 (BCE-16, NF-6): the drafter on fakes; the guarded save itself is proven on Postgres in brandDrafter.integration. */
 
 const BRAND = 'b0000000-0000-4000-8000-000000000001';
+const LINK = 'https://enterprise.colaberry.ai/r/ABCD2345';
 const NOW = new Date('2026-12-19T11:30:00Z'); // Saturday 5:30 AM Central
 const IDEA_TEXT = 'Last Monday we rebuilt the intake review.\nThe review used to take 5 days.\nThe agent drafts, a person approves.';
 
@@ -22,7 +24,7 @@ function program(over: Record<string, unknown> = {}): ProgramView {
       enabled: true, daily_ai_cap_usd: 5, approver_admin_id: null, pillars: profile.pillars,
       voice: { summary: 'A builder showing his work.', do: ['Short sentences'], do_not: ['Hype'] },
       slot_grid: { slot_times_local: weeklySlots.slot_times_local, slots: weeklySlots.slots },
-      ctas: { learner: { text: 'Join the Monday build session.', destination: 'https://example.com/monday' }, business: { text: 'Book a 15 minute Split.', destination: 'https://example.com/split' } },
+      ctas: { learner: { text: 'Join the Monday build session.', destination: 'https://example.com/monday' }, business: { text: 'Start with our AI interview.', destination: 'https://example.com/split' } },
       ...over,
     },
   };
@@ -41,6 +43,9 @@ const good = (body = 'We rebuilt the intake review. The review used to take 5 da
 function world(slots: DraftableSlot[], replies: Array<string | Error>) {
   const saved: NewDraft[] = [];
   const finished: string[] = [];
+  const minted: Array<{ itemId: string; destination: string }> = [];
+  const retired: string[] = [];
+  const tied: Array<string | null | undefined> = [];
   const drafted = new Set<string>();
   const sends: string[] = [];
   const ledger = new Set<string>();
@@ -50,7 +55,7 @@ function world(slots: DraftableSlot[], replies: Array<string | Error>) {
     draftable: async () => slots.filter((s) => !drafted.has(s.id)),
     idea: async (_b, id) => (id.startsWith('idea-') ? { title: 'Intake review', body: IDEA_TEXT } : null),
     save: async (d) => { if (drafted.has(d.slot_id)) return { saved: false, reason: 'slot_taken' }; drafted.add(d.slot_id); saved.push(d); return { saved: true, item_id: `item-${d.slot_id}` }; },
-    finish: async (id) => { finished.push(id); return { ok: true }; },
+    finish: async (id, link) => { finished.push(id); tied.push(link); return { ok: true }; },
   };
   const usage: UsageStore = { spentOn: async () => spent, add: async (_b, _d, _k, c) => { spent += c; } };
   const complete: Completer = async (messages) => {
@@ -60,6 +65,10 @@ function world(slots: DraftableSlot[], replies: Array<string | Error>) {
     return { text: r as string, model: 'gpt-4o-mini', promptTokens: 2000, completionTokens: 500 };
   };
   const deps = (programs = [program()]): DrafterDeps => ({
+    links: {
+      mint: async (p) => { minted.push(p); return { id: 'link-1', url: LINK, destination: p.destination, clicks: 0, reused: false }; },
+      retire: async (id) => { retired.push(id); },
+    },
     programs: async () => programs, store, usage, complete, now: () => NOW, correlationId: () => 'run-1',
     notify: {
       killSwitch: async () => false,
@@ -73,7 +82,7 @@ function world(slots: DraftableSlot[], replies: Array<string | Error>) {
       },
     },
   });
-  return { saved, finished, sends, calls, deps, setSpent: (n: number) => { spent = n; }, spent: () => spent };
+  return { minted, retired, tied, saved, finished, sends, calls, deps, setSpent: (n: number) => { spent = n; }, spent: () => spent };
 }
 
 let logSpy: jest.SpyInstance;
@@ -91,7 +100,7 @@ describe('drafting a planned slot', () => {
     const res = await runBrandDrafter(w.deps());
     expect(res.reports[0]).toMatchObject({ drafted: 1, failed: [], stopped: null });
     const d = w.saved[0];
-    expect(d.body).toBe('We rebuilt the intake review. The review used to take 5 days. Now the agent drafts and a person approves.\n\n#AIagents #Operations\n\nBook a 15 minute Split.');
+    expect(d.body).toBe('We rebuilt the intake review. The review used to take 5 days. Now the agent drafts and a person approves.\n\n#AIagents #Operations\n\nStart with our AI interview.');
     expect(d).toMatchObject({ content_type: 'text', destination_url: 'https://example.com/split', idea_id: 'idea-s1', slot_id: 's1' });
     expect(d.metadata).toMatchObject({ hasOffer: false, draft: { model: 'gpt-4o-mini', prompt_version: 'brand-draft-v1', idea_id: 'idea-s1', placeholders: [], source_check: { ok: true } } });
     expect(w.finished).toEqual(['item-s1']);
@@ -99,6 +108,64 @@ describe('drafting a planned slot', () => {
     const sys = w.calls[0][0].content;
     expect(sys).toMatch(/A builder showing his work/);
     expect(w.calls[0][1].content).toMatch(/The review used to take 5 days/);
+  });
+
+  it('an offer post ends with its own tracked link, made for the item id it is saved under (BE7.1)', async () => {
+    const w = world([slot('s1', { pillar: 'proof_offer' })], [good()]);
+    await runBrandDrafter(w.deps());
+    const d = w.saved[0];
+    expect(d.body.endsWith(`Start with our AI interview.\n\n${LINK}`)).toBe(true);
+    expect(d.metadata).toMatchObject({ hasOffer: true, draft: { link: { tracked_link_id: 'link-1', url: LINK } } });
+    expect(w.minted).toEqual([expect.objectContaining({ itemId: d.id, destination: 'https://example.com/split' })]);
+    expect(w.tied).toEqual(['link-1']);
+    expect(linkPlacementRefusal(d.body, d.metadata)).toBeNull();
+  });
+
+  it('every other post gets no link at all', async () => {
+    const w = world(['teardown', 'build', 'pov', 'conversation', 'news'].map((pillar, i) => slot(`s${i}`, { pillar })), [good()]);
+    await runBrandDrafter(w.deps());
+    expect(w.saved).toHaveLength(5);
+    expect(w.minted).toEqual([]);
+    expect(w.saved.every((d) => findLinks(d.body).length === 0 && !('link' in (d.metadata.draft as object)))).toBe(true);
+    expect(w.tied).toEqual([null, null, null, null, null]);
+  });
+
+  it('an offer link that cannot be made leaves the slot planned, and the other slots are still drafted', async () => {
+    const w = world([slot('s1', { pillar: 'proof_offer' }), slot('s2')], [good()]);
+    const d = w.deps();
+    d.links.mint = async () => { throw new Error('No tracked link could be made'); };
+    const res = await runBrandDrafter(d);
+    expect(res.reports[0]).toMatchObject({ drafted: 1, stopped: null, failed: [{ slot_id: 's1', error_class: 'TrackedLinkError' }] });
+    expect(w.saved.map((x) => x.slot_id)).toEqual(['s2']);
+  });
+
+  it('an offer draft that loses the slot archives the link it made', async () => {
+    const w = world([slot('s1', { pillar: 'proof_offer' })], [good()]);
+    const d = w.deps();
+    d.store = { ...d.store, save: async () => ({ saved: false, reason: 'slot_taken' }) };
+    await runBrandDrafter(d);
+    expect(w.retired).toEqual(['link-1']);
+  });
+
+  it('a link that cannot be archived does not stop the other slots', async () => {
+    const w = world([slot('s1', { pillar: 'proof_offer' }), slot('s2')], [good()]);
+    const d = w.deps();
+    const { save } = d.store;
+    d.store = { ...d.store, save: async (x) => (x.slot_id === 's1' ? { saved: false, reason: 'slot_taken' } : save(x)) };
+    d.links.retire = async () => { throw new Error('database down'); };
+    const res = await runBrandDrafter(d);
+    expect(res.failed).toEqual([]);
+    expect(res.reports[0]).toMatchObject({ skipped: 1, drafted: 1 });
+  });
+
+  it('an offer draft whose save throws archives the link too, and the save\'s own error is what is reported', async () => {
+    const w = world([slot('s1', { pillar: 'proof_offer' })], [good()]);
+    const d = w.deps();
+    d.store = { ...d.store, save: async () => { throw new RangeError('connection lost'); } };
+    expect((await runBrandDrafter(d)).failed).toEqual([expect.objectContaining({ error_class: 'RangeError' })]);
+    expect(w.retired).toEqual(['link-1']);
+    d.links.retire = async () => { throw new Error('also down'); };
+    expect((await runBrandDrafter(d)).failed).toEqual([expect.objectContaining({ error_class: 'RangeError' })]);
   });
 
   it('a number not in the source is caught: it becomes a [check: ...] placeholder and the check records why', async () => {

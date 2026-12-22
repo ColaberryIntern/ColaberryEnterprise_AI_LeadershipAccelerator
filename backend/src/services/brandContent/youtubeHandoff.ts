@@ -76,6 +76,7 @@ export function handoffChecklist(pkg: YoutubePackage): ChecklistStep[] {
     { step: 'Made for kids', value: 'No' },
     ...(pkg.chapters.length ? [{ step: 'Chapters are in the description; move the times to the real cut', value: null }] : []),
     { step: 'Publish, then paste the video URL back here', value: null },
+    ...(pkg.pinned_comment ? [{ step: 'On the published video, add this comment and pin it', value: pkg.pinned_comment }] : []),
   ];
 }
 

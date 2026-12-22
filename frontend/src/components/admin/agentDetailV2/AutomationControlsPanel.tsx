@@ -112,8 +112,8 @@ export default function AutomationControlsPanel(): React.ReactElement {
       {!loading && controls.length > 0 && (
         <>
           <p className="small text-muted">
-            Nothing on this panel can be changed here yet. Each control says what it would do and
-            what has to be true before it becomes adjustable.
+            Explorer auto-approval is changed in its own panel above. Nothing else here can be
+            changed yet: each control says what it would do and what has to be true first.
           </p>
 
           {unreadable.length > 0 && (

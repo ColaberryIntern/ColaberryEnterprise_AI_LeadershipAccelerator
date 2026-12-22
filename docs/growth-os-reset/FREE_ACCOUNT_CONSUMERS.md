@@ -57,7 +57,7 @@ Two refinements the first scan needed, both recorded because they changed the an
    consumer into the reporting bucket, where it would never have been given a behaviour test. A
    rule was added for that form and the file is now row 29. Branching: 31 → 28 → **29**.
 
-## BRANCHING — 40 files
+## BRANCHING — 41 files
 
 **Row 17 is retired, and why is worth recording.** It was `services/freeSignupService.ts`, which
 used to decide `tier: 'guest'` itself. T202b made it delegate to the canonical service, so it no
@@ -111,6 +111,7 @@ any row does not.
 | 39 | `services/commsHub/connectors/teamIdentity.ts` | writes `'standard'` | unchanged | unchanged | **Added by the Communications Hub (CH7.1, 2026-11-20).** Find-or-creates the one "Colaberry Team" `Enrollment` that authors hub posts and in-app announcements, as `'standard'` with `tier: 'member'`, `portal_enabled: false`, `cohort_id` null and `payment_mode: 'test'`. A program identity, not a person and not a free account, so neither population moves. It is outside the T207 backfill population by its tier (that backfill selects `'standard'` with `tier = 'guest'`), and its address is on the hub's program domain, which `IS_STAFF_SQL` counts as staff, so it is out of revenue and funnel numbers. Missed at CH7.1 and caught by this file's test at the CH7.6 checkpoint. |
 | 40 | `services/participantService.ts` | `tier === 'member'` (sign-in email choice) | unchanged | unchanged | **Added by EP5.1 (2026-12-04).** `requestMagicLink` picks which sign-in EMAIL to send: a person in an Enterprise Client company gets their AI project's sign-in mail, but a paying student (`tier === 'member'`) keeps the training one, so a student whose employer is also a client still lands on the training. It reads `tier` only to make that copy choice. It writes nothing, and it does not gate access, the session, or which enrollment signs in (that is still `pickBestEnrollment`). Population A is `'guest'` and population B is not in an Enterprise Client company unless an intake links it, so neither moves. Behavior test: `__tests__/services/participantService.magicLink.test.ts` ("a paying student in that company keeps the training email"). |
 | 41 | `services/privateCohort/checkinAccounts.ts` | writes `'standard'` + `'member'` | unchanged | unchanged | **Added with private cohort check-in accounts (2026-12-15).** Creates one organization-funded `Enrollment` per person who checks in to a class of an opted-in cohort, born `'standard'` and `tier: 'member'` with `amount_paid` 0. It is not a free account and neither population moves: an existing Explorer row for the same email is read and left as it is. |
+| 42 | `services/admissionsOps/payments/registeredUnpaid.ts` | `enrollment_type === 'explorer' \|\| tier === 'guest'` | unchanged | unchanged | **Added by intern request Task 3, step 2 (2026-12-21, session `CC-20261221-9d95`).** A READ-ONLY admissions checker that answers "registered but not paid?" for one person. It treats an Explorer enrollment, a guest-tier enrollment or a granted comp seat as a $0 account, so population A (standard + guest today, explorer + guest after T202b) and population B (explorer either way) get the same answer before and after the pair is written together. It writes nothing and sends nothing. |
 
 **Row 31 was `services/appPaymentReconcileService.ts` and is gone, C10.17 Phase 2.** It was in
 this table because it assigned `enrollment_type = 'standard'` in raw SQL beside the paid flag.
@@ -139,10 +140,10 @@ asserts them from the parsed cells so they cannot drift again:
 | Changes for population A | **15** | `grep -cE '^\| [0-9]+ \| ` + "`[^`]+`" + ` \| [^\|]*\| \*\*CHANGES\*\* \|'` |
 | Changes for population B | **3** (rows 1, 13 and 32) | `grep -cE '\| — \| \*\*CHANGES\*\* \|'` |
 | Writers | **5** | `grep -c "\| writer \| writer \|"` |
-| Unchanged, with a stated reason | **17** | `grep -c "\| unchanged \| unchanged \|"` |
-| **Total** | **40** | matches the generator's `BRANCHING` count |
+| Unchanged, with a stated reason | **18** | `grep -c "\| unchanged \| unchanged \|"` |
+| **Total** | **41** | matches the generator's `BRANCHING` count |
 
-## REPORTING — 21 files
+## REPORTING — 22 files
 
 **`paymentSyncService.ts` WAS listed here although it is a WRITER, and as of C10.17 Phase 2
 it is not listed at all.** The history is worth keeping, because it explains a gap rather
@@ -173,6 +174,7 @@ hand-transcribing this list and dropping a file** — see the note below.
 `server.ts` · `services/adminOrgService.ts` · `services/adminOs/lifecycle.ts` ·
 `services/adminOs/metricRegistry.ts` · `services/adminOs/personProfileService.ts` ·
 `services/admissionsOps/sources/platformAdapter.ts` ·
+`services/admissionsOps/payments/registeredUnpaidReads.ts` ·
 `services/board/schoolAccess.ts` · `services/enrollmentsWithoutProjects.ts` ·
 `services/explorerGrowth/explorerSignalDefinitions.ts` ·
 `services/explorerGrowth/explorerStateMachine.ts` ·

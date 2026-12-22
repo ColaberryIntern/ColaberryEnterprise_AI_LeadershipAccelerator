@@ -89,7 +89,7 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
   });
 
   it('a body link on a non-offer post is blocked by name; the same link on an offer post passes', () => {
-    const body = 'Book a 15 minute Split: https://colaberry.ai/split';
+    const body = 'Start with our AI interview: https://colaberry.ai/split';
     expect(blockingIds(body)).toEqual(['link-offer-posts-only']);
     expect(blockingIds(body, { hasOffer: true })).toEqual([]);
   });
@@ -98,7 +98,7 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     const clean = [
       'Monday night we rebuilt a claims intake workflow live.',
       'The agent read 40 forms and drafted every reply. A person approved each one.',
-      'Want this mapped for your own workflow? Book a 15 minute Split.',
+      'Want this mapped for your own workflow? Start with our AI interview.',
       '',
       '#AI #Workflow',
     ].join('\n');

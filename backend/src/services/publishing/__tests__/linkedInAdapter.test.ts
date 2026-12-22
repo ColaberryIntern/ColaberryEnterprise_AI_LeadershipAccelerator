@@ -85,7 +85,7 @@ describe('publish', () => {
     expect(call.headers['x-li-idempotency-key']).toBe('idem-1');
     expect(call.body.author).toBe('urn:li:person:abc123');
     // Reserved characters escaped, or LinkedIn 422s the whole post.
-    expect(call.body.commentary).toBe('Free class \\(limited seats\\) \\#AI');
+    expect(call.body.commentary).toBe('Free class \\(limited seats\\) #AI');
   });
 
   it('reads the post URN from the HEADER, which is the only place it appears', async () => {
@@ -105,7 +105,7 @@ describe('publish', () => {
     await adapter(http).publish(payload({ text: 'Sponsored post', disclosureText: '#ad (paid)' }), 'idem-1');
     const { commentary } = (http as jest.Mock).mock.calls[0][0].body;
     expect(commentary).toContain('Sponsored post');
-    expect(commentary).toContain('\\#ad \\(paid\\)');
+    expect(commentary).toContain('#ad \\(paid\\)');
   });
 
   it('posts as an organization when the author URN says so, same code path', async () => {

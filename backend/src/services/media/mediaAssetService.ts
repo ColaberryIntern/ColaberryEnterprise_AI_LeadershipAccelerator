@@ -2,7 +2,9 @@ import sharp from 'sharp';
 import { looksLikeMp4, probeMp4, Mp4ParseError, type Mp4Facts } from './mp4Probe';
 import { looksLikePdf, probePdf, PdfParseError, type PdfFacts } from './pdfProbe';
 import { ContentItem, ContentItemMedia, MediaAsset } from '../../models';
-import { WorkflowError, assertWritable } from '../content/contentWorkflowService';
+import { WorkflowError, assertWritable, type Actor } from '../content/contentWorkflowService';
+import { withChangeRecorded } from '../content/composerEdits';
+import { fillMissingAltText } from './attachedAssetGuard';
 import { MediaStoreError, assertAcceptable, put, signedUrl } from './mediaStore';
 import { mediaPublicBaseUrl } from '../publishing/adapterRegistry';
 
@@ -37,6 +39,8 @@ export interface AttachInput {
   originalFilename: string | null;
   altText: string;
   uploadedBy: string | null;
+  /** Who the recorded edit is attributed to; defaults to the uploader. */
+  actor?: Actor;
 }
 
 export interface AttachedMedia {
@@ -260,7 +264,7 @@ export async function findOrCreateLibraryAsset(
       },
     } as any);
   } else if (!asset.alt_text) {
-    await asset.update({ alt_text: input.altText });
+    await fillMissingAltText(asset as MediaAsset, input.altText, { adminId: input.uploadedBy ?? null });
   }
   return { asset: asset as MediaAsset, reused };
 }
@@ -300,7 +304,10 @@ export async function attachMedia(input: AttachInput): Promise<AttachedMedia> {
   const existingLink = await ContentItemMedia.findOne({ where: { content_item_id: item.id, media_asset_id: asset.id } });
   const position = existingLink ? existingLink.position : attached;
   if (!existingLink) {
-    await ContentItemMedia.create({ content_item_id: item.id, media_asset_id: asset.id, position } as any);
+    // Media is part of what the approver saw: attaching it to an approved post is a recorded edit (pair 7).
+    await withChangeRecorded(item.id, input.actor ?? { adminId: input.uploadedBy ?? null }, async () => {
+      await ContentItemMedia.create({ content_item_id: item.id, media_asset_id: asset.id, position } as any);
+    });
   }
 
   console.log(JSON.stringify({
@@ -415,6 +422,8 @@ export interface AttachedExistingAsset {
 export async function attachExistingAsset(input: {
   contentItemId: string;
   mediaAssetId: string;
+  /** Who the recorded edit is attributed to. */
+  actor?: Actor;
 }): Promise<AttachedExistingAsset> {
   const item = await ContentItem.findByPk(input.contentItemId);
   if (!item) throw new WorkflowError('Content item not found', 404, 'NotFound');
@@ -462,7 +471,9 @@ export async function attachExistingAsset(input: {
     throw new WorkflowError(`A post can carry at most ${MAX_ATTACHMENTS_PER_ITEM} media items.`, 409, 'TooManyAttachments');
   }
 
-  await ContentItemMedia.create({ content_item_id: item.id, media_asset_id: asset.id, position: attached } as any);
+  await withChangeRecorded(item.id, input.actor ?? { adminId: null }, async () => {
+    await ContentItemMedia.create({ content_item_id: item.id, media_asset_id: asset.id, position: attached } as any);
+  });
 
   console.log(JSON.stringify({
     timestamp: new Date().toISOString(), level: 'info', service: 'media',
@@ -474,10 +485,12 @@ export async function attachExistingAsset(input: {
 }
 
 /** Detach from the item. The asset row and its bytes stay: another item may use them, and the library is per brand. */
-export async function detachMedia(contentItemId: string, mediaAssetId: string): Promise<void> {
+export async function detachMedia(contentItemId: string, mediaAssetId: string, actor: Actor = { adminId: null }): Promise<void> {
   const item = await ContentItem.findByPk(contentItemId);
   if (!item) throw new WorkflowError('Content item not found', 404, 'NotFound');
   assertWritable(item);
-  const removed = await ContentItemMedia.destroy({ where: { content_item_id: contentItemId, media_asset_id: mediaAssetId } });
+  // Removing media changes what the approver saw: a recorded edit, like attaching (pair 7).
+  const removed = await withChangeRecorded(contentItemId, actor, () =>
+    ContentItemMedia.destroy({ where: { content_item_id: contentItemId, media_asset_id: mediaAssetId } }));
   if (removed === 0) throw new WorkflowError('That media is not attached to this item.', 404, 'NotFound');
 }

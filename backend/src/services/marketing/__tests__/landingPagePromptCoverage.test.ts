@@ -57,6 +57,8 @@ const NOT_THE_MODEL_S_TO_FILL = new Set([
   'image',   // rule: never emit one, there is no URL it could know
   'src',     // part of image
   'alt',     // part of image
+  'doors',   // two audiences are the brand's decision, placed by hand
+  'watch',   // a recording's address, which no model could know; the brand's page fills it in
   'type',    // the discriminator, named by every example line
   'sections', 'title', 'description', // document level, covered by the SYSTEM preamble
 ]);

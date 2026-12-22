@@ -120,7 +120,7 @@ export async function uploadLibraryFile(input: {
   if (input.tags) form.append('tags', JSON.stringify(input.tags));
   if (input.rightsHolder) form.append('rights_holder', input.rightsHolder);
   if (input.rightsExpiresAt) form.append('rights_expires_at', input.rightsExpiresAt);
-  const res = await api.post('/api/admin/marketing/library/file', form);
+  const res = await api.post('/api/admin/marketing/library/file', form, { headers: { 'Content-Type': 'multipart/form-data' } }); // without this header axios sends the form as JSON and the file is lost
   return { asset: res.data.asset, reused: Boolean(res.data.reused) };
 }
 

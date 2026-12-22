@@ -1,12 +1,16 @@
-import { ContentItem, ContentPlanSlot } from '../../models';
+import { ContentApprovalRequest, ContentItem, ContentPlanSlot } from '../../models';
 import { schedule, sendForApproval, saveDraft } from '../content/composerActionService';
 import { decideApproval } from '../content/contentApprovalService';
 import { updateItemDraft } from '../content/composerEdits';
+import { setItemText } from '../content/composerService';
 import { WorkflowError, type Actor } from '../content/contentWorkflowService';
 import { centralDateKey } from '../centralDate';
 import { listItemMedia, type ItemMediaView } from '../media/mediaAssetService';
 import { addDays, isoWeekday } from './zonedTime';
 import { pastCutoff } from './missedSlot';
+import { findLinks, linkPlacementRefusal, type LinkOverride } from './linkPlacement';
+import { postedTextRefusal } from './postedText';
+import { withSlotLock } from './queueLock';
 
 /**
  * The approval queue (BE2.1, BCE-19, BCE-22): the brand's week of slots and the four things the
@@ -15,10 +19,17 @@ import { pastCutoff } from './missedSlot';
  *
  * Every write goes through the existing content workflow, never around it:
  *   approve     -> (send for approval if the post is a draft) -> decideApproval -> schedule at the slot time
- *   edit        -> updateItemDraft (recordEdit: an approved or scheduled post goes back to draft, jobs cancelled)
+ *   edit        -> setItemText (recordEdit: an approved or scheduled post goes back to draft, jobs cancelled); sets every
+ *                  network's copy too, so the text saved is the text that posts
  *   reschedule  -> updateItemDraft({ scheduled_for }) and the slot's time; an approved or queued post is
  *                  unscheduled first (jobs cancelled, back to draft), so it is approved again at the new time
  *   skip        -> unschedule through updateItemDraft (or withdraw a pending review), then free the slot
+ *
+ * WHAT IS SHOWN IS WHAT POSTS (BE7.1). The page shows the post's text; the publisher sends each network's own copy.
+ * Approving is refused (409 TextMismatch) when they differ, and nothing is written: the approver saves the text he wants.
+ *
+ * LINKS (BE7.1, BCE-25). A post whose link breaks the placement rule is refused (409 LinkPlacement) before anything is
+ * written. Approving it with allowLink records who allowed which links, and the rest of the workflow then accepts them.
  *
  * STALE REVISION. approve, edit and reschedule carry the revision the approver was looking at; a
  * different current revision is a 409 StaleRevision and nothing is written.
@@ -29,7 +40,8 @@ import { pastCutoff } from './missedSlot';
  *
  * FAILURE. Workflow refusals surface as WorkflowError (status + errorClass) for the routes to map.
  * The steps are not one transaction (the composer services each write on their own); every
- * step is safe to re-run, which is the recovery path.
+ * step is safe to re-run, which is the recovery path. Each action holds the slot's advisory lock
+ * (queueLock.ts) for its whole length, so two actions on one slot run one after the other.
  */
 
 export type SlotState = 'open' | 'planned' | 'drafted' | 'needs_media' | 'ready_for_review' | 'approved' | 'scheduled' | 'published' | 'skipped' | 'missed';
@@ -117,8 +129,41 @@ async function syncSlot(slot: Row, itemId: string): Promise<QueueSlot> {
 }
 
 export interface ApproveResult { slot: QueueSlot; already: boolean }
+export interface ApproveOptions { allowLink?: boolean }
 
-export async function approveSlot(brandId: string, slotId: string, seenRevision: number, actor: Actor, now: Date): Promise<ApproveResult> {
+/** Refuses a misplaced link, or records that the approver allowed exactly the links he is looking at. */
+async function settleLinks(item: Row, actor: Actor, now: Date, allowLink: boolean): Promise<void> {
+  const body: string = item.canonical_body ?? '';
+  if (allowLink && findLinks(body).length > 0) {
+    const override: LinkOverride = { links: findLinks(body), by: actor.adminId ?? null, email: actor.email ?? null, at: now.toISOString(), revision: item.revision ?? 1 };
+    await item.update({ metadata: { ...(item.metadata ?? {}), link_override: override } });
+    return;
+  }
+  const refusal = linkPlacementRefusal(body, item.metadata);
+  if (refusal) throw new WorkflowError(refusal, 409, 'LinkPlacement');
+}
+
+/** True when the item's open approval request was made for an older revision. */
+async function reviewIsStale(itemId: string, revision: number): Promise<boolean> {
+  const open = (await ContentApprovalRequest.findOne({ where: { content_item_id: itemId, status: 'pending' } })) as unknown as Row | null;
+  return !!open && open.revision_at_request !== revision;
+}
+
+/** Every queue action runs under the slot's lock (queueLock.ts), so a double click or two saves at one revision cannot both pass. */
+export function approveSlot(brandId: string, slotId: string, seenRevision: number, actor: Actor, now: Date, opts: ApproveOptions = {}): Promise<ApproveResult> {
+  return withSlotLock(slotId, () => approveLocked(brandId, slotId, seenRevision, actor, now, opts));
+}
+export function editSlot(brandId: string, slotId: string, seenRevision: number, body: string, actor: Actor): Promise<{ slot: QueueSlot; invalidated: boolean; composer_url: string }> {
+  return withSlotLock(slotId, () => editLocked(brandId, slotId, seenRevision, body, actor));
+}
+export function rescheduleSlot(brandId: string, slotId: string, seenRevision: number, to: Date, actor: Actor, now: Date): Promise<QueueSlot> {
+  return withSlotLock(slotId, () => rescheduleLocked(brandId, slotId, seenRevision, to, actor, now));
+}
+export function skipSlot(brandId: string, slotId: string, actor: Actor): Promise<{ slot: QueueSlot; already: boolean }> {
+  return withSlotLock(slotId, () => skipLocked(brandId, slotId, actor));
+}
+
+async function approveLocked(brandId: string, slotId: string, seenRevision: number, actor: Actor, now: Date, opts: ApproveOptions): Promise<ApproveResult> {
   const { slot, item: found } = await loadSlot(brandId, slotId);
   const item = requireItem(found);
   const when = new Date(slot.scheduled_for);
@@ -131,22 +176,30 @@ export async function approveSlot(brandId: string, slotId: string, seenRevision:
   if (when.getTime() <= now.getTime()) throw new WorkflowError('This slot\'s time has passed. Reschedule it first.', 409, 'SlotPassed');
   if (pastCutoff(when, now)) throw new WorkflowError('Approvals close 30 minutes before the post. Reschedule it to post it.', 409, 'ApprovalCutoff');
 
-  if (item.status === 'draft' || item.status === 'changes_requested') await sendForApproval(item.id, actor);
+  const mismatch = await postedTextRefusal(item.id, item.canonical_body);
+  if (mismatch) throw new WorkflowError(mismatch, 409, 'TextMismatch');
+  await settleLinks(item, actor, now, opts.allowLink === true);
+
+  // A refusal at the approval door (talent review, framing, link) leaves the post in review. An edit after it makes the
+  // open request stale ("the open request is for revision 2"), so it is withdrawn and the edited text sent again.
+  if (item.status === 'ready_for_review' && (await reviewIsStale(item.id, item.revision ?? 1))) await saveDraft(item.id);
+  const before = (await ContentItem.findByPk(item.id)) as unknown as Row;
+  if (before.status === 'draft' || before.status === 'changes_requested') await sendForApproval(item.id, actor);
   const current = (await ContentItem.findByPk(item.id)) as unknown as Row;
   if (current.status === 'ready_for_review') await decideApproval(item.id, 'approved', actor, 'Approved from the brand engine queue', now);
   await schedule(item.id, when, now);
   return { slot: await syncSlot(slot, item.id), already: false };
 }
 
-export async function editSlot(brandId: string, slotId: string, seenRevision: number, body: string, actor: Actor): Promise<{ slot: QueueSlot; invalidated: boolean; composer_url: string }> {
+async function editLocked(brandId: string, slotId: string, seenRevision: number, body: string, actor: Actor): Promise<{ slot: QueueSlot; invalidated: boolean; composer_url: string }> {
   const { slot, item: found } = await loadSlot(brandId, slotId);
   const item = requireItem(found);
   assertRevision(item, seenRevision);
-  const { invalidation } = await updateItemDraft(item.id, { canonical_body: body }, actor);
+  const { invalidation } = await setItemText(item.id, body, actor);
   return { slot: await syncSlot(slot, item.id), invalidated: invalidation.invalidated, composer_url: `/admin/marketing/composer/${item.id}` };
 }
 
-export async function rescheduleSlot(brandId: string, slotId: string, seenRevision: number, to: Date, actor: Actor, now: Date): Promise<QueueSlot> {
+async function rescheduleLocked(brandId: string, slotId: string, seenRevision: number, to: Date, actor: Actor, now: Date): Promise<QueueSlot> {
   if (Number.isNaN(to.getTime()) || to.getTime() <= now.getTime()) throw new WorkflowError('The new time must be in the future.', 400, 'ValidationError');
   const { slot, item } = await loadSlot(brandId, slotId);
   // Every refusal runs BEFORE the first write, so a refused move leaves the post, its job and the
@@ -170,7 +223,7 @@ export async function rescheduleSlot(brandId: string, slotId: string, seenRevisi
   return item ? syncSlot(slot, item.id) : view(slot, null);
 }
 
-export async function skipSlot(brandId: string, slotId: string, actor: Actor): Promise<{ slot: QueueSlot; already: boolean }> {
+async function skipLocked(brandId: string, slotId: string, actor: Actor): Promise<{ slot: QueueSlot; already: boolean }> {
   const { slot, item } = await loadSlot(brandId, slotId);
   if (slot.state === 'skipped') return { slot: view(slot, null), already: true };
   if (item) {
