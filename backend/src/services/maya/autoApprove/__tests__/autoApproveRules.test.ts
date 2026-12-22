@@ -67,6 +67,39 @@ describe('stale dates: a message never tells someone about a day that has passed
   });
 });
 
+describe('same-day events: a message never advertises something already over (2026-12-22)', () => {
+  // 12:00 CST, Tuesday 2026-12-22. The day 160 pending drafts, written at 3 AM, advertised a 10 AM session.
+  const NOON_TUE = new Date('2026-12-22T18:00:00Z');
+  const written3am = new Date('2026-12-22T09:00:00Z');
+  const check = (body: string) => checkStaleDates({ subject: null, body, composedAt: written3am }, NOON_TUE);
+
+  it("refuses the real message: today's weekday with a time that has passed", () => {
+    const real = 'This week is packed with great events. On Tuesday, join the AI Internship Presentation Event at 10:00 AM CT. '
+      + 'On Wednesday, the AI Strategy And Collaboration Session at 10:00 AM CT.';
+    expect(check(real)).toMatchObject({ ok: false, refusal: 'names_today', phrase: 'tuesday' });
+  });
+
+  it("refuses today's date with a passed time, and today's date with no time at all", () => {
+    expect(check('AI Internship Presentation Event, Tuesday, December 22 at 10:00 AM CT').refusal).toBe('names_today');
+    expect(check('See you on December 22').refusal).toBe('names_today');
+  });
+
+  it('passes a same-day event still comfortably ahead, refuses one under 30 minutes away', () => {
+    expect(check('On Tuesday at 3:00 PM CT, join the session').ok).toBe(true);
+    expect(check('Join us December 22 at 4 pm').ok).toBe(true);
+    expect(check('On Tuesday at 12:15 PM, join the session').refusal).toBe('names_today');
+  });
+
+  it('refuses a weekday earlier this week, even in a message written today, but not "next Monday"', () => {
+    expect(check('Monday was great, and more is coming')).toMatchObject({ ok: false, refusal: 'names_a_past_weekday', phrase: 'monday' });
+    expect(check('Join us next Monday at 10 AM').ok).toBe(true);
+  });
+
+  it('passes later weekdays this week', () => {
+    expect(check('On Wednesday at 10:00 AM CT and Friday at 9:00 AM CT').ok).toBe(true);
+  });
+});
+
 describe('settings: nothing stored can make it looser than the limits', () => {
   it('defaults to off, 3 a day, copy to Ali, 48 hours, no minimum score', () => {
     expect(normalizeSettings(undefined)).toMatchObject({
