@@ -103,19 +103,20 @@ const THEMES: Readonly<Record<string, BrandTheme>> = {
   /**
    * Refactored.ai, copied from `apps/refactored-public/src/assets/design/tokens/colors.css`.
    *
-   * The only DARK-first system in the set: ground #0C141B, text #E8F0F6. Wired 2026-10-13,
-   * after the landing renderer's hardcoded light surfaces were tokenised - until then a dark
-   * brand rendered white cards under light text.
+   * Light-first since 2026-12-22, when the upstream system moved its :root to a light ground
+   * (#F7FAFC) and kept the old dark values under [data-theme="dark"]. Ali chose to follow it.
+   * Until then it was the only dark-first system here (ground #0C141B, text #E8F0F6), wired
+   * 2026-10-13 after the landing renderer's hardcoded light surfaces were tokenised.
    */
   'refactored': {
-    '--bg': '#0C141B',
-    '--bg-elevated': '#14202A',
-    '--fg': '#E8F0F6',
-    '--fg-muted': '#9FB3C2',
-    '--accent': '#5CA7DA',
-    '--accent-contrast': '#06202F',
-    '--accent-soft': '#123246',
-    '--line': '#263743',
+    '--bg': '#F7FAFC',
+    '--bg-elevated': '#FFFFFF',
+    '--fg': '#16222C',
+    '--fg-muted': '#4E6172',
+    '--accent': '#1F76B4',
+    '--accent-contrast': '#FFFFFF',
+    '--accent-soft': '#DDEEF9',
+    '--line': '#D5E0E8',
   },
   /**
    * Colaberry Enterprise, copied from `apps/colaberry-enterprise-design/src/assets/design/tokens/colors.css`,
