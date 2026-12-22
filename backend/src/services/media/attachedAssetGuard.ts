@@ -22,14 +22,14 @@ import type { PublishingJobState } from '../publishing/publishingQueueQuery';
  * now a total table rather than a list of exceptions:
  * - record: nothing is approved yet; the change is allowed and recorded, so a reviewer who read the old words must look again.
  * - refuse: an approval exists or a publish is unfinished (any job, even a failed one, can be retried by hand).
- * - free: finished; nothing can be sent again without going back through draft (TRANSITIONS: published, removed and
+ * - open: finished; nothing can be sent again without going back through draft (TRANSITIONS: published, removed and
  *   archived never publish again; cancelled and expired return to draft).
  */
-type AltTextRule = 'record' | 'refuse' | 'free';
+type AltTextRule = 'record' | 'refuse' | 'open';
 const ALT_TEXT_RULE: Readonly<Record<ContentItemStatus, AltTextRule>> = {
   idea: 'record', draft: 'record', ready_for_review: 'record', changes_requested: 'record', validation_failed: 'record',
   approved: 'refuse', scheduled: 'refuse', publishing: 'refuse', publish_failed: 'refuse', partially_published: 'refuse',
-  published: 'free', cancelled: 'free', expired: 'free', removed_by_provider: 'free', archived: 'free',
+  published: 'open', cancelled: 'open', expired: 'open', removed_by_provider: 'open', archived: 'open',
 };
 const statusesWhere = (rule: AltTextRule): ContentItemStatus[] =>
   (Object.keys(ALT_TEXT_RULE) as ContentItemStatus[]).filter((s) => ALT_TEXT_RULE[s] === rule);

@@ -200,10 +200,10 @@ describe('alt text posts with the file', () => {
   });
 
   // Every status, with no jobs: the rule is a total table, written out here independently of the code.
-  const EXPECTED_RULE: Record<string, 'record' | 'refuse' | 'free'> = {
+  const EXPECTED_RULE: Record<string, 'record' | 'refuse' | 'open'> = {
     idea: 'record', draft: 'record', ready_for_review: 'record', changes_requested: 'record', validation_failed: 'record',
     approved: 'refuse', scheduled: 'refuse', publishing: 'refuse', publish_failed: 'refuse', partially_published: 'refuse',
-    published: 'free', cancelled: 'free', expired: 'free', removed_by_provider: 'free', archived: 'free',
+    published: 'open', cancelled: 'open', expired: 'open', removed_by_provider: 'open', archived: 'open',
   };
   it.each(Object.entries(EXPECTED_RULE))('a description change on a %s post: %s', async (status, rule) => {
     const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status, revision: 3 });
