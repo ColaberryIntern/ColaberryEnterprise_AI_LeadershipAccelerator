@@ -8,7 +8,8 @@
  * Thresholds (logged assumptions, one place to change them):
  *   paid but not activated   paid 1 to 90 days ago, access due, portal off or no cohort
  *   registered but unpaid    registered in the last 30 days, not paid, no paying subscription: ONE group alert
- *   inactivity               7 to 29 days without card or page activity (7 is the Reese signal's threshold): one alert
+ *   inactivity               7 to 29 days without completing a lesson card (7 is the Reese signal's threshold; only a
+ *                            completed card counts, per Taiwo 2026-12-22, so page visits and opened cards do not): one alert
  *                            each; 30+ days: ONE group alert with the count (they would otherwise repeat daily for
  *                            months; 25 of 56 in production on 2026-11-29)
  *   upcoming renewal         annual: within 14 days; monthly: within 7 days and only without autopay
@@ -55,17 +56,17 @@ export function inactive(rows: ActivityRow[], now: Date, t: Thresholds = DEFAULT
   const out: AlertCandidate[] = [];
   let longIdle = 0;
   for (const r of rows) {
-    const last = Math.max(...[ms(r.last_card), ms(r.last_nav)].filter((x) => !Number.isNaN(x)), -Infinity);
+    const last = ms(r.last_card);
     const seen = Number.isFinite(last) ? last : ms(r.since);
     if (Number.isNaN(seen) || seen >= limit) continue;
     const days = Math.floor((now.getTime() - seen) / DAY);
     if (days >= t.long_idle_days) { longIdle += 1; continue; }
     out.push({ subject_kind: 'student', subject_ref: r.id, subject_label: name(r.full_name),
-      reason: Number.isFinite(last) ? `No card or page activity in ${days} days (last on ${dateText(new Date(last))}).` : `No card or page activity since enrolling ${days} days ago.` });
+      reason: Number.isFinite(last) ? `No lesson card completed in ${days} days (last on ${dateText(new Date(last))}).` : `No lesson card completed since enrolling ${days} days ago.` });
   }
   if (longIdle) {
     out.push({ subject_kind: 'group', subject_ref: 'group:idle_30_days', subject_label: `${longIdle} paid student${longIdle === 1 ? '' : 's'} idle ${t.long_idle_days}+ days`,
-      reason: `${longIdle} paid, active students have had no card or page activity for ${t.long_idle_days} days or more.` });
+      reason: `${longIdle} paid, active students have not completed a lesson card for ${t.long_idle_days} days or more.` });
   }
   return out;
 }
