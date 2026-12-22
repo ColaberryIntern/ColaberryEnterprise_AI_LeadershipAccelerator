@@ -5,6 +5,11 @@ import {
   type AutoApproveStatus, type AutoApproveUpdate,
 } from '../../../services/mayaAutoApproveApi';
 import { when } from './outboundTime';
+import { useScrollToHash } from './useScrollToHash';
+
+/** `#maya-auto-approve` on the Outbound tab (or on `/admin/outbound-approvals`) jumps here. */
+export const MAYA_AUTO_APPROVE_ANCHOR = 'maya-auto-approve';
+const anchorStyle: React.CSSProperties = { scrollMarginTop: 72 };
 
 /**
  * Explorer Growth auto-approval: the switch and its dials.
@@ -65,6 +70,7 @@ export default function MayaAutoApprovePanel(): React.ReactElement {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  useScrollToHash(MAYA_AUTO_APPROVE_ANCHOR, status !== null || error !== null);
 
   const save = async (update: AutoApproveUpdate, done: string) => {
     setBusy(true);
@@ -96,9 +102,11 @@ export default function MayaAutoApprovePanel(): React.ReactElement {
 
   if (!status) {
     return (
-      <SectionCard title="Explorer auto-approval" icon="robot-2-line" className="mt-4">
-        {error ? <div className="alert alert-danger mb-0" role="alert">{error}</div> : <p className="text-muted mb-0">Reading auto-approval...</p>}
-      </SectionCard>
+      <div id={MAYA_AUTO_APPROVE_ANCHOR} style={anchorStyle}>
+        <SectionCard title="Explorer auto-approval" icon="robot-2-line" className="mt-4">
+          {error ? <div className="alert alert-danger mb-0" role="alert">{error}</div> : <p className="text-muted mb-0">Reading auto-approval...</p>}
+        </SectionCard>
+      </div>
     );
   }
 
@@ -114,6 +122,7 @@ export default function MayaAutoApprovePanel(): React.ReactElement {
   };
 
   return (
+    <div id={MAYA_AUTO_APPROVE_ANCHOR} style={anchorStyle}>
     <SectionCard
       title="Explorer auto-approval"
       icon="robot-2-line"
@@ -208,5 +217,6 @@ export default function MayaAutoApprovePanel(): React.ReactElement {
         </div>
       )}
     </SectionCard>
+    </div>
   );
 }
