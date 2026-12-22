@@ -81,6 +81,8 @@ const PINNED_NON_AUTOMATED: Record<string, string> = {
   'services/certPrep/certReviewEmail.ts::sendCertReviewEmail::guardedSendMail': "'staff'",
   'services/certPrep/certReviewEmail.ts::sendTriageReportEmail::guardedSendMail': "'staff'",
   'services/commercialization/weeklyCommercialReportJob.ts::defaultDeliver::guardedSendMail': "'staff'",
+  // Monday Fleet coverage email to Kes (FLEET_COVERAGE_WEEKLY_TO, default kes@colaberry.com), board request 3c247412.
+  'services/platformOperations/coverageWatch/coverageWatchJob.ts::sendCoverageEmail::guardedSendMail': "'staff'",
   'services/emailService.ts::raiseTestModeAlarm::guardedSendMail': "'staff'",
   'services/emailService.ts::sendGovOpportunitySweepEmail::guardedSendMail': "'staff'",
   'services/emailService.ts::sendTrainingWelcome::guardedSendMail': 'data.purpose',

@@ -19,6 +19,7 @@ import { GOV_PROGRESS_ENTRIES } from '../../agentRegistry/govProgressAgents';
 import { INTAKE_PROGRESS_ENTRIES } from '../../agentRegistry/intakeProgressAgents';
 import { MAYA_AUTO_APPROVE_ENTRIES } from '../../agentRegistry/mayaAutoApproveAgents';
 import { BRAND_CONTENT_ENTRIES } from '../../agentRegistry/brandContentAgents';
+import { FLEET_COVERAGE_WATCH_ENTRIES } from '../../agentRegistry/fleetCoverageWatchAgents';
 import {
   CronSites,
   RegistryRow,
@@ -180,7 +181,13 @@ export function readCronRegistryWorld(): CronRegistryWorld {
     triggerType: e.trigger_type,
     schedule: e.schedule,
   }));
-  const seedRows = [...parsedSeedRows, ...importedGrowthRows, ...importedPlanSyncRows, ...importedBoardSyncRows, ...importedBuzzWatchRows, ...importedRecapNudgeRows, ...importedMarketplacePurgeRows, ...importedGovProgressRows, ...importedIntakeProgressRows, ...importedBrandContentRows, ...importedMayaAutoApproveRows];
+  // The Fleet coverage watch (board request 3c247412, 2026-12-21) reaches AGENT_REGISTRY through a spread too.
+  const importedCoverageWatchRows: SeedRow[] = FLEET_COVERAGE_WATCH_ENTRIES.map((e) => ({
+    agentName: e.agent_name,
+    triggerType: e.trigger_type,
+    schedule: e.schedule,
+  }));
+  const seedRows = [...parsedSeedRows, ...importedGrowthRows, ...importedPlanSyncRows, ...importedBoardSyncRows, ...importedBuzzWatchRows, ...importedRecapNudgeRows, ...importedMarketplacePurgeRows, ...importedGovProgressRows, ...importedIntakeProgressRows, ...importedBrandContentRows, ...importedMayaAutoApproveRows, ...importedCoverageWatchRows];
 
   const sourceFiles = listSourceFiles(SRC_ROOT);
   const sources = sourceFiles.map((file) => ({ file, text: read(file) }));

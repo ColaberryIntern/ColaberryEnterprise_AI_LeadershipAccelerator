@@ -284,6 +284,7 @@ export const EXPECTED_CRON_IMPORT_FILES: ReadonlyArray<string> = [
   'services/scheduling/intakeProgressCrons.ts', // posts E-Intake work tab progress notes on the customer's Basecamp list (EI4b, 2026-12-09), seed row IntakeProgressPoster
   'services/scheduling/weeklyLiveRecapNudgeCrons.ts', // chases Weekly Live classes whose guests never got a recap (WL1.4, 2026-12-10), seed row WeeklyLiveRecapNudge
   'services/scheduling/brandContentCrons.ts', // daily LinkedIn reconnect check for the Brand Content Engine (BE1.5, 2026-12-11), seed row BrandLinkedInHealth; scheduled only while BRAND_CONTENT_ENGINE_ENABLED is on
+  'services/scheduling/fleetCoverageWatchCrons.ts', // daily Fleet coverage snapshot + Monday email to Kes (board 3c247412, 2026-12-21), seed rows FleetCoverageSnapshot, FleetCoverageWeeklyEmail
   'services/scheduling/mayaAutoApproveCrons.ts', // Explorer Growth auto-approval every 5 min in the send window (2026-12-21), seed row MayaExplorerAutoApprove; a no-op unless Ali's maya_explorer_auto_approve setting is on
 ];
 

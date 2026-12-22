@@ -314,7 +314,7 @@
 /* --- failures tab ----------------------------------------------------------------- */
 .ops-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .ops-filters label { font-size: 13px; color: var(--ops-muted); display: flex; gap: 6px; align-items: center; }
-.ops-filters select { font-size: 13px; padding: 3px 6px; border-radius: 6px; }
+.ops-filters select, .ops-filters input { font-size: 13px; padding: 3px 6px; border-radius: 6px; }
 .ops-failure-text {
   font-family: var(--ops-mono);
   font-size: 12px;
