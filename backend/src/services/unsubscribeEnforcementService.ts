@@ -56,12 +56,16 @@ export {
  * @param channel - The channel through which opt-out was received (email, sms, voice, all)
  * @param reason  - Human-readable reason or the original message
  * @param source  - Where the opt-out originated (stop_keyword, webhook, admin, system)
+ * @param campaignId - The campaign the opt-out is attributed to, when known. Written to the
+ *                     audit row so per-campaign reporting can see it (see
+ *                     unsubscribe/unsubscribeAttribution.ts). Omitted = unattributed, as before.
  */
 export async function processOptOut(
   leadId: number,
   channel: string,
   reason: string,
   source: string = 'system',
+  campaignId: string | null = null,
 ): Promise<{ cancelled: number }> {
   console.log(`[Unsubscribe] Processing opt-out for lead ${leadId} via ${channel}: ${redactForLogs(reason)}`);
 
@@ -114,6 +118,7 @@ export async function processOptOut(
     channel,
     reason: reason.substring(0, 500),
     source,
+    campaign_id: campaignId,
   } as any);
 
   // 4b. Mirror the opt-out into the consent ledger as `revoked` (TBI P0-3, Phase 2 capture).
