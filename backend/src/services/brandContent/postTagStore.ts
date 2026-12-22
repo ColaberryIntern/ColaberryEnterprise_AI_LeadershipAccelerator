@@ -54,7 +54,7 @@ export const sequelizePostTagStore: PostTagStore = {
   async isLivePost(brandId, contentItemId) {
     const rows = await sequelize.query(
       `SELECT 1 FROM content_items ci JOIN external_publications ep ON ep.content_item_id = ci.id
-        WHERE ci.id = :contentItemId AND ci.brand_id = :brandId AND ep.provider LIKE 'linkedin%' AND ep.current_status = 'live' LIMIT 1`,
+        WHERE ci.id = :contentItemId AND ci.brand_id = :brandId AND ep.provider LIKE 'linkedin%' AND ep.current_status = 'live' AND ep.published_at IS NOT NULL LIMIT 1`,
       { replacements: { brandId, contentItemId }, type: QueryTypes.SELECT },
     );
     return rows.length > 0;

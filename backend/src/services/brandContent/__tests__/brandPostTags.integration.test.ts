@@ -70,6 +70,10 @@ describeIfDb('Post tags (requires DATABASE_URL)', () => {
     expect(await store.isLivePost(brandId, live)).toBe(true);
     expect(await store.isLivePost(brandId, draft)).toBe(false);
     expect(await store.isLivePost(brandId, theirs)).toBe(false);
+    // A live row with no publish time never shows in Results, so it cannot be tagged either.
+    const noTime = await item(brandId, 'Live without a time');
+    await rows(`INSERT INTO external_publications (tenant_id, brand_id, content_item_id, provider, external_id, current_status) VALUES (:tenantId, :brandId, :noTime, 'linkedin', 'urn:li:ugcPost:12', 'live')`, { tenantId, brandId, noTime });
+    expect(await store.isLivePost(brandId, noTime)).toBe(false);
   });
 
   it('the same tags twice are one row; the kind and then the format keep both; a null clears only its own key', async () => {

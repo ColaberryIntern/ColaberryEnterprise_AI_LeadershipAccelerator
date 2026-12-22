@@ -194,6 +194,13 @@ describe('tags (Release 5, W1)', () => {
     expect(api.getResults).toHaveBeenCalledTimes(1);
   });
 
+  it('a stored value that is not in the lists is still shown as itself', async () => {
+    api.getResults.mockResolvedValue(results({ rows: [row('p1', { pillar: 'old_pillar' })] }));
+    await mount();
+    expect(tagSelect('p1', 'pillar').value).toBe('old_pillar');
+    expect(Array.from(tagSelect('p1', 'pillar').options).map((o) => o.value)).toEqual(['', 'build', 'pov', 'old_pillar']);
+  });
+
   it('a list the brand does not have is offered as nothing and cannot be changed', async () => {
     api.getResults.mockResolvedValue(results({ tag_choices: { post_kinds: [{ key: 'other', label: 'Other' }], pillars: [], formats: [] } }));
     await mount();

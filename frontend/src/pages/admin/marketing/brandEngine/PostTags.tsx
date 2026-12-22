@@ -28,10 +28,13 @@ export default function PostTags({ brandId, row, choices, onSaved }: { brandId: 
   return (
     <div className="be-cells mt-2" data-testid={`tags-${row.id}`}>
       {FIELDS.map(([key, label, list]) => {
-        const options: Choice[] = choices[list];
+        const offered: Choice[] = choices[list];
+        // A value stored before the lists changed (or a slot's own pillar) is still shown as itself, never as "None".
+        const current = row[key];
+        const options = current && !offered.some((o) => o.key === current) ? [...offered, { key: current, label: current }] : offered;
         return (
           <label key={key} className="small">{label}
-            <select className="form-select be-tap" value={row[key] ?? ''} data-key={key} disabled={busy !== null || options.length === 0}
+            <select className="form-select be-tap" value={row[key] ?? ''} data-key={key} disabled={busy !== null || offered.length === 0}
               onChange={(e) => choose(key, e.target.value)}>
               <option value="">{key === 'post_kind' ? 'Not tagged' : 'None'}</option>
               {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
