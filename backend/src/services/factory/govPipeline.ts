@@ -82,7 +82,7 @@ export interface GovPipelineCard {
   /** Active builders (story.execute) on the delivery project who are NOT on the live intern roster: a staff member
    *  working the pursuit themselves. Only the admin left nav reads it, so a contract Ali takes on is not dropped
    *  from his sidebar. `hasActiveIntern` deliberately ignores it: the discovery board, morning email and intern
-   *  portfolio report are about interns. */
+   *  portfolio report are about interns. Always empty on a passed-on (no_bid) pursuit; see listGovPipeline. */
   staffBuilders: GovAssignedIntern[];
   updatedAt: string | null;
   createdAt: string | null;
@@ -329,10 +329,12 @@ async function namedStaffBuilders(staff: Array<{ identityId: string; email: stri
   const nameById = new Map<string, string | null>();
   try {
     const { default: PlatformIdentity } = await import('../../models/PlatformIdentity');
-    const rows: any[] = await PlatformIdentity.findAll({ where: { id: staff.map((s) => s.identityId) } });
+    // Narrowed to the two attributes read here (the model's instance getters expose both as plain properties).
+    const rows = (await PlatformIdentity.findAll({ where: { id: staff.map((s) => s.identityId) } })) as unknown as
+      Array<{ id: unknown; display_name?: string | null }>;
     for (const r of rows) nameById.set(String(r.id), r.display_name ?? null);
   } catch (err) {
-    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'gov_pipeline_staff_names_failed',
+    console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', event: 'gov_pipeline_staff_names_failed',
       outcome: 'failure', error_class: (err as Error)?.name ?? 'UnknownError', context: { count: staff.length } }));
   }
   return staff.map((s) => ({ identityId: s.identityId, name: staffBuilderName(nameById.get(s.identityId), s.email), email: s.email }));
@@ -393,15 +395,18 @@ export async function listGovPipeline(tenantId: string): Promise<GovPipelineCard
     }
     // ACTIVE interns on this project = active builders (story.execute) that are ALSO in the live intern roster.
     // Every other active builder is staff working the pursuit themselves (staffBuilders).
+    // A passed-on pursuit (no_bid) lists NO staff builders. "Not bidding" (boardGovPass) revokes only the interns, so a
+    // staff member's builder row survives it; listing them would keep a cancelled contract in the admin sidebar and
+    // Campus HQ until its close date. Interns need no such rule here: their rows are revoked, so they drop out anyway.
     let assignedInterns: GovAssignedIntern[] = [];
     let staffBuilders: GovAssignedIntern[] = [];
     if (deliveryProjectId) {
       try {
         const split = splitBuildersByRoster(await listAssignableBuilders(deliveryProjectId), activeInternById);
         assignedInterns = split.interns;
-        staffBuilders = await namedStaffBuilders(split.staff);
+        staffBuilders = decision === 'no_bid' ? [] : await namedStaffBuilders(split.staff);
       } catch (err) {
-        console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'gov_pipeline_builders_failed',
+        console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', event: 'gov_pipeline_builders_failed',
           outcome: 'failure', error_class: (err as Error)?.name ?? 'UnknownError', context: { deliveryProjectId } }));
         assignedInterns = [];
         staffBuilders = [];
