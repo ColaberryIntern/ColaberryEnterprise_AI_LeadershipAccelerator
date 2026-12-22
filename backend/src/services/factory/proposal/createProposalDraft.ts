@@ -77,6 +77,8 @@ export interface CreateFirstDraftDeps {
   saveDraft: (html: string) => Promise<void>;
   /** Observable progress for the run row (outlining / drafting k/n). Best-effort. */
   onProgress?: (msg: string) => void;
+  /** The no-guess rail (draftGuards), applied to the assembled draft before it is saved. Absent = identity. */
+  guardHtml?: (html: string) => string;
 }
 
 /** Build + save the first draft. Returns the assembled HTML, or null when no section could be drafted (build failed). */
@@ -98,7 +100,8 @@ export async function createFirstProposalDraft(deps: CreateFirstDraftDeps): Prom
   }
   if (!htmls.length) return null; // every section failed (e.g. no API key) ⇒ build failed, no empty draft saved
 
-  const assembled = assembleDraftHtml(htmls, allGaps, doc.docKey);
+  const raw = assembleDraftHtml(htmls, allGaps, doc.docKey);
+  const assembled = raw && deps.guardHtml ? deps.guardHtml(raw) : raw;
   if (!assembled) return null;
   deps.onProgress?.('Saving the first draft');
   await deps.saveDraft(assembled);

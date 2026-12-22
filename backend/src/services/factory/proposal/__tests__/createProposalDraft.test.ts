@@ -116,4 +116,11 @@ describe('createFirstProposalDraft', () => {
     expect(html).toBeNull();
     expect(saveDraft).not.toHaveBeenCalled();
   });
+
+  it('saves the draft the no-guess guard returned, not the raw assembly', async () => {
+    const saveDraft = jest.fn(async () => {});
+    const html = await createFirstProposalDraft({ doc, grounding: emptyGrounding, draftSection: async () => ({ html: '<p>b</p>', gaps: [] }), saveDraft, guardHtml: (h) => h.toUpperCase() });
+    expect(html).toBe('<P>B</P>\n<P>B</P>'); // the fixture doc has two sections
+    expect(saveDraft).toHaveBeenCalledWith(html);
+  });
 });

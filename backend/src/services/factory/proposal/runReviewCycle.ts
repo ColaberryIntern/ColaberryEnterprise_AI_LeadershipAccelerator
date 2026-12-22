@@ -31,6 +31,8 @@ export interface ReviewCycleDeps {
   saveVersion: (html: string, changeSummary: string) => Promise<void>; // write a new agent version
   persistGaps: (gaps: Array<{ question: string; suggestions: string[] }>) => Promise<void>;
   log: (fields: Record<string, unknown>) => void;
+  /** The no-guess rail (draftGuards): applied to every revision BEFORE it is saved or compared. Absent = identity. */
+  guardHtml?: (html: string) => string;
 }
 
 export async function reviewCycleCore(deps: ReviewCycleDeps, opts?: { maxIterations?: number }): Promise<ReviewCycleResult> {
@@ -67,8 +69,9 @@ export async function reviewCycleCore(deps: ReviewCycleDeps, opts?: { maxIterati
     // placeholders (the old behavior — the save came AFTER an early return on gaps) is why the loop never converged:
     // every run re-drafted the same gaps. A revision is monotonic progress, so persist it, then stop for the human
     // only on the facts it could not resolve. Writing only when the content changed avoids empty version churn.
-    const changed = revised.html !== currentHtml;
-    if (changed) { await deps.saveVersion(revised.html, revised.changeSummary || `Agent revision ${i}`); currentHtml = revised.html; }
+    const guardedHtml = deps.guardHtml ? deps.guardHtml(revised.html) : revised.html;
+    const changed = guardedHtml !== currentHtml;
+    if (changed) { await deps.saveVersion(guardedHtml, revised.changeSummary || `Agent revision ${i}`); currentHtml = guardedHtml; }
 
     if (revised.gaps.length) {
       // Facts the reviser could not fill from the grounding genuinely need a human. Persist them and stop — but the
@@ -117,6 +120,20 @@ export async function runReviewCycle(deliveryProjectId: string, docKey: string, 
       void updateRun(runId, { iterations: iteration, lastMessage: fields.passes ? `Iteration ${iteration}: passed the checks` : `Iteration ${iteration}: revising failing sections` }).catch(() => undefined);
     }
   }
+
+  // What the no-guess rail (draftGuards) checks a draft against. Set by every gather(), which always runs before a save
+  // (the create-path drafts from it; the loop gathers before each revision). Empty = every figure is unsupported, the
+  // safe direction.
+  const { applyDraftGuards, caseStudiesForDoc, filterGapsToRaise } = await import('./draftGuards');
+  const { groundingToPromptText } = await import('./proposalGrounding');
+  let guardCtx = { groundingText: '', solicitationText: '', solicitationFacts: [] as string[] };
+  const guardHtml = (html: string): string => {
+    const r = applyDraftGuards(html, guardCtx);
+    if (r.federalMarkersRemoved || r.figureKindsReplaced.length) {
+      log({ event: 'draft_guard_applied', outcome: 'success', federal_markers_removed: r.federalMarkersRemoved, figure_kinds_replaced: r.figureKindsReplaced });
+    }
+    return r.html;
+  };
 
   // The grounding loader, shared by the create-path (T06) and the revise loop so both draft/revise against the same
   // facts. Best-effort: a missing blueprint/facts still yields a grounding that instructs a [PLACEHOLDER], never an
@@ -167,7 +184,8 @@ export async function runReviewCycle(deliveryProjectId: string, docKey: string, 
         personnel = await lib.approvedPersonnel(q.tenant_id);
         // Our own delivered case studies as proof points. Separate try so a case-study read failure never drops the
         // approved facts/references/personnel already loaded above.
-        try { const { loadProofCaseStudies } = await import('./proposalProofCaseStudies'); caseStudies = await loadProofCaseStudies(q.tenant_id); } catch { /* best-effort */ }
+        // Only case studies about THIS bid's kind of work, and none on past performance (a case study is not a reference).
+        try { const { loadProofCaseStudies } = await import('./proposalProofCaseStudies'); caseStudies = caseStudiesForDoc(docKey, await loadProofCaseStudies(q.tenant_id), await scope.bidSubject(deliveryProjectId)); } catch { /* best-effort; no case studies is the safe direction */ }
         // Authoritative solicitation facts the agent must assert directly, never ask for: the resolved close date (which
         // honours a manualDeadline override), the issuing agency, and our bidding entity.
         try {
@@ -193,7 +211,9 @@ export async function runReviewCycle(deliveryProjectId: string, docKey: string, 
       const hits = await retrieveRelevantChunks(deliveryProjectId, query, 8, groundTenantId);
       sourceExcerpts = hits.map((h) => ({ documentName: h.documentName, text: h.text }));
     } catch { /* best-effort; grounding without excerpts is still valid */ }
-    return buildGrounding({ blueprint, document: { title: d?.title ?? docKey, requirements: (d?.requirementIds ?? []).map((id) => ({ canonicalReqId: id, statement: reqStatements.get(id) || id })), sections: d?.sections ?? [] }, approvedFacts: facts, solicitationFacts, references, personnel, caseStudies, sourceExcerpts });
+    const grounding = buildGrounding({ blueprint, document: { title: d?.title ?? docKey, requirements: (d?.requirementIds ?? []).map((id) => ({ canonicalReqId: id, statement: reqStatements.get(id) || id })), sections: d?.sections ?? [] }, approvedFacts: facts, solicitationFacts, references, personnel, caseStudies, sourceExcerpts });
+    guardCtx = { groundingText: groundingToPromptText(grounding), solicitationText: Array.from(reqStatements.values()).join('\n'), solicitationFacts };
+    return grounding;
   }
 
   const deps: ReviewCycleDeps = {
@@ -212,6 +232,7 @@ export async function runReviewCycle(deliveryProjectId: string, docKey: string, 
         draftSection: async (section) => { const r = await draftProposalSectionAI({ docKey, docTitle: d.title ?? docKey, section, grounding: g }); return { html: r.html, gaps: r.gaps, error: r.error }; },
         saveDraft: async (html) => { await draftProposalDocument({ deliveryProjectId, docKey, identityId: opts?.identityId ?? null, canVerify: true, manualHtml: html }); },
         onProgress: (msg) => { if (runId) void updateRun(runId, { lastMessage: msg }).catch(() => undefined); },
+        guardHtml,
       });
     },
     runChecks: () => runProposalDocumentChecks(deliveryProjectId, docKey),
@@ -219,12 +240,24 @@ export async function runReviewCycle(deliveryProjectId: string, docKey: string, 
     revise: (html, findings, g) => reviseDocument(html, findings, g),
     saveVersion: async (html) => { await draftProposalDocument({ deliveryProjectId, docKey, identityId: opts?.identityId ?? null, canVerify: true, manualHtml: html }); },
     persistGaps: async (gaps) => {
-      for (const gp of gaps) {
+      // Raise only what is new: not already open on this bid in any wording, not answered by the RFP itself, not an
+      // unasked federal identifier. A failed read still dedupes within the batch (logged; never blocks the save).
+      let existingOpen: string[] = [];
+      try {
+        const rows = await sequelize.query<{ question: string }>("SELECT question FROM gov_proposal_document_gaps WHERE delivery_project_id = $1 AND resolution = 'open'", { bind: [deliveryProjectId], type: QueryTypes.SELECT });
+        existingOpen = (Array.isArray(rows) ? rows : []).map((r) => String(r?.question ?? ''));
+      } catch (err) {
+        log({ event: 'review_cycle_open_gaps_read_failed', level: 'warn', outcome: 'failure', error_class: (err as Error)?.name || 'UnknownError' });
+      }
+      const toRaise = filterGapsToRaise(gaps, { existingOpen, solicitationText: guardCtx.solicitationText, solicitationFacts: guardCtx.solicitationFacts });
+      if (toRaise.length !== gaps.length) log({ event: 'review_cycle_gaps_filtered', raised: toRaise.length, dropped: gaps.length - toRaise.length });
+      for (const gp of toRaise) {
         // section_key is NOT NULL; a cycle-raised gap is document-level, so it carries the 'document' sentinel.
         try { await sequelize.query('INSERT INTO gov_proposal_document_gaps (delivery_project_id, doc_key, section_key, question, suggestions, resolution) VALUES ($1,$2,$3,$4,$5::jsonb,$6)', { bind: [deliveryProjectId, docKey, 'document', gp.question, JSON.stringify(gp.suggestions ?? []), 'open'], type: QueryTypes.INSERT }); } catch { /* best-effort */ }
       }
     },
     log,
+    guardHtml,
   };
   const result = await reviewCycleCore(deps, { maxIterations: opts?.maxIterations });
   // B.5: stamp the terminal status + final iteration count onto the run row so the UI stops polling and shows the
