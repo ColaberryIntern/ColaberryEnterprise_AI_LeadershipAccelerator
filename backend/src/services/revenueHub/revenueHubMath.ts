@@ -81,9 +81,15 @@ export const SITE_BRAND: Readonly<Record<string, BrandKey>> = {
 
 export interface SiteVisitors { site_slug: string; unique_visitors: number }
 
-/** Visitors for one brand, or null when no tracked site belongs to that brand (then: not measured). */
+/**
+ * Visitors for one brand, or null when no tracked site can belong to that brand (then: not
+ * measured). A brand that has a site, or 'unassigned', but no rows in the window is a real 0:
+ * getSitesBreakdown omits sites with no sessions, so absence of rows is not absence of tracking.
+ */
 export function visitorsForBrand(sites: readonly SiteVisitors[], brand: BrandKey): number | null {
-  const mine = sites.filter((s) => (SITE_BRAND[s.site_slug] ?? UNASSIGNED_BRAND_KEY) === brand);
-  if (mine.length === 0) return null;
-  return mine.reduce((n, s) => n + Number(s.unique_visitors || 0), 0);
+  const tracked = brand === UNASSIGNED_BRAND_KEY || Object.values(SITE_BRAND).includes(brand);
+  if (!tracked) return null;
+  return sites
+    .filter((s) => (SITE_BRAND[s.site_slug] ?? UNASSIGNED_BRAND_KEY) === brand)
+    .reduce((n, s) => n + Number(s.unique_visitors || 0), 0);
 }

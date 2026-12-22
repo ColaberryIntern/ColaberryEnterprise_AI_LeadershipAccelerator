@@ -104,7 +104,12 @@ describe('visitorsForBrand', () => {
   it('puts every unmapped site under unassigned, never into a brand', () => {
     expect(visitorsForBrand(sites, 'unassigned')).toBe(7);
   });
-  it('says null (not measured) when no tracked site belongs to the brand, instead of a zero', () => {
+  it('says null (not measured) when no tracked site can belong to the brand, instead of a zero', () => {
     expect(visitorsForBrand(sites, 'refactored')).toBeNull();
+  });
+  it('a tracked brand whose site had no sessions is a real 0, not not-measured (the breakdown omits empty sites)', () => {
+    expect(visitorsForBrand([{ site_slug: 'colaberry', unique_visitors: 9 }], 'colaberry-enterprise')).toBe(0);
+    expect(visitorsForBrand([], 'unassigned')).toBe(0);
+    expect(visitorsForBrand([], 'refactored')).toBeNull();
   });
 });
