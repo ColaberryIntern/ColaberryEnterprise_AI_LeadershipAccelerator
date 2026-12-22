@@ -90,6 +90,14 @@ describe('evaluate', () => {
     expect(e.posts[0].comments).toBe(1);
   });
 
+  it('two snapshots of the same day and length give the same numbers in either order', () => {
+    const a = snap(1, { comments: 1 }, '2027-02-05');
+    const b = { ...snap(1, { comments: 9 }, '2027-02-05'), id: 's1-other' };
+    const one = evaluate(rows({ published: [post(1)], snapshots: [a, b] }), W);
+    const two = evaluate(rows({ published: [post(1)], snapshots: [b, a] }), W);
+    expect(two.posts[0].comments).toBe(one.posts[0].comments);
+  });
+
   it('groups by kind, pillar, format and (pillar, source); untagged posts are in no group of that dimension', () => {
     const e = evaluate(rows({
       published: [post(1, { post_kind: 'role_shift', pillar: 'build', format: 'text', source: 'class_recap' }), post(2, { pillar: 'build' }), post(3)],
