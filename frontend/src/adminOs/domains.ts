@@ -129,7 +129,7 @@ export const DOMAINS: readonly DomainDef[] = [
     label: 'Revenue',
     icon: 'money-dollar-circle-line',
     path: '/admin/revenue',
-    // Refunds becomes a view inside Revenue — non-negotiable #8. RV1.4: the Revenue Room and Enterprise Clients left the
+    // Refunds becomes a view inside Revenue (non-negotiable #8). RV1.4: the Revenue Room and Enterprise Clients left the
     // sidebar for the Revenue workspace, so they are classified (UNLISTED) and need a domain like every other route.
     absorbs: ['/admin/refunds', '/admin/revenue-room', '/admin/enterprise-clients'],
   },
