@@ -96,6 +96,40 @@ router.get(BRAND_PAGE_PATH, landingPageRateLimiter, async (req: Request, res: Re
   await servePage(req, res, ENGINE_BRAND.slug, BRAND_PAGE_SLUG);
 });
 
+/** The page's security and cache headers. Split out of servePage to keep it under the 100-line ceiling. */
+function setPageHeaders(res: Response, metaPixelId: string | null | undefined, cspNonce: string, personal: boolean): void {
+  // The app-wide helmet default CSP would block the inline <style>, so it is overridden per
+  // response - the same approach the unsubscribe page uses. `script-src 'self'` is what lets
+  // /v1/track.js load while leaving no room for an inline script, which matters on a page
+  // built from operator-supplied content.
+  // Built from a base policy plus whatever the pixel needs, so a brand with NO pixel keeps the
+  // strictest policy this page has always had. The relaxation is scoped to pages that actually
+  // carry a third-party tag rather than applied to every landing page in the estate.
+  const scriptSrc = ["'self'"];
+  for (const [directive, value] of metaPixelCspAdditions(metaPixelId, cspNonce)) {
+    if (directive === 'script-src') scriptSrc.push(value);
+  }
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'none'",
+      "style-src 'unsafe-inline'",
+      "img-src 'self' https: data:",
+      "font-src 'self'",
+      `script-src ${scriptSrc.join(' ')}`,
+      "connect-src 'self' https:",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "frame-ancestors 'none'",
+    ].join('; '),
+  );
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  // Short, shared cache: a campaign page gets hammered after a post goes out, but an operator
+  // who fixes a typo should not wait an hour to see it.
+  res.setHeader('Cache-Control', personal ? 'private, no-store' : 'public, max-age=60, s-maxage=300');
+}
+
 async function servePage(req: Request, res: Response, brandSlug: string, slug: string): Promise<void> {
   try {
     // Lazily imported inside the handler, like the tracked-link redirect, so this router can be
@@ -166,38 +200,8 @@ async function servePage(req: Request, res: Response, brandSlug: string, slug: s
       });
     }
 
-    // The app-wide helmet default CSP would block the inline <style>, so it is overridden per
-    // response - the same approach the unsubscribe page uses. `script-src 'self'` is what lets
-    // /v1/track.js load while leaving no room for an inline script, which matters on a page
-    // built from operator-supplied content.
-    // Built from a base policy plus whatever the pixel needs, so a brand with NO pixel keeps the
-    // strictest policy this page has always had. The relaxation is scoped to pages that actually
-    // carry a third-party tag rather than applied to every landing page in the estate.
-    const scriptSrc = ["'self'"];
-    for (const [directive, value] of metaPixelCspAdditions(brand.meta_pixel_id, cspNonce)) {
-      if (directive === 'script-src') scriptSrc.push(value);
-    }
-    res.setHeader(
-      'Content-Security-Policy',
-      [
-        "default-src 'none'",
-        "style-src 'unsafe-inline'",
-        "img-src 'self' https: data:",
-        "font-src 'self'",
-        `script-src ${scriptSrc.join(' ')}`,
-        "connect-src 'self' https:",
-        "base-uri 'none'",
-        "form-action 'none'",
-        "frame-ancestors 'none'",
-      ].join('; '),
-    );
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    // Short, shared cache: a campaign page gets hammered after a post goes out, but an operator
-    // who fixes a typo should not wait an hour to see it.
     // Except when the address has a query on the brand's page: its buttons then belong to one visitor's link.
-    const personal = isBrandPage && Object.keys(req.query).length > 0;
-    res.setHeader('Cache-Control', personal ? 'private, no-store' : 'public, max-age=60, s-maxage=300');
+    setPageHeaders(res, brand.meta_pixel_id, cspNonce, isBrandPage && Object.keys(req.query).length > 0);
     res.status(200).type('html').send(html);
 
     logJson('info', 'landing_page_served', { brand_slug: brandSlug, slug, branded, site_slug: page.site_slug });
