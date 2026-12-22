@@ -4,6 +4,7 @@ import { createSequence } from './sequenceService';
 import { enrollLeadsInCampaign } from './campaignService';
 import { importAlumniAsLeads } from './alumniDataService';
 import { initializeRamp } from './autonomousRampService';
+import { seedMayActivate } from './alumniSeedActivation';
 import type { SequenceStep } from '../models/FollowUpSequence';
 
 // ── Constants ────────────────────────────────────────────────────────────
@@ -364,32 +365,38 @@ export async function seedAlumniCampaigns(createdBy: string): Promise<SeedResult
     );
   }
 
-  // 9. Activate campaigns — then initialize ramp which enrolls only phase 1 batch.
-  // Respect an operator's explicit pause: never auto-reactivate a paused campaign
-  // on restart. Newly-created campaigns are not 'paused', so first-time seeding still
-  // activates them. See CC-20260710-a9f2 (campaign reactivation-on-boot fix).
-  if ((championCampaign as any).status !== 'paused') {
+  // 9. Activate campaigns, then initialize ramp which enrolls only phase 1 batch.
+  // This runs at EVERY backend start, so it may only switch on a campaign nobody has decided
+  // about (new or draft). Paused, completed or archived campaigns stay as they are, and an
+  // active one is not restarted (CC-20260710-a9f2 covered paused; CC-20261217-vkg4 covers
+  // finished: Alumni Re-Engagement, completed Dec 2, came back active after the Dec 21 deploy).
+  // Decided BEFORE either update, from the state the seed found.
+  const activateChampion = seedMayActivate(championCampaign as any);
+  const activateReengage = seedMayActivate(reengageCampaign as any);
+  if (activateChampion) {
     await (championCampaign as any).update({ status: 'active', started_at: new Date() });
   }
-  if ((reengageCampaign as any).status !== 'paused') {
+  if (activateReengage) {
     await (reengageCampaign as any).update({ status: 'active', started_at: new Date() });
   }
 
-  // 10. Initialize ramp for champion campaign only.
+  // 10. Initialize ramp for champion campaign only, and only when it was just switched on.
   // This will activate phase 1 leads (e.g. 15 for alumni) from the 'enrolled' pool
   // and create ScheduledEmail records only for that batch.
   // Re-engagement campaign receives leads via lifecycle transitions only.
-  await initializeRamp(championCampaign.id);
+  if (activateChampion) await initializeRamp(championCampaign.id);
 
   // Set ramp_state metadata on re-engagement so the ramp infrastructure
   // is ready when leads arrive via lifecycle transitions, but do NOT
   // call initializeRamp (which would enrollPhaseBatch immediately).
+  // Only when it was just switched on: resetting it on every restart is how a finished
+  // campaign showed "ramping, phase 1" again.
   const reengageProfile = { phase_sizes: [10, 25, 50, -1] }; // alumni_re_engagement profile
   const reengageLeadsPerPhase: Record<string, number> = {};
   for (let i = 1; i <= reengageProfile.phase_sizes.length; i++) {
     reengageLeadsPerPhase[String(i)] = 0;
   }
-  await (reengageCampaign as any).update({
+  if (activateReengage) await (reengageCampaign as any).update({
     ramp_state: {
       current_phase: 1,
       phase_sizes: reengageProfile.phase_sizes,
