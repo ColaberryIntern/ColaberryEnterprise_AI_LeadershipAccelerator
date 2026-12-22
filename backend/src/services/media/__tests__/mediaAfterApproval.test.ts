@@ -202,16 +202,16 @@ describe('alt text posts with the file', () => {
     await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409 });
   });
 
-  async function alsoOn(asset: { id: string }, status: string) {
+  async function alsoOn(assetId: string, status: string) {
     const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T2', canonical_body: 'B2', content_type: 'text', status, revision: 5 });
-    await models.ContentItemMedia.create({ content_item_id: item.id, media_asset_id: asset.id, position: 0 });
+    await models.ContentItemMedia.create({ content_item_id: item.id, media_asset_id: assetId, position: 0 });
     return item;
   }
 
   it('a live job on the SECOND post carrying the file refuses, not only the first', async () => {
     const first = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'published', revision: 2 });
     const asset = await assetOn(first.id, 'b', ALT);
-    const second = await alsoOn(asset, 'published');
+    const second = await alsoOn(asset.id, 'published');
     await models.PublishingJob.create({ content_item_id: second.id, provider: 'y', state: 'pending', attempts: 0, content_revision: 5 });
     await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
   });
@@ -219,7 +219,7 @@ describe('alt text posts with the file', () => {
   it('a description change records an edit on EVERY unapproved post carrying the file', async () => {
     const first = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 3 });
     const asset = await assetOn(first.id, 'b', ALT);
-    const second = await alsoOn(asset, 'ready_for_review');
+    const second = await alsoOn(asset.id, 'ready_for_review');
     await expect(assertAltTextEditable(asset.id)).resolves.toBeUndefined();
     expect((await recordAltTextEdit(asset.id, AUTHOR)).sort()).toEqual([first.id, second.id].sort());
     expect((await models.ContentItem.findByPk(first.id))!.revision).toBe(4);
