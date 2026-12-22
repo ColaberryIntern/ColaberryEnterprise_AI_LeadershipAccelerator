@@ -1,0 +1,1597 @@
+{
+ "base": "5a2a31508",
+ "entries": [
+  {
+   "path": "/admin",
+   "element": "Navigate[replace=true,to=/admin/login]",
+   "guards": [],
+   "section": null
+  },
+  {
+   "path": "/admin/accelerator",
+   "element": "lazy:pages/admin/AdminAcceleratorPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/accelerator/enrollments/:id/success-snapshot",
+   "element": "lazy:pages/admin/studentSuccessSnapshot/AdminStudentSuccessSnapshotPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/accelerator/sessions/:sessionId/timeline",
+   "element": "lazy:pages/admin/AdminAcceleratorSessionTimelinePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/admissions-ops",
+   "element": "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops (index)",
+   "element": "TodayScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/*",
+   "element": "OpsNotFound",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/academics",
+   "element": "AcademicsScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/admissions",
+   "element": "AdmissionsScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/agent",
+   "element": "AgentScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/approvals",
+   "element": "ApprovalsScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/communications",
+   "element": "CommunicationsScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/compliance",
+   "element": "ComplianceScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/knowledge",
+   "element": "KnowledgeScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/payments",
+   "element": "PaymentsScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/payments/tfc-audit",
+   "element": "TfcAuditScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/reports",
+   "element": "ReportsScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/reports/weekly-opportunity",
+   "element": "WeeklyReportScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/setup",
+   "element": "SetupScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/students",
+   "element": "StudentsScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/students/:ref",
+   "element": "Student360Screen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/admissions-ops/support",
+   "element": "SupportScreen",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/admissionsOps/AdmissionsOpsLayout"
+   ],
+   "section": "admissions_ops"
+  },
+  {
+   "path": "/admin/agent-dashboard",
+   "element": "lazy:pages/admin/AgentDashboardPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "dashboard"
+  },
+  {
+   "path": "/admin/agent-orphans",
+   "element": "lazy:pages/admin/AgentOrphansPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "intelligence"
+  },
+  {
+   "path": "/admin/agents/:id",
+   "element": "lazy:pages/admin/AgentDetailPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/ai-settings",
+   "element": "Navigate[replace=true,to=/admin/intelligence]",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/ai-training-enter",
+   "element": "lazy:pages/admin/AdminPortalEnterPage",
+   "guards": [
+    "ProtectedRoute"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/all-domains",
+   "element": "lazy:pages/admin/AdminAllDomainsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/apollo",
+   "element": "lazy:pages/admin/AdminApolloPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "lead_ingestion"
+  },
+  {
+   "path": "/admin/approval-requests",
+   "element": "lazy:pages/admin/ApprovalRequestsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/automation",
+   "element": "lazy:pages/admin/AdminAutomationPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "system"
+  },
+  {
+   "path": "/admin/autonomous",
+   "element": "lazy:pages/admin/AdminAutonomousPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "lead_ingestion"
+  },
+  {
+   "path": "/admin/brain",
+   "element": "lazy:pages/admin/intelligence/EnterpriseIntelligencePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/brands",
+   "element": "RedirectKeepingQuery[to=/admin/marketing/brands]",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "brands"
+  },
+  {
+   "path": "/admin/builder-path",
+   "element": "lazy:pages/admin/AdminBuilderPathPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/business-accounts",
+   "element": "lazy:pages/admin/AdminBusinessAccountsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/business-accounts/:id",
+   "element": "lazy:pages/admin/AdminBusinessAccountDetailPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/campaigns",
+   "element": "lazy:pages/admin/AdminCampaignsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/campaigns/:id",
+   "element": "lazy:pages/admin/AdminCampaignDetailPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/campaigns/build-cold",
+   "element": "lazy:pages/admin/CampaignBuilderPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/capability-board",
+   "element": "lazy:pages/admin/AdminCapabilityBoardPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/cape-settings",
+   "element": "lazy:pages/admin/AdminCapeSettingsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/career-review",
+   "element": "lazy:pages/admin/CareerReviewPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "career_review"
+  },
+  {
+   "path": "/admin/case-studies",
+   "element": "lazy:pages/admin/AdminCaseStudiesPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/case-studies/:id",
+   "element": "lazy:pages/admin/AdminCaseStudyDetailPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/cb-system",
+   "element": "lazy:pages/admin/CbSystemCommand",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "intelligence"
+  },
+  {
+   "path": "/admin/ceo",
+   "element": "lazy:pages/admin/CEOCommandCenter",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "intelligence"
+  },
+  {
+   "path": "/admin/cert-prep",
+   "element": "lazy:pages/admin/certprep/AdminCertPrepPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/change-password",
+   "element": "lazy:pages/admin/AdminChangePasswordPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/change-requests",
+   "element": "lazy:pages/admin/AdminChangeRequestsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/cohorts/:id",
+   "element": "lazy:pages/admin/AdminCohortDetailPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/commercialization",
+   "element": "Navigate[replace=true,to=/admin/revenue-room]",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/comms-hub",
+   "element": "lazy:components/admin/commsHub/CommsHubLayout",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "comms_hub"
+  },
+  {
+   "path": "/admin/comms-hub (index)",
+   "element": "lazy:components/admin/commsHub/TodayTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:components/admin/commsHub/CommsHubLayout"
+   ],
+   "section": "comms_hub"
+  },
+  {
+   "path": "/admin/comms-hub/compose",
+   "element": "lazy:components/admin/commsHub/ComposeTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:components/admin/commsHub/CommsHubLayout"
+   ],
+   "section": "comms_hub"
+  },
+  {
+   "path": "/admin/comms-hub/events",
+   "element": "lazy:components/admin/commsHub/EventsTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:components/admin/commsHub/CommsHubLayout"
+   ],
+   "section": "comms_hub"
+  },
+  {
+   "path": "/admin/comms-hub/schedule",
+   "element": "lazy:components/admin/commsHub/ScheduleTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:components/admin/commsHub/CommsHubLayout"
+   ],
+   "section": "comms_hub"
+  },
+  {
+   "path": "/admin/communications",
+   "element": "lazy:pages/admin/AdminCommunicationsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/community-roles",
+   "element": "lazy:pages/admin/AdminCommunityRolesPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/content-queue",
+   "element": "lazy:pages/admin/ContentQueuePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "inbox_content"
+  },
+  {
+   "path": "/admin/dashboard",
+   "element": "lazy:pages/admin/AdminDashboardPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "dashboard"
+  },
+  {
+   "path": "/admin/discord-office-bot",
+   "element": "lazy:pages/admin/DiscordOfficeBotPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/enterprise-clients",
+   "element": "lazy:pages/admin/AdminEnterpriseClientsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/enterprise-clients/:id",
+   "element": "lazy:pages/admin/AdminEnterpriseClientsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/events",
+   "element": "lazy:pages/admin/AdminEventLedgerPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "system"
+  },
+  {
+   "path": "/admin/executive-narrative",
+   "element": "lazy:pages/admin/AdminExecutiveNarrativePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "dashboard"
+  },
+  {
+   "path": "/admin/explorer-growth",
+   "element": "lazy:pages/admin/ExplorerGrowthRedirect",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/factory",
+   "element": "lazy:pages/admin/AdminFactoryCommandCenterPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/feed-control-governance",
+   "element": "lazy:pages/admin/AdminFeedControlGovernancePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/funnel",
+   "element": "lazy:pages/admin/AdminFunnelPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/generator/:sourceSlug/:entrySlug",
+   "element": "lazy:pages/admin/AdminGeneratorPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/gov-dossier",
+   "element": "Navigate[replace=true,to=/admin/gov-services#dossier]",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/gov-opportunities",
+   "element": "lazy:pages/admin/AdminGovOpportunitiesPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/gov-qualification",
+   "element": "lazy:pages/admin/AdminGovQualificationPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/gov-services",
+   "element": "lazy:pages/admin/AdminGovServicesPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/governance",
+   "element": "lazy:pages/admin/GovernanceCommandCenter",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "intelligence"
+  },
+  {
+   "path": "/admin/governance-policy",
+   "element": "lazy:pages/admin/AdminGovernancePolicyPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "intelligence"
+  },
+  {
+   "path": "/admin/growth-journey",
+   "element": "lazy:pages/admin/GrowthJourneyPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/growth-journey/handoffs/:id",
+   "element": "lazy:pages/admin/HandoffDetailPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/import",
+   "element": "lazy:pages/admin/AdminImportPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "lead_ingestion"
+  },
+  {
+   "path": "/admin/inbox",
+   "element": "lazy:pages/admin/inbox/InboxCOSPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "inbox_content"
+  },
+  {
+   "path": "/admin/ingest-logs",
+   "element": "lazy:pages/admin/AdminIngestLogsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "lead_ingestion"
+  },
+  {
+   "path": "/admin/insights",
+   "element": "lazy:pages/admin/AdminICPInsightsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "intelligence"
+  },
+  {
+   "path": "/admin/intelligence",
+   "element": "lazy:pages/admin/intelligence/IntelligenceOSPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "intelligence"
+  },
+  {
+   "path": "/admin/intelligence/discovery",
+   "element": "lazy:pages/admin/intelligence/IntelligenceDiscoveryPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "intelligence"
+  },
+  {
+   "path": "/admin/intelligence/settings",
+   "element": "lazy:pages/admin/intelligence/IntelligenceSettingsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "intelligence"
+  },
+  {
+   "path": "/admin/internship",
+   "element": "lazy:pages/admin/AdminInternshipPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "internship"
+  },
+  {
+   "path": "/admin/internship/agent/:domainKey",
+   "element": "lazy:pages/admin/AdminAgentDomainPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "internship"
+  },
+  {
+   "path": "/admin/internship/artifact/:id",
+   "element": "lazy:pages/admin/AdminInternArtifactPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "internship"
+  },
+  {
+   "path": "/admin/internship/gov-contract/:projectId",
+   "element": "lazy:pages/admin/AdminGovContractCockpitPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "internship"
+  },
+  {
+   "path": "/admin/internship/video/:id",
+   "element": "lazy:pages/admin/AdminInternVideoPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "internship"
+  },
+  {
+   "path": "/admin/knowledge-ops",
+   "element": "lazy:pages/admin/AdminKnowledgeOpsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "intelligence"
+  },
+  {
+   "path": "/admin/lead-queue",
+   "element": "lazy:pages/admin/LeadQueuePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "lead_queue"
+  },
+  {
+   "path": "/admin/leads",
+   "element": "lazy:pages/admin/AdminLeadsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "leads"
+  },
+  {
+   "path": "/admin/leads/:id",
+   "element": "LeadDetailRedirect",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "leads"
+  },
+  {
+   "path": "/admin/live/studio",
+   "element": "lazy:pages/admin/live/StudioIndexPage",
+   "guards": [
+    "ProtectedRoute"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/live/studio/:sessionId",
+   "element": "lazy:pages/admin/live/workspace/StudioWorkspacePage",
+   "guards": [
+    "ProtectedRoute"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/login",
+   "element": "lazy:pages/admin/AdminLoginPage",
+   "guards": [],
+   "section": null
+  },
+  {
+   "path": "/admin/marketing",
+   "element": "lazy:pages/admin/marketing/AdminMarketingOverviewPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/marketing/ad-spend",
+   "element": "lazy:pages/admin/marketing/adSpend/AdminAdSpendPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/marketing/brand-engine",
+   "element": "lazy:pages/admin/marketing/brandEngine/AdminBrandEnginePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "brands"
+  },
+  {
+   "path": "/admin/marketing/brand-engine/producer",
+   "element": "lazy:pages/admin/marketing/brandEngine/AdminBrandProducerPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "brands"
+  },
+  {
+   "path": "/admin/marketing/brands",
+   "element": "lazy:pages/admin/marketing/AdminBrandsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "brands"
+  },
+  {
+   "path": "/admin/marketing/calendar",
+   "element": "lazy:pages/admin/marketing/AdminMarketingCalendarPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/marketing/campaigns/:id",
+   "element": "lazy:pages/admin/AdminCampaignDetailPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/marketing/composer",
+   "element": "lazy:pages/admin/marketing/composer/AdminContentComposerPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/marketing/composer/:id",
+   "element": "lazy:pages/admin/marketing/composer/AdminContentComposerPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/marketing/content",
+   "element": "lazy:pages/admin/marketing/AdminContentQueuePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/marketing/landing-pages",
+   "element": "lazy:pages/admin/marketing/AdminLandingPagesPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/marketing/library",
+   "element": "lazy:pages/admin/marketing/library/AdminMediaLibraryPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/marketing/open-house-attendees",
+   "element": "lazy:pages/admin/marketing/AdminOpenHouseAttendeesPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/marketing/performance",
+   "element": "lazy:pages/admin/marketing/AdminMarketingPerformancePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/marketing/publishing",
+   "element": "lazy:pages/admin/marketing/AdminPublishingQueuePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/marketing/MarketingShell"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/maya",
+   "element": "lazy:pages/admin/AdminMayaLegacyRedirect",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/missed-opportunities",
+   "element": "lazy:pages/admin/MissedOpportunitiesPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "inbox_content"
+  },
+  {
+   "path": "/admin/my-domain",
+   "element": "lazy:pages/admin/AdminMyDomainPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/my-gov-contracts",
+   "element": "lazy:pages/admin/AdminGovSectionPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "gov_contracts"
+  },
+  {
+   "path": "/admin/offer-catalog",
+   "element": "lazy:pages/admin/AdminOfferCatalogPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/opportunities",
+   "element": "lazy:pages/admin/AdminOpportunitiesPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/ops",
+   "element": "Navigate[replace=true,to=/admin/cb-system]",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/ops-center",
+   "element": "Navigate[replace=true,to=/admin/workforce]",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/orchestration",
+   "element": "lazy:pages/admin/AdminOrchestrationPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/orchestration-health",
+   "element": "lazy:pages/admin/OrchestrationHealthPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "orchestration_health"
+  },
+  {
+   "path": "/admin/outbound-approvals",
+   "element": "lazy:pages/admin/AdminMayaLegacyRedirect[tab=outbound]",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/people",
+   "element": "lazy:pages/admin/PeoplePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/people/:ref",
+   "element": "lazy:pages/admin/PersonProfilePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/pipeline",
+   "element": "lazy:pages/admin/AdminPipelinePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "leads"
+  },
+  {
+   "path": "/admin/placement/bookings",
+   "element": "lazy:pages/admin/careerDesk/CareerDeskPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "placement"
+  },
+  {
+   "path": "/admin/placement/fees",
+   "element": "lazy:pages/admin/careerDesk/CareerDeskPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "placement"
+  },
+  {
+   "path": "/admin/placement/inboxes",
+   "element": "lazy:pages/admin/careerDesk/CareerDeskPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "placement"
+  },
+  {
+   "path": "/admin/placement/queue",
+   "element": "lazy:pages/admin/careerDesk/CareerDeskPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "placement"
+  },
+  {
+   "path": "/admin/placement/students",
+   "element": "lazy:pages/admin/PlacementStudentsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "placement"
+  },
+  {
+   "path": "/admin/project-lifecycle/:projectId",
+   "element": "ProjectLifecyclePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/projects",
+   "element": "lazy:pages/admin/AdminProjectOverview",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/refunds",
+   "element": "lazy:pages/admin/AdminRefundsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/reports",
+   "element": "lazy:pages/admin/AdminReportsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "system"
+  },
+  {
+   "path": "/admin/revenue",
+   "element": "lazy:pages/admin/revenue/today/TodayPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/revenue-flow",
+   "element": "Navigate[replace=true,to=/admin/revenue-room]",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/revenue-room",
+   "element": "lazy:pages/admin/AdminRevenueRoomPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/revenue-room/:cardKey",
+   "element": "lazy:pages/admin/AdminRevenueRoomDrilldownPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/revenue/*",
+   "element": "RevenueNotFound",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/revenue/agent",
+   "element": "lazy:pages/admin/revenue/RevenuePlaceholder[id=agent]",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/revenue/approvals",
+   "element": "lazy:pages/admin/revenue/RevenuePlaceholder[id=approvals]",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/revenue/cash",
+   "element": "lazy:pages/admin/AdminRevenueDashboardPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/revenue/RevenueLayout"
+   ],
+   "section": "revenue"
+  },
+  {
+   "path": "/admin/routing-rules",
+   "element": "lazy:pages/admin/AdminRoutingRulesPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "lead_ingestion"
+  },
+  {
+   "path": "/admin/sequences",
+   "element": "Navigate[replace=true,to=/admin/campaigns]",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/settings",
+   "element": "lazy:pages/admin/AdminSettingsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "system"
+  },
+  {
+   "path": "/admin/sources",
+   "element": "lazy:pages/admin/AdminSourcesPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "lead_ingestion"
+  },
+  {
+   "path": "/admin/students",
+   "element": "lazy:pages/admin/AdminStudentStoryPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "students"
+  },
+  {
+   "path": "/admin/system/operations",
+   "element": "lazy:pages/admin/system/operations/PlatformOperationsLayout",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "system"
+  },
+  {
+   "path": "/admin/system/operations (index)",
+   "element": "lazy:pages/admin/system/operations/FleetTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/system/operations/PlatformOperationsLayout"
+   ],
+   "section": "system"
+  },
+  {
+   "path": "/admin/system/operations/failures",
+   "element": "lazy:pages/admin/system/operations/FailuresTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:pages/admin/system/operations/PlatformOperationsLayout"
+   ],
+   "section": "system"
+  },
+  {
+   "path": "/admin/tickets",
+   "element": "lazy:pages/admin/AdminTicketBoardPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "system"
+  },
+  {
+   "path": "/admin/tool-requests",
+   "element": "lazy:pages/admin/AdminToolRequestReviewPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/tools",
+   "element": "lazy:pages/admin/AdminToolsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  },
+  {
+   "path": "/admin/tracking-estate",
+   "element": "lazy:pages/admin/AdminTrackingEstatePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/trust",
+   "element": "lazy:pages/admin/AdminTrustCenterPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "trust"
+  },
+  {
+   "path": "/admin/visitors",
+   "element": "lazy:pages/admin/AdminVisitorsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "campaigns"
+  },
+  {
+   "path": "/admin/voice-studio",
+   "element": "lazy:components/admin/voiceStudio/VoiceStudioLayout",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/voice-studio (index)",
+   "element": "lazy:OverviewTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:components/admin/voiceStudio/VoiceStudioLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/voice-studio/agents",
+   "element": "lazy:AgentsTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:components/admin/voiceStudio/VoiceStudioLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/voice-studio/calls",
+   "element": "lazy:CallExplorerTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:components/admin/voiceStudio/VoiceStudioLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/voice-studio/costs",
+   "element": "lazy:CostsTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:components/admin/voiceStudio/VoiceStudioLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/voice-studio/knowledge",
+   "element": "lazy:KnowledgeTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:components/admin/voiceStudio/VoiceStudioLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/voice-studio/lab",
+   "element": "lazy:VoiceLabTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:components/admin/voiceStudio/VoiceStudioLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/voice-studio/numbers",
+   "element": "lazy:NumbersRoutingTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:components/admin/voiceStudio/VoiceStudioLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/voice-studio/quality",
+   "element": "lazy:QualityTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:components/admin/voiceStudio/VoiceStudioLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/voice-studio/trust",
+   "element": "lazy:TrustCenterTab",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout",
+    "lazy:components/admin/voiceStudio/VoiceStudioLayout"
+   ],
+   "section": null
+  },
+  {
+   "path": "/admin/war-room",
+   "element": "lazy:pages/admin/WarRoomPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "war_room"
+  },
+  {
+   "path": "/admin/work-ledger-health",
+   "element": "lazy:pages/admin/AdminWorkLedgerHealthPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "system"
+  },
+  {
+   "path": "/admin/workforce",
+   "element": "lazy:pages/admin/workforce/WorkforceOSPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "program"
+  }
+ ]
+}
