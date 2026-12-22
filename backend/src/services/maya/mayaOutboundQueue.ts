@@ -5,7 +5,7 @@ import MayaOutboundApproval, { type MayaOutboundStatus } from '../../models/Maya
 import { resolveRecordedHumans } from '../agentDomain/recordedHumans';
 import { classifyError } from '../../utils/errorClassifier';
 import { deliverOutboundRow, type OutboundDelivery } from './mayaOutboundDelivery';
-import { evaluatePacing, type PacingRefusal, type PacingVerdict } from './outboundPacing';
+import { evaluatePacing, type PacingRefusal, type PacingVerdict, type StricterPacing } from './outboundPacing';
 
 /**
  * The queue where every message Maya composes for a real person waits for Ali's decision.
@@ -100,7 +100,7 @@ export interface MayaOutboundQueueDeps {
   recordedHumans: (email: string) => Promise<string[]>;
   deliver: (row: MayaOutboundApproval) => Promise<OutboundDelivery>;
   /** How fast, how often and when a message may leave. Read-only; it cannot send anything. */
-  pacing: (row: MayaOutboundApproval) => Promise<PacingVerdict>;
+  pacing: (row: MayaOutboundApproval, stricter?: StricterPacing) => Promise<PacingVerdict>;
   now: () => Date;
 }
 
@@ -108,7 +108,7 @@ function defaultDeps(): MayaOutboundQueueDeps {
   return {
     recordedHumans: (email) => resolveRecordedHumans(sequelize, email),
     deliver: deliverOutboundRow,
-    pacing: (row) => evaluatePacing(row),
+    pacing: (row, stricter) => evaluatePacing(row, undefined, stricter),
     now: () => new Date(),
   };
 }
@@ -350,9 +350,12 @@ async function deliverClaimed(
  * cadence, ceiling, window), the conditional claim, and delivery through the same guards (kill
  * switch, consent, the Explorer send guards, send-once). Which rows are ELIGIBLE, and the dials, live
  * in `autoApprove/`; only `autoApproveRun.ts` may call this, and a test pins that.
+ *
+ * `stricter` carries Ali's pacing dials (2026-12-22). `evaluatePacing` clamps them, so they can
+ * only make the gap, cadence and window stricter than a person's click gets, never looser.
  */
 export async function autoApproveExplorerOutbound(
-  id: string, note: string, deps: MayaOutboundQueueDeps = defaultDeps(),
+  id: string, note: string, deps: MayaOutboundQueueDeps = defaultDeps(), stricter: StricterPacing = {},
 ): Promise<OutboundDecisionResult> {
   const { AUTO_APPROVE_DECIDER } = await import('./autoApprove/autoApproveSettings');
   const row = await MayaOutboundApproval.findByPk(id);
@@ -363,7 +366,7 @@ export async function autoApproveExplorerOutbound(
   if (computeBodyHash(row.body) !== row.body_hash) {
     return refuse(id, row.status, 'body_changed_since_review', 'This message changed after it was composed. It was not sent.');
   }
-  const paced = await deps.pacing(row);
+  const paced = await deps.pacing(row, stricter);
   if (!paced.allowed && paced.refusal) {
     return refuse(id, row.status, paced.refusal, paced.message ?? `Refused: ${paced.refusal}`);
   }

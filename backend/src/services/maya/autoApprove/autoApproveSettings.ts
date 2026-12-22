@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { DAILY_CEILING } from '../outboundPacing';
+import {
+  DAILY_CEILING, MIN_GAP_MINUTES, PER_PERSON_COOLDOWN_DAYS, SEND_WINDOW_END_HOUR, SEND_WINDOW_START_HOUR,
+  type StricterPacing,
+} from '../outboundPacing';
 
 /**
  * The dials for Explorer Growth auto-approval, their hard limits, and the tripwire state.
@@ -23,6 +26,14 @@ import { DAILY_CEILING } from '../outboundPacing';
  * median 32%. It scores the PERSON's engagement and our past agreement, not the message's quality,
  * so at 90% or 70% nothing would ever send. It ships as a dial that starts at 0 (off), range 0-100,
  * so it can be raised once it means something. The message-quality rule is the quality gate, below.
+ *
+ * ── THE PACING DIALS ARE STRICTER-ONLY (Ali, 2026-12-22, option A) ─────────────────────────
+ *
+ * The gap between sends, the per-person cadence and the sending window became dials too. Their
+ * floors ARE the agreed rules (5 minutes, 3 days, 8:00 to 19:00 Central), so a dial can only move
+ * them stricter. `evaluatePacing` clamps them again on use, so even a value that got past these
+ * limits could not loosen a rule. They govern the auto-approval tick only; a person's click keeps
+ * the rules exactly as agreed. The 25-a-day total is not a separate dial: `dailyCap` is it.
  */
 
 export const AUTO_APPROVE_SETTING = 'maya_explorer_auto_approve';
@@ -33,6 +44,10 @@ export const AUTO_APPROVE_LIMITS = Object.freeze({
   dailyCap: { min: 1, max: DAILY_CEILING },
   maxAgeHours: { min: 1, max: 168 },
   minScore: { min: 0, max: 100 },
+  minGapMinutes: { min: MIN_GAP_MINUTES, max: 240 },
+  perPersonDays: { min: PER_PERSON_COOLDOWN_DAYS, max: 30 },
+  windowStartHour: { min: SEND_WINDOW_START_HOUR, max: SEND_WINDOW_END_HOUR - 1 },
+  windowEndHour: { min: SEND_WINDOW_START_HOUR + 1, max: SEND_WINDOW_END_HOUR },
 });
 
 export type TripReason = 'auto_send_failed' | 'recipient_became_unsendable' | 'flagged_by_reviewer';
@@ -55,6 +70,13 @@ export interface AutoApproveSettings {
   maxAgeHours: number;
   /** Minimum confidence score at enqueue, 0 = no minimum. See the header for why 0. */
   minScore: number;
+  /** Minutes between any two sends when this tick sends. Never below the agreed 5. */
+  minGapMinutes: number;
+  /** Days before the same person may hear from Maya again via this tick. Never below the agreed 3. */
+  perPersonDays: number;
+  /** Central hours it may send in, start inclusive, end exclusive. Only ever inside 8:00-19:00. */
+  windowStartHour: number;
+  windowEndHour: number;
   /** Set when a tripwire switched it off. Cleared only by a person switching it back on. */
   tripped: AutoApproveTrip | null;
   /** When it was last switched on; tripwires look only at sends after this. */
@@ -70,6 +92,10 @@ export const AUTO_APPROVE_DEFAULTS: AutoApproveSettings = Object.freeze({
   copyTo: 'ali@colaberry.com',
   maxAgeHours: 48,
   minScore: 0,
+  minGapMinutes: MIN_GAP_MINUTES,
+  perPersonDays: PER_PERSON_COOLDOWN_DAYS,
+  windowStartHour: SEND_WINDOW_START_HOUR,
+  windowEndHour: SEND_WINDOW_END_HOUR,
   tripped: null,
   enabledAt: null,
   updatedBy: null,
@@ -85,6 +111,11 @@ export function normalizeSettings(raw: unknown): AutoApproveSettings {
   const email = typeof src.copyTo === 'string' && z.string().email().safeParse(src.copyTo.trim()).success
     ? src.copyTo.trim().toLowerCase() : AUTO_APPROVE_DEFAULTS.copyTo;
   const trip = src.tripped as AutoApproveTrip | null | undefined;
+  const L = AUTO_APPROVE_LIMITS;
+  const D = AUTO_APPROVE_DEFAULTS;
+  const start = clamp(num(src.windowStartHour, D.windowStartHour), L.windowStartHour.min, L.windowStartHour.max);
+  // An end at or before the start would be an empty window; keep at least one hour after the start.
+  const end = Math.max(start + 1, clamp(num(src.windowEndHour, D.windowEndHour), L.windowEndHour.min, L.windowEndHour.max));
   return {
     enabled: src.enabled === true,
     dailyCap: clamp(num(src.dailyCap, AUTO_APPROVE_DEFAULTS.dailyCap), AUTO_APPROVE_LIMITS.dailyCap.min, AUTO_APPROVE_LIMITS.dailyCap.max),
@@ -92,6 +123,10 @@ export function normalizeSettings(raw: unknown): AutoApproveSettings {
     copyTo: email,
     maxAgeHours: clamp(num(src.maxAgeHours, AUTO_APPROVE_DEFAULTS.maxAgeHours), AUTO_APPROVE_LIMITS.maxAgeHours.min, AUTO_APPROVE_LIMITS.maxAgeHours.max),
     minScore: clamp(num(src.minScore, AUTO_APPROVE_DEFAULTS.minScore), AUTO_APPROVE_LIMITS.minScore.min, AUTO_APPROVE_LIMITS.minScore.max),
+    minGapMinutes: clamp(num(src.minGapMinutes, D.minGapMinutes), L.minGapMinutes.min, L.minGapMinutes.max),
+    perPersonDays: clamp(num(src.perPersonDays, D.perPersonDays), L.perPersonDays.min, L.perPersonDays.max),
+    windowStartHour: start,
+    windowEndHour: end,
     tripped: trip && typeof trip.reason === 'string' ? { reason: trip.reason, at: String(trip.at ?? ''), detail: String(trip.detail ?? '') } : null,
     enabledAt: typeof src.enabledAt === 'string' ? src.enabledAt : null,
     updatedBy: typeof src.updatedBy === 'string' ? src.updatedBy : null,
@@ -107,6 +142,10 @@ export const AutoApproveUpdateSchema = z.object({
   copyTo: z.string().trim().email().max(254).optional(),
   maxAgeHours: z.number().int().min(AUTO_APPROVE_LIMITS.maxAgeHours.min).max(AUTO_APPROVE_LIMITS.maxAgeHours.max).optional(),
   minScore: z.number().int().min(AUTO_APPROVE_LIMITS.minScore.min).max(AUTO_APPROVE_LIMITS.minScore.max).optional(),
+  minGapMinutes: z.number().int().min(AUTO_APPROVE_LIMITS.minGapMinutes.min).max(AUTO_APPROVE_LIMITS.minGapMinutes.max).optional(),
+  perPersonDays: z.number().int().min(AUTO_APPROVE_LIMITS.perPersonDays.min).max(AUTO_APPROVE_LIMITS.perPersonDays.max).optional(),
+  windowStartHour: z.number().int().min(AUTO_APPROVE_LIMITS.windowStartHour.min).max(AUTO_APPROVE_LIMITS.windowStartHour.max).optional(),
+  windowEndHour: z.number().int().min(AUTO_APPROVE_LIMITS.windowEndHour.min).max(AUTO_APPROVE_LIMITS.windowEndHour.max).optional(),
 }).strict();
 export type AutoApproveUpdate = z.infer<typeof AutoApproveUpdateSchema>;
 
@@ -116,7 +155,19 @@ export function loosens(current: AutoApproveSettings, u: AutoApproveUpdate): boo
     || (u.dailyCap !== undefined && u.dailyCap > current.dailyCap)
     || (u.maxAgeHours !== undefined && u.maxAgeHours > current.maxAgeHours)
     || (u.minScore !== undefined && u.minScore < current.minScore)
-    || (u.copyToReviewer === false && current.copyToReviewer);
+    || (u.copyToReviewer === false && current.copyToReviewer)
+    || (u.minGapMinutes !== undefined && u.minGapMinutes < current.minGapMinutes)
+    || (u.perPersonDays !== undefined && u.perPersonDays < current.perPersonDays)
+    || (u.windowStartHour !== undefined && u.windowStartHour < current.windowStartHour)
+    || (u.windowEndHour !== undefined && u.windowEndHour > current.windowEndHour);
+}
+
+/** The pacing dials, in the shape `evaluatePacing` takes (and clamps again). */
+export function stricterPacingOf(s: AutoApproveSettings): StricterPacing {
+  return {
+    minGapMinutes: s.minGapMinutes, perPersonDays: s.perPersonDays,
+    windowStartHour: s.windowStartHour, windowEndHour: s.windowEndHour,
+  };
 }
 
 /** Apply an update. Switching on clears a trip and stamps `enabledAt`; switching off keeps the trip for the record. */

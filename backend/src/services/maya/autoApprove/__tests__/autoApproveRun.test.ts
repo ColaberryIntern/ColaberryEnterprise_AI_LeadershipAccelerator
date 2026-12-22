@@ -177,3 +177,23 @@ describe('leadIdOfRef', () => {
     expect(leadIdOfRef('')).toBeNull();
   });
 });
+
+
+describe('pacing dials reach the send', () => {
+  it('a narrowed window stops the tick before any message is read', async () => {
+    // NOW is 10:00 CST; a window opening at 11:00 excludes it.
+    const { d, approved } = deps({ settings: async () => ({ ...ON, windowStartHour: 11 }) });
+    expect((await runAutoApproveTick({}, d)).outcome).toBe('outside_window');
+    expect(approved).toEqual([]);
+  });
+
+  it('every dial is passed to the queue, which applies (and clamps) them', async () => {
+    const seen: unknown[] = [];
+    const { d } = deps({
+      settings: async () => ({ ...ON, minGapMinutes: 20, perPersonDays: 7, windowStartHour: 9, windowEndHour: 17 }),
+      approve: async (id, _note, stricter) => { seen.push(stricter); return { ok: true, id, status: 'sent' }; },
+    });
+    expect((await runAutoApproveTick({}, d)).outcome).toBe('sent');
+    expect(seen).toEqual([{ minGapMinutes: 20, perPersonDays: 7, windowStartHour: 9, windowEndHour: 17 }]);
+  });
+});
