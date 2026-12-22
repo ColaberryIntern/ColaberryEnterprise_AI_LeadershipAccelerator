@@ -161,6 +161,20 @@ describe('alt text posts with the file', () => {
     await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
   });
 
+  it('changing the description of a file on a post still publishing, with a retry waiting, is refused', async () => {
+    const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'publishing', revision: 2 });
+    const asset = await assetOn(item.id, 'b', ALT);
+    await models.PublishingJob.create({ content_item_id: item.id, provider: 'x', state: 'retrying', attempts: 1, content_revision: 2 });
+    await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
+  });
+
+  it('a file on a post that finished publishing (no job left) may be re-described: what went out is history', async () => {
+    const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'published', revision: 2 });
+    const asset = await assetOn(item.id, 'b', ALT);
+    await models.PublishingJob.create({ content_item_id: item.id, provider: 'x', state: 'published', attempts: 1, content_revision: 2 });
+    await expect(assertAltTextEditable(asset.id)).resolves.toBeUndefined();
+  });
+
   it('a file on a draft post, or on no post, may be re-described', async () => {
     const draft = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 1 });
     const onDraft = await assetOn(draft.id, 'b', ALT);
