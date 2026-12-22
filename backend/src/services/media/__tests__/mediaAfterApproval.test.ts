@@ -29,6 +29,7 @@ import { type FakeModelSet, resetAll } from '../../publishing/__tests__/fakeMode
 import { generateItemVariants, validateItem } from '../../content/composerService';
 import { schedule, sendForApproval } from '../../content/composerActionService';
 import { decideApproval } from '../../content/contentApprovalService';
+import * as composerEdits from '../../content/composerEdits';
 import { withChangeRecorded } from '../../content/composerEdits';
 import { attachExistingAsset, attachMedia, detachMedia } from '../mediaAssetService';
 import { assertAltTextEditable, recordAltTextEdit } from '../attachedAssetGuard';
@@ -257,6 +258,31 @@ describe('alt text posts with the file', () => {
     await attachMedia({ contentItemId: third.id, bytes, claimedMimeType: 'image/png', originalFilename: 'x.png', altText: 'Words nobody approved', uploadedBy: AUTHOR.adminId });
     expect((await models.MediaAsset.findByPk(asset.id))!.alt_text).toBeNull();
     expect((await models.ContentItem.findByPk(id))!.status).toBe('scheduled');
+  });
+
+  it('re-uploading a file does not fill a missing description while a post mid-publish with a retry waiting carries it', async () => {
+    const brand = await models.Brand.create({ id: '22222222-2222-4222-8222-222222222222', tenant_id: 't-1', slug: 'c', name: 'C', status: 'active', timezone: 'America/Chicago' });
+    const live = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brand.id, title: 'L', canonical_body: 'B', content_type: 'text', status: 'publishing', revision: 2 });
+    const bytes = await png();
+    const first = await attachMedia({ contentItemId: live.id, bytes, claimedMimeType: 'image/png', originalFilename: 'x.png', altText: ALT, uploadedBy: AUTHOR.adminId });
+    await (await models.MediaAsset.findByPk(first.mediaAssetId))!.update({ alt_text: null });
+    await models.PublishingJob.create({ content_item_id: live.id, provider: 'x', state: 'retrying', attempts: 1, content_revision: 2 });
+    const b = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brand.id, title: 'B', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 1 });
+    await attachMedia({ contentItemId: b.id, bytes, claimedMimeType: 'image/png', originalFilename: 'x.png', altText: 'Words nobody approved', uploadedBy: AUTHOR.adminId });
+    expect((await models.MediaAsset.findByPk(first.mediaAssetId))!.alt_text).toBeNull();
+  });
+
+  it('if recording the fill fails, the missing description is not written, so a retry still records it', async () => {
+    const brand = await models.Brand.create({ id: '22222222-2222-4222-8222-222222222222', tenant_id: 't-1', slug: 'c', name: 'C', status: 'active', timezone: 'America/Chicago' });
+    const a = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brand.id, title: 'A', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 1 });
+    const bytes = await png();
+    const first = await attachMedia({ contentItemId: a.id, bytes, claimedMimeType: 'image/png', originalFilename: 'x.png', altText: ALT, uploadedBy: AUTHOR.adminId });
+    await (await models.MediaAsset.findByPk(first.mediaAssetId))!.update({ alt_text: null });
+    const b = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brand.id, title: 'B', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 1 });
+    // The fill's record is the first snapshot taken by this upload (it runs before the attach's own recorded change).
+    jest.spyOn(composerEdits, 'snapshotItem').mockRejectedValueOnce(new Error('database down'));
+    await expect(attachMedia({ contentItemId: b.id, bytes, claimedMimeType: 'image/png', originalFilename: 'x.png', altText: 'Filled later', uploadedBy: AUTHOR.adminId })).rejects.toThrow('database down');
+    expect((await models.MediaAsset.findByPk(first.mediaAssetId))!.alt_text).toBeNull();
   });
 
   it('re-uploading a file keeps the description it already has', async () => {
