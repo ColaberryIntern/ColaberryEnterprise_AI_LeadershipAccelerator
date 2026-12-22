@@ -11,9 +11,12 @@ import { centralDate, previousDate } from './readiness';
  *   full     one 30-minute Full rehearsal today (Cora as the hiring manager, then a critique).
  *   custom   one session today of 10, 20 or 45 minutes on a chosen skill.
  *
- * Session shapes. 20 min: Warm up 2, Learn 4, Try 8, Pressure round 5, Cool down 1. The kit's Watch
+ * Session shapes. 20 min: Warm up 2, Try 8, Learn 4, Pressure round 5, Cool down 1. The kit's Watch
  * segment (3 min, an approved answer from the Answer Library) is left out until that library exists,
- * and its minutes go to Try. 15 min or less: Warm up, Learn, Try, Cool down. 45 min: a longer version.
+ * and its minutes go to Try. 15 min or less: Warm up, Try, Learn, Cool down. 45 min: a longer version.
+ * RECORD FIRST (2026-12-22, Ali's yes to the usage findings): every unfinished session had stopped at the
+ * Learn text or before the first recording, so the first recorded answer now comes straight after the
+ * warm-up and the Learn tip follows it. recordFirst() applies the same order to plans saved before this.
  * Dates are Central calendar dates. A day carries its DATE only: "Today" and "Tomorrow" are worked out
  * when the plan is shown, so a plan read tomorrow never calls yesterday "Today".
  */
@@ -38,8 +41,27 @@ function nextDate(date: string): string {
   return new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 }
 
-/** The segments of one session of `minutes`, aimed at `skill` (when there is one). */
+/**
+ * PURE. The first Try moved to just before the first Learn when a Learn comes first; anything else is returned
+ * unchanged, so applying it twice gives the same order. Used for new sessions AND for plans saved before
+ * record-first, whose stored days still say Learn, Try.
+ */
+export function recordFirst<T extends { kind: string }>(segs: readonly T[]): T[] {
+  const learn = segs.findIndex((s) => s.kind === 'learn');
+  const tryAt = segs.findIndex((s) => s.kind === 'try');
+  if (learn < 0 || tryAt < 0 || tryAt < learn) return [...segs];
+  const out = segs.filter((_, i) => i !== tryAt);
+  out.splice(learn, 0, segs[tryAt]);
+  return out;
+}
+
+/** The segments of one session of `minutes`, aimed at `skill` (when there is one). Record first: warm up, then Try. */
 export function session(minutes: 10 | 15 | 20 | 45, skill?: { key: string; label: string }): Segment[] {
+  return recordFirst(learnFirst(minutes, skill));
+}
+
+/** The original Learn-then-Try shapes, kept as one table so the minutes stay in one place. */
+function learnFirst(minutes: 10 | 15 | 20 | 45, skill?: { key: string; label: string }): Segment[] {
   const t = skill ? { targetSkill: skill.key } : {};
   const learn = skill ? `Learn: ${skill.label}` : 'Learn';
   if (minutes === 10) return [{ kind: 'warmup', title: 'Warm up', minutes: 1 }, { kind: 'learn', title: learn, minutes: 3, ...t }, { kind: 'try', title: 'Try it on camera', minutes: 5, ...t }, { kind: 'cooldown', title: 'Cool down', minutes: 1 }];

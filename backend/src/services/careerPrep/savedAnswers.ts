@@ -126,10 +126,13 @@ const toView = (r: SavedRow, now: number): SavedAnswer => ({
 const SELECT_SAVED = 'SELECT attempt_id, asset_id, question, delivery, seconds, created_at, show_public FROM prep_saved_answers';
 const RETURN_SAVED = 'RETURNING attempt_id, asset_id, question, delivery, seconds, created_at, show_public';
 
-/** Delivery, as the Try card shows it: the mean of the delivery scores, rounded (null when there are none). */
+/**
+ * Delivery, as the Try card shows it: the mean of the delivery scores, rounded (null when there are none).
+ * Repetition is left out, as the card leaves it out since 2026-12-22 (frontend tryFeedback.withoutRepetition).
+ */
 export function deliveryOf(result: unknown): number | null {
-  const scores = (result as { scores?: Array<{ score?: unknown }> } | null)?.scores;
-  const nums = Array.isArray(scores) ? scores.map((s) => Number(s?.score)).filter((n) => Number.isFinite(n)) : [];
+  const scores = (result as { scores?: Array<{ key?: unknown; score?: unknown }> } | null)?.scores;
+  const nums = Array.isArray(scores) ? scores.filter((s) => s?.key !== 'repetition').map((s) => Number(s?.score)).filter((n) => Number.isFinite(n)) : [];
   return nums.length ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : null;
 }
 

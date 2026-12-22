@@ -97,7 +97,7 @@ function Room({ tabs, onClose }: { tabs?: CareerPrepRoomPageProps['tabs']; onClo
           ? <><ProgressDashboard d={room.dashboard} onAnchor={room.chooseAnchor} onSkill={(s) => room.focusSkill(s.key)} newKeys={newKeys} focusKey={focusKey} planBusy={room.planBusy} /><PhoneMockCard interviewId={anchor?.id} /></>
           : <Pending text="Loading your progress..." />),
         plan: tabs?.plan ?? <PlanView plan={room.plan?.plan ?? null} focusSkill={room.plan?.focusSkill} company={anchor?.company} skillLabels={Object.fromEntries((room.dashboard?.skills ?? []).map((s) => [s.key, s.label]))} onStart={() => setTab('session')} />,
-        session: tabs?.session ?? <SessionRunner s={session} type={anchor?.type ?? 'recruiter'} questions={anchor?.questions} hasPlan={!!room.plan} onTab={setTab} initials={initials} />,
+        session: tabs?.session ?? <SessionRunner s={session} type={anchor?.type ?? 'recruiter'} questions={anchor?.questions} hasPlan={!!room.plan} onTab={setTab} initials={initials} interviewId={anchor?.id} onPostingSaved={() => { void room.reload(); }} />,
       }}
       overlay={(
         <>

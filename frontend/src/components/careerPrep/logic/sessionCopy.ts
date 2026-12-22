@@ -28,8 +28,23 @@ export const LEARN_TEXT: Record<string, string> = {
 };
 
 
-/** The Try question for segment `n` of a session: the interview's own questions first, then the bank. */
+/** Question slot `n` (counted across sessions, see questionSlot): the interview's own questions first, then the bank. */
 export function questionFor(n: number, type: InterviewType, own: string[] | null | undefined): string {
   const list = own && own.length ? own : QUESTION_BANK[type];
-  return list[n % list.length];
+  return list[((n % list.length) + list.length) % list.length];
+}
+
+/** How many questions a part asks: a Try or a Pressure round asks one, the Full rehearsal asks three. */
+const asks = (kind: string): number => (kind === 'rehearsal' ? 3 : kind === 'try' || kind === 'pressure' ? 1 : 0);
+
+/**
+ * PURE. The first question slot of part `index`. Until 2026-12-22 the slot was the part's index, so every
+ * session of the same shape asked the same two questions (a posting with 8 questions only ever showed 2).
+ * Now each session starts where the one before it stopped: `ordinal` sessions came before this one (from
+ * the server), each asking as many questions as this one does, and the parts before `index` used theirs.
+ */
+export function questionSlot(segments: ReadonlyArray<{ kind: string }>, index: number, ordinal = 0): number {
+  const perSession = segments.reduce((a, s) => a + asks(s.kind), 0);
+  const before = segments.slice(0, index).reduce((a, s) => a + asks(s.kind), 0);
+  return Math.max(0, Math.floor(ordinal)) * perSession + before;
 }

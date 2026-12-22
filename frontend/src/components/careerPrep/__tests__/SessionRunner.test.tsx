@@ -5,7 +5,7 @@ import type { AttemptView, PrepRecap, PrepSessionView, SessionSegment, StoredPla
 import { SessionRunner } from '../SessionRunner';
 import { TryRecorder } from '../TryRecorder';
 import { useSession } from '../useSession';
-import { questionFor, QUESTION_BANK } from '../logic/sessionCopy';
+import { questionFor, questionSlot, QUESTION_BANK } from '../logic/sessionCopy';
 
 const mockStart = jest.fn();
 const mockPatch = jest.fn();
@@ -120,6 +120,29 @@ describe('the session (CP4.4)', () => {
     expect(questionFor(0, 'recruiter', ['Why Acme?'])).toBe('Why Acme?');
     expect(questionFor(4, 'technical', null)).toBe(QUESTION_BANK.technical[1]);
   });
+
+  it('each session continues the question list where the last one stopped (usage findings 2026-12-22)', () => {
+    const day = [seg('warmup', 'Warm up', 2), seg('try', 'Try', 8), seg('learn', 'Learn', 4), seg('pressure', 'Pressure', 5), seg('cooldown', 'Cool down', 1)];
+    const eight = ['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'Q8'];
+    const asked = (ordinal: number) => [1, 3].map((i) => questionFor(questionSlot(day, i, ordinal), 'behavioral', eight));
+    expect(asked(0)).toEqual(['Q1', 'Q2']);
+    expect(asked(1)).toEqual(['Q3', 'Q4']);
+    expect(asked(3)).toEqual(['Q7', 'Q8']);
+    expect(asked(4)).toEqual(['Q1', 'Q2']); // round again once every question was asked
+    expect(new Set([0, 1, 2, 3].flatMap(asked)).size).toBe(8);
+    // The Full rehearsal asks three, so the next session starts three further on; a missing ordinal is 0.
+    expect(questionSlot([seg('warmup', 'W', 2), seg('rehearsal', 'R', 25)], 1, 2)).toBe(6);
+    expect(questionSlot(day, 1)).toBe(0);
+  });
+
+  it('a session started with an ordinal from the server asks that session\'s question', async () => {
+    mockStart.mockResolvedValue({ session: view(three, { ordinal: 2 }), resumed: false });
+    mockPatch.mockImplementation(async () => ({ session: view(three, { ordinal: 2 }) })); // the server sends it on every move
+    const h = mount(<Harness questions={['Q1', 'Q2', 'Q3', 'Q4']} />);
+    await click(h, 'cp-session-start');
+    await click(h, 'cp-session-next');
+    expect(h.querySelector('.cp-try-q')?.textContent).toBe('Question: Q3');
+  });
 });
 
 const all = [seg('warmup', 'Warm up', 2), { ...seg('learn', 'Learn: Pace and clarity', 4), targetSkill: 'pace_clarity' }, seg('try', 'Try it on camera', 8), seg('pressure', 'Pressure round', 5), seg('rehearsal', 'Full rehearsal', 25), seg('cooldown', 'Cool down', 1)];
@@ -158,7 +181,8 @@ describe('each part of a session has its own body (CP4.4)', () => {
     await click(h, 'cp-session-start');
     await toPart(h, 3);
     const q = h.querySelector('.cp-try-q')?.textContent ?? '';
-    expect(q).toContain('Then: Why did you choose that approach?');
+    // The follow-up is keyed on the question slot (the Try before it used slot 0), not the part's position.
+    expect(q).toContain('Then: What would you do differently?');
     await click(h, 'cp-hear');
     expect(speak.mock.calls[0][0].text).toBe(q.replace('Question: ', ''));
   });
@@ -318,13 +342,14 @@ describe('recording a Try (CP4.4)', () => {
     await click(h, 'cp-record');
     await click(h, 'cp-stop');
     expect(h.querySelector('[data-testid="cp-scored-in"]')?.textContent).toMatch(/^Scored in \d+ seconds?$/);
-    expect(h.querySelector('[data-testid="cp-delivery"]')?.textContent).toBe('89');
+    // Repetition is hidden (2026-12-22): Delivery is the mean of pace and filler words only.
+    expect(h.querySelector('[data-testid="cp-delivery"]')?.textContent).toBe('100');
     expect(h.querySelector('[data-testid="cp-try-result"]')?.textContent).not.toMatch(/content \d/i);
     const well = h.querySelector('[data-testid="cp-fb-well"]')?.textContent ?? '';
     const fix = h.querySelector('[data-testid="cp-fb-fix"]')?.textContent ?? '';
     expect(well).toContain('Pace: 142 wpm, on target');
     expect(fix).toContain('17.7 seconds before your first word');
-    expect(fix).toContain('Repetition: 8.1%; the target is under 4% of words.');
+    expect(h.querySelector('[data-testid="cp-try-result"]')?.textContent).not.toMatch(/repetition|repeated/i);
     expect(fix).not.toContain('comfortable pace');
   });
 

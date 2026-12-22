@@ -13,6 +13,13 @@ jest.mock('../../services/careerPrep/interviews', () => ({
 
 const mockCcpp = jest.fn();
 jest.mock('../../services/careerPrep/ccppInterviews', () => ({ linkCcppOnOpen: (...a: unknown[]) => mockCcpp(...a) }));
+const mockOpen = jest.fn();
+jest.mock('../../services/careerPrep/roomOpens', () => ({ recordRoomOpen: (...a: unknown[]) => mockOpen(...a) }));
+const mockPosting = jest.fn();
+jest.mock('../../services/careerPrep/jobPosting', () => {
+  class PostingNotFoundError extends Error {}
+  return { PostingNotFoundError, setJobPosting: (...a: unknown[]) => mockPosting(...a) };
+});
 
 import express from 'express';
 import request from 'supertest';
@@ -42,6 +49,64 @@ beforeEach(() => {
   mockLink.mockReset().mockResolvedValue(0);
   mockAdd.mockReset();
   mockPractice.mockReset();
+  mockOpen.mockReset().mockResolvedValue(undefined);
+  mockPosting.mockReset();
+});
+
+describe('opening the room is recorded (usage findings 2026-12-22)', () => {
+  it('records the open for the signed-in student when the dashboard loads', async () => {
+    const res = await request(app()).get('/api/portal/career-prep/dashboard').set('Authorization', token());
+    expect(res.status).toBe(200);
+    expect(mockOpen).toHaveBeenCalledWith('enr-ali', expect.any(Date));
+  });
+  it('a failed open write never blocks the dashboard', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockOpen.mockRejectedValue(new Error('db down'));
+    const res = await request(app()).get('/api/portal/career-prep/dashboard').set('Authorization', token());
+    expect(res.status).toBe(200);
+  });
+  it('the summary (the campus card) does not count as opening the room', async () => {
+    await request(app()).get('/api/portal/career-prep/summary').set('Authorization', token());
+    expect(mockOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe('PUT /api/portal/career-prep/interviews/:id/job-posting', () => {
+  const url = `/api/portal/career-prep/interviews/${I1}/job-posting`;
+  const jd = 'Build and maintain Azure SQL tables and Power BI semantic models for governed reporting.';
+  it('saves the posting for the signed-in student and returns its questions', async () => {
+    mockPosting.mockResolvedValue({ questions: ['Q1 about Azure SQL tables?'], unchanged: false });
+    const res = await request(app()).put(url).set('Authorization', token()).send({ jdText: jd });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ questions: ['Q1 about Azure SQL tables?'] });
+    expect(mockPosting).toHaveBeenCalledWith('enr-ali', I1, jd);
+  });
+  it('rejects a posting too short to ground a question, an unknown field, and a bad id, before any write', async () => {
+    for (const [u, body] of [[url, { jdText: 'too short' }], [url, { jdText: jd, extra: 1 }], ['/api/portal/career-prep/interviews/not-a-uuid/job-posting', { jdText: jd }]] as const) {
+      const res = await request(app()).put(u).set('Authorization', token()).send(body);
+      expect(res.status).toBe(400);
+    }
+    expect(mockPosting).not.toHaveBeenCalled();
+  });
+  it('another student\'s interview is not found', async () => {
+    const { PostingNotFoundError } = jest.requireMock('../../services/careerPrep/jobPosting') as { PostingNotFoundError: new () => Error };
+    mockPosting.mockRejectedValue(new PostingNotFoundError());
+    const res = await request(app()).put(`/api/portal/career-prep/interviews/${OTHER}/job-posting`).set('Authorization', token()).send({ jdText: jd });
+    expect(res.status).toBe(404);
+  });
+  it('needs a signed-in student with Career Prep on', async () => {
+    expect((await request(app()).put(url).send({ jdText: jd })).status).toBe(401);
+    mockEnabled.mockResolvedValue(false);
+    expect((await request(app()).put(url).set('Authorization', token()).send({ jdText: jd })).status).toBe(404);
+    expect(mockPosting).not.toHaveBeenCalled();
+  });
+  it('a failed save is a 500 with a plain message', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockPosting.mockRejectedValue(new Error('db'));
+    const res = await request(app()).put(url).set('Authorization', token()).send({ jdText: jd });
+    expect(res.status).toBe(500);
+    expect(res.body.error).toBe('Could not save the job posting.');
+  });
 });
 
 describe('reads link real Hire interviews first', () => {

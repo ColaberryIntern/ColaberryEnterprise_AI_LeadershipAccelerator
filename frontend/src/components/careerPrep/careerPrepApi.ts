@@ -52,6 +52,11 @@ export async function postInterview(body: NewInterview): Promise<{ id: string; s
   return (await portalApi.post(`${BASE}/interviews`, body)).data;
 }
 
+/** Add or replace an interview's job posting; the server rewrites its practice questions from it (null when that failed). */
+export async function putJobPosting(interviewId: string, jdText: string): Promise<{ questions: string[] | null }> {
+  return (await portalApi.put(`${BASE}/interviews/${encodeURIComponent(interviewId)}/job-posting`, { jdText })).data;
+}
+
 export async function askCoraApi(message: string, interviewId?: string): Promise<{ messages: string[]; cards?: Array<{ id: string; icon: string; title: string; line: string }> }> {
   return (await portalApi.post(`${BASE}/cora`, interviewId ? { message, interviewId } : { message })).data;
 }
@@ -70,7 +75,9 @@ export async function fetchActivePlan(interviewId: string): Promise<StoredPlan |
 }
 
 export interface SessionSegment extends PrepSegment { state: 'pending' | 'done' }
-export interface PrepSessionView { id: string; planId: string; status: 'running' | 'paused' | 'finished' | 'ended' | 'abandoned'; startedAt: string; secondsActive: number; segments: SessionSegment[] }
+export interface PrepSessionView { id: string; planId: string; status: 'running' | 'paused' | 'finished' | 'ended' | 'abandoned'; startedAt: string; secondsActive: number; segments: SessionSegment[];
+  /** Sessions this student started before this one (0 for the first); the Session tab continues the question list from it. */
+  ordinal?: number }
 /** recording (R1.1, a scored attempt): saved to the profile, still saveable for up to an hour, or gone. */
 export interface AttemptView { id: string; status: 'pending' | 'done' | 'failed'; errorClass: string | null; recording?: 'saved' | 'pending' | 'gone';
   result: { seconds: number; scores: Array<{ key: string; label: string; score: number; value: string; target: string; source: string }>; notes: string[];

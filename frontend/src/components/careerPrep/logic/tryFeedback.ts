@@ -20,6 +20,17 @@ const PRAISE = /a comfortable pace|Very few filler words|a good length/i;
 /** Which metric a fix note is about, so a metric is not listed twice. */
 const NOTE_KEY: Array<[RegExp, string]> = [[/words a minute/i, 'pace'], [/filler/i, 'fillers'], [/You repeated/i, 'repetition']];
 
+/**
+ * PURE. The attempt as the student sees it: without the repetition metric and its "You repeated" note.
+ * Hidden 2026-12-22 (usage findings): only 1 of 13 answers met the published under-4% target, and one student's
+ * scores went 100, 13, 49, 0, 0, 3, 48, 22, 0, 18, so it read as noise rather than something to fix. The scorer
+ * still measures and stores it (shared with Hire); only this view leaves it out, so Delivery averages pace and
+ * filler words. Reversible by removing this one call in TryRecorder.
+ */
+export function withoutRepetition(r: AttemptResultView): AttemptResultView {
+  return { ...r, scores: r.scores.filter((s) => s.key !== 'repetition'), notes: r.notes.filter((n) => !/You repeated/i.test(n)) };
+}
+
 export function deliveryScore(r: AttemptResultView): number | null {
   if (!r.scores.length) return null;
   return Math.round(r.scores.reduce((a, s) => a + s.score, 0) / r.scores.length);

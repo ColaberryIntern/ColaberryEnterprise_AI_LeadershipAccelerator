@@ -104,6 +104,8 @@ describe('deleteAnswer', () => {
 it('delivery is the rounded mean of the delivery scores', () => {
   expect(deliveryOf({ scores: [{ score: 80 }, { score: 91 }] })).toBe(86);
   expect(deliveryOf(null)).toBeNull();
+  // Repetition is not part of Delivery, on the card or here (2026-12-22).
+  expect(deliveryOf({ scores: [{ key: 'pace', score: 100 }, { key: 'fillers', score: 80 }, { key: 'repetition', score: 0 }] })).toBe(90);
 });
 
 describe('public practice answers (R1.2, the second opt-in)', () => {

@@ -1,21 +1,42 @@
-import { buildPlan, planDates, rehearsal, session } from '../planBuilder';
+import { buildPlan, planDates, recordFirst, rehearsal, session } from '../planBuilder';
 
 const NOW = new Date('2026-11-16T18:00:00Z'); // Mon noon Central
 const weak = [{ key: 'pace_clarity', label: 'Pace and clarity' }, { key: 'few_fillers', label: 'Few filler words' }, { key: 'answer_structure', label: 'Answer structure (STAR)' }];
 const total = (segs: { minutes: number }[]) => segs.reduce((a, s) => a + s.minutes, 0);
 
 describe('session shapes', () => {
-  it('20 minutes: warm up, learn, try, pressure round, cool down; no Watch until the library exists', () => {
+  it('20 minutes, record first: warm up, try, learn, pressure round, cool down; no Watch until the library exists', () => {
     const s = session(20, weak[0]);
-    expect(s.map((x) => x.kind)).toEqual(['warmup', 'learn', 'try', 'pressure', 'cooldown']);
+    expect(s.map((x) => x.kind)).toEqual(['warmup', 'try', 'learn', 'pressure', 'cooldown']);
     expect(total(s)).toBe(20);
     expect(s.map((x) => x.kind)).not.toContain('watch');
-    expect(s[1]).toMatchObject({ title: 'Learn: Pace and clarity', targetSkill: 'pace_clarity' });
+    expect(s[2]).toMatchObject({ title: 'Learn: Pace and clarity', targetSkill: 'pace_clarity' });
   });
-  it.each([10, 15] as const)('%i minutes or less: warm up, learn, try, cool down, and adds up', (m) => {
+  it.each([10, 15] as const)('%i minutes or less, record first: warm up, try, learn, cool down, and adds up', (m) => {
     const s = session(m, weak[0]);
-    expect(s.map((x) => x.kind)).toEqual(['warmup', 'learn', 'try', 'cooldown']);
+    expect(s.map((x) => x.kind)).toEqual(['warmup', 'try', 'learn', 'cooldown']);
     expect(total(s)).toBe(m);
+  });
+  it('45 minutes is record first too', () => {
+    expect(session(45).map((x) => x.kind)).toEqual(['warmup', 'try', 'learn', 'pressure', 'cooldown']);
+  });
+});
+
+describe('recordFirst (pure)', () => {
+  const k = (...kinds: string[]) => kinds.map((kind) => ({ kind }));
+  it('moves the first Try ahead of the first Learn, as a plan saved before the change has it', () => {
+    expect(recordFirst(k('warmup', 'learn', 'try', 'pressure', 'cooldown')).map((s) => s.kind)).toEqual(['warmup', 'try', 'learn', 'pressure', 'cooldown']);
+  });
+  it('is idempotent, and leaves sessions without both parts alone (the rehearsal, an empty day)', () => {
+    const once = recordFirst(k('warmup', 'learn', 'try', 'cooldown'));
+    expect(recordFirst(once)).toEqual(once);
+    expect(recordFirst(rehearsal())).toEqual(rehearsal());
+    expect(recordFirst([])).toEqual([]);
+  });
+  it('never drops or duplicates a part', () => {
+    const before = session(20, weak[0]);
+    expect(recordFirst(before)).toHaveLength(before.length);
+    expect(total(recordFirst(before))).toBe(20);
   });
   it('45 minutes adds up, and a full rehearsal is 30', () => {
     expect(total(session(45))).toBe(45);

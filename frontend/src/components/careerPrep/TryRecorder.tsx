@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTryRecorder } from './useTryRecorder';
 import { deleteAnswerApi, saveAnswerApi, type AttemptView } from './careerPrepApi';
-import { deliveryScore, elapsedClock, headline, whatToFix, whereWell, type AttemptResultView } from './logic/tryFeedback';
+import { deliveryScore, elapsedClock, headline, whatToFix, whereWell, withoutRepetition, type AttemptResultView } from './logic/tryFeedback';
 
 /**
  * Career Prep v27 (CP4.4, shot L3-5): record one answer on camera and show its score (the logic is useTryRecorder,
@@ -76,7 +76,8 @@ export function SaveAnswerBox({ attempt, question }: { attempt: AttemptView; que
   );
 }
 
-function Result({ r, scoredIn, onAgain, attempt, question }: { r: AttemptResultView; scoredIn: number | null; onAgain: () => void; attempt: AttemptView; question: string }): React.ReactElement {
+function Result({ r: scored, scoredIn, onAgain, attempt, question }: { r: AttemptResultView; scoredIn: number | null; onAgain: () => void; attempt: AttemptView; question: string }): React.ReactElement {
+  const r = withoutRepetition(scored);
   const score = deliveryScore(r);
   const well = whereWell(r);
   const fix = whatToFix(r);
@@ -85,7 +86,7 @@ function Result({ r, scoredIn, onAgain, attempt, question }: { r: AttemptResultV
       {scoredIn !== null && <span className="cp-pill ok" data-testid="cp-scored-in">Scored in {scoredIn} {scoredIn === 1 ? 'second' : 'seconds'}</span>}
       <div className="cp-score" style={{ marginTop: 8 }}>
         {score !== null && <span><span className="cp-score-big" data-testid="cp-delivery">{score}</span><span className="cp-score-k">Delivery</span></span>}
-        <span><b>{headline(r)}</b><span className="cp-muted" style={{ fontSize: '.86rem' }}>Pace, filler words and repetition. What you said is not scored yet.</span></span>
+        <span><b>{headline(r)}</b><span className="cp-muted" style={{ fontSize: '.86rem' }}>Pace and filler words. What you said is not scored yet.</span></span>
       </div>
       <div className="cp-fb" style={{ marginTop: 10 }}>
         <div className="is-well" data-testid="cp-fb-well"><b>Where you did well</b>

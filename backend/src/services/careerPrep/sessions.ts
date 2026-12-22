@@ -1,6 +1,6 @@
 import { sequelize } from '../../config/database';
 import { centralDate } from './readiness';
-import type { Segment } from './planBuilder';
+import { recordFirst, type Segment } from './planBuilder';
 
 /**
  * Career Prep v27, CP4.3: timed sessions (prep_sessions).
@@ -14,14 +14,22 @@ import type { Segment } from './planBuilder';
  *   finish / end   set the final status once; a second call is a no-op.
  *
  * The enrollment always comes from the caller (the session token); another student's session is "not found".
+ *
+ *   ordinal  how many of this student's sessions started before this one (0 for the first). The Session tab
+ *            starts each session's questions where the last one stopped, so a student with 8 questions from
+ *            a job posting hears all 8 across sessions instead of the same 2 every time. Derived, not stored.
+ *            A new session starts record first (planBuilder.recordFirst), including from a plan saved before.
  */
 export type SessionStatus = 'running' | 'paused' | 'finished' | 'ended' | 'abandoned';
 export interface SessionSegment extends Segment { state: 'pending' | 'done'; doneAt?: string }
-export interface SessionView { id: string; planId: string; status: SessionStatus; startedAt: string; secondsActive: number; segments: SessionSegment[] }
+export interface SessionView { id: string; planId: string; status: SessionStatus; startedAt: string; secondsActive: number; segments: SessionSegment[]; ordinal: number }
 export class NotFoundError extends Error { constructor() { super('not found'); this.name = 'NotFoundError'; } }
 
-type Row = { id: string; plan_id: string; status: SessionStatus; started_at: string | Date; seconds_active: number; segments: SessionSegment[] };
-const view = (r: Row): SessionView => ({ id: String(r.id), planId: String(r.plan_id), status: r.status, startedAt: new Date(r.started_at).toISOString(), secondsActive: Number(r.seconds_active), segments: r.segments });
+type Row = { id: string; plan_id: string; status: SessionStatus; started_at: string | Date; seconds_active: number; segments: SessionSegment[]; ordinal?: number | string | null };
+const view = (r: Row): SessionView => ({ id: String(r.id), planId: String(r.plan_id), status: r.status, startedAt: new Date(r.started_at).toISOString(), secondsActive: Number(r.seconds_active), segments: r.segments, ordinal: Number(r.ordinal ?? 0) || 0 });
+/** The ordinal, computed in the same statement (a scalar subquery, so it is safe beside FOR UPDATE). */
+const ORDINAL = `(SELECT count(*) FROM prep_sessions o WHERE o.enrollment_id = prep_sessions.enrollment_id AND o.started_at < prep_sessions.started_at)::int AS ordinal`;
+const COLS = `id, plan_id, status, started_at, seconds_active, segments, ${ORDINAL}`;
 
 export async function startSession(enrollmentId: string, planId: string, now = new Date()): Promise<{ session: SessionView; resumed: boolean }> {
   const [plans] = await sequelize.query(`SELECT id, days FROM prep_plans WHERE id = :p AND enrollment_id = :e AND status = 'active'`, { replacements: { p: planId, e: enrollmentId } });
@@ -30,17 +38,17 @@ export async function startSession(enrollmentId: string, planId: string, now = n
   return sequelize.transaction(async (transaction) => {
     await sequelize.query('SELECT pg_advisory_xact_lock(hashtext(:k))', { replacements: { k: `prep_sessions:${enrollmentId}` }, transaction });
     const [open] = await sequelize.query(
-      `SELECT id, plan_id, status, started_at, seconds_active, segments FROM prep_sessions
+      `SELECT ${COLS} FROM prep_sessions
         WHERE enrollment_id = :e AND plan_id = :p AND status IN ('running','paused') ORDER BY started_at DESC LIMIT 1`,
       { replacements: { e: enrollmentId, p: planId }, transaction });
     const existing = (open as Row[])[0];
     if (existing && centralDate(new Date(existing.started_at)) === centralDate(now)) return { session: view(existing), resumed: true };
     const today = centralDate(now);
     const day = plan.days.find((d) => d.date === today) ?? plan.days[0];
-    const segments: SessionSegment[] = day.segments.map((s) => ({ ...s, state: 'pending' }));
+    const segments: SessionSegment[] = recordFirst(day.segments).map((s) => ({ ...s, state: 'pending' }));
     const [made] = await sequelize.query(
       `INSERT INTO prep_sessions (plan_id, enrollment_id, started_at, segments, status) VALUES (:p, :e, :now, CAST(:s AS JSONB), 'running')
-       RETURNING id, plan_id, status, started_at, seconds_active, segments`,
+       RETURNING ${COLS}`,
       { replacements: { p: planId, e: enrollmentId, now, s: JSON.stringify(segments) }, transaction });
     return { session: view((made as Row[])[0]), resumed: false };
   });
@@ -62,7 +70,7 @@ export function applyUpdate(s: SessionView, u: SessionUpdate, now: Date): Sessio
 export async function updateSession(enrollmentId: string, id: string, u: SessionUpdate, now = new Date()): Promise<SessionView> {
   return sequelize.transaction(async (transaction) => {
     const [rows] = await sequelize.query(
-      `SELECT id, plan_id, status, started_at, seconds_active, segments FROM prep_sessions WHERE id = :id AND enrollment_id = :e FOR UPDATE`,
+      `SELECT ${COLS} FROM prep_sessions WHERE id = :id AND enrollment_id = :e FOR UPDATE`,
       { replacements: { id, e: enrollmentId }, transaction });
     const current = (rows as Row[])[0];
     if (!current) throw new NotFoundError();
@@ -78,7 +86,7 @@ export async function updateSession(enrollmentId: string, id: string, u: Session
 
 export async function currentSession(enrollmentId: string, planId: string): Promise<SessionView | null> {
   const [rows] = await sequelize.query(
-    `SELECT id, plan_id, status, started_at, seconds_active, segments FROM prep_sessions
+    `SELECT ${COLS} FROM prep_sessions
       WHERE enrollment_id = :e AND plan_id = :p AND status IN ('running','paused') ORDER BY started_at DESC LIMIT 1`,
     { replacements: { e: enrollmentId, p: planId } });
   const r = (rows as Row[])[0];

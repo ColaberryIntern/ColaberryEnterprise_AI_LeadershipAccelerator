@@ -2,8 +2,9 @@ import React from 'react';
 import type { InterviewType, PrepRecap, PrepSegment } from './careerPrepApi';
 import type { SessionApi } from './useSession';
 import { clock, secondsLeft } from './logic/sessionMachine';
-import { FOLLOW_UPS, LEARN_TEXT, questionFor } from './logic/sessionCopy';
+import { FOLLOW_UPS, LEARN_TEXT, questionFor, questionSlot } from './logic/sessionCopy';
 import { TryRecorder } from './TryRecorder';
+import { JobPostingPrompt } from './JobPostingPrompt';
 import { ReadAloud } from './ReadAloud';
 import { stillScoring } from './logic/recapCopy';
 
@@ -33,18 +34,19 @@ function Ring({ left, done, total }: { left: number; done: number; total: number
 
 const speech = () => typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
 
-function promptFor(seg: PrepSegment, index: number, type: InterviewType, questions?: string[]): string {
-  if (seg.kind === 'pressure') return `${questionFor(index, type, questions)} Then: ${FOLLOW_UPS[index % FOLLOW_UPS.length]}`;
-  if (seg.kind === 'rehearsal') return [0, 1, 2].map((k) => `(${k + 1}) ${questionFor(index + k, type, questions)}`).join(' ');
-  return questionFor(index, type, questions);
+/** `slot` is the part's first question slot (questionSlot), so each session continues the list instead of repeating it. */
+function promptFor(seg: PrepSegment, slot: number, type: InterviewType, questions?: string[]): string {
+  if (seg.kind === 'pressure') return `${questionFor(slot, type, questions)} Then: ${FOLLOW_UPS[slot % FOLLOW_UPS.length]}`;
+  if (seg.kind === 'rehearsal') return [0, 1, 2].map((k) => `(${k + 1}) ${questionFor(slot + k, type, questions)}`).join(' ');
+  return questionFor(slot, type, questions);
 }
 
-function Body({ seg, index, sessionId, type, questions, initials }: { seg: PrepSegment; index: number; sessionId: string; type: InterviewType; questions?: string[]; initials?: string }): React.ReactElement {
+function Body({ seg, index, slot, sessionId, type, questions, initials }: { seg: PrepSegment; index: number; slot: number; sessionId: string; type: InterviewType; questions?: string[]; initials?: string }): React.ReactElement {
   // CP5.8: the warm-up is the scored read-aloud (its own key, so a new part never shows the previous score).
   if (seg.kind === 'warmup') return <div data-testid="cp-body-warmup"><ReadAloud key={`${sessionId}:${index}`} sessionId={sessionId} segmentIndex={index} /></div>;
   if (seg.kind === 'learn') return <div className="cp-callout"><b>In plain words</b><p data-testid="cp-body-learn">{(seg.targetSkill && LEARN_TEXT[seg.targetSkill]) || 'Pick one answer you will give and say it out loud twice, slower the second time.'}</p></div>;
   if (seg.kind === 'cooldown') return <div className="cp-callout"><b>The one sentence</b><p data-testid="cp-body-cooldown">Say the one sentence you want them to remember about you. Your scores from this session appear on Your progress.</p></div>;
-  const prompt = promptFor(seg, index, type, questions);
+  const prompt = promptFor(seg, slot, type, questions);
   return (
     <>
       {seg.kind === 'pressure' && speech() && <p><button type="button" className="cp-chip" data-testid="cp-hear" onClick={() => window.speechSynthesis.speak(new SpeechSynthesisUtterance(prompt))}><i className="ri-volume-up-line" aria-hidden="true" />Hear Cora ask</button></p>}
@@ -111,9 +113,22 @@ function Over({ s, onTab }: { s: SessionApi; onTab: (t: 'progress' | 'plan') => 
   return <p data-testid="cp-session-over">{s.state.status === 'finished' ? 'Session finished. Well done.' : 'Session ended. Your practice so far is saved.'}</p>;
 }
 
-export function SessionRunner({ s, type, questions, hasPlan, onTab = () => undefined, initials }: { s: SessionApi; type: InterviewType; questions?: string[]; hasPlan: boolean; onTab?: (t: 'progress' | 'plan') => void; initials?: string }): React.ReactElement {
+export interface SessionRunnerProps {
+  s: SessionApi; type: InterviewType; questions?: string[]; hasPlan: boolean; onTab?: (t: 'progress' | 'plan') => void; initials?: string;
+  /** The interview being practiced. With no questions of its own, the start screen asks for its job posting. */
+  interviewId?: string; onPostingSaved?: () => void;
+}
+
+export function SessionRunner({ s, type, questions, hasPlan, onTab = () => undefined, initials, interviewId, onPostingSaved }: SessionRunnerProps): React.ReactElement {
   if (!hasPlan) return <p className="cp-pending">Pick a plan with Cora first, then start today&apos;s session here.</p>;
-  if (!s.session || s.state.status === 'idle') return <button type="button" className="cp-send" onClick={() => void s.start()} data-testid="cp-session-start">Start today&apos;s session</button>;
+  if (!s.session || s.state.status === 'idle') {
+    return (
+      <>
+        {interviewId && !questions?.length && <JobPostingPrompt interviewId={interviewId} onSaved={onPostingSaved} />}
+        <button type="button" className="cp-send" onClick={() => void s.start()} data-testid="cp-session-start">Start today&apos;s session</button>
+      </>
+    );
+  }
   if (s.state.status === 'finished' || s.state.status === 'ended') return <Over s={s} onTab={onTab} />;
   const segs = s.session.segments;
   const i = s.state.index;
@@ -141,7 +156,7 @@ export function SessionRunner({ s, type, questions, hasPlan, onTab = () => undef
       <section className="cp-stage" aria-label={`Part ${i + 1}`}>
         <p className="cp-lab">Part {i + 1} of {segs.length} · {seg.minutes} {seg.minutes === 1 ? 'minute' : 'minutes'}</p>
         <h4>{seg.title}</h4>
-        <Body seg={seg} index={i} sessionId={s.session.id} type={type} questions={questions} initials={initials} />
+        <Body seg={seg} index={i} slot={questionSlot(segs, i, s.session.ordinal)} sessionId={s.session.id} type={type} questions={questions} initials={initials} />
         <div className="cp-navrow">
           <button type="button" className="cp-ghost" onClick={s.end} data-testid="cp-session-end">End session</button>
           <button type="button" className="cp-send" onClick={s.next} data-testid="cp-session-next">{i === segs.length - 1 ? 'Finish' : `Next: ${segs[i + 1].title} ›`}</button>
