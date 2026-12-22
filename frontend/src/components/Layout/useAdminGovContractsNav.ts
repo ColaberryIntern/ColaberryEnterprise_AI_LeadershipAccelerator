@@ -57,7 +57,8 @@ function ownerLabel(interns: GovContractAssignedIntern[]): string | undefined {
  * Map the admin gov-contract cards to nav sub-items, showing ONLY contracts that (1) have a build
  * (`deliveryProjectId` — an early-stage pursuit has no intern cockpit, so a sub-item would 404), (2) have
  * at least one ACTIVE intern assigned (`hasActiveIntern`) OR a staff member building it themselves
- * (`staffBuilders`, so a contract Ali takes on does not vanish from his sidebar), and (3) have not passed their close date. Each
+ * (`staffBuilders`, so a contract Ali takes on does not vanish from his sidebar; the server sends none on a passed-on
+ * no_bid pursuit, so "Not bidding" removes a staff-built contract too), and (3) have not passed their close date. Each
  * links to the admin read-only cockpit at /admin/internship/gov-contract/:deliveryProjectId (a child of
  * /admin/internship, so it inherits the `internship` route gate; the backend endpoint is the real
  * `gov_contracts` gate). The owner (the assigned active intern) rides on the entry so the nav makes clear
