@@ -96,4 +96,14 @@ describe('generating tracked links after approval', () => {
     expect(after.status).toBe('draft');
     expect(after.revision).toBe(revision + 1);
   });
+  it('imported history is read-only: no links are minted for it', async () => {
+    const brand = await models.Brand.create({ tenant_id: 't-1', slug: 'colaberry', name: 'Colaberry', status: 'active', timezone: 'America/Chicago' });
+    await models.BrandDomain.create({ brand_id: brand.id, hostname: 'enterprise.colaberry.ai', purpose: 'app' });
+    const campaign = await models.Campaign.create({ tenant_id: 't-1', brand_id: brand.id, name: 'C', utm_campaign_slug: 'colaberry-awareness-2026-11' });
+    const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brand.id, campaign_id: campaign.id, title: 'T', canonical_body: 'Body.', content_type: 'text', status: 'draft', revision: 1 });
+    await generateItemVariants(item.id, ['x']);
+    await models.ContentItem.update({ metadata: { readOnly: true, provenance: 'linkedin_import' } }, { where: { id: item.id } });
+    await expect(generateItemLinks(item.id, FIRST, AUTHOR.adminId, AUTHOR)).rejects.toMatchObject({ errorClass: 'ReadOnlyImport' });
+    expect(models.TrackedLink.rows).toHaveLength(0);
+  });
 });
