@@ -22,6 +22,7 @@ import govAskRoutes from './board/boardGovAskRoutes'; // GP3: Ask, a question to
 import govPagesRoutes from './board/boardGovPagesRoutes'; // GP5: the Needs summary (the Package Brief is /gov/:projectId/brief?view=package)
 import govAwardRoutes from './board/boardGovAwardRoutes'; // GV3.4: result, Ali's award approval, delivery build
 import queueRoutes from './board/boardQueueRoutes';
+import grantReadyRoutes from './board/boardGrantReadyRoutes'; // CC-20261222-tmag: tool built -> confirm, grant, enable from SYNAPSE
 import presenceRoutes from './board/boardPresenceRoutes';
 import roleRoutes from './board/boardRoleRoutes'; // AB1.1-AB1.5: role tabs + capability approvals
 import onlineRoutes from './board/boardOnlineRoutes'; // AB2.1: Online now + messages
@@ -186,6 +187,7 @@ router.use(govProjectRoutes);
 router.use(govAskRoutes);
 router.use(govWorkRoutes);
 router.use(queueRoutes);
+router.use(grantReadyRoutes);
 router.use(trackRoutes);
 router.use(presenceRoutes);
 router.use(roleRoutes);
