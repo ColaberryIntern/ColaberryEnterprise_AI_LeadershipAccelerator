@@ -216,6 +216,13 @@ describe('alt text posts with the file', () => {
     await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
   });
 
+  it('an APPROVED post that is the second one carrying the file refuses the change, not only the first', async () => {
+    const first = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 3 });
+    const asset = await assetOn(first.id, 'b', ALT);
+    await alsoOn(asset.id, 'approved');
+    await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
+  });
+
   it('a description change records an edit on EVERY unapproved post carrying the file', async () => {
     const first = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 3 });
     const asset = await assetOn(first.id, 'b', ALT);
