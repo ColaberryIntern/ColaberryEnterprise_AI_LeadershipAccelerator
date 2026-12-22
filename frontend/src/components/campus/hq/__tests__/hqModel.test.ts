@@ -339,7 +339,9 @@ describe('who is where in the building', () => {
 });
 
 describe('drift guard: the sidebar, the building and the admin routes agree', () => {
-  const routes = new Set([...fs.readFileSync(path.join(REPO, 'frontend/src/routes/adminRoutes.tsx'), 'utf8').matchAll(/path="(\/admin[^"]*)"/g)].map((m) => m[1]));
+  // RV1.1: the Revenue routes live in revenueRoutes.tsx, so read both route files.
+  const routeSrc = ['adminRoutes.tsx', 'revenueRoutes.tsx'].map((f) => fs.readFileSync(path.join(REPO, 'frontend/src/routes', f), 'utf8')).join('\n');
+  const routes = new Set([...routeSrc.matchAll(/path="(\/admin[^"]*)"/g)].map((m) => m[1]));
   const rooms = buildHq(() => true, true).floors.flatMap((f) => f.rooms);
 
   it('read the real admin routes', () => {

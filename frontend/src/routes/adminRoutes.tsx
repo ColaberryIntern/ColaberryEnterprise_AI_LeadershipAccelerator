@@ -1,5 +1,5 @@
 import React, { lazy } from 'react';
-import { Route, Navigate, useParams, useLocation } from 'react-router-dom';
+import { Route, Navigate, useLocation } from 'react-router-dom';
 import ProtectedRoute from '../components/ProtectedRoute';
 import AdminLayout from '../components/Layout/AdminLayout';
 const AdminChangePasswordPage = lazy(() => import('../pages/admin/AdminChangePasswordPage'));
@@ -18,29 +18,14 @@ const CommsHubEventsTab = lazy(() => import('../components/admin/commsHub/Events
 const CommsHubComposeTab = lazy(() => import('../components/admin/commsHub/ComposeTab'));
 const CommsHubScheduleTab = lazy(() => import('../components/admin/commsHub/ScheduleTab'));
 const AdminLoginPage = lazy(() => import('../pages/admin/AdminLoginPage'));
-const AdminEnterpriseClientsPage = lazy(() => import('../pages/admin/AdminEnterpriseClientsPage'));
 const DiscordOfficeBotPage = lazy(() => import('../pages/admin/DiscordOfficeBotPage'));
 const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage'));
 const WarRoomPage = lazy(() => import('../pages/admin/WarRoomPage'));
 const AdminCohortDetailPage = lazy(() => import('../pages/admin/AdminCohortDetailPage'));
-const AdminLeadsPage = lazy(() => import('../pages/admin/AdminLeadsPage'));
 const AdminBusinessAccountsPage = lazy(() => import('../pages/admin/AdminBusinessAccountsPage'));
 const AdminBusinessAccountDetailPage = lazy(() => import('../pages/admin/AdminBusinessAccountDetailPage'));
-const AdminPipelinePage = lazy(() => import('../pages/admin/AdminPipelinePage'));
 
 const AdminImportPage = lazy(() => import('../pages/admin/AdminImportPage'));
-const AdminRevenueDashboardPage = lazy(() => import('../pages/admin/AdminRevenueDashboardPage'));
-// R1 - the Revenue Room. Its API lives under the already-classified
-// /api/admin/commercialization prefix; only the page path is its own.
-const AdminRevenueRoomPage = lazy(() => import('../pages/admin/AdminRevenueRoomPage'));
-// R4 - the drill-down behind one Revenue Room card. Not in adminNav: it is reached by clicking
-// a card, and a nav entry for a page that needs a :cardKey would link to nothing.
-const AdminRevenueRoomDrilldownPage = lazy(() => import('../pages/admin/AdminRevenueRoomDrilldownPage'));
-// R16 - the Revenue Flow dashboard. Its own top-level path rather than a child of
-// /admin/revenue-room, because that prefix already owns a ':cardKey' param route which
-// would shadow any literal sibling placed under it.
-
-const AdminRefundsPage = lazy(() => import('../pages/admin/AdminRefundsPage'));
 const AdminSettingsPage = lazy(() => import('../pages/admin/AdminSettingsPage'));
 const AdminCapeSettingsPage = lazy(() => import('../pages/admin/AdminCapeSettingsPage'));
 const AdminFeedControlGovernancePage = lazy(() => import('../pages/admin/AdminFeedControlGovernancePage'));
@@ -68,7 +53,6 @@ const AdminVisitorsPage = lazy(() => import('../pages/admin/AdminVisitorsPage'))
 const PeoplePage = lazy(() => import('../pages/admin/PeoplePage'));
 const PersonProfilePage = lazy(() => import('../pages/admin/PersonProfilePage'));
 const AdminTrackingEstatePage = lazy(() => import('../pages/admin/AdminTrackingEstatePage'));
-const AdminOpportunitiesPage = lazy(() => import('../pages/admin/AdminOpportunitiesPage'));
 const AdminAcceleratorPage = lazy(() => import('../pages/admin/AdminAcceleratorPage'));
 const AdminAcceleratorSessionTimelinePage = lazy(() => import('../pages/admin/AdminAcceleratorSessionTimelinePage'));
 const AdminStudentSuccessSnapshotPage = lazy(() => import('../pages/admin/studentSuccessSnapshot/AdminStudentSuccessSnapshotPage'));
@@ -76,7 +60,6 @@ const AdminCommunityRolesPage = lazy(() => import('../pages/admin/AdminCommunity
 const AdminStudentStoryPage = lazy(() => import('../pages/admin/AdminStudentStoryPage'));
 const AdminKnowledgeOpsPage = lazy(() => import('../pages/admin/AdminKnowledgeOpsPage'));
 const AdminOrchestrationPage = lazy(() => import('../pages/admin/AdminOrchestrationPage'));
-const LeadQueuePage = lazy(() => import('../pages/admin/LeadQueuePage'));
 const OrchestrationHealthPage = lazy(() => import('../pages/admin/OrchestrationHealthPage'));
 const WorkforceOSPage = lazy(() => import('../pages/admin/workforce/WorkforceOSPage'));
 // AF2.1 - the landing a domain owner sees after bridging in from the portal.
@@ -150,10 +133,10 @@ const AdminAutonomousPage = lazy(() => import('../pages/admin/AdminAutonomousPag
 const AdminAutomationPage = lazy(() => import('../pages/admin/AdminAutomationPage'));
 const AdminReportsPage = lazy(() => import('../pages/admin/AdminReportsPage'));
 const CEOCommandCenter = lazy(() => import('../pages/admin/CEOCommandCenter'));
-const AdminFunnelPage = lazy(() => import('../pages/admin/AdminFunnelPage'));
 const CbSystemCommand = lazy(() => import('../pages/admin/CbSystemCommand'));
 const AdminTrustCenterPage = lazy(() => import('../pages/admin/AdminTrustCenterPage'));
 import lifecycleRoutes from './lifecycleRoutes';
+import { revenueChildRoutes } from './revenueRoutes';
 import { admissionsOpsChildRoutes } from '../pages/admin/admissionsOps/admissionsOpsRoutes';
 import { voiceStudioChildRoutes } from '../components/admin/voiceStudio/voiceStudioRoutes';
 const AdminPortalEnterPage = lazy(() => import('../pages/admin/AdminPortalEnterPage'));
@@ -166,17 +149,6 @@ const StudioWorkspacePage = lazy(() => import('../pages/admin/live/workspace/Stu
 // in — see docs/architecture/refactored-delivery-os/CLIENT_IDENTITY_ANSWER.md. Serving the
 // client room from a staff-authenticated route makes it reviewable by staff WITHOUT
 // implying an external client can reach it.
-/**
- * /admin/leads/:id -> the 360 profile for that lead.
- *
- * `replace` so Back returns to wherever the reader came from rather than
- * bouncing them through the retired URL again.
- */
-function LeadDetailRedirect() {
-  const { id } = useParams<{ id: string }>();
-  return <Navigate to={`/admin/people/${encodeURIComponent(`lead:${id}`)}`} replace />;
-}
-
 /**
  * Redirect that CARRIES THE QUERY STRING.
  *
@@ -272,11 +244,8 @@ const adminRoutes = (
             covers what this page does. */}
         <Route path="/admin/war-room" element={<WarRoomPage />} />
         <Route path="/admin/cohorts/:id" element={<AdminCohortDetailPage />} />
-        <Route path="/admin/pipeline" element={<AdminPipelinePage />} />
-        <Route path="/admin/leads" element={<AdminLeadsPage />} />
-        {/* W32: Enterprise clients, from Book a demo pilot to signed. */}
-        <Route path="/admin/enterprise-clients" element={<AdminEnterpriseClientsPage />} />
-        <Route path="/admin/enterprise-clients/:id" element={<AdminEnterpriseClientsPage />} />
+        {/* RV1.1: the Revenue group's routes live in routes/revenueRoutes.tsx (this file was at the ceiling). */}
+        {revenueChildRoutes()}
         {/* WC2.0: owner-only Discord office bot form (the page itself shows nothing to anyone else; the API is requireCoryAuthorized). */}
         <Route path="/admin/discord-office-bot" element={<DiscordOfficeBotPage />} />
         {/* Business accounts: the staff-side view of `organizations`. Detail is
@@ -284,22 +253,9 @@ const adminRoutes = (
             by the ":id" segment. */}
         <Route path="/admin/business-accounts" element={<AdminBusinessAccountsPage />} />
         <Route path="/admin/business-accounts/:id" element={<AdminBusinessAccountDetailPage />} />
-        {/* RETIRED 2026-09-10. The 360 profile is a superset of this page --
-            parity checked field by field: all 18 of its fields are among the
-            360's 94, and the shared write components (pipeline, status/notes,
-            strategy prep) are the SAME components, so there is no second write
-            path left to drift.
-
-            Redirected rather than deleted: the brief forbids removing route
-            files in the first release, and every bookmark, email link and
-            external reference to /admin/leads/:id must keep working. The page
-            component still exists on disk and can be re-routed in one line. */}
-        <Route path="/admin/leads/:id" element={<LeadDetailRedirect />} />
         <Route path="/admin/visitors" element={<AdminVisitorsPage />} />
         {/* Estate map: which sites report to which brand, read live. */}
         <Route path="/admin/tracking-estate" element={<AdminTrackingEstatePage />} />
-        <Route path="/admin/funnel" element={<AdminFunnelPage />} />
-        <Route path="/admin/opportunities" element={<AdminOpportunitiesPage />} />
         <Route path="/admin/campaigns" element={<AdminCampaignsPage />} />
         <Route path="/admin/explorer-growth" element={<ExplorerGrowthRedirect />} />
         <Route path="/admin/growth-journey/handoffs/:id" element={<GrowthJourneyHandoffPage />} />
@@ -309,23 +265,6 @@ const adminRoutes = (
         <Route path="/admin/apollo" element={<AdminApolloPage />} />
         <Route path="/admin/sequences" element={<Navigate to="/admin/campaigns" replace />} />
         <Route path="/admin/import" element={<AdminImportPage />} />
-        <Route path="/admin/revenue" element={<AdminRevenueDashboardPage />} />
-        {/*
-          R13 — one revenue surface. The Commercialization board's tiles are cards on the
-          Revenue Room now. This redirects rather than 404s because the old path is in
-          bookmarks, in Basecamp comments and in a year of session logs, and a dead link
-          teaches a reader the page was deleted when it was merged.
-        */}
-        <Route
-          path="/admin/commercialization"
-          element={<Navigate to="/admin/revenue-room" replace />}
-        />
-        <Route path="/admin/revenue-room" element={<AdminRevenueRoomPage />} />
-        {/* R16 - the Revenue Flow dashboard moved INTO the Revenue Room. Kept as a redirect so
-            any link anyone saved while it was its own page still resolves. */}
-        <Route path="/admin/revenue-flow" element={<Navigate to="/admin/revenue-room" replace />} />
-        <Route path="/admin/revenue-room/:cardKey" element={<AdminRevenueRoomDrilldownPage />} />
-        <Route path="/admin/refunds" element={<AdminRefundsPage />} />
         <Route path="/admin/settings" element={<AdminSettingsPage />} />
         <Route path="/admin/cape-settings" element={<AdminCapeSettingsPage />} />
         <Route path="/admin/feed-control-governance" element={<AdminFeedControlGovernancePage />} />
@@ -341,7 +280,6 @@ const adminRoutes = (
         <Route path="/admin/orchestration" element={<AdminOrchestrationPage />} />
         {/* Two read-only views, each on its own path so it can carry its own section (see OrchestrationHealthPage). */}
         <Route path="/admin/orchestration-health" element={<OrchestrationHealthPage />} />
-        <Route path="/admin/lead-queue" element={<LeadQueuePage />} />
         {/* Operations Center is merged into AI Organization (Mission Control is its home). */}
         <Route path="/admin/ops-center" element={<Navigate to="/admin/workforce" replace />} />
         <Route path="/admin/workforce" element={<WorkforceOSPage />} />

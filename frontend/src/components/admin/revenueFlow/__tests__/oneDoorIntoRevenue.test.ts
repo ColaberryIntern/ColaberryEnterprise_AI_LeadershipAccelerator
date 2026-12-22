@@ -74,7 +74,8 @@ describe('there is exactly one revenue entry in the sidebar', () => {
 });
 
 describe('the old page URL still resolves', () => {
-  const routes = read('routes/adminRoutes.tsx');
+  // RV1.1 moved the Revenue routes to routes/revenueRoutes.tsx; read both so the guard still sees every route.
+  const routes = read('routes/adminRoutes.tsx') + read('routes/revenueRoutes.tsx');
 
   /**
    * The dashboard was live at `/admin/revenue-flow` in production before it moved, so
