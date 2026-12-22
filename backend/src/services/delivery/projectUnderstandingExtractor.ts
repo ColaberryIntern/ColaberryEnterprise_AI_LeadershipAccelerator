@@ -43,6 +43,9 @@ import {
   type ProjectUnderstanding,
   type Provenance,
 } from './projectUnderstanding';
+import { buildQuoteIndex, normalizeQuote, quoteViolation, type QuoteIndex } from './extractionQuotes';
+export { buildQuoteIndex, normalizeQuote, quoteNeedle, quoteViolation } from './extractionQuotes';
+export type { QuoteIndex, QuoteSource } from './extractionQuotes';
 
 /** Provenances an extractor is allowed to produce, by what it actually looked at. */
 export const PROVENANCE_BY_SOURCE = {
@@ -101,108 +104,7 @@ export function provenanceViolations(u: ProjectUnderstanding, source: Extraction
     .filter((v): v is string => v !== null);
 }
 
-/* ── Quotes have to be real, and they have to be theirs ───────────── */
-
-/**
- * Speaker labels that mean "the customer" in each kind of source.
- *
- * A document has no speakers, so every word in it is quotable and the check degrades to
- * verbatim-only.
- */
-const CUSTOMER_LABELS: Record<ExtractionSource, string[]> = {
-  voice_transcript: ['human', 'user', 'customer', 'caller', 'client', 'prospect'],
-  chat: ['user', 'human', 'customer', 'client', 'prospect'],
-  document: [],
-};
-
-export interface QuoteIndex {
-  /** Whether the conversation had recognisable `speaker:` turns at all. */
-  has_turns: boolean;
-  /** Normalised text of everything the CUSTOMER said. */
-  customer_text: string;
-  /** Normalised text of the whole conversation, both sides. */
-  all_text: string;
-}
-
-/**
- * Compare quotes the way a person would, not the way a byte comparator would.
- *
- * Transcripts come back with curly apostrophes and doubled spaces; a model reproducing a
- * quote will often straighten the punctuation without changing a word. Failing an item
- * over `’` versus `'` would punish the model for being right, so the comparison is
- * normalised on both sides. Nothing beyond punctuation and whitespace is touched - the
- * WORDS still have to match, which is the entire point of the check.
- */
-export function normalizeQuote(s: string): string {
-  return (s || '')
-    .replace(/[‘’ʼ‛]/g, "'")
-    .replace(/[“”‟]/g, '"')
-    .replace(/[–—]/g, '-')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-}
-
-function parseTurns(conversation: string): Array<{ speaker: string; text: string }> {
-  const turns: Array<{ speaker: string; text: string }> = [];
-
-  conversation.split(/\r?\n/).forEach((line) => {
-    const match = line.match(/^\s*([A-Za-z][A-Za-z0-9 _-]{0,20}):\s?(.*)$/);
-    if (match) {
-      turns.push({ speaker: match[1].trim().toLowerCase(), text: match[2] });
-    } else if (turns.length > 0 && line.trim()) {
-      // A wrapped continuation of the previous turn, not a new one.
-      turns[turns.length - 1].text += ` ${line.trim()}`;
-    }
-  });
-
-  return turns;
-}
-
-export function buildQuoteIndex(conversation: string, source: ExtractionSource): QuoteIndex {
-  const turns = parseTurns(conversation);
-  const labels = CUSTOMER_LABELS[source];
-  const customerTurns = turns.filter((t) => labels.includes(t.speaker));
-
-  return {
-    has_turns: turns.length > 0 && labels.length > 0,
-    customer_text: normalizeQuote(customerTurns.map((t) => t.text).join(' \n ')),
-    all_text: normalizeQuote(conversation),
-  };
-}
-
-/**
- * Why a quote cannot be trusted, or null if it can.
- *
- * Both failures were observed on the FIRST real call this ran against, which is the only
- * reason they are enforced rather than assumed away:
- *
- *   - The model attributed a pain point to "Ralph has the sheet, and Johnny needs to stay
- *     in the loop" - the AGENT's own sentence. Provenance said `voice_transcript`, which
- *     was true and worthless: the model had cited itself and the contract could not tell.
- *   - Nothing stops a model from inventing a quote outright, and a fabricated quote is
- *     worse than none, because it launders a guess into a sourced fact.
- *
- * Neither is a judgement call, so neither is left to the prompt. What this CANNOT catch is
- * a genuine customer quote that does not support the claim attached to it - the same call
- * produced "that would be a hobby" as evidence for who approves spending. That needs a
- * different mechanism, and pretending this one covers it would be the exact overclaiming
- * the contract exists to prevent.
- */
-export function quoteViolation(quote: string, index: QuoteIndex): string | null {
-  const needle = normalizeQuote(quote);
-  if (!needle) return null;
-
-  if (!index.all_text.includes(needle)) {
-    return 'source_quote does not appear in the conversation';
-  }
-
-  if (index.has_turns && !index.customer_text.includes(needle)) {
-    return 'source_quote is the agent speaking, not the customer';
-  }
-
-  return null;
-}
+/* Quote checking lives in ./extractionQuotes (split 2026-12-22); re-exported below. */
 
 /**
  * Words that carry no evidence, so counting them would flatter every claim.
@@ -350,6 +252,7 @@ export function buildExtractionSystemPrompt(source: ExtractionSource): string {
     'QUOTE RULES, WHICH ARE CHECKED MECHANICALLY AND WILL REJECT THE ITEM:',
     '- A source_quote must be copied VERBATIM from the conversation. Do not paraphrase, tidy, or compose it.',
     '- Quote only what the CUSTOMER said. Never quote the assistant/agent side of the conversation - quoting your own question back is not evidence of anything.',
+    '- Copy one unbroken stretch of their words, keeping every comma and colon inside it. Stop where the words you need stop: do not add a period they did not write, and do not join two separate passages into one quote.',
     '',
     'WHEN YOU CANNOT HEAR THEM PROPERLY:',
     'Voice transcripts contain mishearings and noise. If their answer is garbled, or the assistant had to ask them to repeat or clarify and never got a clear answer, that is a QUESTION, not a FACT. Record what still needs answering rather than choosing the most likely meaning and stating it as settled.',
@@ -361,7 +264,11 @@ export function buildExtractionSystemPrompt(source: ExtractionSource): string {
     '',
     'WHEN THEY STATE REQUIREMENTS, RECORD EVERY ONE:',
     'If the customer lists what the system must do - numbered, bulleted, or just one after another - put EACH requirement in its own item under "requirements", in their words. Do not merge two into one, do not summarise a list into a theme, and do not stop early because the list is long. A customer who states thirty requirements and gets twelve back has been told their specification was heard when it was not.',
-    'This is the one place where completeness beats brevity. Everything else on this page is about not inventing; this is about not losing.',
+    'Here completeness beats brevity. The rules above are about not inventing; this and the next rule are about not losing.',
+    '',
+    'THE SAME HOLDS FOR EVERYTHING ELSE THEY STATED:',
+    'Not inventing is not the same as leaving out. When the customer actually SAID something - how the work happens today, who uses it, what data it touches, which systems are involved, the exceptions, who approves what, what must stay private, what success looks like and by when - record it, one item per distinct statement, under the dimension it belongs to. A long answer usually holds several separate statements; give each its own item rather than quoting the answer\'s first sentence and moving on.',
+    'Before you finish, go back through every one of the customer\'s answers and check that each thing they stated appears in an item. Leave a dimension empty only when the conversation never touched it.',
   ].join('\n');
 }
 
