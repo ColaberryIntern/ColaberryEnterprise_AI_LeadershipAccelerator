@@ -87,6 +87,8 @@ export interface ClientDossier {
   sources: string[];
   dropped: number;
   generated_at: string;
+  /** What the search cost. Present on dossiers built since 2026-12-22. */
+  cost_usd?: number;
 }
 
 export const errorOf = (e: unknown): string => {
