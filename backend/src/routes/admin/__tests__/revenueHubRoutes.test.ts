@@ -17,6 +17,25 @@ jest.mock('../../../services/revenueHub/revenueHubSources', () => {
   return { SOURCES };
 });
 
+// RV2.3: the attention sources, faked the same way (every rule fires once unless its key is down).
+const mockAttnDown = new Set<string>();
+jest.mock('../../../services/revenueHub/attention/attentionSources', () => {
+  const day = (s: string) => new Date(s);
+  const inputs: Record<string, unknown[]> = {
+    proposalOwed: [{ id: 'e1', label: 'Northwind', optionsSentAt: day('2020-01-06T16:00:00Z'), proposalSentAt: null, signedAt: null, lostAt: null, dealCents: 100 }],
+    paymentFailed: [], refundStuck: [],
+    stallingDeals: [{ id: '5', label: 'Acme', stallRisk: 'high', projectedCents: 450000 }],
+    highIntentUntouched: [{ id: '7', label: 'Pat', temperature: 'hot', lastContactAt: null, createdAt: day('2020-01-01T00:00:00Z') }],
+    waitingForReview: [{ id: 'q1', label: 'Globex', score: 88, expectedCents: null }],
+    leakyPage: [], renewalsDue: [], cannotBeMeasured: [],
+  };
+  const ATTENTION_SOURCES = Object.fromEntries(Object.keys(inputs).map((k) => [k, async () => {
+    if (mockAttnDown.has(k)) throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+    return inputs[k];
+  }]));
+  return { ATTENTION_SOURCES };
+});
+
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
@@ -24,7 +43,7 @@ import { env } from '../../../config/env';
 import { mgmtSectionGate, pathToSection, SECTION_DENIED_CODE } from '../../../middlewares/mgmtSectionGate';
 import * as summaryModule from '../../../services/revenueHub/revenueHubSummary';
 import { FIELD_KEYS } from '../../../services/revenueHub/revenueHubFields';
-import router, { REVENUE_HUB_SUMMARY_PATH as PATH, summaryResponseSchema } from '../revenueHubRoutes';
+import router, { REVENUE_HUB_ATTENTION_PATH as ATTN, REVENUE_HUB_SUMMARY_PATH as PATH, attentionResponseSchema, summaryResponseSchema } from '../revenueHubRoutes';
 
 const as = (claims: object) => ({ Authorization: `Bearer ${jwt.sign({ sub: 'u1', email: 'x@example.test', role: 'admin', ...claims }, env.jwtSecret)}` });
 const OWNER = { mgmt_role: 'owner' };
@@ -40,15 +59,16 @@ app.use(router);
 let logSpy: jest.SpyInstance;
 beforeEach(() => {
   mockDown.clear();
+  mockAttnDown.clear();
   logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => jest.restoreAllMocks());
 
 describe('GET /api/admin/revenue-hub/summary: access', () => {
-  it('exposes exactly one route, and it is a GET', () => {
+  it('exposes exactly two routes, both GETs', () => {
     const routes = (router as unknown as { stack: Array<{ route?: { path: string; methods: Record<string, boolean> } }> }).stack.filter((l) => l.route);
-    expect(routes.map((l) => [l.route!.path, Object.keys(l.route!.methods)])).toEqual([[PATH, ['get']]]);
+    expect(routes.map((l) => [l.route!.path, Object.keys(l.route!.methods)])).toEqual([[PATH, ['get']], [ATTN, ['get']]]);
   });
 
   it('is not mapped to one section in the gate (it serves three), so the route does the check', () => {
@@ -133,5 +153,46 @@ describe('GET /api/admin/revenue-hub/summary: body', () => {
     jest.spyOn(summaryModule, 'buildRevenueHubSummary').mockResolvedValue({ brand: null, fields: { mrr: { value: 'lots' } } } as never);
     const res = await request(app).get(PATH).set(as(OWNER));
     expect(res.status).toBe(500);
+  });
+});
+
+describe('GET /api/admin/revenue-hub/attention (RV2.3)', () => {
+  it('401 without a token; 403 with the gate body for a role holding none of the three sections', async () => {
+    expect((await request(app).get(ATTN)).status).toBe(401);
+    const res = await request(app).get(ATTN).set(as(NONE));
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe(SECTION_DENIED_CODE);
+  });
+
+  it.each([
+    // Both today; the stalling deal carries more money at stake, so it leads.
+    ['owner', OWNER, ['stallingDeals', 'proposalOwed', 'highIntentUntouched', 'waitingForReview']],
+    ['revenue role', REVENUE_ROLE, ['stallingDeals', 'proposalOwed', 'highIntentUntouched']],
+    ['leads only', LEADS_ONLY, ['stallingDeals', 'highIntentUntouched']],
+    ['lead_queue only', QUEUE_ONLY, ['waitingForReview']],
+  ])('%s gets only the items its sections cover, in order, matching the contract', async (_n, claims, rules) => {
+    const res = await request(app).get(ATTN).set(as(claims));
+    expect(res.status).toBe(200);
+    expect(attentionResponseSchema.safeParse(res.body).success).toBe(true);
+    expect(res.body.items.map((i: { rule: string }) => i.rule)).toEqual(rules);
+  });
+
+  it('takes no query parameters (400), so nothing in the address bar can widen it', async () => {
+    expect((await request(app).get(`${ATTN}?sections=revenue`).set(as(LEADS_ONLY))).status).toBe(400);
+  });
+
+  it('a source down: 200, its rule gone, one could-not-check item', async () => {
+    mockAttnDown.add('stallingDeals');
+    const res = await request(app).get(ATTN).set(as(OWNER));
+    expect(res.status).toBe(200);
+    const rules = res.body.items.map((i: { rule: string }) => i.rule);
+    expect(rules).not.toContain('stallingDeals');
+    expect(rules.filter((r: string) => r === 'couldNotCheck')).toHaveLength(1);
+  });
+
+  it('the same request twice gives the same list', async () => {
+    const a = await request(app).get(ATTN).set(as(OWNER));
+    const b = await request(app).get(ATTN).set(as(OWNER));
+    expect(b.body).toEqual(a.body);
   });
 });
