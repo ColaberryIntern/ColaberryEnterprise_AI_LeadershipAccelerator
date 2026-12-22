@@ -25,6 +25,18 @@
  */
 const fs = require('fs');
 
+// Did a comment's attachment actually resolve? The ONE place that answers it; cb-artifact-tools.js
+// imports it from here. POST /comments.json returns 201 either way. Read back, a live attachment is
+// expanded into <figure><img previewable="true">; a dead one (most often an sgid already spent on
+// another upload) renders U+2612 instead. Kept IN this file on purpose: closeout.js and the docs copy
+// this script ALONE into the container's /tmp, so it must not require a sibling module (PF3.2, a
+// require of ../lib broke closeout on 2026-12-22; a test now pins it).
+const BROKEN_GLYPH = '\u2612';
+function attachmentRendering(content) {
+  const body = String(content || '');
+  return { rendered: /previewable="true"/.test(body) && body.includes('<figure>'), broken: body.includes(BROKEN_GLYPH) };
+}
+
 const ACCOUNT = '3945211';
 const API = `https://3.basecampapi.com/${ACCOUNT}`;
 // Generic client name: no personal address in requests to an outside service (privacy rule).
@@ -261,9 +273,7 @@ async function main() {
     let preview = 'not checked (dry run)';
     if (!DRY) {
       const back = await api('GET', `/buckets/${BUCKET}/comments/${posted.id}.json`);
-      const body = String(back.content || '');
-      const rendered = /previewable="true"/.test(body) && body.includes('<figure>');
-      const broken = body.includes('☒');
+      const { rendered, broken } = attachmentRendering(back.content);
       preview = rendered ? 'preview OK' : `PREVIEW FAILED${broken ? ' (broken glyph)' : ''}`;
       if (!rendered) {
         throw new Error(
@@ -282,4 +292,4 @@ async function main() {
 // Run only as a script; `require` (the tests) gets the resolvers without touching Basecamp.
 if (require.main === module) main().catch((e) => { console.error('FAILED: ' + e.message); process.exit(1); });
 
-module.exports = { listTicketTodos, resolveTicket, assertActingAsAli, ALI_PERSON_ID, timedFetch, TIMEOUT_MS };
+module.exports = { listTicketTodos, resolveTicket, assertActingAsAli, ALI_PERSON_ID, timedFetch, TIMEOUT_MS, attachmentRendering, BROKEN_GLYPH };

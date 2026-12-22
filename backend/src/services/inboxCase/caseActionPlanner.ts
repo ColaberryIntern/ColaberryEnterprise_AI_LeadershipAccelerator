@@ -203,6 +203,17 @@ function buildLinkedCloseAction(caseRow: InboxCase, item: InboxCaseItem): Propos
   };
 }
 
+// PF3.1: the reply target must not depend on row order. `findAll` has no ORDER BY, so Postgres may
+// return equal-score items in any order. Highest match_score wins, then the most recent message,
+// then the id, so the same case always plans the same reply.
+export function byReplyPreference(a: InboxCaseItem, b: InboxCaseItem): number {
+  const score = Number(b.match_score) - Number(a.match_score);
+  if (score !== 0) return score;
+  const time = new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime();
+  if (time !== 0 && !Number.isNaN(time)) return time;
+  return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+}
+
 function buildArchiveActions(caseRow: InboxCase, emailItems: InboxCaseItem[]): ProposedAction[] {
   return emailItems
     .filter((item) => item.source_type === 'email' && item.inclusion_status !== 'EXCLUDED')
@@ -272,10 +283,10 @@ export async function generatePlan(caseId: string, requestedBy: string): Promise
     .filter((i) => i.inclusion_status === 'INCLUDED')
     .filter((i) => !((i.snapshot as any)?.basecamp_refs?.length > 0))
     .filter((i) => !isBasecampDigestSender((i.snapshot as any)?.from_address))
-    .sort((a, b) => Number(b.match_score) - Number(a.match_score));
+    .sort(byReplyPreference);
   const includedSentEmailWithRecipient = items
     .filter((i) => i.source_type === 'sent_email' && i.inclusion_status === 'INCLUDED' && (i.snapshot as any)?.to_addresses?.length)
-    .sort((a, b) => Number(b.match_score) - Number(a.match_score));
+    .sort(byReplyPreference);
   const replyTarget = includedInboundEmail[0] || includedSentEmailWithRecipient[0] || null;
 
   // /inbox-zero T8: Ali's own commitments used to be dropped by
@@ -374,10 +385,20 @@ function sanitizeText(text: string): string {
   return redactSecretLikePatterns(redactSensitive(text));
 }
 
+// PF3.1: identifiers are not prose. The redactor's card pattern treats a hyphen as a separator, so
+// before the 2026-12-12 UUID guard it rewrote about 1 random UUID in 800 as "[REDACTED-CARD]"
+// (three samples of 300,000: 360, 371 and 354), and `reply_to_item_id` came back wrong. That was the
+// intermittent failure in promptInjection.test.ts (the item id is random per run). The guard covers
+// UUIDs only: an all-digit Gmail message id in an ARCHIVE payload's `source_id` would still be
+// masked. Ids are copied from database rows by this file, never from model text, so there is
+// nothing to redact. KEEP IT THAT WAY: a new *_id payload key filled from model text would skip
+// redaction because of this rule, so name such a field something else.
+const IDENTIFIER_KEY = /(^|_)id$/;
+
 function sanitizeProposal(proposal: ProposedAction): ProposedAction {
   const payload: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(proposal.payload)) {
-    payload[key] = typeof value === 'string' ? sanitizeText(value) : value;
+    payload[key] = typeof value === 'string' && !IDENTIFIER_KEY.test(key) ? sanitizeText(value) : value;
   }
   return { ...proposal, preview: sanitizeText(proposal.preview), payload };
 }

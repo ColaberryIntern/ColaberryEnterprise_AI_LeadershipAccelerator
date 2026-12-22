@@ -13,6 +13,7 @@
  */
 const path = require('path');
 const { checkClose, closeWithGate } = require(path.resolve(__dirname, '../lib/bcCloseGate'));
+const { closePermission } = require('./cb-mention');
 
 const HOW_TO_FIX = 'Attach two different PDFs to this to-do first (a one-page visual and a document: call create_pdf twice), then call complete_todo again. Do not tell anyone it is closed.';
 
@@ -27,4 +28,21 @@ async function closeTodoWithGate({ bcGet, bcPost, bcGetAll, bucketId, todoId, no
   return { ok: true, already: r.already, todo_id: todoId };
 }
 
-module.exports = { closeTodoWithGate, HOW_TO_FIX };
+/**
+ * The only way the @CB tool closes a to-do (PF3.2, 2026-12-22). CB may close a to-do it created.
+ * Anyone else's it closes only when the comment that woke it asked for the close, and only on that
+ * comment's own thread. Then the two-PDF gate runs as before. A failed creator lookup throws, and
+ * the caller turns that into { ok: false }: no lookup, no close.
+ */
+async function closeTodoAsCb({ bcGet, bcPost, bcGetAll, bucketId, todoId, recId, triggerHtml, noteHtml, invocationId }) {
+  const todo = await bcGet(`/buckets/${bucketId}/todos/${todoId}.json`);
+  const sameThread = String(todoId) === String(recId);
+  const perm = closePermission({ todoCreatorId: todo && todo.creator && todo.creator.id, triggerHtml: sameThread ? triggerHtml : '' });
+  if (!perm.ok) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'cb-system', event: 'complete_todo_refused', outcome: 'failure', error_class: 'CloseNotRequested', context: { invocationId, todoId, reason: perm.reason } }));
+    return { ok: false, rule: 'close_not_requested', error: 'Refused: this to-do was not created by CB System and the comment did not ask for it to be closed. Do not close it; reply instead.' };
+  }
+  return closeTodoWithGate({ bcGet, bcPost, bcGetAll, bucketId, todoId, noteHtml });
+}
+
+module.exports = { closeTodoWithGate, closeTodoAsCb, HOW_TO_FIX };

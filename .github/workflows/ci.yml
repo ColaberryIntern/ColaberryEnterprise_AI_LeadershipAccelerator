@@ -208,6 +208,12 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=6144
         run: npx jest -c jest.ci.config.ts --ci
+      # CB System's Basecamp dispatcher, handler and artifact tools (scripts/ops-engine) are
+      # plain node:test. They ran nowhere in CI until PF3.2 (2026-12-22), when the rule for
+      # what wakes CB and when it may close a to-do moved under test. They need the root
+      # node_modules (openai, nodemailer) this job has already installed.
+      - name: node --test scripts/ops-engine/__tests__/
+        run: node --test scripts/ops-engine/__tests__/
 
   gov-assign-tests:
     name: Gov assign engine tests
