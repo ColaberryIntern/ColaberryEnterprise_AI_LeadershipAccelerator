@@ -29,7 +29,7 @@ const RULES: string[] = [
   'At least your gap apart (never under 5 minutes), and one message per 5-minute tick at most.',
   'Never the same person twice within your per-person days (never under 3), and never past your daily cap or the 25-a-day ceiling.',
   'Only messages younger than the max age, whose quality check found nothing and fixed nothing.',
-  'Never a message that names a date already past, or says "tomorrow" or a weekday after the day it was written.',
+  'Never a message that names today\'s date or one already past, or says "tomorrow" or a weekday after the day it was written.',
   'Never anyone unsubscribed, bounced, suppressed or otherwise blocked by the send guards.',
   'The kill switch stops it at once. A failed send, a recipient who becomes unsendable, or your Flag switches it off.',
 ];
