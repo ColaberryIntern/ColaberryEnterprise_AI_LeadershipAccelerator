@@ -8,6 +8,7 @@ import { isProviderKey, makeAdapterFactory, transportFromEnv, type AdapterFactor
 import { dueJobsWhere, nextRetryDelayMs, RUNNABLE_STATES, shouldDeadLetter, type PublishingJobState } from './publishingQueueQuery';
 import { ProviderPublishError, type PublishPayload, type PublishReceipt, type SocialProviderAdapter } from './socialProviderAdapter';
 import { pollFromMetadata } from '../content/pollSpec';
+import { youtubeVideoMeta } from './youtubeMeta';
 
 /**
  * publishingWorker — takes due jobs off the queue, hands each to an adapter, records what
@@ -159,6 +160,7 @@ async function buildPayload(job: PublishingJob, item: ContentItem, variant: Cont
     disclosureText: variant?.disclosure_text ?? null,
     scheduledFor: new Date(job.publish_at).toISOString(),
     contentRevision: job.content_revision,
+    youtube: job.provider === 'youtube' ? youtubeVideoMeta(item.title, variant?.metadata) : null,
   };
 }
 

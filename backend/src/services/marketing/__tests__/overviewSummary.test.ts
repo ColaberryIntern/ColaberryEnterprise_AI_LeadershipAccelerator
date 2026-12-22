@@ -29,6 +29,9 @@ jest.mock('../../publishing/providerCapabilities', () => ({
   IMPLEMENTED_CONNECTORS: new Set(['linkedin_member', 'linkedin_organization']),
   // What production has on: LinkedIn personal profiles only.
   LIVE_CONNECTORS: new Set(['linkedin_member']),
+  // Same rule as the real module, over this fixture's implemented set (no self-refreshing
+  // provider is in it, so this is "no adapter -> judged by connection").
+  judgedByConnection: (p: string) => !['linkedin_member', 'linkedin_organization'].includes(p),
 }));
 
 import { getMarketingOverview, UPCOMING_LIMIT, UPCOMING_WINDOW_DAYS, RECENT_WINDOW_DAYS } from '../overviewSummary';
