@@ -86,6 +86,8 @@ export const NAV_GROUPS: NavGroup[] = [
     // links to its account page, which keeps its route and its 'revenue' section (UNLISTED below).
     { path: '/admin/opportunities', label: 'Opportunities', icon: 'line-chart-line' },
     { path: '/admin/funnel', label: 'Funnel', icon: 'filter-2-line' },
+    // Change request 6f942dff: the pending Lead Intelligence queue, to read only. Its own section.
+    { path: '/admin/lead-queue', label: 'Lead Queue', icon: 'list-check-2', section: 'lead_queue' },
   ]},
   // Marketing — the social publishing workflow, in the order the work happens.
   //

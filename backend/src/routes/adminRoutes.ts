@@ -162,6 +162,7 @@ import placementRoutes from './admin/placementRoutes';
 import careerDeskRoutes from './admin/careerDeskRoutes';
 import commsHubRoutes from './admin/commsHubRoutes';
 import admissionsOpsRoutes from './admin/admissionsOpsRoutes';
+import leadQueueRoutes from './admin/leadQueueRoutes';
 import govProposalSourceRoutes from './admin/govProposalSourceRoutes';
 import govCompanyDossierRoutes from './admin/govCompanyDossierRoutes';
 import agentFactoryRoutes from './admin/agentFactoryRoutes';
@@ -489,6 +490,7 @@ router.use(commsHubRoutes);
 // Admissions & Ops Command Center (AO2.1): Taiwo's workspace. Gated 'admissions_ops' per route; mgmtSectionGate maps
 // /api/admin/admissions-ops.
 router.use(admissionsOpsRoutes);
+router.use(leadQueueRoutes); // read-only pending lead queue, gated 'lead_queue'
 router.use(govProposalSourceRoutes);
 // Gov Company Dossier (Dossier Phase 2a): tenant-wide library portal under /api/admin/factory/dossier/*, which
 // mgmtSectionGate already maps to 'program' (its routes also self-declare requireSection('program')).
