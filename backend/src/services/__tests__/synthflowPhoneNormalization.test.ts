@@ -1,3 +1,6 @@
+// These suites test the legacy Synthflow dispatch, kept behind SYNTHFLOW_RETIRED=false for rollback;
+// retirement itself is covered by synthflowRetirement.test.ts.
+jest.mock('../voice/synthflowRetirement', () => ({ ...jest.requireActual('../voice/synthflowRetirement'), isSynthflowRetired: () => false }));
 jest.mock('../../config/env', () => ({
   env: {
     databaseUrl: 'postgres://user:pass@localhost:5432/test',
