@@ -40,6 +40,7 @@
 import type { SequenceStep } from '../models/FollowUpSequence';
 import type { BrainItem, BrainItemKind } from './mayaBrain/mayaBrainItems';
 import { isPublicSourceUrl, isServable } from './mayaBrain/mayaBrainItems';
+import { earliestListableEventStart } from './eventListingCutoff';
 
 export type BrainPiece =
   | 'their_progress' | 'builder_spotlight' | 'day_of'
@@ -259,7 +260,8 @@ export function eventItemId(e: Pick<UpcomingEvent, 'title' | 'starts_at'>): stri
 export function renderLiveEvents(events: UpcomingEvent[], now: Date = new Date(), excludeIds: readonly string[] = []): BrainPieceResult {
   const live = (events || [])
     .filter((e) => e && e.title && !isOpenHouse(e.title))
-    .filter((e) => { const t = new Date(e.starts_at).getTime(); return Number.isFinite(t) && t > now.getTime(); })
+    // After the compose day's send window closes, not after "now": see eventListingCutoff.ts.
+    .filter((e) => { const t = new Date(e.starts_at).getTime(); return Number.isFinite(t) && t > earliestListableEventStart(now).getTime(); })
     .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime());
   const fresh = live.filter((e) => !excludeIds.includes(eventItemId(e)));
   if (fresh.length === 0) return { piece: 'live_event', block: '', allowedLinks: [] };
@@ -301,7 +303,8 @@ export function renderWeekAhead(events: UpcomingEvent[], todayUrl: string, now: 
   const end = endOfWeekCentral(now).getTime();
   const week = (events || [])
     .filter((e) => e && e.title)
-    .filter((e) => { const t = new Date(e.starts_at).getTime(); return Number.isFinite(t) && t > now.getTime() && t < end; })
+    // After the compose day's send window closes, not after "now": see eventListingCutoff.ts.
+    .filter((e) => { const t = new Date(e.starts_at).getTime(); return Number.isFinite(t) && t > earliestListableEventStart(now).getTime() && t < end; })
     .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
     .slice(0, 6);
   if (week.length === 0) return { piece: 'week_ahead', block: '', allowedLinks: [] };
