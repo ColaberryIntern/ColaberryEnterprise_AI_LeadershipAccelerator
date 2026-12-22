@@ -50,6 +50,9 @@ export interface ClientDetail extends ClientRow {
     /** 2026-12-22: the sourced public dossier. Absent on research done before it; null when it could not be had. */
     dossier?: ClientDossier | null;
   } | null;
+  /** 2026-12-22: where the research stands. Optional so older payloads still type. */
+  researchState?: 'not_interviewed' | 'waiting' | 'running' | 'done' | 'gave_up';
+  researchAttempts?: number;
   pilotOptions: Array<{ title: string; service: string; what_it_does: string; success_measure: string; first_step: string; why_this_fits: string; roi?: { hours_low: number | null; hours_high: number | null; share_low: number; share_high: number } }> | null;
   plan?: ClientPlan | null;
   demo?: ClientDemo | null;

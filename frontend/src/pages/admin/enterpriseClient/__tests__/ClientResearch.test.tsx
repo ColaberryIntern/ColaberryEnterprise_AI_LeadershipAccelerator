@@ -86,6 +86,12 @@ describe('the dossier', () => {
     expect(host.textContent).toContain('could not be done for this run');
   });
 
+  it('2026-12-22: research that gave up says so in red, and Research again is offered', () => {
+    render(client({ research: null, researchState: 'gave_up', researchAttempts: 3 } as Partial<ClientDetail>));
+    expect(host.querySelector('[data-testid="research-gave-up"]')!.textContent).toContain('failed after 3 attempts');
+    expect(button()).toBeDefined();
+  });
+
   it('says research is coming when there is none yet (boundary: no research at all)', () => {
     render(client({ research: null } as Partial<ClientDetail>));
     expect(host.textContent).toContain('a few minutes after the interview');

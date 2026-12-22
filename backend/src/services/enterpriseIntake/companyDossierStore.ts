@@ -47,13 +47,16 @@ export function dossierHtml(raw: unknown): string {
   return parts.join('');
 }
 
-export type RerunResult = 'queued' | 'missing' | 'not_interviewed';
+export type RerunResult = 'queued' | 'missing' | 'not_interviewed' | 'running';
 
 /** Clear the research marks and start it again. The caller (admin route) runs researchSoon. */
 export async function rerunResearch(intakeId: string): Promise<RerunResult> {
   const i = await EnterpriseIntake.findByPk(intakeId);
   if (!i) return 'missing';
   if (!i.understanding_id) return 'not_interviewed';
+  // 2026-12-22: never reset a run that is in flight (it would finish and then a second run would start).
+  const { researchRunning } = await import('./researchClaim');
+  if (researchRunning(i)) return 'running';
   await i.update({ researched_at: null, research_attempts: 0, bc_research_posted_at: null });
   const { researchSoon } = await import('./enterpriseIntakeResearch');
   researchSoon(intakeId);

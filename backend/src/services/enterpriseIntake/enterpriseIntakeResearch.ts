@@ -31,6 +31,8 @@ import { meetingWhen } from './enterpriseIntakeTime';
 import { FREE_WORD_RULE } from '../content/bannedCopyRule';
 import { buildDossier, Dossier, dossierForPrompt, factCount } from './companyDossier';
 import { dossierHtml, dossiersInLastDay } from './companyDossierStore';
+import { claimResearch, releaseResearch, MAX_RESEARCH_ATTEMPTS } from './researchClaim';
+import { dossierStatusOf } from './dossierBackfill';
 
 interface NewsSets { company: NewsItem[]; industry: NewsItem[]; industryQuery: string }
 const NO_NEWS: NewsSets = { company: [], industry: [], industryQuery: '' };
@@ -38,7 +40,7 @@ const NO_NEWS: NewsSets = { company: [], industry: [], industryQuery: '' };
 /** The word 40 TAC 807.172(d) bans in anything advertising training, from the one canonical rule. */
 const BANNED_WORD = new RegExp(`\\b${FREE_WORD_RULE.word}\\b`, 'i');
 
-export const MAX_RESEARCH_ATTEMPTS = 3;
+export { MAX_RESEARCH_ATTEMPTS };
 
 export const FREE_MAIL = new Set([
   'gmail.com', 'googlemail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com',
@@ -209,13 +211,17 @@ export async function researchIntake(
 ): Promise<'researched' | 'done' | 'not_ready' | 'missing' | 'busy' | 'gave_up' | 'rejected' | 'failed'> {
   if (running.has(intakeId)) return 'busy';
   running.add(intakeId);
+  let claimed = false;
   try {
     const intake = await EnterpriseIntake.findByPk(intakeId);
     if (!intake) return 'missing';
     if (intake.researched_at) return 'done';
     if (!intake.understanding_id) return 'not_ready';
     if ((intake.research_attempts || 0) >= MAX_RESEARCH_ATTEMPTS) return 'gave_up';
-    await intake.update({ research_attempts: (intake.research_attempts || 0) + 1 });
+    // 2026-12-22: one conditional UPDATE, so a second process can never research the same intake at once.
+    claimed = await claimResearch(intakeId, MAX_RESEARCH_ATTEMPTS);
+    if (!claimed) return 'busy';
+    const attempt = (intake.research_attempts || 0) + 1;
 
     const record = await ProjectUnderstandingRecord.findByPk(intake.understanding_id);
     const items = ((record?.items as Array<{ dimension: string; value: string }>) || []).map((x) => ({ dimension: x.dimension, value: x.value }));
@@ -242,16 +248,19 @@ export async function researchIntake(
       ({ parsed } = await chatJson('enterprise-intake-research', SYSTEM, userPrompt(intake, items, siteText, news, dossier), undefined, 2600));
     } catch (err) {
       log('enterprise_intake_research_failed', 'failure', { intake_id: intakeId, message: String((err as Error)?.message || err).slice(0, 200) });
+      gaveUpIfLast(intakeId, attempt);
       return 'failed';
     }
     const result = researchSchema.safeParse(parsed);
     if (!result.success) {
       log('enterprise_intake_research_rejected', 'failure', { intake_id: intakeId, reason: 'shape', issues: result.error.issues.slice(0, 3).map((x) => x.path.join('.')) });
+      gaveUpIfLast(intakeId, attempt);
       return 'rejected';
     }
     const breaks = ruleBreaks(result.data);
     if (breaks.length) {
       log('enterprise_intake_research_rejected', 'failure', { intake_id: intakeId, reason: 'rules', breaks });
+      gaveUpIfLast(intakeId, attempt);
       return 'rejected';
     }
 
@@ -263,6 +272,8 @@ export async function researchIntake(
         ai_trends: cleanNews(keepFetched(result.data.research.ai_trends, news.industry)),
         site: page ? page.url : null,
         dossier,
+        // 2026-12-22: why there is no dossier, so the sweep can fill it in later (dossierBackfill).
+        dossier_status: built.ok ? null : dossierStatusOf(built.reason, built.message, 0),
       },
       // Ranked by potential return, from THEIR hours (internal only; see enterpriseIntakeRoi).
       pilot_options: rankByRoi(result.data.options, intake.hours_per_week),
@@ -274,7 +285,13 @@ export async function researchIntake(
     return 'researched';
   } finally {
     running.delete(intakeId);
+    if (claimed) await releaseResearch(intakeId).catch((err) => log('enterprise_intake_research_release_failed', 'failure', { intake_id: intakeId, message: String(err?.message || err).slice(0, 200) }));
   }
+}
+
+/** The last allowed attempt failed: say so once, loudly. The admin page and the E-Intake file show it too. */
+function gaveUpIfLast(intakeId: string, attempt: number): void {
+  if (attempt >= MAX_RESEARCH_ATTEMPTS) log('enterprise_intake_research_gave_up', 'failure', { intake_id: intakeId, attempts: attempt });
 }
 
 /** The brief, options and draft email as one Basecamp comment. */

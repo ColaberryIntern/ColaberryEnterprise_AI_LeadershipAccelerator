@@ -8,6 +8,7 @@
  *   1. Basecamp lists (W29)        - open/finish lists, post interview write-ups
  *   2. Client files (v2)           - attach uploaded research to their list
  *   3. Research (W30)              - research + options for finished interviews, then post
+ *   3b. Dossier backfill (12-22)   - a public dossier the first run could not get, tried again
  *   4. Client accounts (W39)       - business accounts the form could not make
  *   5. Client demos (L13.7)        - start the Command Center and demo the interview could not
  *   6. Comms (W31)                 - copy emails and calls onto the list, rename by stage
@@ -27,6 +28,8 @@ export const STEPS: Step[] = [
   { name: 'basecamp', run: async () => (await import('./enterpriseIntakeBasecamp')).syncEnterpriseIntakesToBasecamp() },
   { name: 'files', run: async () => (await import('./enterpriseIntakeFiles')).syncClientFiles() },
   { name: 'research', run: async () => (await import('./enterpriseIntakeResearch')).syncEnterpriseResearch() },
+  // 2026-12-22: a dossier the first research run could not get (search timeout, daily cap) is tried again here.
+  { name: 'dossier_backfill', run: async () => (await import('./dossierBackfill')).syncDossierBackfill() },
   { name: 'client_accounts', run: async () => (await import('./enterpriseClientAccount')).syncClientAccounts() },
   { name: 'client_demos', run: async () => (await import('./enterpriseIntakeDemo')).syncClientDemos() },
   { name: 'ready_emails', run: async () => (await import('./enterpriseIntakeReadyEmail')).syncDemoReadyEmails() },
