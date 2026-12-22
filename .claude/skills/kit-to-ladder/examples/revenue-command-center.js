@@ -6,13 +6,14 @@
  * Kit files are read from KIT_DIR (the kit/ folder) and KIT_ZIP.
  */
 const path = require('path');
+const fs = require('fs');
 
 const KIT_DIR = process.env.KIT_DIR || './revenue-command-center-kit';
 const KIT_ZIP = process.env.KIT_ZIP || './revenue-command-center-kit.zip';
 const kit = (p) => path.join(KIT_DIR, p);
-const SHOTS = ['today_full', 'today', 'traffic', 'leads_all', 'leads_queue', 'pipeline_board', 'pipeline_scores', 'pipeline_forecast',
-  'pipeline_risk', 'enterprise', 'enterprise_northwind', 'cash_subscriptions', 'cash_payments', 'cash_refunds', 'room', 'approvals', 'ask']
-  .map((s) => kit(`shots/${s}.png`));
+// Every design screen at 1440, read from the kit (file names are not repeated here: some carry the
+// design's sample client names, and this repo is public).
+const SHOTS = fs.existsSync(kit('shots')) ? fs.readdirSync(kit('shots')).filter((f) => f.endsWith('.png')).sort().map((f) => kit(`shots/${f}`)) : [];
 
 const SPEC = 'REVENUE_COMMAND_CENTER_SPEC.md';
 const DESIGN = 'design/revenue-command-center.html';
@@ -52,7 +53,7 @@ const ship = (id, pr, blockedBy, due, what, extraAcceptance = []) => ({
   ],
   inScope: ['Quality gate', 'PR body: what changed, the BREAK list and how each was hardened, screenshots at 1440 and 390 next to the matching design shot', 'Deploy + production verification after Ali merges', 'Review HTML with real production screenshots (screenshot-review skill)'],
   outOfScope: ['Any external write', 'Changing what an existing API returns'],
-  acceptance: ['All CI checks green on the PR', 'Ali merged it', 'deploy-prod.sh exit 0 and prod HEAD contains the merge', 'loop-production-verifier PASS against the live hostname, signed in as Ali', 'In production, eight old Revenue URLs return their page inside the shell, /admin/revenue shows Today by design (A2) and /admin/revenue/cash the old dashboard; none is a 404', 'A grep of the diff finds none of the design\'s sample names or numbers (Northwind, Hannah Cole, 18,420, $40,086 and the rest)', ...extraAcceptance, 'Session-log entry with the PR URL and the deployed SHA'],
+  acceptance: ['All CI checks green on the PR', 'Ali merged it', 'deploy-prod.sh exit 0 and prod HEAD contains the merge', 'loop-production-verifier PASS against the live hostname, signed in as Ali', 'In production, eight old Revenue URLs return their page inside the shell, /admin/revenue shows Today by design (A2) and /admin/revenue/cash the old dashboard; none is a 404', 'A grep of the diff finds none of the design\'s sample names or numbers (the list is in the kit on Basecamp)', ...extraAcceptance, 'Session-log entry with the PR URL and the deployed SHA'],
   tests: ['Covered by the group tickets; this ticket runs them all together'],
   verify: ['`gh pr checks <n>`', '`git rev-parse HEAD` on the VPS', 'The verifier report path'],
 });
@@ -330,7 +331,7 @@ module.exports = {
         t('RV4.2', 'Release 2', ['RV3.5'], '2027-01-08', 'Enterprise section: the selected client\'s steps open beside the list; the full client file stays one click away', {
           what: 'At /admin/enterprise-clients the list keeps its stage chips; selecting a row (or opening /admin/enterprise-clients?c=<id>) shows a side panel: stage, hours a year, deal value, start, asked, the three steps (Options email, Proposal, Close) with the current one marked, and buttons to the Basecamp list, the full client file (existing /admin/enterprise-clients/:id, unchanged) and Revenue Room deal pricing.',
           why: 'Ali reaches a client without losing the list.',
-          inputs: ['02 - Screenshots: enterprise.png, enterprise_northwind.png'],
+          inputs: ['02 - Screenshots: enterprise.png and the enterprise client-detail shot'],
           facts: ['ClientList.tsx and ClientView.tsx under pages/admin/enterpriseClient/', 'GET /api/admin/enterprise-clients and /:id'],
           inScope: ['Side panel component, selection state in the URL, tests'],
           outOfScope: ['Changing ClientView or any client write'],
