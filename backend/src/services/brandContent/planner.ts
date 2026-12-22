@@ -19,6 +19,12 @@ import type { IdeaSource, SixRole } from './ideaStore';
  * (exact); untagged session ideas keep the BE3.3 rule as a loose fit. Backlog clips (BE5.4) loosely fit any video
  * slot except the promo, recap and teaser, so a session's own ideas and Ali's captures always win.
  * The mixGuard report covers every slot that holds or will hold a post, and is attached to the week.
+ *
+ * What's working (Release 5, W3), only when `rank` is given (the switch is on): the fit classes keep their order, so an
+ * exact idea always beats a loose one. Within the best class, ideas whose (slot pillar, idea source) group has a median
+ * go first, highest first; the rest keep today's order after them, and ties keep today's order. An explore slot instead
+ * takes the idea from the group with the fewest window posts (ties: oldest, then id), so untested kinds keep being tried.
+ * With no `rank`, every pick is exactly today's.
  */
 
 export interface PlanIdea {
@@ -94,6 +100,32 @@ function ordered(ideas: readonly PlanIdea[]): PlanIdea[] {
   });
 }
 
+/** Release 5 (W3): the "what's working" order. Given only when the switch is on. */
+export interface PlanRank {
+  /** The (pillar, source) group's median score when it has one to rank by, else null (today's order, after the scored). */
+  groupMedian(pillar: string, source: string): number | null;
+  /** Window posts in the (pillar, source) group; 0 means untested. */
+  windowCount(pillar: string, source: string): number;
+  /** Slots that explore, as `<day>.<slot_key>`: positions 4, 8 and 12 of the program's own slot_grid order. */
+  explore: ReadonlySet<string>;
+}
+
+export const exploreKey = (g: Pick<GridSlot, 'day' | 'slot_key'>): string => `${g.day}.${g.slot_key}`;
+
+/** The idea a slot takes: the best fit class first (exact, then loose), then the rank's order within it when there is one. */
+export function pickIdea(free: readonly PlanIdea[], source: string | null, g: GridSlot, rank?: PlanRank): PlanIdea | undefined {
+  const exact = free.filter((i) => fits(source, g.pillar, i, g.format) === 'exact');
+  const best = exact.length ? exact : free.filter((i) => fits(source, g.pillar, i, g.format) === 'loose');
+  if (!rank || best.length === 0) return best[0];
+  if (rank.explore.has(exploreKey(g))) {
+    return [...best].sort((a, b) => rank.windowCount(g.pillar, a.source) - rank.windowCount(g.pillar, b.source)
+      || a.created_at.getTime() - b.created_at.getTime() || a.id.localeCompare(b.id))[0];
+  }
+  // Array.prototype.sort is stable, so equal medians keep today's order.
+  const scored = best.map((i) => ({ i, m: rank.groupMedian(g.pillar, i.source) })).filter((x): x is { i: PlanIdea; m: number } => x.m !== null);
+  return scored.sort((a, b) => b.m - a.m)[0]?.i ?? best[0];
+}
+
 export interface PlanWeekInput {
   grid: readonly GridSlot[];
   /** Declared source per slot key (`<local_date>/<slot_key>`), from the program's slot grid. */
@@ -102,6 +134,8 @@ export interface PlanWeekInput {
   existing: readonly ExistingSlot[];
   pillars: readonly PillarCap[];
   now: Date;
+  /** Release 5 (W3). Absent: today's picks, exactly. */
+  rank?: PlanRank;
 }
 
 export function planWeek(input: PlanWeekInput): WeekPlan {
@@ -125,7 +159,7 @@ export function planWeek(input: PlanWeekInput): WeekPlan {
       continue;
     }
     const free = pool.filter((i) => !used.has(i.id));
-    const pick = free.find((i) => fits(source, g.pillar, i, g.format) === 'exact') ?? free.find((i) => fits(source, g.pillar, i, g.format) === 'loose');
+    const pick = pickIdea(free, source, g, input.rank);
     if (!pick) {
       decisions.push({ ...base, action: 'open', idea_id: null, state: 'open', reason: openReason(source, label(g.pillar)) });
       continue;

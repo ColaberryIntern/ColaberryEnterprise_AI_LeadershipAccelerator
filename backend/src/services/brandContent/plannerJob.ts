@@ -11,6 +11,10 @@
  * FAILURE. Each brand runs on its own: one brand failing is logged with its error class and the next brand
  * still runs. Every write is guarded (plannerStore.ts), so the next run, or a manual re-run, finishes the
  * work with no duplicate. A fill that loses a race to the approval queue is skipped and counted, not retried.
+ *
+ * WHAT'S WORKING (Release 5, W3). With BRAND_WHATS_WORKING_ENABLED on, each brand's rank is built once per run and both
+ * weeks are planned with it (`brand_whats_working_rank`, naming the explore slots). Building it failing is logged as
+ * `brand_whats_working_failed` with its error class, and the brand is planned with no rank: today's behavior.
  */
 import { randomUUID } from 'crypto';
 import { centralDateKey } from '../centralDate';
@@ -20,7 +24,8 @@ import { slotGrid, type SlotGridProgram } from './slotGrid';
 import { addDays, isoWeekday } from './zonedTime';
 import type { PillarCap } from './mixGuard';
 import type { IdeaSource } from './ideaStore';
-import { planWeek, slotKey, type PlanIdea } from './planner';
+import { planWeek, slotKey, type PlanIdea, type PlanRank } from './planner';
+import { buildRank, whatsWorkingEnabled } from './whatsWorkingRank';
 import { sequelizePlanStore, type PlanStore } from './plannerStore';
 
 export interface PlannerDeps {
@@ -30,13 +35,19 @@ export interface PlannerDeps {
   now: () => Date;
   /** One id per run, on every log line of that run (CLAUDE.md Observability). */
   correlationId?: () => string;
+  /** Release 5 (W3): the brand's rank, or null when the switch is off. Absent: no rank. */
+  rank?: (program: ProgramView, today: string) => Promise<PlanRank | null>;
 }
 
 const loadIdeas = async (brandId: string): Promise<PlanIdea[]> => (await suggestableIdeaRows(brandId)).map((i) => ({
   id: i.id, source: i.meta.source as IdeaSource, source_ref: i.meta.source_ref, pillar: i.meta.pillar, created_at: i.created_at, six_role: i.meta.six_role ?? null,
 }));
 
-export const defaultPlannerDeps = (): PlannerDeps => ({ programs: listPrograms, ideas: loadIdeas, store: sequelizePlanStore, now: () => new Date() });
+/** OFF unless the switch is exactly 'true'. Read on every run, never cached. */
+export const defaultRank = async (program: ProgramView, today: string): Promise<PlanRank | null> =>
+  (whatsWorkingEnabled() ? buildRank(program.brand_id, (program.fields as unknown as SlotGridProgram).slot_grid.slots, today) : null);
+
+export const defaultPlannerDeps = (): PlannerDeps => ({ programs: listPrograms, ideas: loadIdeas, store: sequelizePlanStore, now: () => new Date(), rank: defaultRank });
 
 export interface WeekReport {
   brand_id: string; week_start: string; created: number; planned: number; needs_media: number; kept: number; race_lost: number;
@@ -49,7 +60,9 @@ export interface PlannerResult { mode: 'weekly' | 'daily'; today: string; weeks:
 export const nextMonday = (today: string): string => addDays(today, 7 - isoWeekday(today));
 export const thisMonday = (today: string): string => addDays(today, -isoWeekday(today));
 
-export async function planBrandWeek(program: ProgramView, weekStart: string, create: boolean, d: PlannerDeps, cid: string = randomUUID()): Promise<WeekReport> {
+export async function planBrandWeek(
+  program: ProgramView, weekStart: string, create: boolean, d: PlannerDeps, cid: string = randomUUID(), rank?: PlanRank,
+): Promise<WeekReport> {
   const fields = program.fields as unknown as SlotGridProgram & { pillars: PillarCap[] };
   const grid = slotGrid(fields, weekStart);
   const sources = new Map(grid.map((g) => {
@@ -61,7 +74,7 @@ export async function planBrandWeek(program: ProgramView, weekStart: string, cre
   const report: WeekReport = { brand_id: program.brand_id, week_start: weekStart, created: 0, planned: 0, needs_media: 0, kept: 0, race_lost: 0, open: [], mix_ok: true, mix_lines: [] };
   if (!create && existing.length === 0) return report; // the daily run never starts next week before the weekly run does
 
-  const plan = planWeek({ grid, sources, ideas: await d.ideas(program.brand_id), existing, pillars: fields.pillars, now: d.now() });
+  const plan = planWeek({ grid, sources, ideas: await d.ideas(program.brand_id), existing, pillars: fields.pillars, now: d.now(), ...(rank ? { rank } : {}) });
   for (const dec of plan.decisions) {
     if (dec.action === 'keep') { report.kept += 1; continue; }
     if (dec.action === 'past') continue;
@@ -100,9 +113,10 @@ export async function runBrandPlanner(mode: 'weekly' | 'daily', d: PlannerDeps =
   const weeks: Array<[string, boolean]> = mode === 'weekly' ? [[nextMonday(today), true]] : [[thisMonday(today), true], [nextMonday(today), false]];
   for (const program of await d.programs()) {
     if (program.fields.enabled !== true) continue;
+    const rank = await rankFor(program, today, d, cid);
     try {
       for (const [weekStart, create] of weeks) {
-        const report = await planBrandWeek(program, weekStart, create, d, cid);
+        const report = await planBrandWeek(program, weekStart, create, d, cid, rank);
         result.weeks.push(report);
         log('info', 'brand_planner_week', cid, { mode, ...report, open: report.open.length });
       }
@@ -116,6 +130,20 @@ export async function runBrandPlanner(mode: 'weekly' | 'daily', d: PlannerDeps =
     mode, today, weeks: result.weeks.length, failed: result.failed.length, planned: result.weeks.reduce((n, w) => n + w.planned + w.needs_media, 0), duration_ms: Date.now() - started,
   }, result.failed.length ? 'PartialFailure' : undefined);
   return result;
+}
+
+/** The brand's rank, or undefined (no rank: today's behavior) when the switch is off or building it fails. */
+async function rankFor(program: ProgramView, today: string, d: PlannerDeps, cid: string): Promise<PlanRank | undefined> {
+  if (!d.rank) return undefined;
+  try {
+    const rank = await d.rank(program, today);
+    if (rank) log('info', 'brand_whats_working_rank', cid, { brand_id: program.brand_id, today, explore: [...rank.explore] });
+    return rank ?? undefined;
+  } catch (err) {
+    const errorClass = (err as { error_class?: string; name?: string })?.error_class ?? (err as Error)?.name ?? 'UnknownError';
+    log('error', 'brand_whats_working_failed', cid, { brand_id: program.brand_id, today, message: String((err as Error)?.message ?? '').slice(0, 200) }, errorClass);
+    return undefined;
+  }
 }
 
 function log(level: 'info' | 'warn' | 'error', event: string, correlationId: string, context: Record<string, unknown>, errorClass?: string): void {
