@@ -1,0 +1,370 @@
+{
+  "decisions": [
+    {
+      "key": "2026-12-21/am",
+      "grid": {
+        "day": "mon",
+        "slot_key": "am",
+        "local_date": "2026-12-21",
+        "local_time": "07:45",
+        "scheduled_for": "2026-12-21T13:45:00.000Z",
+        "pillar": "teardown",
+        "format": "document",
+        "fallback_format": null,
+        "cta_audience": "business",
+        "also_publish": null,
+        "label": "Workflow teardown"
+      },
+      "source": null,
+      "existing": {
+        "id": "kept-approved",
+        "local_date": "2026-12-21",
+        "slot_key": "am",
+        "state": "approved",
+        "idea_item_id": "i-earlier"
+      },
+      "format": "document",
+      "action": "keep",
+      "idea_id": "i-earlier",
+      "state": "approved",
+      "reason": null
+    },
+    {
+      "key": "2026-12-21/pm",
+      "grid": {
+        "day": "mon",
+        "slot_key": "pm",
+        "local_date": "2026-12-21",
+        "local_time": "12:15",
+        "scheduled_for": "2026-12-21T18:15:00.000Z",
+        "pillar": "build",
+        "format": "video",
+        "fallback_format": "text",
+        "cta_audience": "learner",
+        "also_publish": "youtube",
+        "label": "Tonight's build: the business problem we solve live"
+      },
+      "source": "monday_session.promo",
+      "existing": null,
+      "format": "text",
+      "action": "plan",
+      "idea_id": "i-six-promo",
+      "state": "needs_media",
+      "reason": "Needs media: posts as text until the video is ready."
+    },
+    {
+      "key": "2026-12-22/am",
+      "grid": {
+        "day": "tue",
+        "slot_key": "am",
+        "local_date": "2026-12-22",
+        "local_time": "07:45",
+        "scheduled_for": "2026-12-22T13:45:00.000Z",
+        "pillar": "build",
+        "format": "multi_image",
+        "fallback_format": null,
+        "cta_audience": "business",
+        "also_publish": null,
+        "label": "Last night's build: problem, what the agent did, result"
+      },
+      "source": "monday_session.recap",
+      "existing": null,
+      "format": "multi_image",
+      "action": "plan",
+      "idea_id": "i-six-recap",
+      "state": "planned",
+      "reason": null
+    },
+    {
+      "key": "2026-12-22/pm",
+      "grid": {
+        "day": "tue",
+        "slot_key": "pm",
+        "local_date": "2026-12-22",
+        "local_time": "12:15",
+        "scheduled_for": "2026-12-22T18:15:00.000Z",
+        "pillar": "build",
+        "format": "video",
+        "fallback_format": "image",
+        "cta_audience": "none",
+        "also_publish": "youtube",
+        "label": "Session clip 1: the hook moment"
+      },
+      "source": "monday_session.clip_hook",
+      "existing": null,
+      "format": "image",
+      "action": "plan",
+      "idea_id": "i-six-hook",
+      "state": "needs_media",
+      "reason": "Needs media: posts as image until the video is ready."
+    },
+    {
+      "key": "2026-12-23/am",
+      "grid": {
+        "day": "wed",
+        "slot_key": "am",
+        "local_date": "2026-12-23",
+        "local_time": "07:45",
+        "scheduled_for": "2026-12-23T13:45:00.000Z",
+        "pillar": "pov",
+        "format": "text",
+        "fallback_format": null,
+        "cta_audience": "none",
+        "also_publish": null,
+        "label": "Point of view"
+      },
+      "source": null,
+      "existing": {
+        "id": "still-open",
+        "local_date": "2026-12-23",
+        "slot_key": "am",
+        "state": "open",
+        "idea_item_id": null
+      },
+      "format": "text",
+      "action": "plan",
+      "idea_id": "i-voice-pov",
+      "state": "planned",
+      "reason": null
+    },
+    {
+      "key": "2026-12-23/pm",
+      "grid": {
+        "day": "wed",
+        "slot_key": "pm",
+        "local_date": "2026-12-23",
+        "local_time": "12:15",
+        "scheduled_for": "2026-12-23T18:15:00.000Z",
+        "pillar": "build",
+        "format": "video",
+        "fallback_format": "text",
+        "cta_audience": "learner",
+        "also_publish": "youtube",
+        "label": "Session clip 2: where the person stays in control"
+      },
+      "source": "monday_session.clip_control",
+      "existing": null,
+      "format": "text",
+      "action": "plan",
+      "idea_id": "i-moment-old",
+      "state": "needs_media",
+      "reason": "Needs media: posts as text until the video is ready."
+    },
+    {
+      "key": "2026-12-24/am",
+      "grid": {
+        "day": "thu",
+        "slot_key": "am",
+        "local_date": "2026-12-24",
+        "local_time": "07:45",
+        "scheduled_for": "2026-12-24T13:45:00.000Z",
+        "pillar": "build",
+        "format": "multi_image",
+        "fallback_format": null,
+        "cta_audience": "none",
+        "also_publish": null,
+        "label": "Build log from Colaberry's own systems"
+      },
+      "source": "shipped_work",
+      "existing": null,
+      "format": "multi_image",
+      "action": "plan",
+      "idea_id": "i-shipped-a",
+      "state": "planned",
+      "reason": null
+    },
+    {
+      "key": "2026-12-24/pm",
+      "grid": {
+        "day": "thu",
+        "slot_key": "pm",
+        "local_date": "2026-12-24",
+        "local_time": "12:15",
+        "scheduled_for": "2026-12-24T18:15:00.000Z",
+        "pillar": "news",
+        "format": "video",
+        "fallback_format": "text",
+        "cta_audience": "learner",
+        "also_publish": "youtube",
+        "label": "This Week in AI (avatar)"
+      },
+      "source": "series.this_week_in_ai",
+      "existing": null,
+      "format": "text",
+      "action": "plan",
+      "idea_id": "i-backlog-a",
+      "state": "needs_media",
+      "reason": "Needs media: posts as text until the video is ready."
+    },
+    {
+      "key": "2026-12-25/am",
+      "grid": {
+        "day": "fri",
+        "slot_key": "am",
+        "local_date": "2026-12-25",
+        "local_time": "07:45",
+        "scheduled_for": "2026-12-25T13:45:00.000Z",
+        "pillar": "conversation",
+        "format": "poll_or_text",
+        "fallback_format": null,
+        "cta_audience": "none",
+        "also_publish": null,
+        "label": "Ask the room"
+      },
+      "source": null,
+      "existing": null,
+      "format": "poll_or_text",
+      "action": "plan",
+      "idea_id": "i-typed-conversation",
+      "state": "planned",
+      "reason": null
+    },
+    {
+      "key": "2026-12-25/pm",
+      "grid": {
+        "day": "fri",
+        "slot_key": "pm",
+        "local_date": "2026-12-25",
+        "local_time": "12:15",
+        "scheduled_for": "2026-12-25T18:15:00.000Z",
+        "pillar": "proof_offer",
+        "format": "video",
+        "fallback_format": "image",
+        "cta_audience": "business",
+        "also_publish": "youtube",
+        "label": "Session clip 3, or a proof story"
+      },
+      "source": "monday_session.clip_result",
+      "existing": null,
+      "format": "image",
+      "action": "plan",
+      "idea_id": "i-backlog-b",
+      "state": "needs_media",
+      "reason": "Needs media: posts as image until the video is ready."
+    },
+    {
+      "key": "2026-12-26/am",
+      "grid": {
+        "day": "sat",
+        "slot_key": "am",
+        "local_date": "2026-12-26",
+        "local_time": "07:45",
+        "scheduled_for": "2026-12-26T13:45:00.000Z",
+        "pillar": "conversation",
+        "format": "image",
+        "fallback_format": null,
+        "cta_audience": "none",
+        "also_publish": null,
+        "label": "Road notes: what leaders are saying"
+      },
+      "source": "events_or_calls",
+      "existing": {
+        "id": "kept-drafted",
+        "local_date": "2026-12-26",
+        "slot_key": "am",
+        "state": "drafted",
+        "idea_item_id": "i-earlier-2"
+      },
+      "format": "image",
+      "action": "keep",
+      "idea_id": "i-earlier-2",
+      "state": "drafted",
+      "reason": null
+    },
+    {
+      "key": "2026-12-26/pm",
+      "grid": {
+        "day": "sat",
+        "slot_key": "pm",
+        "local_date": "2026-12-26",
+        "local_time": "12:15",
+        "scheduled_for": "2026-12-26T18:15:00.000Z",
+        "pillar": "teardown",
+        "format": "video",
+        "fallback_format": "text",
+        "cta_audience": "business",
+        "also_publish": "youtube",
+        "label": "The Split, or Still Doing It By Hand? (alternating)"
+      },
+      "source": "series.the_split|series.still_by_hand",
+      "existing": null,
+      "format": "text",
+      "action": "plan",
+      "idea_id": "i-typed-teardown-old",
+      "state": "needs_media",
+      "reason": "Needs media: posts as text until the video is ready."
+    },
+    {
+      "key": "2026-12-27/am",
+      "grid": {
+        "day": "sun",
+        "slot_key": "am",
+        "local_date": "2026-12-27",
+        "local_time": "07:45",
+        "scheduled_for": "2026-12-27T13:45:00.000Z",
+        "pillar": "pov",
+        "format": "long_text",
+        "fallback_format": null,
+        "cta_audience": "business",
+        "also_publish": null,
+        "label": "The Weekly Split: the week's best idea, longer"
+      },
+      "source": "results.best_post",
+      "existing": null,
+      "format": "long_text",
+      "action": "plan",
+      "idea_id": "i-typed-pov",
+      "state": "planned",
+      "reason": null
+    },
+    {
+      "key": "2026-12-27/pm",
+      "grid": {
+        "day": "sun",
+        "slot_key": "pm",
+        "local_date": "2026-12-27",
+        "local_time": "12:15",
+        "scheduled_for": "2026-12-27T18:15:00.000Z",
+        "pillar": "build",
+        "format": "text_or_video",
+        "fallback_format": null,
+        "cta_audience": "learner",
+        "also_publish": null,
+        "label": "Next Monday's build: what problem should we solve?"
+      },
+      "source": "monday_session.teaser",
+      "existing": null,
+      "format": "text_or_video",
+      "action": "open",
+      "idea_id": null,
+      "state": "open",
+      "reason": "No teaser idea yet: the six-pack makes it on the Tuesday after the class."
+    }
+  ],
+  "mix": {
+    "ok": true,
+    "offerPosts": 1,
+    "pillarCounts": {
+      "teardown": 2,
+      "build": 5,
+      "pov": 2,
+      "conversation": 2,
+      "proof_offer": 1,
+      "news": 1
+    },
+    "problems": [],
+    "notes": [],
+    "lines": [
+      "Offer posts: 1 of 13 (cap 3)",
+      "Pillars: Workflow teardown 2/3, Build 5/7, Point of view 2/2, Conversation 2/2, Proof and offer 1/3, News (This Week in AI) 1/1",
+      "Calls to action: one or none per post"
+    ]
+  },
+  "open": [
+    {
+      "key": "2026-12-27/pm",
+      "label": "Next Monday's build: what problem should we solve?",
+      "reason": "No teaser idea yet: the six-pack makes it on the Tuesday after the class."
+    }
+  ]
+}
