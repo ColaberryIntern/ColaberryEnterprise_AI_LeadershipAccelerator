@@ -40,6 +40,7 @@ function aiWorkforceRoutes(): React.ReactElement[] {
       seven builders: the Agents sub-list sits on section `agents`, which no builder role
       carries. This carries `dashboard`, which every mgmt role holds, and the four pages
       below keep their routes so existing bookmarks and deep links still work.
+      (AN2.4: those four routes now sit in routes/adminRoutes.tsx, outside every hub frame.)
     */
     <Route key="/admin/agent-dashboard" path="/admin/agent-dashboard" element={<AgentDashboardPage />} />,
     /* The owner-facing board: where all seven builders are, and what is
