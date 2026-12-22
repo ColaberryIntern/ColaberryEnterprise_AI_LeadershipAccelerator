@@ -112,6 +112,14 @@ router.post(`${BASE}/:id/proposal/send`, requireAdmin, requireAli, act((id, b) =
 }));
 router.post(`${BASE}/:id/signed`, requireAdmin, requireAli, act((id) => markSigned(id)));
 router.post(`${BASE}/:id/lost`, requireAdmin, act((id, b) => markLost(id, lostSchema.parse(b || {}).reason)));
+/** Research again (dossier, brief, options), e.g. after a re-extraction. Sends nothing to the client. */
+router.post(`${BASE}/:id/research/rerun`, requireAdmin, act(async (id) => {
+  const { rerunResearch } = await import('../../services/enterpriseIntake/companyDossierStore');
+  const r = await rerunResearch(id);
+  if (r === 'missing') throw new ActionRefused('No such client', 404);
+  if (r === 'not_interviewed') throw new ActionRefused('The interview is not finished, so there is nothing to research yet.', 409);
+  return r;
+}));
 
 /** EV1.1 (Ali, Q1 A): what this client signed up for. null clears the choice back to the form answer. */
 const engagementSchema = z.object({ engagement: z.enum(ENGAGEMENTS).nullable() }).strict();

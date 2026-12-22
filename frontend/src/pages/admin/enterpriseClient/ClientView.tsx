@@ -87,7 +87,7 @@ export default function ClientView({ id }: { id: string }): React.ReactElement {
         </div>
 
         <div className="col-lg-7">
-          <ClientResearch c={c} />
+          <ClientResearch c={c} reload={load} />
           <ClientActions c={c} reload={load} />
           {/* EP1.3: the client portal's switch, stage and milestone plan (staff side). */}
           <PortalSwitchCard clientId={c.id} />

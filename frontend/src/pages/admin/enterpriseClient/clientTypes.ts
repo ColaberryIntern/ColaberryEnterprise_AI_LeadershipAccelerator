@@ -45,7 +45,11 @@ export interface ClientDetail extends ClientRow {
   interviewedVia: string | null;
   writeup: Array<{ dimension: string; value: string }>;
   transcript: string | null;
-  research: { summary?: string; industry?: string; size_signals?: string; systems?: string[]; open_questions?: string[]; site?: string | null } | null;
+  research: {
+    summary?: string; industry?: string; size_signals?: string; systems?: string[]; open_questions?: string[]; site?: string | null;
+    /** 2026-12-22: the sourced public dossier. Absent on research done before it; null when it could not be had. */
+    dossier?: ClientDossier | null;
+  } | null;
   pilotOptions: Array<{ title: string; service: string; what_it_does: string; success_measure: string; first_step: string; why_this_fits: string; roi?: { hours_low: number | null; hours_high: number | null; share_low: number; share_high: number } }> | null;
   plan?: ClientPlan | null;
   demo?: ClientDemo | null;
@@ -73,6 +77,17 @@ export const STAGES = ['Form', 'Interviewed', 'Options drafted', 'Options sent',
 
 export const day = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric' }) : '';
+
+/** One fact from the dossier. `source` is a URL our search read, or "interview". */
+export interface DossierFact { text: string; source: string }
+export interface ClientDossier {
+  industry: string;
+  location: string;
+  sections: Partial<Record<'profile' | 'customers_and_work' | 'how_they_work' | 'industry_problem' | 'ai_in_industry' | 'competitors' | 'unknowns', DossierFact[]>>;
+  sources: string[];
+  dropped: number;
+  generated_at: string;
+}
 
 export const errorOf = (e: unknown): string => {
   const err = e as { response?: { data?: { error?: string } }; message?: string } | null;
