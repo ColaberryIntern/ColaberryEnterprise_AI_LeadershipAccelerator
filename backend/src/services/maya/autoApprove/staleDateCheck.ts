@@ -15,6 +15,11 @@ import { centralDateKey } from '../centralTime';
  *
  *   1. An explicit calendar date ("December 21", "Dec 21st, 2026", "12/21") that falls BEFORE today
  *      (Central) refuses.
+ *   1b. An explicit date that IS today refuses too (added 2026-12-22). Drafts are composed around
+ *      3 AM and auto-sends start at 8, so "Tuesday, December 22 at 10:00 AM" written at 3 AM was
+ *      already over when it would have sent at noon: measured that day, 117 of 160 pending Explorer
+ *      messages advertised a 10 AM session that had ended. The check has no clock for event times,
+ *      so a same-day date waits for a person, who can see whether it is still ahead.
  *   2. A word whose meaning depends on the day it was written ("today", "tonight", "tomorrow",
  *      "this week", a weekday name...) refuses unless the message was composed TODAY (Central).
  *      Composed today, "tomorrow" still means what the writer meant.
@@ -22,7 +27,7 @@ import { centralDateKey } from '../centralTime';
  * Pure. No clock and no database: `now` and the compose time come in, so every case is testable.
  */
 
-export type StaleDateRefusal = 'names_a_past_date' | 'relative_day_from_an_earlier_day';
+export type StaleDateRefusal = 'names_a_past_date' | 'names_today' | 'relative_day_from_an_earlier_day';
 
 export interface StaleDateVerdict {
   ok: boolean;
@@ -83,10 +88,12 @@ export function checkStaleDates(
   for (const m of text.matchAll(NAMED_DATE)) {
     const key = resolveKey(MONTHS[m[1].toLowerCase()], Number(m[2]), fullYear(m[3]), composedKey);
     if (key && key < todayKey) return { ok: false, refusal: 'names_a_past_date', phrase: m[0].toLowerCase() };
+    if (key && key === todayKey) return { ok: false, refusal: 'names_today', phrase: m[0].toLowerCase() };
   }
   for (const m of text.matchAll(NUMERIC_DATE)) {
     const key = resolveKey(Number(m[1]), Number(m[2]), fullYear(m[3]), composedKey);
     if (key && key < todayKey) return { ok: false, refusal: 'names_a_past_date', phrase: m[0].toLowerCase() };
+    if (key && key === todayKey) return { ok: false, refusal: 'names_today', phrase: m[0].toLowerCase() };
   }
   if (composedKey !== todayKey) {
     const rel = text.match(RELATIVE_DAY);

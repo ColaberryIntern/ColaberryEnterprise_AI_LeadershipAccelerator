@@ -32,7 +32,7 @@ export interface AutoApproveCandidate {
 export type IneligibleReason =
   | 'not_explorer_email' | 'not_pending' | 'too_old' | 'expired'
   | 'draft_not_current' | 'quality_not_clean' | 'score_missing' | 'score_below_minimum'
-  | 'names_a_past_date' | 'relative_day_from_an_earlier_day';
+  | 'names_a_past_date' | 'names_today' | 'relative_day_from_an_earlier_day';
 
 export interface Eligibility {
   eligible: boolean;

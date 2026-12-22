@@ -27,9 +27,16 @@ describe('stale dates: a message never tells someone about a day that has passed
     expect(check('Join us on December 18 at noon')).toMatchObject({ ok: false, refusal: 'names_a_past_date', phrase: 'december 18' });
   });
 
-  it('passes today and later dates', () => {
-    expect(check('Join us on December 21').ok).toBe(true);
+  it('passes later dates', () => {
     expect(check('Join us on Dec 28th').ok).toBe(true);
+    expect(check('Join us on 12/23').ok).toBe(true);
+  });
+
+  it("refuses today's date: a 3 AM draft's 10 AM session is over by a noon send (2026-12-22)", () => {
+    expect(check('AI Internship Presentation Event, Tuesday, December 21 at 10:00 AM CT'))
+      .toMatchObject({ ok: false, refusal: 'names_today', phrase: 'december 21' });
+    expect(check('Class on 12/21').refusal).toBe('names_today');
+    expect(check('hello', hoursAgo(1), 'Your seat for Dec 21').refusal).toBe('names_today');
   });
 
   it('reads a numeric date and a date in the subject', () => {
