@@ -209,7 +209,7 @@ function buildLinkedCloseAction(caseRow: InboxCase, item: InboxCaseItem): Propos
 export function byReplyPreference(a: InboxCaseItem, b: InboxCaseItem): number {
   const score = Number(b.match_score) - Number(a.match_score);
   if (score !== 0) return score;
-  const time = new Date(b.occurred_at as any).getTime() - new Date(a.occurred_at as any).getTime();
+  const time = new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime();
   if (time !== 0 && !Number.isNaN(time)) return time;
   return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
 }
@@ -386,11 +386,13 @@ function sanitizeText(text: string): string {
 }
 
 // PF3.1: identifiers are not prose. The redactor's card pattern treats a hyphen as a separator, so
-// before the 2026-12-12 UUID guard it rewrote about 1 random UUID in 800 as "[REDACTED-CARD]" (360
-// of 300,000 measured), and `reply_to_item_id` came back wrong. That was the intermittent failure
-// in promptInjection.test.ts (the item id is random per run). The guard covers UUIDs only: an
-// all-digit Gmail message id in an ARCHIVE payload's `source_id` would still be masked. Ids are
-// copied from database rows by this file, never from model text, so there is nothing to redact.
+// before the 2026-12-12 UUID guard it rewrote about 1 random UUID in 800 as "[REDACTED-CARD]"
+// (three samples of 300,000: 360, 371 and 354), and `reply_to_item_id` came back wrong. That was the
+// intermittent failure in promptInjection.test.ts (the item id is random per run). The guard covers
+// UUIDs only: an all-digit Gmail message id in an ARCHIVE payload's `source_id` would still be
+// masked. Ids are copied from database rows by this file, never from model text, so there is
+// nothing to redact. KEEP IT THAT WAY: a new *_id payload key filled from model text would skip
+// redaction because of this rule, so name such a field something else.
 const IDENTIFIER_KEY = /(^|_)id$/;
 
 function sanitizeProposal(proposal: ProposedAction): ProposedAction {
