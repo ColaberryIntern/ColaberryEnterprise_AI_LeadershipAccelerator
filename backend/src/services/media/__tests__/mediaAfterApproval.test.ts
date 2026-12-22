@@ -259,6 +259,18 @@ describe('alt text posts with the file', () => {
     expect((await models.ContentItem.findByPk(id))!.status).toBe('scheduled');
   });
 
+  it('re-uploading a file keeps the description it already has', async () => {
+    const brand = await models.Brand.create({ id: '22222222-2222-4222-8222-222222222222', tenant_id: 't-1', slug: 'c', name: 'C', status: 'active', timezone: 'America/Chicago' });
+    const a = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brand.id, title: 'A', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 1 });
+    const bytes = await png();
+    const first = await attachMedia({ contentItemId: a.id, bytes, claimedMimeType: 'image/png', originalFilename: 'x.png', altText: ALT, uploadedBy: AUTHOR.adminId });
+    const aRevision = (await models.ContentItem.findByPk(a.id))!.revision;
+    const b = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brand.id, title: 'B', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 1 });
+    await attachMedia({ contentItemId: b.id, bytes, claimedMimeType: 'image/png', originalFilename: 'x.png', altText: 'A different description', uploadedBy: AUTHOR.adminId });
+    expect((await models.MediaAsset.findByPk(first.mediaAssetId))!.alt_text).toBe(ALT);
+    expect((await models.ContentItem.findByPk(a.id))!.revision).toBe(aRevision);
+  });
+
   it('re-uploading a file still fills in a missing description when no approved post carries it', async () => {
     const brand = await models.Brand.create({ id: '22222222-2222-4222-8222-222222222222', tenant_id: 't-1', slug: 'c', name: 'C', status: 'active', timezone: 'America/Chicago' });
     const a = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brand.id, title: 'A', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 1 });
