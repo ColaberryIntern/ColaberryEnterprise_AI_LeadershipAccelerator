@@ -34,7 +34,7 @@ VOICE = "en-US-AndrewNeural"
 RATE = "-4%"
 
 
-async def speak(text, path, attempts=4):
+async def speak(text, path, attempts=4, voice=VOICE):
     """
     One narration line, with a capped retry.
 
@@ -48,7 +48,7 @@ async def speak(text, path, attempts=4):
     last = None
     for attempt in range(attempts):
         try:
-            await edge_tts.Communicate(text, VOICE, rate=RATE).save(path)
+            await edge_tts.Communicate(text, voice, rate=RATE).save(path)
             if os.path.exists(path) and os.path.getsize(path) > 1000:
                 return
             last = RuntimeError("wrote an empty file")
@@ -71,6 +71,10 @@ def duration(path):
 async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--deck", default=os.path.join(HERE, "deck.json"))
+    # 2026-12-22: the service refused en-US-AndrewNeural for a whole morning (0 of 3 short
+    # sentences) while Aria and Christopher answered every time. With the voice hard-coded,
+    # one voice's outage stopped every walkthrough, so it can be chosen per run.
+    ap.add_argument("--voice", default=VOICE, help="edge-tts voice name (default: %(default)s)")
     args = ap.parse_args()
 
     # Audio and timings live BESIDE the deck, so several records can be built from the
@@ -93,7 +97,7 @@ async def main():
         # mp3, not wav: edge-tts emits mp3 and ffmpeg reads it as an input either way, so
         # converting first would only lose a generation of quality for nothing.
         path = os.path.join(audio_dir, f"{i:02d}.mp3")
-        await speak(text, path)
+        await speak(text, path, voice=args.voice)
         if not os.path.exists(path) or os.path.getsize(path) < 1000:
             raise SystemExit(f"narration {i} produced nothing: {path}")
 
@@ -106,7 +110,7 @@ async def main():
 
     with open(os.path.join(deck_dir, stem + ".timings.json"), "w", encoding="utf-8") as fh:
         json.dump(timings, fh, indent=1)
-    print(f"\nvoice: {VOICE} at {RATE}")
+    print(f"\nvoice: {args.voice} at {RATE}")
     print(f"total: {sum(t['seconds'] for t in timings):.1f}s across {len(timings)} segments")
 
 
