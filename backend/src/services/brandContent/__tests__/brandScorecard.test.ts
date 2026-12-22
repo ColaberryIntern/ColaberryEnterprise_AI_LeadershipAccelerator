@@ -149,6 +149,34 @@ describe('the email', () => {
     expect(m.text).toContain('The planner changed nothing in your weekly grid.');
   });
 
+  describe('the LinkedIn file reminder (Ali, 2026-12-22: "let me know every time I need to get an updated copy")', () => {
+    const imported = (captured_on: string, kind: 'post' | 'video' = 'post', source: Snapshot['source'] = 'import') =>
+      snap(`i-${captured_on}-${kind}-${source}`, { kind, id: 'p1' }, { source, captured_on, period_days: 7 });
+    const mail = (snapshots: Snapshot[]) => renderScorecard(buildScorecard(input({ snapshots })), input());
+
+    it('a file that reaches Sunday is in: the email says through when, and when the next one is due', () => {
+      const m = mail([imported('2026-12-16'), imported('2026-12-20')]);
+      expect(buildScorecard(input({ snapshots: [imported('2026-12-20')] })).linkedin).toEqual({ last_import: '2026-12-20', covers_week: true });
+      expect(m.text).toContain('LINKEDIN NUMBERS\nImpressions and engagement are in through December 20. Next file: after December 27.');
+      expect(m.text).not.toContain('are missing');
+      expect(toneProblems(m, m.quoted)).toEqual([]);
+    });
+
+    it('a file that stops before Sunday asks for the new one, with the steps', () => {
+      const m = mail([imported('2026-12-19')]);
+      expect(m.text).toContain("Last week's impressions and engagement are missing. The newest file covers through December 19.");
+      expect(m.text).toContain('Export it on LinkedIn (Analytics, Post impressions, Export, past 7 days) and import it on Results, link below.');
+      expect(toneProblems(m, m.quoted)).toEqual([]);
+    });
+
+    it('never imported says so; typed-in numbers and video numbers are not a LinkedIn file', () => {
+      for (const snaps of [[], [imported('2026-12-20', 'post', 'manual')], [imported('2026-12-20', 'video')]]) {
+        expect(buildScorecard(input({ snapshots: snaps })).linkedin).toEqual({ last_import: null, covers_week: false });
+        expect(mail(snaps).text).toContain('No LinkedIn file has been imported yet.');
+      }
+    });
+  });
+
   it('a long week names ten and points to Results for the rest', () => {
     const many = Array.from({ length: 13 }, (_, i) => pub('post', `x${i}`));
     const m = renderScorecard(buildScorecard(input({ published: many, clicks: many.map((p, i) => click(`k${i}`, 'offer_post', p.subject.id)), signups: [] })), input());
