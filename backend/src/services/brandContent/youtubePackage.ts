@@ -6,9 +6,10 @@ import { DEFAULT_DISCLOSURE_LINE, disclosureMessage, findYoutubeLink, hasDisclos
  * 08_YOUTUBE_AND_AVATAR.md). Pure: no I/O, no clock. crossPost.ts stores the package on the brief.
  *
  * PACKAGE (BCE-42): title within YouTube's 100 characters, description, tags, playlist, thumbnail brief, the altered or
- * synthetic flag (true for an avatar video) and made for kids (always false). Long-form adds chapters. The tracked link
- * is NOT written into the description: Release 4 mints it, and until then `tracked_link` is null. Writing a stand-in
- * would break the brand rule against placeholder text in anything that gets posted.
+ * synthetic flag (true for an avatar video) and made for kids (always false). Long-form adds chapters. The
+ * description and the pinned comment each carry their own tracked link (BE7.1, BCE-27) right after the next step. A link
+ * that could not be made is left out and `tracked_link` is null: a stand-in would break the brand rule against
+ * placeholder text in anything that gets posted.
  *
  * BUILT TO PASS: the title and description are built from the brief's own words, with the characters YouTube refuses
  * ("<" and ">") and the dashes the house style refuses replaced, and the title cut at a word boundary. validate*()
@@ -48,11 +49,14 @@ export interface YoutubePackage {
   altered_or_synthetic: boolean;
   made_for_kids: false;
   chapters: Chapter[];
-  /** Filled in Release 4 (tracked links). */
+  /** The short link in the description, and the one in the pinned comment (BE7.1). Null when it could not be made. */
   tracked_link: string | null;
+  pinned_link: string | null;
+  /** The comment the producer pins: the next step and its link. Null without a link. */
+  pinned_comment: string | null;
 }
 
-export type PackageRule = CopyProblem['rule'] | 'missing_disclosure' | 'synthetic_flag' | 'made_for_kids' | 'unknown_playlist' | 'youtube_link';
+export type PackageRule = CopyProblem['rule'] | 'missing_disclosure' | 'synthetic_flag' | 'made_for_kids' | 'unknown_playlist' | 'youtube_link' | 'missing_link';
 export interface PackageProblem { field: string; rule: PackageRule; message: string }
 export interface PackageCheck { ok: boolean; problems: PackageProblem[] }
 
@@ -88,12 +92,15 @@ function disclosureOf(brief: PackageBrief, ctx: PackageContext): string {
   return (brief.disclosure_line || ctx.disclosure_line || DEFAULT_DISCLOSURE_LINE).trim();
 }
 
-export function buildYoutubePackage(brief: PackageBrief, ctx: PackageContext): YoutubePackage {
+export interface PackageLinks { description: string; pinned: string }
+
+export function buildYoutubePackage(brief: PackageBrief, ctx: PackageContext, links: PackageLinks | null = null): YoutubePackage {
   const avatar = brief.host === 'avatar';
   const chapters = chaptersFor(brief);
   const parts = [cleanCopy(brief.hook)];
   if (chapters.length) parts.push(chapters.map((c) => `${c.at} ${c.title}`).join('\n'));
-  parts.push(cleanCopy(brief.next_step));
+  const step = cleanCopy(brief.next_step);
+  parts.push([step, links?.description ?? ''].filter(Boolean).join('\n'));
   if (avatar) parts.push(disclosureOf(brief, ctx));
   const description = parts.filter(Boolean).join('\n\n');
   const tags = [...new Set([brief.series_name, ctx.brand_name, ...BASE_TAGS].map((t) => cleanCopy(t)).filter(Boolean))];
@@ -107,7 +114,9 @@ export function buildYoutubePackage(brief: PackageBrief, ctx: PackageContext): Y
     altered_or_synthetic: avatar,
     made_for_kids: false,
     chapters,
-    tracked_link: null,
+    tracked_link: links?.description ?? null,
+    pinned_link: links?.pinned ?? null,
+    pinned_comment: links ? [step, links.pinned].filter(Boolean).join('\n') : null,
   };
 }
 

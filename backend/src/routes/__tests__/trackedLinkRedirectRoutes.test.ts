@@ -85,6 +85,17 @@ describe('GET /r/:shortCode', () => {
       expect(new URL(res.headers.location).hostname).toBe('learn.colaberry.com');
     });
 
+    it('BE7.2: only a brand content link carries its own code to the page', async () => {
+      const code = async (metadata: unknown): Promise<string | null> => {
+        mockFindOne.mockResolvedValue(activeLink({ metadata }));
+        const res = await request(app()).get('/r/ABCD2345').set('User-Agent', CHROME);
+        return new URL(res.headers.location).searchParams.get('tl');
+      };
+      expect(await code({ source: 'brand_content', kind: 'offer_post' })).toBe('ABCD2345');
+      expect(await code({ source: 'elsewhere' })).toBeNull();
+      expect(await code(null)).toBeNull();
+    });
+
     it('WRITES a click row', async () => {
       // Acceptance criterion (a).
       mockFindOne.mockResolvedValue(activeLink());
@@ -150,6 +161,17 @@ describe('GET /r/:shortCode', () => {
       expect(loc.searchParams.get('wbraid')).toBe('WB789');
       // And the destination's own UTMs survive.
       expect(loc.searchParams.get('utm_source')).toBe('linkedin');
+    });
+
+    it('adds the link\'s stored UTM values, over any in the destination, and keeps the rest of its query (BE7.1)', async () => {
+      mockFindOne.mockResolvedValue(activeLink({
+        destination_url: 'https://learn.colaberry.com/open-house?utm_source=old&door=learner',
+        utm_source: 'linkedin', utm_medium: 'organic_personal', utm_campaign: 'split-the-work-2027w03', utm_content: 'tue-pm_proof_offer_text', utm_term: null,
+      }));
+      const res = await request(app()).get('/r/ABCD2345?fbclid=FB123').set('User-Agent', CHROME);
+      expect(Object.fromEntries(new URL(res.headers.location).searchParams)).toEqual({
+        utm_source: 'linkedin', door: 'learner', utm_medium: 'organic_personal', utm_campaign: 'split-the-work-2027w03', utm_content: 'tue-pm_proof_offer_text', fbclid: 'FB123',
+      });
     });
 
     it('records the click IDs on the row as well as forwarding them', async () => {

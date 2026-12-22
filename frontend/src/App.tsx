@@ -42,6 +42,7 @@ import PublicPortfolioPage from './pages/PublicPortfolioPage';
 import OpenHouseLiveBuildPage from './pages/openHouseLive/OpenHouseLiveBuildPage';
 import ManagementPreviewPage from './pages/ManagementPreviewPage';
 import OpenHouseSignupPage from './pages/OpenHouseSignupPage';
+import MondayBuildPage from './pages/MondayBuildPage';
 import OpenHouseLeadPage from './pages/OpenHouseLeadPage';
 import RedirectKeepingQuery from './components/publicV2/RedirectKeepingQuery';
 
@@ -77,6 +78,8 @@ function App() {
               apart.
           */}
           <Route path="/open-house" element={<OpenHouseSignupPage />} />
+          {/* BE7.2: the Monday build session, a different event from the Open House. Reached from /split-the-work. */}
+          <Route path="/monday-build" element={<MondayBuildPage />} />
           {/* The confirmation, on a URL of its own so Meta can count a registration
               rather than counting everyone who opened the form. Reached by navigation
               from the sign-up; a direct visit shows a note and fires no Lead. */}

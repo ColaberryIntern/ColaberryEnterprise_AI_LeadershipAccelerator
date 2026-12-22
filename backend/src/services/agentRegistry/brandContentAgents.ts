@@ -108,4 +108,19 @@ export const BRAND_CONTENT_ENTRIES: AgentSeedEntry[] = [
       + 'failure is shown with its reason and retried only by hand, at most 3 times. Runs only while the Brand Content '
       + 'Engine is switched on.',
   },
+  {
+    agent_name: 'BrandScorecard',
+    agent_type: 'scheduled_processor',
+    module: 'marketing',
+    source_file: 'backend/src/services/brandContent/scorecardJob.ts',
+    trigger_type: 'cron',
+    schedule: '*/15 7-10 * * 1',
+    category: 'maintenance',
+    description:
+      'Monday at 7:00 AM Central, for each brand whose content program is enabled: emails the approver last week\'s '
+      + 'scorecard (planned, approved, published and missed posts; clicks, sign-ups and booked calls by post and video; '
+      + 'YouTube totals; what worked; this week\'s open slots). One email per brand per week; the ticks to 10:45 only retry '
+      + 'a send that failed. Every number is stored with the rows it counts. Runs only while the Brand Content Engine is '
+      + 'switched on.',
+  },
 ];

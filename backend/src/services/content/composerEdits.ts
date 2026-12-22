@@ -83,6 +83,22 @@ export async function withEditRecorded<T>(
   return { result, invalidation, item };
 }
 
+/**
+ * Run a write that MAY change what the approver saw, and record an edit only if it did. Unlike withEditRecorded, an
+ * unchanged post records nothing (an idempotent re-attach must not bump the revision and stale an open request), and
+ * the edit is recorded in `finally`, so a write that fails partway still invalidates an approval it already undermined.
+ * For writes outside the composer's own edit functions: media attach and detach (Release 4 pre-deploy audit, pair 7).
+ */
+export async function withChangeRecorded<T>(itemId: string, actor: Actor, mutate: () => Promise<T>): Promise<T> {
+  const before = await snapshotItem(itemId);
+  try {
+    return await mutate();
+  } finally {
+    const after = await snapshotItem(itemId);
+    if (JSON.stringify(after) !== JSON.stringify(before)) await recordEdit(itemId, before, after, actor);
+  }
+}
+
 export interface DraftPatch {
   title?: string;
   canonical_body?: string;

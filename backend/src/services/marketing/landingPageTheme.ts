@@ -254,6 +254,25 @@ export const SURFACE_PALETTES: Readonly<Record<string, SurfacePalette>> = {
 };
 
 /**
+ * Brands whose palette exists only for their landing page: no portal theme and no design system in this repo, so they are
+ * not part of the frontend registry that LANDING_PAGE_THEMES copies.
+ *
+ * Split the Work: the navy ground and the two role colors Ali approved for its posts. Blue is the agent and amber is the
+ * person (positioning.diagram_colors in services/brandContent/seedData/brand_profile.json, pinned by test), so the page
+ * colors mean what they mean in every post.
+ */
+export const PAGE_ONLY_THEMES: Readonly<Record<string, LandingPageTheme>> = {
+  'split-the-work': {
+    '--bg': '#0A1828', '--bg-elevated': '#0F2238', '--fg': '#E9F0F8', '--fg-muted': '#B4C4D6',
+    '--accent': '#5FCBFF', '--accent-contrast': '#0A1828', '--accent-soft': '#15395A', '--line': '#2A4664',
+    '--accent-2': '#FFB65C', '--accent-3': '#FFB65C', '--accent-deep': '#5FCBFF', '--bg-cool': '#0F2238', '--bg-warm': '#0A1828',
+    '--surface-raised': '#132B46', '--head-bg': '#0A1828', '--contrast-bg': '#071120', '--contrast-fg': '#E9F0F8', '--contrast-raised': '#132B46',
+    '--contrast-line': '#2A4664', '--contrast-muted': '#B4C4D6', '--tile-wash-b': '#3A2C1A', '--tile-wash-c': '#15395A', '--tile-ink-c': '#5FCBFF',
+    '--ok-wash': '#12352A', '--ok-ink': '#7FE0A8', '--ok-line': '#2A4664',
+  },
+};
+
+/**
  * The extended palette for a brand that has not agreed one, derived from the eight it has.
  *
  * AI Flotation is the case this exists for: its vendored system defines one accent and no second
@@ -305,6 +324,8 @@ export interface ResolvedTheme {
  * fail to paint because a palette has not been agreed yet.
  */
 export function themeForLandingPage(themeKey: string | null | undefined): ResolvedTheme {
+  const own = themeKey ? PAGE_ONLY_THEMES[themeKey] : undefined;
+  if (own) return { theme: { ...own, ...onDarkAccents({ ...own }) }, branded: true };
   const base = themeKey ? LANDING_PAGE_THEMES[themeKey] : undefined;
   if (!base) return { theme: NEUTRAL_THEME, branded: false };
   // Sourced where the brand's style guide names one, derived from its own eight where it does

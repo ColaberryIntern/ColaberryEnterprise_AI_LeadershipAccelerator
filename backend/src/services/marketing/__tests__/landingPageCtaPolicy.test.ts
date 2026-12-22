@@ -26,6 +26,7 @@ describe('isAllowedCtaHref', () => {
     '/ai-pilot/transport',
     '/try',
     '/demo-pilot',
+    '/monday-build?from=split-the-work&tl=AB2C',
     '/book',
     '/sponsorship',
     'https://enterprise.colaberry.ai/open-house',

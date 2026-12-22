@@ -18,6 +18,7 @@ import { updateItemDraft } from '../../services/content/composerEdits';
 import { buildItemConfirmation } from '../../services/content/composerConfirmationService';
 import { COMPOSER_ACTIONS, runComposerAction, type ComposerAction } from '../../services/content/composerActionService';
 import { APPROVAL_DECISIONS, decideApproval, type ApprovalDecision } from '../../services/content/contentApprovalService';
+import { withItemSlotLock } from '../../services/brandContent/queueLock';
 
 /**
  * Marketing content composer API — spec 8.1 steps 1-7: draft, variants, validation.
@@ -394,7 +395,7 @@ router.post('/api/admin/content/:id/links', requireAdmin, async (req: Request, r
       });
     }
 
-    res.json({ links: await generateItemLinks(id.data, destination, req.admin?.sub ?? null) });
+    res.json({ links: await generateItemLinks(id.data, destination, req.admin?.sub ?? null, actorOf(req)) });
   } catch (err) { fail(res, err, 'composer_links_failed'); }
 });
 
@@ -437,7 +438,8 @@ router.post('/api/admin/content/:id/approval', requireAdmin, async (req: Request
   try {
     if (!(await visibleItem(req, id.data))) return void res.status(404).json(NOT_FOUND);
     const actor = actorOf(req);
-    const { item, request } = await decideApproval(id.data, parsed.data.decision as ApprovalDecision, actor, parsed.data.note ?? null);
+    // A brand slot's post takes the same per-slot lock as the queue (BE7.4 BREAK: one action at a time per slot).
+    const { item, request } = await withItemSlotLock(id.data, () => decideApproval(id.data, parsed.data.decision as ApprovalDecision, actor, parsed.data.note ?? null));
     res.json({ item, request });
   } catch (err) { fail(res, err, 'composer_approval_failed'); }
 });

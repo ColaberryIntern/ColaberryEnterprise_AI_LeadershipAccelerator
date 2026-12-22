@@ -25,6 +25,11 @@ export interface Touchpoint {
   medium?: string | null;
   campaign?: string | null;
   isDirect: boolean;
+  /**
+   * The content item (post or video) behind this touch, when a tracked link names one (BE7.2). A dimension on the same
+   * touchpoint, so a report by post and a report by source read one list. Absent or null: no content item is known.
+   */
+  contentItemId?: string | null;
 }
 
 export type AttributionModel = 'first_touch' | 'last_non_direct' | 'linear';
@@ -81,6 +86,17 @@ const linear: CreditFn = (tps) => {
   }
   return out;
 };
+
+/**
+ * The first and the last touch that names a content item, oldest first; null when none does. Touches without one are passed
+ * over, never credited to a neighbor. On equal times the earlier entry in the list wins "first" and the later wins "last".
+ */
+export function firstAndLastContent<T extends Touchpoint>(touchpoints: readonly T[]): { first: T | null; last: T | null } {
+  const named = touchpoints
+    .filter((tp) => !!tp.contentItemId && !Number.isNaN(Date.parse(tp.occurredAt)))
+    .sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
+  return { first: named[0] ?? null, last: named[named.length - 1] ?? null };
+}
 
 const BUILT_IN: Record<AttributionModel, CreditFn> = {
   first_touch: firstTouch,

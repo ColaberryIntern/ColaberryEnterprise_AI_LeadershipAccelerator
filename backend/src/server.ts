@@ -35,7 +35,7 @@ import trackedLinkRedirectRoutes from './routes/trackedLinkRedirectRoutes';
 import openclawShortLinkRoutes from './routes/openclawShortLinkRoutes';
 import mediaFetchRoutes from './routes/mediaFetchRoutes';
 import commsHubPublicThumbnailRoutes from './routes/commsHubPublicThumbnailRoutes';
-import publicLandingPageRoutes from './routes/publicLandingPageRoutes';
+import publicLandingPageRoutes from './routes/publicLandingPageRoutes'; import { mondayBuildRoutes } from './routes/mondayBuildRoutes';
 import publicSnackbarFeedRoutes from './routes/publicSnackbarFeedRoutes';
 import publicTrackingConfigRoutes from './routes/publicTrackingConfigRoutes';
 import linkedInCallbackRoutes from './routes/linkedInCallbackRoutes';
@@ -376,7 +376,7 @@ app.use(commsHubPublicThumbnailRoutes);
 // social posts. Same rule as /r/ /i/ /m/ above: a visitor clicking a link in a post has no
 // session, so mounted below adminRoutes this would 401 every click on every campaign. Pinned by
 // publicLandingPageRoutes.test.ts, which builds both orders and asserts 200 above / 404 below.
-app.use(publicLandingPageRoutes);
+app.use(publicLandingPageRoutes); app.use(mondayBuildRoutes()); // BE7.2, public, same line: timerScan pins server.ts line numbers
 // The landing-page snack bar feed. Public for the same reason, so above adminRoutes too.
 app.use(publicSnackbarFeedRoutes);
 // Same reason, same position: the portal asks this before a visitor has signed in, so it has

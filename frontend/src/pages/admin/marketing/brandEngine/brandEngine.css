@@ -21,4 +21,8 @@
 .be-cell.be-open { border-style: dashed; }
 .be-none { border-style: dashed; }
 .be-tabs .nav-link { min-height: 44px; }
+@media (max-width: 575px) { .be-tabs .nav-link { padding-left: 4px; padding-right: 4px; font-size: 0.85rem; } }
+.be-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.be-counts dt { font-size: 0.75rem; font-weight: 600; color: #4a5568; }
+.be-counts dd { margin: 0; font-size: 1.35rem; font-weight: 700; line-height: 1.2; color: #1a365d; }
 .be-tap { min-height: 44px; }

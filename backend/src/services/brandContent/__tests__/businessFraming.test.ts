@@ -4,7 +4,7 @@ import { isVideoSlot, videoCta } from '../drafter';
 
 /** BE5.4 (BCE-14): every video post carries the business problem, who has it, the split and exactly one next step. */
 
-const CTAS = ['We build one of these live every Monday. Join the next one.', 'Want this mapped for your own workflow? Book a 15 minute Split.'];
+const CTAS = ['We build one of these live every Monday. Join the next one.', 'Want this mapped for your own workflow? Start with our AI interview.'];
 const FIELDS: FramingFields = {
   business_problem: 'Our team re-keys every intake form by hand.',
   who_has_it: 'Operations leads at 20 to 200 person companies',

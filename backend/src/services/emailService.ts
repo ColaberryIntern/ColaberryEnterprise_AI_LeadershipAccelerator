@@ -494,7 +494,7 @@ export interface TrainingWelcomeData {
    * shared below, because those are properties of "a transactional welcome that is
    * also a login" and have nothing to do with which words it carries.
    */
-  template?: 'standard' | 'explorer';
+  template?: 'standard' | 'explorer' | 'monday_build';
   /**
    * Release 5: the same email is a login for a fresh signup (`login`, keeps working
    * during a stop) and a bulk mailing for a recovery sweep (`automated`, stopped).
@@ -599,8 +599,8 @@ export function buildTrainingWelcomeHtml(data: Omit<TrainingWelcomeData, 'purpos
   // Delegated at the top rather than branching through the body below, so the
   // standard template stays exactly the markup it has always been and neither
   // template can accidentally inherit a change meant for the other.
-  if (data.template === 'explorer') {
-    return buildExplorerWelcomeHtml({ fullName: data.fullName, portalLink: data.portalLink });
+  if (data.template && data.template !== 'standard') {
+    return buildExplorerWelcomeHtml({ fullName: data.fullName, portalLink: data.portalLink, door: data.template === 'monday_build' ? 'monday_build' : 'open_house' });
   }
   const firstName = (data.fullName || '').trim().split(/\s+/)[0] || 'there';
   const name = escapeHtml(firstName);
@@ -692,7 +692,7 @@ export async function sendTrainingWelcome(data: TrainingWelcomeData): Promise<{ 
   // subject, because a subject written for "you enrolled" reads wrong above a
   // message about a two-minute video.
   const subject = data.subjectOverride
-    || (data.template === 'explorer' ? EXPLORER_WELCOME_SUBJECT : 'Welcome to Colaberry: your AI journey starts now');
+    || (data.template && data.template !== 'standard' ? EXPLORER_WELCOME_SUBJECT : 'Welcome to Colaberry: your AI journey starts now');
   // NEVER REDIRECTED: `portalLink` is built as /portal/verify?token=... by
   // enrollmentService, so this welcome email is also a login.
   const r = await resolveEmailRecipient(data.to, subject, { neverRedirect: true });

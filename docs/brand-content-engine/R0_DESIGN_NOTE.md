@@ -16,7 +16,7 @@ Every question went with option A:
 | Q4 | This Week in AI moves to Ali's channel |
 | Q5 | whisper-1 |
 | Q6 | Clip spec, with the cutter off by default |
-| Q7 | The two doors go to /ai-pilot and the Monday sign-up |
+| Q7 | The two doors go to /demo-pilot (the AI interview; was /ai-pilot until BE7.2) and the Monday sign-up |
 | Q8 | Links on offer posts only, at the end |
 | Q9 | A path on the Enterprise site |
 | Q10 | $5 a day |
@@ -30,7 +30,7 @@ Every question went with option A:
 | A LinkedIn reconnect warning reaches Ali | Warns at 14 days, in the UI only (overviewHealth.ts EXPIRY_WARNING_DAYS). No email. Tokens cannot be refreshed (linkedInAdapter refreshCredential throws), so Ali reconnects about every 60 days | BE1.5 adds a daily check that emails Ali at 7 days and shows the warning in the tab, keyed (account, date) |
 | `MediaAsset.duration` / `rights` | `duration_ms`, `rights_holder`, `rights_expires_at` | Same |
 | A Synapse tab that also works on a phone | SYNAPSE is a VS Code extension | One service, two route sets: `/api/admin/marketing/brand-content/*` (the phone page) and `/api/board/brand-engine/*` (SYNAPSE) |
-| A landing page form | No form (PH1) | Doors go to `/ai-pilot` and the Monday sign-up, with `?tl=<short code>` carried through |
+| A landing page form | No form (PH1) | Doors go to `/demo-pilot` (the AI interview; was `/ai-pilot` until BE7.2) and the Monday sign-up, with `?tl=<short code>` carried through |
 | First-comment link, API metrics | Not supported by the adapter | Not built. Import and manual entry only |
 | A content plan table to add | `weekly_live_content_pieces` exists but is per session, per Short | New `content_plan_slots`. YouTube briefs read the Shorts plan through `contentStore` |
 | Transcription and cutting are open governance items | whisper-1, Zoom VTT and ffmpeg already exist | Reused, so nothing is escalated. The cutter ships off |

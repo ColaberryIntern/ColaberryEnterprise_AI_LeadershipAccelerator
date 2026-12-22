@@ -1,0 +1,115 @@
+/** BE7.3: Results over HTTP. Counts only, for the approver only; files and typing on the admin side only. */
+import express, { type NextFunction, type Request, type Response } from 'express';
+import request from 'supertest';
+import { WorkflowError } from '../../services/content/contentWorkflowService';
+import type { ProgramView } from '../../services/brandContent/programStore';
+import { buildResults } from '../../services/brandContent/results';
+import { NO_NUMBERS } from '../../services/brandContent/performanceStore';
+import { WorkbookError } from '../../services/brandContent/xlsxRead';
+import { IMPORT_MAX_BYTES, PICKED_MAX_BYTES, makeResultsRouter } from '../brandContentResultsRouter';
+
+const BRAND = '280162e1-3e36-434a-a23c-342545777e1b';
+const POST = '8f3a2c11-0000-4000-8000-0000000000a1';
+const PROGRAM = { id: 'p1', tenant_id: 't1', brand_id: BRAND, updated_at: '', fields: {} } as ProgramView;
+const subject = { kind: 'post', id: POST } as const;
+const RESULTS = buildResults(
+  [{ subject, title: 'T', url: 'https://x', external_id: null, published_at: '2026-12-15T18:15:00.000Z', pillar: 'build', format: 'text' }],
+  [{ id: 'click-row-1', kind: 'offer_post', ref: POST, at: '2026-12-16T00:00:00.000Z' }],
+  [{ lead_id: 4242, signed_up_at: '2026-12-16T00:00:00.000Z', attribution: null, booked: 'meeting:m1' }],
+  [{ id: 'snap-1', subject, source: 'manual', captured_on: '2026-12-16', period_days: 0, numbers: { ...NO_NUMBERS, impressions: 9 } }],
+);
+const IMPORTED = { saved: 1, created: 1, updated: 0, captured_on: '2026-12-14', period_days: 7, unmatched: [], unreadable: [] };
+
+const deps = { programFor: async (b: string) => (b === BRAND ? PROGRAM : null), read: jest.fn(), importFile: jest.fn(), manual: jest.fn() };
+function call(method: 'get' | 'post', path = '', who: string | null = 'ali', surface: 'admin' | 'board' = 'admin', brandId = BRAND) {
+  const a = express();
+  a.use(express.json());
+  const guard = (req: Request, res: Response, next: NextFunction) => { if (!req.header('x-who')) { res.status(401).end(); return; } next(); };
+  const access = { actorFor: async (req: Request) => (req.header('x-who') === 'ali' ? { adminId: 'a1', email: 'a@example.com' } : null) };
+  a.use(makeResultsRouter('/results', guard, access, surface, deps));
+  const r = request(a)[method](`/results${path}?brandId=${brandId}`);
+  return who ? r.set('x-who', who) : r;
+}
+beforeEach(() => {
+  deps.read.mockReset().mockResolvedValue(RESULTS);
+  deps.importFile.mockReset().mockResolvedValue(IMPORTED);
+  deps.manual.mockReset().mockResolvedValue({ created: true });
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+afterEach(() => jest.restoreAllMocks());
+
+it.each(['admin', 'board'] as const)('%s: the approver reads counts; no lead id or row id leaves the server', async (surface) => {
+  const r = await call('get', '', 'ali', surface);
+  expect(r.status).toBe(200);
+  expect(r.body.rows[0]).toEqual({
+    kind: 'post', id: POST, title: 'T', url: 'https://x', published_at: '2026-12-15T18:15:00.000Z', pillar: 'build', format: 'text', clicks: 1, sign_ups: 0, booked: 0, first_for: 0,
+    numbers: { source: 'manual', captured_on: '2026-12-16', period_days: 0, ...NO_NUMBERS, impressions: 9 },
+  });
+  expect(r.body.totals).toEqual({ clicks: 1, sign_ups: 1, booked: 1 });
+  expect(JSON.stringify(r.body)).not.toMatch(/4242|click-row-1|meeting:|snap-1/);
+});
+
+it.each([['get', ''], ['post', '/import'], ['post', '/manual']] as const)('%s %s: 401, 403, 404 and 400 before anything is read or written', async (method, path) => {
+  const send = (who: string | null, brandId?: string) => {
+    const r = call(method, path, who, 'admin', brandId);
+    return method === 'post' ? r.send({ kind: 'post', id: POST, numbers: { impressions: 1 } }) : r;
+  };
+  expect((await send(null)).status).toBe(401);
+  expect((await send('someone')).status).toBe(403);
+  expect((await send('ali', '00000000-0000-4000-8000-000000000000')).status).toBe(404);
+  expect((await send('ali', 'nope')).status).toBe(400);
+  for (const d of [deps.read, deps.importFile, deps.manual]) expect(d).not.toHaveBeenCalled();
+});
+
+it('the board cannot import or type numbers', async () => {
+  expect((await call('post', '/import', 'ali', 'board')).status).toBe(404);
+  expect((await call('post', '/manual', 'ali', 'board').send({})).status).toBe(404);
+});
+
+describe('import', () => {
+  it('hands the file, the picks and who sent it to the importer', async () => {
+    const r = await call('post', '/import').field('picked', JSON.stringify({ 'urn:li:activity:1': POST })).attach('file', Buffer.from('Post URL'), 'e.csv');
+    expect([r.status, r.body]).toEqual([200, IMPORTED]);
+    expect(deps.importFile).toHaveBeenCalledWith({ brandId: BRAND, file: Buffer.from('Post URL'), picked: { 'urn:li:activity:1': POST }, enteredBy: 'a1' });
+  });
+
+  it('fits the largest allowed import under nginx\'s 1 MB default, so the route needs no nginx location', () => {
+    // nginx refuses anything over 1 MB at the edge with an HTML 413 the page cannot read. Keep 16 KB for the multipart envelope.
+    expect(IMPORT_MAX_BYTES + PICKED_MAX_BYTES + 16 * 1024).toBeLessThanOrEqual(1024 * 1024);
+  });
+
+  it('says what is wrong: no file, too large, unreadable picks, a file that is not an export', async () => {
+    expect((await call('post', '/import').field('picked', '{}')).status).toBe(400);
+    expect((await call('post', '/import').attach('file', Buffer.alloc(IMPORT_MAX_BYTES + 1), 'e.xlsx')).status).toBe(413);
+    expect((await call('post', '/import').field('picked', 'nope').attach('file', Buffer.from('x'), 'e.csv')).status).toBe(400);
+    expect((await call('post', '/import').field('picked', '{"a":"not-a-post"}').attach('file', Buffer.from('x'), 'e.csv')).status).toBe(400);
+    expect(deps.importFile).not.toHaveBeenCalled();
+    deps.importFile.mockRejectedValue(new WorkbookError('No posts were found in that file.'));
+    const r = await call('post', '/import').attach('file', Buffer.from('x'), 'e.csv');
+    expect([r.status, r.body]).toEqual([400, { error: 'No posts were found in that file.', error_class: 'WorkbookError' }]);
+  });
+});
+
+describe('typed numbers', () => {
+  const type = (numbers: object) => call('post', '/manual').send({ kind: 'post', id: POST, numbers });
+
+  it('are passed on, and refusals keep their words', async () => {
+    expect((await type({ impressions: 10, comments: null })).body).toEqual({ created: true });
+    expect(deps.manual).toHaveBeenCalledWith({ brandId: BRAND, subject, numbers: { impressions: 10, comments: null }, enteredBy: 'a1' });
+    deps.manual.mockRejectedValue(new WorkflowError('That is not a live post or video of this brand.', 404, 'NotFound'));
+    expect((await type({ impressions: 10 })).status).toBe(404);
+  });
+
+  it.each([[{ impressions: -1 }], [{ impressions: 1.5 }], [{ impressions: '5' }], [{ made_up: 1 }]])('refuses %j', async (numbers) => {
+    expect((await type(numbers)).status).toBe(400);
+    expect(deps.manual).not.toHaveBeenCalled();
+  });
+});
+
+it('a database failure is logged and answers 500 without saying why', async () => {
+  deps.read.mockRejectedValue(new Error('password authentication failed for user x'));
+  const r = await call('get');
+  expect(r.status).toBe(500);
+  expect(JSON.stringify(r.body)).not.toContain('password');
+  expect(console.error).toHaveBeenCalled();
+});

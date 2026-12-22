@@ -34,6 +34,9 @@ import { whenBrandContentEnabled } from '../brandContent/flag';
  * video (services/brandContent/mediaTranscripts.ts). Then, in the same tick, the clip cutter (BE5.3): one accepted clip at
  * a time, at most 3 a run and 6 minutes, only for programs with clip_cutter_enabled (services/brandContent/clipProduce.ts).
  * Two overlapping ticks are safe: both workers claim with FOR UPDATE SKIP LOCKED.
+ *
+ * BrandScorecard, Monday 7:00 AM Central and every 15 minutes to 10:45 (BE7.3): last week's scorecard, one email per enabled
+ * brand per week. Later ticks only retry a send that failed (services/brandContent/scorecardJob.ts).
  */
 export const BRAND_LINKEDIN_HEALTH_AGENT = 'BrandLinkedInHealth';
 export const BRAND_LINKEDIN_HEALTH_SCHEDULE = '5 8 * * *';
@@ -49,6 +52,8 @@ export const BRAND_MISSED_SLOT_AGENT = 'BrandMissedSlot';
 export const BRAND_MISSED_SLOT_SCHEDULE = '*/5 * * * *';
 export const BRAND_TRANSCRIPTS_AGENT = 'BrandTranscripts';
 export const BRAND_TRANSCRIPTS_SCHEDULE = '*/10 * * * *';
+export const BRAND_SCORECARD_AGENT = 'BrandScorecard';
+export const BRAND_SCORECARD_SCHEDULE = '*/15 7-10 * * 1';
 
 export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env): boolean {
   return whenBrandContentEnabled('crons', () => {
@@ -119,6 +124,14 @@ export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env):
         await runClipCuts(defaultProduceDeps());
       }).catch((err) => {
         console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_transcripts_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
+      });
+    }, { timezone: 'America/Chicago' });
+    cron.schedule('*/15 7-10 * * 1', () => { // literal for the timer scan; pinned to BRAND_SCORECARD_SCHEDULE by the test
+      instrumentCronJob('BrandScorecard', async () => {
+        const { runScorecard, defaultScorecardDeps } = await import('../brandContent/scorecardJob');
+        await runScorecard(defaultScorecardDeps());
+      }).catch((err) => {
+        console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_scorecard_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
       });
     }, { timezone: 'America/Chicago' });
   }, env);

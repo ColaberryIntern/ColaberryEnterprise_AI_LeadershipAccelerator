@@ -9,7 +9,7 @@ import { allowedFor, centralParts, centralToIso, centralWhen, formatLabel, pillF
  */
 
 export type QueueAction =
-  | { kind: 'approve' }
+  | { kind: 'approve'; allowLink?: boolean }
   | { kind: 'edit'; body: string }
   | { kind: 'move'; scheduledFor: string }
   | { kind: 'skip' };
@@ -19,6 +19,8 @@ interface Props {
   sentBack: boolean;
   busy: boolean;
   error: string | null;
+  /** The last approval was refused only because of where the link is: offer to approve it with the link (BE7.1). */
+  linkRefused?: boolean;
   onAction: (slot: QueueSlot, action: QueueAction) => Promise<boolean>;
 }
 
@@ -41,7 +43,7 @@ function MediaPreview({ media }: { media: QueueMedia[] }) {
   );
 }
 
-export default function QueuePostCard({ slot, sentBack, busy, error, onAction }: Props) {
+export default function QueuePostCard({ slot, sentBack, busy, error, linkRefused = false, onAction }: Props) {
   const [mode, setMode] = useState<'idle' | 'edit' | 'move' | 'skip'>('idle');
   const [body, setBody] = useState('');
   const [when, setWhen] = useState({ date: '', time: '' });
@@ -101,6 +103,10 @@ export default function QueuePostCard({ slot, sentBack, busy, error, onAction }:
       {mode === 'skip' && <div className="small mt-2" role="status">Skip this slot? The post is taken out of the queue and nothing goes out.</div>}
 
       {(inputError || error) && <div className="text-danger small mt-2" role="alert" data-testid="post-error">{inputError ?? error}</div>}
+
+      {linkRefused && mode === 'idle' && (
+        <button type="button" className="btn btn-outline-primary be-tap mt-2" data-action="approve-with-link" disabled={busy || !allowed.approve} onClick={() => finish({ kind: 'approve', allowLink: true })}>Approve with the link</button>
+      )}
 
       <div className="be-acts d-flex gap-2 mt-3">
         {mode === 'idle' && <>

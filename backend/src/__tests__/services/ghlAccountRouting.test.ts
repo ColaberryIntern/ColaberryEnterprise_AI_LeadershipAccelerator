@@ -300,3 +300,34 @@ describe('resolveGhlAccountForSource', () => {
     expect((await resolveGhlAccountForSource(undefined)).status).toBe('ready');
   });
 });
+
+/**
+ * BE7.2: Monday build sign-ups got their own source name after production's map was written. With no entry of its own the
+ * group must go where the Open House goes, never to the default account, which is the dialer.
+ */
+describe('the Monday build group', () => {
+  const school = 'school_of_data_analytics';
+  const both = { ...provisioned(DEFAULT_ACCOUNT, 'default-token'), ...provisioned(school, 'school-token', SCHOOL_LOC), ...provisioned('cora', 'cora-token') };
+  /** Production's stored row on 2026-12-15: nine groups, none of them monday_build. */
+  const PROD_GROUPS = ['alumni', 'apollo', 'open_house', 'training_colaberry', 'g5', 'g6', 'g7', 'g8', 'g9'];
+  const PROD_ROW = Object.fromEntries(PROD_GROUPS.map((g) => [g, ['alumni', 'open_house', 'training_colaberry'].includes(g) ? school : 'cora']));
+
+  it.each([
+    ['the stored production row', PROD_ROW],
+    ['the code default', { open_house: school, training_colaberry: school, alumni: school }],
+  ])('goes to the School of Data Analytics with %s', async (_name, routes) => {
+    settings({ [ROUTES_SETTING]: routes, ...both });
+    expect(await resolveGhlAccountForSource('monday_build')).toEqual({ status: 'ready', account: credential(school, 'school-token', SCHOOL_LOC), routedBy: 'source_group' });
+  });
+
+  it('is withheld, not sent to the dialer, when that account has no token', async () => {
+    settings({ [ROUTES_SETTING]: PROD_ROW, ...provisioned(DEFAULT_ACCOUNT, 'default-token') });
+    expect(await resolveGhlAccountForSource('monday_build')).toMatchObject({ status: 'unconfigured', accountKey: school });
+  });
+
+  it('its own entry in the map wins, and a group nobody named still uses the default', async () => {
+    settings({ [ROUTES_SETTING]: { ...PROD_ROW, monday_build: 'cora' }, ...both });
+    expect(await resolveGhlAccountForSource('monday_build')).toMatchObject({ account: { accountKey: 'cora' } });
+    expect(await resolveGhlAccountForSource('something_new')).toMatchObject({ account: { accountKey: DEFAULT_ACCOUNT }, routedBy: 'default' });
+  });
+});

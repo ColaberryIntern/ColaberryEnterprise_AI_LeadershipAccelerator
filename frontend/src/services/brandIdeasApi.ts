@@ -39,7 +39,7 @@ export async function captureVoice(brandId: string, file: Blob, filename: string
   const form = new FormData();
   form.append('capture_id', captureId);
   form.append('audio', file, filename);
-  const res = await api.post(`${BASE}/voice`, form, { params: { brandId }, timeout: 180_000 });
+  const res = await api.post(`${BASE}/voice`, form, { headers: { 'Content-Type': 'multipart/form-data' }, params: { brandId }, timeout: 180_000 }); // without this header axios sends the form as JSON and the file is lost
   return res.data;
 }
 
