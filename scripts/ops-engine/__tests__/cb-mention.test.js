@@ -110,6 +110,10 @@ test('"complete this" meaning fill it in is not a close (real comment, 2026-12-0
   assert.equal(asksToClose('Please complete the task now'), true);
 });
 
+test('a question mark alone makes it a question (no question word to lean on)', () => {
+  for (const t of ['CB, ok to close?', 'CB close this?', 'Mark it done?']) assert.equal(asksToClose(t), false, t);
+});
+
 test('a close request in a later sentence still counts after an unrelated negation', () => {
   assert.equal(asksToClose('CB, the client did not reply. Close this.'), true);
 });
