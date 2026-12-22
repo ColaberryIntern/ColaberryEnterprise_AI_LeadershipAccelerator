@@ -3,7 +3,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
-import { nextMondayBuild, pickMondayBuild } from '../nextMondayBuild';
+import { GENERIC_MONDAY_TITLE, nextMondayBuild, pickMondayBuild, withChosenTopic } from '../nextMondayBuild';
 import type { MondayDeps } from '../mondayBuildSignup';
 import { signupDoor } from '../../leads/signupDoor';
 import { buildExplorerWelcomeHtml } from '../../welcome/explorerWelcomeEmail';
@@ -35,6 +35,39 @@ describe('the next Monday session', () => {
   it('never hands out a link that is not https', () => {
     expect(pickMondayBuild([ev('m', 'X', '2026-12-22T00:30:00Z', 'javascript:alert(1)')], NOW)?.registration_url).toBeNull();
     expect(pickMondayBuild([ev('m', 'X', '2026-12-22T00:30:00Z', null)], NOW)?.registration_url).toBeNull();
+  });
+
+  describe('its name comes from the topic chosen in Weekly Live, never from the Eventbrite placeholder', () => {
+    // 2026-12-22: the Dec 28 event still carried the Dec 21 class's name until Ali gave the next topic.
+    const STALE = ev('dec28', 'Last-Minute Christmas Shopping, Done in One Hour', '2026-12-29T00:30:00Z');
+    const AFTER = new Date('2026-12-22T18:00:00Z');
+
+    it('shows the chosen topic, asked for by the class\'s Central date', async () => {
+      const asked: string[] = [];
+      const m = await nextMondayBuild(async () => [STALE], () => AFTER, 1000, async (d) => { asked.push(d); return ' Your Know-How Is Now a Product '; });
+      expect(asked).toEqual(['2026-12-28']); // 00:30 UTC on the 29th is Monday evening the 28th, Central
+      expect(m).toMatchObject({ event_id: 'dec28', title: 'Your Know-How Is Now a Product', date_label: 'Monday, December 28', time_label: '6:30 PM CT' });
+    });
+
+    it('shows the plain name, with the date, time and seat link kept, before a topic is chosen', async () => {
+      const m = await nextMondayBuild(async () => [STALE], () => AFTER, 1000, async () => null);
+      expect(m).toMatchObject({ title: GENERIC_MONDAY_TITLE, date_label: 'Monday, December 28', registration_url: 'https://www.eventbrite.com/e/dec28' });
+      expect(JSON.stringify(m)).not.toMatch(/Christmas/);
+    });
+
+    it('a topic lookup that fails or hangs costs only the name, never the session', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      expect((await nextMondayBuild(async () => [STALE], () => AFTER, 1000, async () => { throw new Error('db down'); }))?.title).toBe(GENERIC_MONDAY_TITLE);
+      expect((await nextMondayBuild(async () => [STALE], () => AFTER, 20, () => new Promise(() => undefined)))?.title).toBe(GENERIC_MONDAY_TITLE);
+      expect(warn.mock.calls.map((c) => JSON.parse(c[0] as string).event)).toEqual(['next_session_topic_unavailable', 'next_session_topic_unavailable']);
+      warn.mockRestore();
+    });
+
+    it('a blank chosen topic is the plain name too', () => {
+      const m = pickMondayBuild([STALE], AFTER)!;
+      expect(withChosenTopic(m, '   ').title).toBe(GENERIC_MONDAY_TITLE);
+      expect(withChosenTopic(m, null).title).toBe(GENERIC_MONDAY_TITLE);
+    });
   });
 
   it('is null, not a guess, when the list fails or hangs', async () => {

@@ -30,6 +30,15 @@ export interface Scorecard {
   top_pillar: Top; top_format: Top;
   next: { planned: Count; open: Count };
   changes: Array<{ slot_id: string; local_date: string; time: string; reason: string }>;
+  /** LinkedIn gives the app no impressions or engagement: they arrive only as Ali's weekly export file. */
+  linkedin: { last_import: string | null; covers_week: boolean };
+}
+
+/** The newest day a LinkedIn export was imported for, and whether it reaches the week's Sunday. Pure. */
+export function linkedInImport(snapshots: readonly Snapshot[], weekEnd: string): Scorecard['linkedin'] {
+  const days = snapshots.filter((s) => s.source === 'import' && s.subject.kind === 'post').map((s) => s.captured_on).sort();
+  const last = days.length ? days[days.length - 1] : null;
+  return { last_import: last, covers_week: last !== null && last >= weekEnd };
 }
 
 /** "proof_offer" as "Proof offer". */
@@ -79,6 +88,7 @@ export function buildScorecard(i: ScorecardInput): Scorecard {
     youtube: { videos: count(videos.map((v) => (v.numbers as { id: string }).id)), views: total('views'), watch_minutes: total('watch_minutes'), subscribers_gained: total('subscribers_gained') },
     top_pillar: topOf(results.rows, 'pillar'), top_format: topOf(results.rows, 'format'),
     next: { planned: ids(i.nextSlots.filter((s) => s.state !== 'open' && s.state !== 'skipped')), open: ids(i.nextSlots.filter((s) => s.state === 'open')) },
+    linkedin: linkedInImport(i.snapshots, addDays(i.weekStart, 6)),
     changes: i.nextSlots.filter((s) => s.reason && s.state !== 'skipped').map((s) => ({ slot_id: s.id, local_date: s.local_date, time: centralTime(s.scheduled_for), reason: s.reason as string })),
   };
 }
@@ -91,6 +101,14 @@ const monthDay = (date: string): string => dayLabel(date).split(', ')[1];
 const LINES_MAX = 10;
 const shown = (l: Line): string => [plural(l.clicks.n, 'click'), plural(l.leads.n, 'sign-up'), plural(l.booked.n, 'booked call')].join(', ');
 const topLine = (what: string, t: Top): string => (t.by ? `Top ${what}: ${t.names.join(' and ')} (${t.n} ${t.n === 1 ? t.by.replace(/s$/, '') : t.by}${t.names.length > 1 ? ' each' : ''}).` : `Top ${what}: not enough to say yet.`);
+
+/** The reminder Ali asked for (2026-12-22): every Monday, say whether last week's LinkedIn file is in, and how to add it. */
+function linkedInLines(c: Scorecard): string[] {
+  const how = 'Export it on LinkedIn (Analytics, Post impressions, Export, past 7 days) and import it on Results, link below.';
+  if (c.linkedin.covers_week) return [`Impressions and engagement are in through ${monthDay(c.linkedin.last_import as string)}. Next file: after ${monthDay(addDays(c.week_end, 7))}.`];
+  const last = c.linkedin.last_import ? `The newest file covers through ${monthDay(c.linkedin.last_import)}.` : 'No LinkedIn file has been imported yet.';
+  return [`Last week's impressions and engagement are missing. ${last}`, how];
+}
 
 export function renderScorecard(c: Scorecard, p: { brandName: string; resultsUrl: string }): { subject: string; text: string; quoted: string[] } {
   const week = `${monthDay(c.week_start)} to ${monthDay(c.week_end)}`;
@@ -109,6 +127,7 @@ export function renderScorecard(c: Scorecard, p: { brandName: string; resultsUrl
     'THE WEEK',
     `Planned ${c.plan.planned.n}, approved ${c.plan.approved.n}, published ${c.plan.published.n}, missed ${c.plan.missed.n}.${c.plan.outside_plan.n ? ` ${plural(c.plan.outside_plan.n, 'more post')} went out outside the plan.` : ''}`, '',
     'BY POST AND VIDEO', ...(bullets.length ? bullets : ['No clicks or sign-ups came through a tracked link last week.']), '',
+    'LINKEDIN NUMBERS', ...linkedInLines(c), '',
     'YOUTUBE, TOTALS TO DATE',
     c.youtube.videos.n ? `Views ${n(c.youtube.views)}, minutes watched ${n(c.youtube.watch_minutes)}, subscribers gained ${n(c.youtube.subscribers_gained)}, over ${plural(c.youtube.videos.n, 'video')} with numbers.` : 'No YouTube numbers were entered.', '',
     'WHAT WORKED', topLine('subject', c.top_pillar), topLine('format', c.top_format), '',

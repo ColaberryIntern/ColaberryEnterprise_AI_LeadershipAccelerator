@@ -42,6 +42,16 @@ export const UPLOAD_TIMEOUT_MS = 60_000;
 /** How long to wait for LinkedIn to finish processing an image before giving up on this attempt. */
 export const PROCESSING_POLL = { attempts: 6, intervalMs: 1_500 } as const;
 
+/**
+ * A PDF takes LinkedIn far longer than an image: it renders every page. The image budget (9 s) was not enough. On
+ * 2026-12-21 a document post was still PROCESSING after 6 checks on every one of its 3 attempts and was
+ * dead-lettered. The document budget is the video budget (linkedInVideo.ts VIDEO_PROCESSING_POLL, about 60 s), which
+ * the worker already tolerates for one job.
+ */
+export const DOCUMENT_PROCESSING_POLL = { attempts: 20, intervalMs: 3_000 } as const;
+
+const POLL: Record<UploadKind, { attempts: number; intervalMs: number }> = { image: PROCESSING_POLL, document: DOCUMENT_PROCESSING_POLL };
+
 export const LINKEDIN_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif']);
 export const LINKEDIN_DOCUMENT_MIME_TYPES: ReadonlySet<string> = new Set(['application/pdf']);
 
@@ -149,7 +159,8 @@ async function uploadOne(input: UploadImagesInput, item: PublishMedia, kind: Upl
 
   // Step 3: wait for AVAILABLE, boundedly.
   const statusUrl = `${api.url}/${encodeURIComponent(urn)}`;
-  for (let attempt = 1; attempt <= PROCESSING_POLL.attempts; attempt += 1) {
+  const poll = POLL[kind];
+  for (let attempt = 1; attempt <= poll.attempts; attempt += 1) {
     const check = await http({ method: 'GET', url: statusUrl, headers: restHeaders(token, apiVersion) });
     if (check.status >= 400) refuse('status check', `${api.codePrefix}StatusCheckFailed`, check.status, check.body, item.ref, kind);
     const status = (check.body as { status?: unknown } | null)?.status;
@@ -164,10 +175,10 @@ async function uploadOne(input: UploadImagesInput, item: PublishMedia, kind: Upl
         check.status,
       );
     }
-    if (attempt < PROCESSING_POLL.attempts) await sleep(PROCESSING_POLL.intervalMs);
+    if (attempt < poll.attempts) await sleep(poll.intervalMs);
   }
   throw new ProviderPublishError(
-    `LinkedIn was still processing the ${kind} ${item.ref} after ${PROCESSING_POLL.attempts} checks. The post will be retried.`,
+    `LinkedIn was still processing the ${kind} ${item.ref} after ${poll.attempts} checks. The post will be retried.`,
     false,
     `${api.codePrefix}StillProcessing`,
     null,

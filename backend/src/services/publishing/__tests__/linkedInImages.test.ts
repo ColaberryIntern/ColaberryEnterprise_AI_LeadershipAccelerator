@@ -9,7 +9,7 @@
  */
 
 import { LinkedInAdapter, LINKEDIN_API_VERSION, type LinkedInHttp } from '../linkedInAdapter';
-import { uploadImages, PROCESSING_POLL, UPLOAD_TIMEOUT_MS } from '../linkedInImages';
+import { uploadImages, uploadDocument, PROCESSING_POLL, DOCUMENT_PROCESSING_POLL, UPLOAD_TIMEOUT_MS } from '../linkedInImages';
 import { ProviderPublishError, type PublishMedia, type PublishPayload } from '../socialProviderAdapter';
 
 const TOKEN = ['AQV', 'x1y2z3A4B5C6D7E8F9G0', 'hIjKlMnOpQrStUvWxYz'].join('');
@@ -126,6 +126,44 @@ describe('waiting for LinkedIn to process the image', () => {
     await expect(adapter(http).publish(payload([hero]), 'idem-1')).rejects.toMatchObject({ permanent: false, providerCode: 'ImageStillProcessing' });
     expect(calls.filter((c) => c.method === 'GET')).toHaveLength(PROCESSING_POLL.attempts);
     expect(calls.some((c) => c.url === 'https://api.linkedin.com/rest/posts')).toBe(false);
+  });
+
+  it('an image gives up after its own short budget: 6 checks, 1.5 s apart', () => {
+    expect(PROCESSING_POLL).toEqual({ attempts: 6, intervalMs: 1_500 });
+  });
+
+  it('a PDF gets the longer document budget: one AVAILABLE on the 12th check still posts (the image budget gave up at 6)', async () => {
+    const DOC_URN = 'urn:li:document:D5510AQH';
+    const calls: Call[] = [];
+    let checks = 0;
+    const http: LinkedInHttp = async (c) => {
+      calls.push(c);
+      if (c.url.endsWith('?action=initializeUpload')) return { status: 200, headers: {}, body: { value: { uploadUrl: UPLOAD_URL, document: DOC_URN, uploadUrlExpiresAt: 1 } } };
+      if (c.method === 'PUT') return { status: 201, headers: {}, body: '' };
+      if (c.url.startsWith('https://api.linkedin.com/rest/documents/')) { checks += 1; return { status: 200, headers: {}, body: { status: checks < 12 ? 'PROCESSING' : 'AVAILABLE' } }; }
+      throw new Error('unexpected call ' + c.method + ' ' + c.url);
+    };
+    const pdf: PublishMedia = { ref: 'media/b/' + 'c'.repeat(64) + '.pdf', mimeType: 'application/pdf', altText: 'The plan', byteSize: 900 };
+    const out = await uploadDocument({ http, token: TOKEN, owner: AUTHOR, apiVersion: LINKEDIN_API_VERSION, media: [pdf], readMedia: async () => PNG, sleep: async (ms) => { sleeps.push(ms); } }, pdf);
+    expect(out.urn).toBe(DOC_URN);
+    expect(checks).toBe(12);
+    expect(sleeps).toEqual(Array(11).fill(DOCUMENT_PROCESSING_POLL.intervalMs));
+  });
+
+  it('a PDF still processing after the whole document budget is TRANSIENT, and the message names the real number of checks', async () => {
+    let checks = 0;
+    const http: LinkedInHttp = async (c) => {
+      if (c.url.endsWith('?action=initializeUpload')) return { status: 200, headers: {}, body: { value: { uploadUrl: UPLOAD_URL, document: 'urn:li:document:X', uploadUrlExpiresAt: 1 } } };
+      if (c.method === 'PUT') return { status: 201, headers: {}, body: '' };
+      checks += 1;
+      return { status: 200, headers: {}, body: { status: 'PROCESSING' } };
+    };
+    const pdf: PublishMedia = { ref: 'media/b/doc.pdf', mimeType: 'application/pdf', altText: null, byteSize: 900 };
+    const err = await uploadDocument({ http, token: TOKEN, owner: AUTHOR, apiVersion: LINKEDIN_API_VERSION, media: [pdf], readMedia: async () => PNG, sleep: async () => undefined }, pdf)
+      .then(() => null, (e: ProviderPublishError) => e);
+    expect(err).toMatchObject({ permanent: false, providerCode: 'DocumentStillProcessing' });
+    expect(checks).toBe(DOCUMENT_PROCESSING_POLL.attempts);
+    expect(err?.message).toContain(`after ${DOCUMENT_PROCESSING_POLL.attempts} checks`);
   });
 
   it('PROCESSING_FAILED is permanent and tells the operator what to do', async () => {
