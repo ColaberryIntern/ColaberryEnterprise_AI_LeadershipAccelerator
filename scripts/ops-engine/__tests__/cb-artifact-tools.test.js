@@ -172,3 +172,8 @@ test('attachArtifactToTicket.js stays self-contained: closeout.js copies it ALON
   const local = [...src.matchAll(/require\(([^)]*)\)/g)].map((m) => m[1]).filter((r) => /['"`]\.{1,2}\/|__dirname/.test(r));
   assert.deepStrictEqual(local, [], 'a relative require breaks the /tmp copy: ' + local.join(', '));
 });
+
+test('a preview counts only when Basecamp expanded it into a <figure> (previewable alone is not enough)', () => {
+  assert.deepStrictEqual(attachmentRendering('<bc-attachment previewable="true"></bc-attachment>'), { rendered: false, broken: false });
+  assert.deepStrictEqual(attachmentRendering('<figure><img previewable="true"></figure>'), { rendered: true, broken: false });
+});
