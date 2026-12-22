@@ -69,6 +69,28 @@ describe('generating tracked links after approval', () => {
     expect(pendingJobs(id)).toHaveLength(0); // nothing left to publish the unapproved link
   });
 
+  it('a failure partway through still records the edit: an approved post never keeps a link nobody approved', async () => {
+    const id = await scheduledPost();
+    const revision = (await models.ContentItem.findByPk(id))!.revision;
+    const real = models.TrackedLink.create.bind(models.TrackedLink);
+    let calls = 0;
+    const spy = jest.spyOn(models.TrackedLink, 'create').mockImplementation((async (...args: Parameters<typeof real>) => {
+      calls += 1;
+      if (calls === 2) throw new Error('connection lost'); // the second variant's link fails after the first was rewritten
+      return real(...args);
+    }) as typeof real);
+    try {
+      await expect(generateItemLinks(id, SECOND, AUTHOR.adminId, AUTHOR)).rejects.toThrow('connection lost');
+    } finally {
+      spy.mockRestore();
+    }
+    const item = (await models.ContentItem.findByPk(id))!;
+    expect(item.status).toBe('draft');
+    expect(item.human_approved).toBeFalsy();
+    expect(item.revision).toBe(revision + 1);
+    expect(pendingJobs(id)).toHaveLength(0);
+  });
+
   it('clicking again with the SAME destination changes nothing: same links, approval and jobs kept, no new revision', async () => {
     const id = await scheduledPost();
     const before = (await models.ContentItem.findByPk(id))!;
