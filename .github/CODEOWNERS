@@ -29,6 +29,8 @@ backend/src/routes/webhookRoutes.ts           @workstream-marketing
 
 # Workstream 2: Admin Management Console
 frontend/src/routes/adminRoutes.tsx           @workstream-admin
+frontend/src/routes/hubRoutes/                @workstream-admin
+frontend/src/routes/hubRoute.tsx              @workstream-admin
 frontend/src/pages/admin/                     @workstream-admin
 frontend/src/components/admin/                @workstream-admin
 frontend/src/components/campaign/             @workstream-admin
