@@ -78,3 +78,5 @@ Found while building: the page sent the two new message types but `extension.js`
 ## BE7.3: the Results view and "Approve with the link" (Release 4)
 
 `BE7.3.patch` is made against SYNAPSE 1.99.2 and applies with `patch -p1 --binary`. It ships with the Release 4 SYNAPSE release, never before. If the live source has moved on, apply it to a staging copy first. A sixth tab, Results, shows clicks, sign-ups and booked calls per post and video, plus the LinkedIn and YouTube numbers with the days they cover, from `GET /api/board/brand-engine/results`. It is read only: importing the LinkedIn file and typing numbers stay on the phone page. A post refused for its link (409 `LinkPlacement`) now offers **Approve with the link**, for the exact revision that was refused. Files: `brandresults.js` (new), `brandwire.js`, `brandview.js`, one line in `extension.js`. Checked: brandresultstest 6 (new), brandenginetest 12, brandideastest 9, brandvideostest 9, brandtranscriptstest 7, brandclipstest 5, brandbriefstest 9; brandpagetest at 240/300/520 px plus no Brand in the intern build.
+
+Released in SYNAPSE 1.104.1 on 2026-12-22, after Release 4 was deployed.

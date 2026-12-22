@@ -38,6 +38,10 @@ jest.mock('../enterpriseIntakeNews', () => ({
   companyAndIndustryNews: (...a: any[]) => mockNews(...a),
 }));
 jest.mock('../enterpriseIntakeService', () => ({ writtenBrief: () => 'Company: Acme Logistics\nProcess to start with:\nRe-keying orders' }));
+// v3: the web-search dossier. Off by default here, so every v2 test runs exactly as it did.
+const mockBuildDossier = jest.fn();
+jest.mock('../companyDossier', () => ({ ...jest.requireActual('../companyDossier'), buildDossier: (...a: any[]) => mockBuildDossier(...a) }));
+jest.mock('../companyDossierStore', () => ({ ...jest.requireActual('../companyDossierStore'), dossiersInLastDay: jest.fn(async () => 0) }));
 
 /* eslint-disable import/first */
 import { MAX_RESEARCH_ATTEMPTS, cleanNews, postResearchToList, researchHtml, researchIntake, researchSoon, ruleBreaks, siteFor } from '../enterpriseIntakeResearch';
@@ -71,6 +75,7 @@ beforeEach(() => {
   mockChat.mockResolvedValue({ parsed: GOOD });
   mockNews.mockResolvedValue({ company: [], industry: [], industryQuery: 'freight artificial intelligence' });
   mockTick.mockResolvedValue('closed'); // BT1.4: tickStep answers 'closed' once the step closed with its two PDFs
+  mockBuildDossier.mockResolvedValue({ ok: false, reason: 'off', message: 'off in tests' });
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -109,6 +114,42 @@ describe('the homework', () => {
         researched_at: expect.any(Date),
       }),
     );
+  });
+
+  it('v3: a blocked site still gets researched: the dossier goes into the prompt, names the news search, and is stored', async () => {
+    const dossier = {
+      industry: 'commercial painting', location: 'Arlington, MA', dropped: 1, model: 'm', cost_usd: 0.2, generated_at: '2026-12-22T00:00:00Z',
+      sources: ['https://acme.test/about'],
+      sections: { profile: [{ text: 'Acme paints hospitals across New England.', source: 'https://acme.test/about' }], how_they_work: [{ text: 'Tickets are paper.', source: 'interview' }] },
+    };
+    mockFetchPage.mockResolvedValue(null); // the Cloudflare 403 case
+    mockBuildDossier.mockResolvedValue({ ok: true, dossier });
+    const intake = row({ process: 'Change orders', department: 'Operations' });
+    mockFindByPk.mockResolvedValue(intake);
+    expect(await researchIntake('i-1')).toBe('researched');
+    expect(mockBuildDossier.mock.calls[0][0]).toEqual(expect.objectContaining({ company: 'Acme Logistics', website: 'acme.test', interview: ['[systems] McLeod TMS.'] }));
+    const prompt = mockChat.mock.calls[0][2];
+    expect(prompt).toContain('PUBLIC RESEARCH:');
+    expect(prompt).toContain('Acme paints hospitals across New England. (public source)');
+    expect(prompt).toContain('Tickets are paper. (interview)');
+    // The news search is named from the dossier's industry, not "business operations".
+    expect(mockNews.mock.calls[0][1]).toEqual(expect.objectContaining({ description: 'commercial painting' }));
+    expect(intake.update).toHaveBeenLastCalledWith(expect.objectContaining({ research: expect.objectContaining({ dossier }) }));
+    const html = researchHtml({ ...intake, research: { ...intake.research } });
+    expect(html).toContain('Public research dossier (AI web search, 2 facts, 1 sources)');
+    expect(html).toContain('<a href="https://acme.test/about">acme.test</a>');
+    expect(html).toContain('1 statement(s) dropped');
+  });
+
+  it('v3: when the dossier cannot be had, research still runs and stores dossier null', async () => {
+    mockBuildDossier.mockResolvedValue({ ok: false, reason: 'failed', message: 'timeout' });
+    const intake = row();
+    mockFindByPk.mockResolvedValue(intake);
+    expect(await researchIntake('i-1')).toBe('researched');
+    expect(mockChat.mock.calls[0][2]).toContain('No public research could be done.');
+    expect(intake.update).toHaveBeenLastCalledWith(expect.objectContaining({ research: expect.objectContaining({ dossier: null }) }));
+    // The website description still names the news search when the site was read.
+    expect(mockNews.mock.calls[0][1]).toEqual(expect.objectContaining({ description: 'Freight' }));
   });
 
   it('v2: gives the model the fetched headlines and keeps only those it copied exactly, with the feed date', async () => {
