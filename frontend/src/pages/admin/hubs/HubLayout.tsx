@@ -3,8 +3,8 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { PageHeader, PageHeaderNestingContext } from '../../../components/admin/shell';
 import ErrorBoundary from '../../../components/ui/ErrorBoundary';
 import { useAdminViewer } from '../../../components/Layout/useAdminViewer';
-import { HUBS, type Hub, type VisibleTab } from '../../../adminOs/hubs';
-import { hubFrame, isInAppHref } from './hubFrame';
+import { HUBS, type Hub } from '../../../adminOs/hubs';
+import { hubFrame, isInAppHref, type FrameTab } from './hubFrame';
 import './hub.css';
 
 /**
@@ -15,8 +15,8 @@ import './hub.css';
  * h1 (and hides it when it only repeats the hub's name). A page that throws is caught under the bar, keyed on the
  * path, so the viewer can still pick another tab. `hubs` exists so a test can hand in a fixture hub.
  */
-function TabLink({ t, active }: { t: VisibleTab; active: boolean }): React.ReactElement {
-  const href = t.href as string;
+function TabLink({ t, active }: { t: FrameTab; active: boolean }): React.ReactElement {
+  const { href } = t;
   const cls = `nav-link hub-tab-link${active ? ' active' : ''}`;
   if (t.newTab || !isInAppHref(href)) {
     return (

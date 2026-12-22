@@ -110,7 +110,7 @@ describe('hubFrame on the real registry', () => {
         const bar = hubFrame(hub, '/admin/__none__', v).tabs;
         expect(bar.map((t) => t.key)).toEqual(hubTabBar(hub.key, v).filter((t) => t.href).map((t) => t.key));
         for (const t of bar) {
-          const verdict = routes[(t.href as string).split('?')[0]];
+          const verdict = routes[t.href.split('?')[0]];
           if (verdict === undefined) continue;
           checked += 1;
           expect(`${id.id} ${t.href} ${verdict}`).not.toMatch(/ denied$/);

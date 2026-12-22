@@ -3,12 +3,15 @@ import { resolveTab, tabForPath, type Hub, type Viewer, type VisibleTab } from '
 /** One breadcrumb step, the shape PageHeader takes. */
 export interface Crumb { label: string; to?: string }
 
+/** A tab the frame draws: one with somewhere to go. */
+export type FrameTab = VisibleTab & { href: string };
+
 /** What a hub's page frame draws around the old page: the viewer's tabs, the one that is lit, and the trail. */
 export interface HubFrame {
   title: string;
   icon: string;
   /** The tabs this viewer may open, in registry order (a tab with no destination is not drawn). */
-  tabs: VisibleTab[];
+  tabs: FrameTab[];
   /** The tab the path belongs to, if the viewer holds it; null on an unknown child path. */
   activeKey: string | null;
   crumbs: Crumb[];
@@ -25,13 +28,13 @@ export const isInAppHref = (href: string): boolean => href.startsWith('/') && !h
 export function hubFrame(hub: Hub, pathname: string, who: Viewer): HubFrame {
   const tabs = hub.tabs
     .map((t) => resolveTab(t, who))
-    .filter((t): t is VisibleTab => !!t && !!t.href);
+    .filter((t): t is FrameTab => !!t && !!t.href);
   const match = tabForPath(hub, pathname);
   const active = match ? tabs.find((t) => t.key === match.tab.key) ?? null : null;
-  const landing = tabs.find((t) => !t.newTab && isInAppHref(t.href as string));
+  const landing = tabs.find((t) => !t.newTab && isInAppHref(t.href));
   const crumbs: Crumb[] = [{ label: 'Admin', to: '/admin/dashboard' }];
   if (active) {
-    crumbs.push(landing && landing.key !== active.key ? { label: hub.label, to: landing.href as string } : { label: hub.label });
+    crumbs.push(landing && landing.key !== active.key ? { label: hub.label, to: landing.href } : { label: hub.label });
     if (active.label !== hub.label) crumbs.push({ label: active.label });
   } else {
     crumbs.push({ label: hub.label });
