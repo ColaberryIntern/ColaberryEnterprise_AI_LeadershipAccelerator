@@ -176,8 +176,11 @@ describe('alt text posts with the file', () => {
     await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
   });
 
-  it.each(['pending', 'retrying', 'claimed', 'publishing'])('a file on a post mid-publish with a %s job still to send is refused', async (state) => {
-    const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'partially_published', revision: 2 });
+  // The belt alone: each post status here is NOT refused by the status table (published is 'open', draft is 'record'),
+  // so only the live-job check can refuse. Pair 11 cycle 2 found this test had used partially_published, which the
+  // table refuses since d7cbef0ba, so dropping pending, claimed or publishing from LIVE_JOB_STATES passed every test.
+  it.each(['pending', 'retrying', 'claimed', 'publishing'].flatMap((state) => [[state, 'published'], [state, 'draft']]))('a file on a post with a %s job still to send is refused, even when its status (%s) is not', async (state, status) => {
+    const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status, revision: 2 });
     const asset = await assetOn(item.id, 'b', ALT);
     await models.PublishingJob.create({ content_item_id: item.id, provider: 'x', state, attempts: 1, content_revision: 2 });
     await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
@@ -197,6 +200,30 @@ describe('alt text posts with the file', () => {
     const asset = await assetOn(item.id, 'b', ALT);
     await models.PublishingJob.create({ content_item_id: item.id, provider: 'y', state: 'retrying', attempts: 1, content_revision: 2 });
     await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409 });
+  });
+
+  async function alsoOn(asset: { id: string }, status: string) {
+    const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T2', canonical_body: 'B2', content_type: 'text', status, revision: 5 });
+    await models.ContentItemMedia.create({ content_item_id: item.id, media_asset_id: asset.id, position: 0 });
+    return item;
+  }
+
+  it('a live job on the SECOND post carrying the file refuses, not only the first', async () => {
+    const first = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'published', revision: 2 });
+    const asset = await assetOn(first.id, 'b', ALT);
+    const second = await alsoOn(asset, 'published');
+    await models.PublishingJob.create({ content_item_id: second.id, provider: 'y', state: 'pending', attempts: 0, content_revision: 5 });
+    await expect(assertAltTextEditable(asset.id)).rejects.toMatchObject({ status: 409, errorClass: 'AssetOnApprovedPost' });
+  });
+
+  it('a description change records an edit on EVERY unapproved post carrying the file', async () => {
+    const first = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b', title: 'T', canonical_body: 'B', content_type: 'text', status: 'draft', revision: 3 });
+    const asset = await assetOn(first.id, 'b', ALT);
+    const second = await alsoOn(asset, 'ready_for_review');
+    await expect(assertAltTextEditable(asset.id)).resolves.toBeUndefined();
+    expect((await recordAltTextEdit(asset.id, AUTHOR)).sort()).toEqual([first.id, second.id].sort());
+    expect((await models.ContentItem.findByPk(first.id))!.revision).toBe(4);
+    expect((await models.ContentItem.findByPk(second.id))!.revision).toBe(6);
   });
 
   // Every status, with no jobs: the rule is a total table, written out here independently of the code.

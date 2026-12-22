@@ -134,7 +134,10 @@ describe('a published hosted page', () => {
 
   it('sets every security header: a deny-all default, a strict referrer and no type sniffing', async () => {
     const res = await request(app).get(URL);
-    expect(res.headers['content-security-policy'].startsWith("default-src 'none'")).toBe(true);
+    expect(res.headers['content-security-policy']).toBe([
+      "default-src 'none'", "style-src 'unsafe-inline'", "img-src 'self' https: data:", "font-src 'self'",
+      "script-src 'self'", "connect-src 'self' https:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+    ].join('; '));
     expect(res.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
   });
