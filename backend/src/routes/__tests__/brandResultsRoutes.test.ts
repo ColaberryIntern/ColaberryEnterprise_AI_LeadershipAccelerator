@@ -10,7 +10,7 @@ import { IMPORT_MAX_BYTES, PICKED_MAX_BYTES, makeResultsRouter } from '../brandC
 
 const BRAND = '280162e1-3e36-434a-a23c-342545777e1b';
 const POST = '8f3a2c11-0000-4000-8000-0000000000a1';
-const PROGRAM = { id: 'p1', tenant_id: 't1', brand_id: BRAND, updated_at: '', fields: {} } as ProgramView;
+const PROGRAM = { id: 'p1', tenant_id: 't1', brand_id: BRAND, updated_at: '', fields: { pillars: [{ key: 'build', label: 'Build' }], slot_grid: { slots: [{ format: 'text' }] } } } as ProgramView;
 const subject = { kind: 'post', id: POST } as const;
 const RESULTS = buildResults(
   [{ subject, title: 'T', url: 'https://x', external_id: null, published_at: '2026-12-15T18:15:00.000Z', pillar: 'build', format: 'text' }],
@@ -20,8 +20,8 @@ const RESULTS = buildResults(
 );
 const IMPORTED = { saved: 1, created: 1, updated: 0, captured_on: '2026-12-14', period_days: 7, unmatched: [], unreadable: [] };
 
-const deps = { programFor: async (b: string) => (b === BRAND ? PROGRAM : null), read: jest.fn(), importFile: jest.fn(), manual: jest.fn() };
-function call(method: 'get' | 'post', path = '', who: string | null = 'ali', surface: 'admin' | 'board' = 'admin', brandId = BRAND) {
+const deps = { programFor: async (b: string) => (b === BRAND ? PROGRAM : null), read: jest.fn(), importFile: jest.fn(), manual: jest.fn(), tags: jest.fn() };
+function call(method: 'get' | 'post' | 'patch', path = '', who: string | null = 'ali', surface: 'admin' | 'board' = 'admin', brandId = BRAND) {
   const a = express();
   a.use(express.json());
   const guard = (req: Request, res: Response, next: NextFunction) => { if (!req.header('x-who')) { res.status(401).end(); return; } next(); };
@@ -34,6 +34,7 @@ beforeEach(() => {
   deps.read.mockReset().mockResolvedValue(RESULTS);
   deps.importFile.mockReset().mockResolvedValue(IMPORTED);
   deps.manual.mockReset().mockResolvedValue({ created: true });
+  deps.tags.mockReset().mockResolvedValue({ post_kind: 'role_shift', pillar: null, format: null });
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => jest.restoreAllMocks());
@@ -42,10 +43,12 @@ it.each(['admin', 'board'] as const)('%s: the approver reads counts; no lead id 
   const r = await call('get', '', 'ali', surface);
   expect(r.status).toBe(200);
   expect(r.body.rows[0]).toEqual({
-    kind: 'post', id: POST, title: 'T', url: 'https://x', published_at: '2026-12-15T18:15:00.000Z', pillar: 'build', format: 'text', clicks: 1, sign_ups: 0, booked: 0, first_for: 0,
+    kind: 'post', id: POST, title: 'T', url: 'https://x', published_at: '2026-12-15T18:15:00.000Z', pillar: 'build', format: 'text', post_kind: null, clicks: 1, sign_ups: 0, booked: 0, first_for: 0,
     numbers: { source: 'manual', captured_on: '2026-12-16', period_days: 0, ...NO_NUMBERS, impressions: 9 },
   });
   expect(r.body.totals).toEqual({ clicks: 1, sign_ups: 1, booked: 1 });
+  expect(r.body.tag_choices).toMatchObject({ pillars: [{ key: 'build', label: 'Build' }], formats: [{ key: 'text', label: 'Text' }] });
+  expect(r.body.tag_choices.post_kinds[0]).toEqual({ key: 'role_shift', label: 'Role Shift' });
   expect(JSON.stringify(r.body)).not.toMatch(/4242|click-row-1|meeting:|snap-1/);
 });
 
@@ -58,7 +61,7 @@ it.each([['get', ''], ['post', '/import'], ['post', '/manual']] as const)('%s %s
   expect((await send('someone')).status).toBe(403);
   expect((await send('ali', '00000000-0000-4000-8000-000000000000')).status).toBe(404);
   expect((await send('ali', 'nope')).status).toBe(400);
-  for (const d of [deps.read, deps.importFile, deps.manual]) expect(d).not.toHaveBeenCalled();
+  for (const d of [deps.read, deps.importFile, deps.manual, deps.tags]) expect(d).not.toHaveBeenCalled();
 });
 
 it('the board cannot import or type numbers', async () => {
@@ -103,6 +106,41 @@ describe('typed numbers', () => {
   it.each([[{ impressions: -1 }], [{ impressions: 1.5 }], [{ impressions: '5' }], [{ made_up: 1 }]])('refuses %j', async (numbers) => {
     expect((await type(numbers)).status).toBe(400);
     expect(deps.manual).not.toHaveBeenCalled();
+  });
+});
+
+describe('tags (Release 5, W1)', () => {
+  const tag = (body: object, who: string | null = 'ali', id = POST, brandId = BRAND, surface: 'admin' | 'board' = 'admin') => call('patch', `/posts/${id}/tags`, who, surface, brandId).send(body);
+
+  it('passes the program, the post, only the sent keys and who tagged it to the store', async () => {
+    const r = await tag({ post_kind: 'role_shift' });
+    expect([r.status, r.body]).toEqual([200, { post_kind: 'role_shift', pillar: null, format: null }]);
+    expect(deps.tags).toHaveBeenCalledWith(PROGRAM, POST, { post_kind: 'role_shift' }, 'a1');
+  });
+
+  it('401 without a session, 403 for anyone but the approver, 404 for an unknown brand, before anything is written', async () => {
+    expect((await tag({ post_kind: 'other' }, null)).status).toBe(401);
+    expect((await tag({ post_kind: 'other' }, 'someone')).status).toBe(403);
+    expect((await tag({ post_kind: 'other' }, 'ali', POST, '00000000-0000-4000-8000-000000000000')).status).toBe(404);
+    expect(deps.tags).not.toHaveBeenCalled();
+  });
+
+  it.each([[{}], [{ post_kind: 'series' }], [{ post_kind: 'other', extra: 1 }], [{ pillar: '' }], [{ pillar: 'x'.repeat(41) }], [{ format: 5 }]])('refuses %j with 400', async (body) => {
+    const r = await tag(body);
+    expect([r.status, r.body.error_class]).toEqual([400, 'ValidationError']);
+    expect(deps.tags).not.toHaveBeenCalled();
+  });
+
+  it('a post id that is not a UUID is 400; the store\'s refusals keep their status and words', async () => {
+    expect((await tag({ post_kind: 'other' }, 'ali', 'nope')).status).toBe(400);
+    deps.tags.mockRejectedValue(new WorkflowError('That post is not one of this brand\'s live LinkedIn posts.', 404, 'NotFound'));
+    const r = await tag({ post_kind: 'other' });
+    expect([r.status, r.body]).toEqual([404, { error: 'That post is not one of this brand\'s live LinkedIn posts.', error_class: 'NotFound' }]);
+  });
+
+  it('the board cannot tag', async () => {
+    expect((await tag({ post_kind: 'other' }, 'ali', POST, BRAND, 'board')).status).toBe(404);
+    expect(deps.tags).not.toHaveBeenCalled();
   });
 });
 

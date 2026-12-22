@@ -116,11 +116,11 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(Object.keys(model.getAttributes()).sort()).toEqual([...literal].sort());
   });
 
-  it('is additive: thirteen CREATE TABLE IF NOT EXISTS (action tokens BE4.1, approval digests BE4.2, transcripts BE5.2, clips BE5.3, briefs BE6.1, producers BE6.2, YouTube channels BE6.4, snapshots and scorecards BE7.3), every index IF NOT EXISTS, no ALTER or DROP', () => {
+  it('is additive: fourteen CREATE TABLE IF NOT EXISTS (action tokens BE4.1, approval digests BE4.2, transcripts BE5.2, clips BE5.3, briefs BE6.1, producers BE6.2, YouTube channels BE6.4, snapshots and scorecards BE7.3, post tags R5 W1), every index IF NOT EXISTS, no ALTER or DROP', () => {
     expect(SRC).not.toMatch(/DROP TABLE|DROP INDEX/);
     // No existing table is altered (Ali, 2026-12-21: the BE7.6 CHECK widening was removed before Release 4 shipped).
     expect(SRC).not.toMatch(/ALTER TABLE|DO \$\$/);
-    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(13);
+    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(14);
     // Every statement is a CREATE ... IF NOT EXISTS.
     for (const sql of BRAND_CONTENT_SCHEMA_STATEMENTS) expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
   });
@@ -168,7 +168,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(first).toEqual({ ok: true, missing: [], missingIndexes: [] });
     expect(second).toEqual(first);
     expect(JSON.stringify([...db.tables.entries()]) + [...db.indexes].sort().join(',')).toBe(snapshot);
-    expect(db.tables.size).toBe(13);
+    expect(db.tables.size).toBe(14);
   });
 
   it('failure path: a failed statement is skipped and the postcondition reports what is missing', async () => {

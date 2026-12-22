@@ -16,8 +16,14 @@ export interface Line { clicks: number; sign_ups: number; booked: number }
 export interface ResultRow extends Line {
   kind: 'post' | 'video'; id: string; title: string; url: string | null; published_at: string;
   pillar: string | null; format: string | null; first_for: number; numbers: NetworkNumbers | null;
+  /** Release 5: the post's kind tag, or null. */
+  post_kind: string | null;
 }
-export interface Results { rows: ResultRow[]; profile: Line; direct: Line; gone: Line; totals: Line }
+export interface Choice { key: string; label: string }
+/** The values a tag may take for this brand, from the server (postKinds.tagChoices). */
+export interface TagChoices { post_kinds: Choice[]; pillars: Choice[]; formats: Choice[] }
+export interface Results { rows: ResultRow[]; profile: Line; direct: Line; gone: Line; totals: Line; tag_choices: TagChoices }
+export interface PostTags { post_kind: string | null; pillar: string | null; format: string | null }
 export interface UnmatchedRow { ref: string; url: string; published_on: string | null; reason: string }
 export interface ImportResult {
   saved: number; created: number; updated: number; captured_on: string; period_days: number;
@@ -38,6 +44,11 @@ export async function importFile(brandId: string, file: File, picked: Record<str
 
 export async function saveNumbers(brandId: string, row: Pick<ResultRow, 'kind' | 'id'>, numbers: Partial<Record<NumberKey, number>>): Promise<{ created: boolean }> {
   return (await api.post(`${BASE}/manual`, { kind: row.kind, id: row.id, numbers }, { params: { brandId } })).data;
+}
+
+/** Release 5: set one or more tags on a live post. null clears a tag. Only the keys sent change. */
+export async function saveTags(brandId: string, postId: string, tags: Partial<PostTags>): Promise<PostTags> {
+  return (await api.patch(`${BASE}/posts/${encodeURIComponent(postId)}/tags`, tags, { params: { brandId } })).data;
 }
 
 /** What can be typed for each kind, as the server allows it (MANUAL_KEYS). */

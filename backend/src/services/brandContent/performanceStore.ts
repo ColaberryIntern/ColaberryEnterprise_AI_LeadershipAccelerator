@@ -22,6 +22,13 @@ export interface Snapshot { id: string; subject: Subject; source: SnapshotSource
 /** A post of the brand that went live on LinkedIn, or one of its videos that went live on YouTube. */
 export interface Published {
   subject: Subject; title: string; url: string | null; external_id: string | null; published_at: string; pillar: string | null; format: string | null;
+  /**
+   * Release 5 (W1). post_kind is the post's tag (brand_content_post_tags); pillar and format above prefer the tag over the
+   * plan slot's. source is where the post's idea came from (the slot's idea's metadata.idea.source), 'composer' for a post
+   * sent without a slot, null when a slot has no idea. Optional so older callers and fakes need not set them.
+   */
+  post_kind?: string | null;
+  source?: string | null;
 }
 
 export interface PerformanceStore {
@@ -40,18 +47,22 @@ const COLUMNS = NUMBER_KEYS.join(', ');
 
 export const sequelizePerformanceStore: PerformanceStore = {
   async published(brandId) {
-    const rows = await (await db()).query<{ kind: 'post' | 'video'; id: string; title: string | null; url: string | null; external_id: string | null; published_at: Date | string; pillar: string | null; format: string | null }>(
+    const rows = await (await db()).query<{ kind: 'post' | 'video'; id: string; title: string | null; url: string | null; external_id: string | null; published_at: Date | string; pillar: string | null; format: string | null; post_kind: string | null; source: string | null }>(
       `SELECT * FROM (
-         SELECT DISTINCT ON (ci.id) 'post' AS kind, ci.id::text AS id, ci.title, ep.permalink AS url, ep.external_id, ep.published_at, s.pillar, s.format
+         SELECT DISTINCT ON (ci.id) 'post' AS kind, ci.id::text AS id, ci.title, ep.permalink AS url, ep.external_id, ep.published_at,
+                COALESCE(t.pillar, s.pillar) AS pillar, COALESCE(t.format, s.format) AS format, t.post_kind,
+                CASE WHEN s.id IS NULL THEN 'composer' ELSE idea.metadata->'idea'->>'source' END AS source
            FROM external_publications ep
            JOIN content_items ci ON ci.id = ep.content_item_id
            LEFT JOIN content_plan_slots s ON s.content_item_id = ci.id
+           LEFT JOIN content_items idea ON idea.id = s.idea_item_id
+           LEFT JOIN brand_content_post_tags t ON t.content_item_id = ci.id
           WHERE ci.brand_id = :brandId AND ep.provider LIKE 'linkedin%' AND ep.current_status = 'live' AND ep.published_at IS NOT NULL
           ORDER BY ci.id, ep.published_at
        ) p
        UNION ALL
        SELECT 'video' AS kind, b.id::text AS id, b.series_name || ': ' || b.hook AS title, b.youtube_url AS url, b.youtube_video_id AS external_id,
-              b.youtube_published_at AS published_at, s.pillar, b.format
+              b.youtube_published_at AS published_at, s.pillar, b.format, NULL::text AS post_kind, NULL::text AS source
          FROM video_briefs b LEFT JOIN content_plan_slots s ON s.id = b.slot_id
         WHERE b.brand_id = :brandId AND b.status = 'published' AND b.youtube_published_at IS NOT NULL
         ORDER BY published_at DESC, id`,
@@ -59,7 +70,7 @@ export const sequelizePerformanceStore: PerformanceStore = {
     );
     return rows.map((r) => ({
       subject: { kind: r.kind, id: r.id }, title: (r.title ?? '').trim() || (r.kind === 'post' ? 'Post' : 'Video'), url: r.url, external_id: r.external_id,
-      published_at: new Date(r.published_at).toISOString(), pillar: r.pillar, format: r.format,
+      published_at: new Date(r.published_at).toISOString(), pillar: r.pillar, format: r.format, post_kind: r.post_kind ?? null, source: r.source ?? null,
     }));
   },
 

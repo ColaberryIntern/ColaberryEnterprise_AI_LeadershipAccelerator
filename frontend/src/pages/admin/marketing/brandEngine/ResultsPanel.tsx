@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import * as resultsApi from '../../../../services/brandResultsApi';
 import type { Line, NumberKey, ResultRow, Results } from '../../../../services/brandResultsApi';
 import { errorText } from './queueView';
+import PostTags from './PostTags';
 import ResultsImport from './ResultsImport';
 
 /**
@@ -87,6 +88,7 @@ export default function ResultsPanel({ brandId }: { brandId: string }) {
           <Counts line={r} />
           {r.first_for > 0 && <div className="small text-secondary mt-1">The first post {r.first_for === 1 ? '1 person' : `${r.first_for} people`} who signed up came from.</div>}
           <div className="small mt-2" data-testid={`numbers-${r.id}`}>{resultsApi.numbersLine(r.numbers, r.kind)}</div>
+          {r.kind === 'post' && <PostTags brandId={brandId} row={r} choices={data.tag_choices} onSaved={refresh} />}
           <button type="button" className="btn btn-sm btn-outline-secondary be-tap mt-2 align-self-start" aria-expanded={open === r.id} onClick={() => { setError(null); setOpen(open === r.id ? null : r.id); }}>
             {open === r.id ? 'Close' : 'Type numbers'}
           </button>
