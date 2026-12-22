@@ -162,13 +162,15 @@ describe('every brand, every pair on the inverse band', () => {
 });
 
 describe('the brands that were already fine did not move', () => {
-  it.each(['training', 'refactored'])('%s keeps its own accent on the dark band', (key) => {
+  it.each(['training'])('%s keeps its own accent on the dark band', (key) => {
     const t = tokens(themeForLandingPage(key).theme);
     expect(t['--accent-on-dark']).toBe(t['--accent']);
     expect(t['--accent-2-on-dark']).toBe(t['--accent-2']);
   });
 
-  it.each(['cpn', 'ai-flotation'])('%s gets a lifted eyebrow, because its own failed', (key) => {
+  // Refactored joined this group on 2026-12-22 when it went light-first: its new accent #1F76B4
+  // is darker than the old dark-mode one, so its eyebrow on the dark band needs the lift.
+  it.each(['cpn', 'ai-flotation', 'refactored'])('%s gets a lifted eyebrow, because its own failed', (key) => {
     const t = tokens(themeForLandingPage(key).theme);
     expect(t['--accent-2-on-dark']).not.toBe(t['--accent-2']);
   });
