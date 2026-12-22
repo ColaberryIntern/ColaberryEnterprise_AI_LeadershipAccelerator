@@ -9,6 +9,8 @@ import {
   type RevenueScreen, type SectionKey,
 } from './screens';
 import { currentScreen } from './currentScreen';
+import FlowStrip from './FlowStrip';
+import { SUMMARY_ADMIN_ROLES, useRevenueSummary } from './revenueSummary';
 import './revenue.css';
 
 const REVENUE_SECTIONS: readonly SectionKey[] = ['revenue', 'leads', 'lead_queue'];
@@ -31,7 +33,7 @@ export function routeAdmits(href: string, canSection: (s: string) => boolean): b
  * left, tools right. A section with tabs shows its live tabs under the bar. The pages keep their own PageHeader;
  * PageHeaderNestingContext turns it into a section heading under this shell's h1, without editing page logic.
  * A page that throws is caught here, under the bar, so the viewer can still move to another section; the boundary
- * is keyed on the path, so moving clears it.
+ * is keyed on the path, so moving clears it. RV2.2: the flow strip sits between the section bar and the tabs.
  */
 function SectionLink({ s, active, held }: { s: RevenueScreen; active: boolean; held: readonly string[] }): React.ReactElement {
   return (
@@ -50,12 +52,14 @@ function SectionLink({ s, active, held }: { s: RevenueScreen; active: boolean; h
 
 export default function RevenueLayout(): React.ReactElement {
   const { pathname, search } = useLocation();
-  const { canSection } = useAuth();
+  const { canSection, adminRole, meLoaded } = useAuth();
   const held = useMemo(() => REVENUE_SECTIONS.filter((k) => canSection(k)), [canSection]);
   const here = currentScreen(pathname, search);
   const activeId = here?.parent ?? null;
   const activeTabId = here ? (here.place === 'tab' ? here.id : here.tab ?? null) : null;
   const reachable = (s: RevenueScreen) => canSee(s, held) && routeAdmits(screenHref(s.id, held), canSection);
+  // RV2.2: ask for the strip's numbers only for a login the endpoint admits (see revenueSummary.ts).
+  const summary = useRevenueSummary(meLoaded && SUMMARY_ADMIN_ROLES.includes(adminRole ?? '') && held.length > 0);
   const tabs = activeId ? tabsOf(activeId).filter((t) => isTabLive(t) && reachable(t)) : [];
 
   return (
@@ -78,6 +82,7 @@ export default function RevenueLayout(): React.ReactElement {
           ))}
         </ul>
       </nav>
+      <FlowStrip state={summary} activeId={activeId} held={held} reachable={reachable} />
       {tabs.length > 1 && (
         <nav aria-label={`${activeId ? screenById(activeId).title : ''} tabs`} className="rev-tab-bar mb-3" data-testid="rev-tab-bar">
           <ul className="nav nav-tabs">
