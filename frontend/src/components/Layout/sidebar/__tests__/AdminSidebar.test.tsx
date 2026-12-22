@@ -15,11 +15,12 @@ import { GROUP_COLLAPSE_KEY } from '../useSidebarPrefs';
 let mockAuth: Record<string, unknown> = {};
 let mockAgents: unknown[] = [];
 let mockGov: unknown[] = [];
+const feedCalls: Record<string, boolean[]> = { agents: [], gov: [] };
 jest.mock('../../../../contexts/AuthContext', () => ({ useAuth: () => mockAuth }));
 jest.mock('../../useAdminCampusPresence', () => ({ useAdminCampusPresence: () => undefined }));
 // Only the fetching hooks are faked; the pure entry mappers stay real.
-jest.mock('../../useAdminGovContractsNav', () => ({ ...jest.requireActual('../../useAdminGovContractsNav'), useAdminGovContractsNav: (on: boolean) => (on ? mockGov : []) }));
-jest.mock('../../useAdminAgentsNav', () => ({ ...jest.requireActual('../../useAdminAgentsNav'), useAdminAgentsNav: (on: boolean) => (on ? mockAgents : []) }));
+jest.mock('../../useAdminGovContractsNav', () => ({ ...jest.requireActual('../../useAdminGovContractsNav'), useAdminGovContractsNav: (on: boolean) => { feedCalls.gov.push(on); return on ? mockGov : []; } }));
+jest.mock('../../useAdminAgentsNav', () => ({ ...jest.requireActual('../../useAdminAgentsNav'), useAdminAgentsNav: (on: boolean) => { feedCalls.agents.push(on); return on ? mockAgents : []; } }));
 jest.mock('../../../admin/SafeModeBanner', () => () => null);
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -187,6 +188,18 @@ describe('the hub sidebar (AN1.3)', () => {
     remount(); mockAgents = []; mockGov = [];
     await render(OWNER);
     expect(host.querySelectorAll('.admin-nav-sublist')).toHaveLength(0);
+  });
+
+  it('a viewer without a live list\'s section never turns its feed on', async () => {
+    feedCalls.agents = []; feedCalls.gov = [];
+    await render(byId('mgmt:mentor'));
+    expect(feedCalls.agents.length).toBeGreaterThan(0);
+    expect(feedCalls.agents.every((on) => on === false)).toBe(true);
+    expect(feedCalls.gov.every((on) => on === false)).toBe(true);
+    feedCalls.agents = [];
+    remount();
+    await render(MARKETING);
+    expect(feedCalls.agents.some((on) => on === true)).toBe(true);
   });
 
   it('unreadable storage falls back to the defaults instead of blanking the nav', async () => {
