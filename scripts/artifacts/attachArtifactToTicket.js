@@ -24,6 +24,8 @@
  * The spec is { ticketId, folderTitle, posts: [{ file, filename, caption, comment }] }.
  */
 const fs = require('fs');
+const path = require('path');
+const { attachmentRendering } = require(path.resolve(__dirname, '../lib/attachmentReadBack'));
 
 const ACCOUNT = '3945211';
 const API = `https://3.basecampapi.com/${ACCOUNT}`;
@@ -261,9 +263,7 @@ async function main() {
     let preview = 'not checked (dry run)';
     if (!DRY) {
       const back = await api('GET', `/buckets/${BUCKET}/comments/${posted.id}.json`);
-      const body = String(back.content || '');
-      const rendered = /previewable="true"/.test(body) && body.includes('<figure>');
-      const broken = body.includes('☒');
+      const { rendered, broken } = attachmentRendering(back.content);
       preview = rendered ? 'preview OK' : `PREVIEW FAILED${broken ? ' (broken glyph)' : ''}`;
       if (!rendered) {
         throw new Error(

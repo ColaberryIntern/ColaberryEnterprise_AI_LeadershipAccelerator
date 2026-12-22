@@ -704,7 +704,7 @@ function buildToolImpls({ bcGet, bcPost, bucketId, recId, mention, requesterRef,
       const { buildPdf, uploadAndAttach } = require('./cb-artifact-tools');
       const localPath = await buildPdf({ title, sections, filename });
       const result = await uploadAndAttach({ bcGet, bcPost, bucketId, recId, localFilePath: localPath, filename, caption });
-      sideEffects.artifactCreated = { kind: 'pdf', filename, commentId: result.commentId };
+      sideEffects.artifactCreated = { kind: 'pdf', filename: result.filename, commentId: result.commentId };
       return { ok: true, kind: 'pdf', ...result };
     } catch (e) { return { ok: false, error: e.message }; }
   }
@@ -713,7 +713,7 @@ function buildToolImpls({ bcGet, bcPost, bucketId, recId, mention, requesterRef,
       const { buildXlsx, uploadAndAttach } = require('./cb-artifact-tools');
       const localPath = await buildXlsx({ sheets, filename });
       const result = await uploadAndAttach({ bcGet, bcPost, bucketId, recId, localFilePath: localPath, filename, caption });
-      sideEffects.artifactCreated = { kind: 'xlsx', filename, commentId: result.commentId };
+      sideEffects.artifactCreated = { kind: 'xlsx', filename: result.filename, commentId: result.commentId };
       return { ok: true, kind: 'xlsx', ...result };
     } catch (e) { return { ok: false, error: e.message }; }
   }
@@ -722,7 +722,7 @@ function buildToolImpls({ bcGet, bcPost, bucketId, recId, mention, requesterRef,
       const { buildImage, uploadAndAttach } = require('./cb-artifact-tools');
       const localPath = await buildImage({ prompt, size, filename });
       const result = await uploadAndAttach({ bcGet, bcPost, bucketId, recId, localFilePath: localPath, filename, caption });
-      sideEffects.artifactCreated = { kind: 'image', filename, commentId: result.commentId };
+      sideEffects.artifactCreated = { kind: 'image', filename: result.filename, commentId: result.commentId };
       return { ok: true, kind: 'image', ...result };
     } catch (e) { return { ok: false, error: e.message }; }
   }

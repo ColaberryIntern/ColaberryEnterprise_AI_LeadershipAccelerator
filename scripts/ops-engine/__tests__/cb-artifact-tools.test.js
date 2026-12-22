@@ -1,0 +1,121 @@
+'use strict';
+// PF3.2: CB System's upload step. Doubled extensions, the spent-sgid glyph, and duplicate posts.
+// Run: node --test scripts/ops-engine/__tests__/cb-artifact-tools.test.js
+// Nothing reaches Basecamp: global fetch and the bcGet/bcPost pair are fakes.
+const { test, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert');
+const { uploadAndAttachWithAuth, baseNameFor, normalizeFilename } = require('../cb-artifact-tools');
+const { attachmentRendering } = require('../../lib/attachmentReadBack');
+
+const realFetch = global.fetch;
+let calls;
+let sgidSeq;
+
+function fakeFetch({ vaultFails = false } = {}) {
+  return async (url, opts = {}) => {
+    calls.push({ url: String(url), method: opts.method || 'GET', body: opts.body });
+    const json = (o) => ({ ok: true, status: 200, json: async () => o, text: async () => JSON.stringify(o) });
+    if (String(url).includes('/attachments.json')) return json({ attachable_sgid: `sgid-${++sgidSeq}` });
+    if (vaultFails) throw Object.assign(new Error('vault down'), { name: 'TimeoutError' });
+    if (/\/projects\/\d+\.json$/.test(url)) return json({ dock: [{ name: 'vault', id: 500 }] });
+    if (/\/vaults\/500\/vaults\.json$/.test(url)) return json([{ title: 'CB Artifacts', id: 600 }]);
+    if (/\/vaults\/600\/uploads\.json$/.test(url)) return json({ app_url: 'https://app.basecamp.com/x/uploads/1' });
+    throw new Error(`unexpected fetch ${url}`);
+  };
+}
+
+function fakeBc({ existing = [], readBack = '<figure><img previewable="true"></figure>' } = {}) {
+  const posts = [];
+  return {
+    posts,
+    bcGet: async (p) => {
+      if (/\/recordings\/9\/comments\.json$/.test(p)) return existing;
+      if (/\/comments\/77\.json$/.test(p)) return { id: 77, content: readBack };
+      throw new Error(`unexpected GET ${p}`);
+    },
+    bcPost: async (p, body) => { posts.push({ p, body }); return { id: 77, app_url: 'https://app.basecamp.com/x/comments/77' }; },
+  };
+}
+
+const run = (bc, filename) => uploadAndAttachWithAuth({ ...bc, bucketId: 1, recId: 9, buf: Buffer.from('x'), filename, caption: 'c', auth: 'Bearer t' });
+const vaultBaseName = () => JSON.parse(calls.find((c) => c.url.endsWith('/uploads.json')).body).base_name;
+
+beforeEach(() => { calls = []; sgidSeq = 0; global.fetch = fakeFetch(); });
+afterEach(() => { global.fetch = realFetch; });
+
+test('boundary: names normalize to exactly one lowercase extension', () => {
+  assert.strictEqual(normalizeFilename('report.pdf', 'pdf'), 'report.pdf');
+  assert.strictEqual(normalizeFilename('report', 'pdf'), 'report.pdf');
+  assert.strictEqual(normalizeFilename('report.pdf.pdf', 'pdf'), 'report.pdf');
+  assert.strictEqual(normalizeFilename('Report.PDF', 'pdf'), 'Report.pdf');
+  assert.strictEqual(normalizeFilename('sheet.xlsx.xlsx', 'xlsx'), 'sheet.xlsx');
+  assert.strictEqual(baseNameFor('q3.final.pdf', 'pdf'), 'q3.final');
+});
+
+test('happy: the Docs & Files copy is filed WITHOUT its extension, so Basecamp stores report.pdf, not report.pdf.pdf', async () => {
+  const r = await run(fakeBc(), 'report.pdf');
+  assert.strictEqual(vaultBaseName(), 'report');
+  assert.strictEqual(r.filename, 'report.pdf');
+  assert.strictEqual(r.reused, false);
+});
+
+test('an .xlsx gains no second extension either, and an uppercase .PDF is repaired', async () => {
+  await run(fakeBc(), 'sheet.xlsx');
+  assert.strictEqual(vaultBaseName(), 'sheet');
+  calls = [];
+  const r = await run(fakeBc(), 'Summary.PDF.pdf');
+  assert.strictEqual(vaultBaseName(), 'Summary');
+  assert.strictEqual(r.filename, 'Summary.pdf');
+});
+
+test('the vault and the comment each get their OWN sgid (an sgid is spent once)', async () => {
+  const bc = fakeBc();
+  const r = await run(bc, 'report.pdf');
+  const vaultSgid = JSON.parse(calls.find((c) => c.url.endsWith('/uploads.json')).body).attachable_sgid;
+  assert.strictEqual(calls.filter((c) => c.url.includes('/attachments.json')).length, 2);
+  assert.notStrictEqual(vaultSgid, r.sgid);
+  assert.ok(bc.posts[0].body.content.includes(`sgid="${r.sgid}"`));
+  assert.ok(!bc.posts[0].body.content.includes(`sgid="${vaultSgid}"`));
+});
+
+test('failure: a comment that reads back as a broken-attachment glyph is refused, not reported as attached', async () => {
+  const bc = fakeBc({ readBack: '<div>\u2612 report.pdf</div>' });
+  await assert.rejects(run(bc, 'report.pdf'), /broken attachment/);
+});
+
+test('idempotency: posting the same file twice on one thread attaches it once', async () => {
+  const bc = fakeBc({ existing: [{ id: 55, app_url: 'u55', content: '<bc-attachment sgid="old" filename="report.pdf"></bc-attachment>' }] });
+  const r = await run(bc, 'report.pdf.pdf');
+  assert.deepStrictEqual(bc.posts, []);
+  assert.strictEqual(calls.length, 0);
+  assert.strictEqual(r.reused, true);
+  assert.strictEqual(r.commentId, 55);
+});
+
+test('a BROKEN earlier copy of the same file does not count as already attached', async () => {
+  const bc = fakeBc({ existing: [{ id: 55, content: '<bc-attachment filename="report.pdf"></bc-attachment>\u2612' }] });
+  const r = await run(bc, 'report.pdf');
+  assert.strictEqual(r.reused, false);
+  assert.strictEqual(bc.posts.length, 1);
+});
+
+test('a vault failure is logged and the comment still posts', async () => {
+  global.fetch = fakeFetch({ vaultFails: true });
+  const warned = [];
+  const realWarn = console.warn;
+  console.warn = (m) => warned.push(m);
+  try {
+    const bc = fakeBc();
+    const r = await run(bc, 'report.pdf');
+    assert.strictEqual(r.vaultUrl, null);
+    assert.strictEqual(bc.posts.length, 1);
+    assert.match(warned[0], /"error_class":"TimeoutError"/);
+  } finally { console.warn = realWarn; }
+});
+
+test('the shared read-back check: preview, glyph, and an attachment that never previews', () => {
+  assert.deepStrictEqual(attachmentRendering('<figure><img previewable="true"></figure>'), { rendered: true, broken: false });
+  assert.deepStrictEqual(attachmentRendering('<div>\u2612</div>'), { rendered: false, broken: true });
+  assert.deepStrictEqual(attachmentRendering('<figure><a href="x.xlsx">x.xlsx</a></figure>'), { rendered: false, broken: false });
+  assert.deepStrictEqual(attachmentRendering(undefined), { rendered: false, broken: false });
+});
