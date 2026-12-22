@@ -6,53 +6,24 @@ const AdminChangePasswordPage = lazy(() => import('../pages/admin/AdminChangePas
 const CareerReviewPage = lazy(() => import('../pages/admin/CareerReviewPage'));
 const PlacementStudentsPage = lazy(() => import('../pages/admin/PlacementStudentsPage'));
 const CareerDeskPage = lazy(() => import('../pages/admin/careerDesk/CareerDeskPage'));
-const CommsHubLayout = lazy(() => import('../components/admin/commsHub/CommsHubLayout'));
 const AdmissionsOpsLayout = lazy(() => import('../pages/admin/admissionsOps/AdmissionsOpsLayout'));
-// Voice AI Studio console (VS3.3). Route only, no nav entry yet: the API answers 404 until VOICE_STUDIO_UI_ENABLED.
-const VoiceStudioLayout = lazy(() => import('../components/admin/voiceStudio/VoiceStudioLayout'));
 const PlatformOperationsLayout = lazy(() => import('../pages/admin/system/operations/PlatformOperationsLayout'));
 const OperationsFleetTab = lazy(() => import('../pages/admin/system/operations/FleetTab'));
 const OperationsFailuresTab = lazy(() => import('../pages/admin/system/operations/FailuresTab'));
-const CommsHubTodayTab = lazy(() => import('../components/admin/commsHub/TodayTab'));
-const CommsHubEventsTab = lazy(() => import('../components/admin/commsHub/EventsTab'));
-const CommsHubComposeTab = lazy(() => import('../components/admin/commsHub/ComposeTab'));
-const CommsHubScheduleTab = lazy(() => import('../components/admin/commsHub/ScheduleTab'));
 const AdminLoginPage = lazy(() => import('../pages/admin/AdminLoginPage'));
 const DiscordOfficeBotPage = lazy(() => import('../pages/admin/DiscordOfficeBotPage'));
-const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage'));
-const WarRoomPage = lazy(() => import('../pages/admin/WarRoomPage'));
 const AdminCohortDetailPage = lazy(() => import('../pages/admin/AdminCohortDetailPage'));
 const AdminBusinessAccountsPage = lazy(() => import('../pages/admin/AdminBusinessAccountsPage'));
 const AdminBusinessAccountDetailPage = lazy(() => import('../pages/admin/AdminBusinessAccountDetailPage'));
 
-const AdminImportPage = lazy(() => import('../pages/admin/AdminImportPage'));
 const AdminSettingsPage = lazy(() => import('../pages/admin/AdminSettingsPage'));
 const AdminCapeSettingsPage = lazy(() => import('../pages/admin/AdminCapeSettingsPage'));
 const AdminFeedControlGovernancePage = lazy(() => import('../pages/admin/AdminFeedControlGovernancePage'));
 const AdminCertPrepPage = lazy(() => import('../pages/admin/certprep/AdminCertPrepPage'));
 const AdminEventLedgerPage = lazy(() => import('../pages/admin/AdminEventLedgerPage'));
-const AdminCampaignsPage = lazy(() => import('../pages/admin/AdminCampaignsPage'));
-/*
- * The REDIRECT, not the page.
- *
- * `/admin/explorer-growth` now resolves to a component that reads the status
- * registry and decides: with the journey dark or the registry unreadable it
- * renders Explorer's page unchanged, and otherwise it forwards to the merged
- * page. It is a lazy import like its neighbours, and it imports Explorer's page
- * itself for the fallback - so the old bundle is only fetched when it is the
- * answer.
- */
-const ExplorerGrowthRedirect = lazy(() => import('../pages/admin/ExplorerGrowthRedirect'));
-const GrowthJourneyPage = lazy(() => import('../pages/admin/GrowthJourneyPage'));
-const GrowthJourneyHandoffPage = lazy(() => import('../pages/admin/HandoffDetailPage'));
-const AdminCampaignDetailPage = lazy(() => import('../pages/admin/AdminCampaignDetailPage'));
-const AdminApolloPage = lazy(() => import('../pages/admin/AdminApolloPage'));
-const CampaignBuilderPage = lazy(() => import('../pages/admin/CampaignBuilderPage'));
 const AdminICPInsightsPage = lazy(() => import('../pages/admin/AdminICPInsightsPage'));
-const AdminVisitorsPage = lazy(() => import('../pages/admin/AdminVisitorsPage'));
 const PeoplePage = lazy(() => import('../pages/admin/PeoplePage'));
 const PersonProfilePage = lazy(() => import('../pages/admin/PersonProfilePage'));
-const AdminTrackingEstatePage = lazy(() => import('../pages/admin/AdminTrackingEstatePage'));
 const AdminAcceleratorPage = lazy(() => import('../pages/admin/AdminAcceleratorPage'));
 const AdminAcceleratorSessionTimelinePage = lazy(() => import('../pages/admin/AdminAcceleratorSessionTimelinePage'));
 const AdminStudentSuccessSnapshotPage = lazy(() => import('../pages/admin/studentSuccessSnapshot/AdminStudentSuccessSnapshotPage'));
@@ -83,23 +54,7 @@ const EnterpriseIntelligencePage = lazy(() => import('../pages/admin/intelligenc
 const IntelligenceOSPage = lazy(() => import('../pages/admin/intelligence/IntelligenceOSPage'));
 const IntelligenceDiscoveryPage = lazy(() => import('../pages/admin/intelligence/IntelligenceDiscoveryPage'));
 const IntelligenceSettingsPage = lazy(() => import('../pages/admin/intelligence/IntelligenceSettingsPage'));
-const MissedOpportunitiesPage = lazy(() => import('../pages/admin/MissedOpportunitiesPage'));
 const AgentOrphansPage = lazy(() => import('../pages/admin/AgentOrphansPage'));
-const MarketingShell = lazy(() => import('../pages/admin/marketing/MarketingShell'));
-const AdminMarketingOverviewPage = lazy(() => import('../pages/admin/marketing/AdminMarketingOverviewPage'));
-const AdminMarketingPerformancePage = lazy(() => import('../pages/admin/marketing/AdminMarketingPerformancePage'));
-const AdminBrandsPage = lazy(() => import('../pages/admin/marketing/AdminBrandsPage'));
-const AdminBrandEnginePage = lazy(() => import('../pages/admin/marketing/brandEngine/AdminBrandEnginePage'));
-const AdminBrandProducerPage = lazy(() => import('../pages/admin/marketing/brandEngine/AdminBrandProducerPage'));
-const AdminMediaLibraryPage = lazy(() => import('../pages/admin/marketing/library/AdminMediaLibraryPage'));
-const AdminMarketingCalendarPage = lazy(() => import('../pages/admin/marketing/AdminMarketingCalendarPage'));
-const AdminContentComposerPage = lazy(() => import('../pages/admin/marketing/composer/AdminContentComposerPage'));
-const AdminContentQueuePage = lazy(() => import('../pages/admin/marketing/AdminContentQueuePage'));
-const AdminPublishingQueuePage = lazy(() => import('../pages/admin/marketing/AdminPublishingQueuePage'));
-const AdminLandingPagesPage = lazy(() => import('../pages/admin/marketing/AdminLandingPagesPage'));
-const AdminAdSpendPage = lazy(() => import('../pages/admin/marketing/adSpend/AdminAdSpendPage'));
-const AdminOpenHouseAttendeesPage = lazy(() => import('../pages/admin/marketing/AdminOpenHouseAttendeesPage'));
-const AdminCommunicationsPage = lazy(() => import('../pages/admin/AdminCommunicationsPage'));
 const AdminTicketBoardPage = lazy(() => import('../pages/admin/AdminTicketBoardPage'));
 const AgentDetailPage = lazy(() => import('../pages/admin/AgentDetailPage'));
 const GovernanceCommandCenter = lazy(() => import('../pages/admin/GovernanceCommandCenter'));
@@ -112,33 +67,22 @@ const AdminAgentDomainPage = lazy(() => import('../pages/admin/AdminAgentDomainP
 const AdminInternArtifactPage = lazy(() => import('../pages/admin/AdminInternArtifactPage'));
 const AdminInternVideoPage = lazy(() => import('../pages/admin/AdminInternVideoPage'));
 const AdminFactoryCommandCenterPage = lazy(() => import('../pages/admin/AdminFactoryCommandCenterPage'));
-const AdminGovOpportunitiesPage = lazy(() => import('../pages/admin/AdminGovOpportunitiesPage'));
 const AdminGovQualificationPage = lazy(() => import('../pages/admin/AdminGovQualificationPage'));
-const AdminGovServicesPage = lazy(() => import('../pages/admin/AdminGovServicesPage'));
 // What we SELL (price list), as against what we CAN DO (Our Services, the line above). Its own page
 // because the two answer different questions and because AdminGovServicesPage is already near the
 // 500-line ceiling.
 const AdminOfferCatalogPage = lazy(() => import('../pages/admin/AdminOfferCatalogPage'));
-const AdminGovSectionPage = lazy(() => import('../pages/admin/AdminGovSectionPage')); // GV2.2
 const AdminCaseStudyDetailPage = lazy(() => import('../pages/admin/AdminCaseStudyDetailPage'));
-const InboxCOSPage = lazy(() => import('../pages/admin/inbox/InboxCOSPage'));
-const ContentQueuePage = lazy(() => import('../pages/admin/ContentQueuePage'));
-const AdminSourcesPage = lazy(() => import('../pages/admin/AdminSourcesPage'));
 const AdminGeneratorPage = lazy(() => import('../pages/admin/AdminGeneratorPage'));
-const AdminIngestLogsPage = lazy(() => import('../pages/admin/AdminIngestLogsPage'));
 const AdminWorkLedgerHealthPage = lazy(() => import('../pages/admin/AdminWorkLedgerHealthPage'));
-const AdminExecutiveNarrativePage = lazy(() => import('../pages/admin/AdminExecutiveNarrativePage'));
-const AdminRoutingRulesPage = lazy(() => import('../pages/admin/AdminRoutingRulesPage'));
-const AdminAutonomousPage = lazy(() => import('../pages/admin/AdminAutonomousPage'));
 const AdminAutomationPage = lazy(() => import('../pages/admin/AdminAutomationPage'));
 const AdminReportsPage = lazy(() => import('../pages/admin/AdminReportsPage'));
-const CEOCommandCenter = lazy(() => import('../pages/admin/CEOCommandCenter'));
 const CbSystemCommand = lazy(() => import('../pages/admin/CbSystemCommand'));
-const AdminTrustCenterPage = lazy(() => import('../pages/admin/AdminTrustCenterPage'));
 import lifecycleRoutes from './lifecycleRoutes';
 import { revenueChildRoutes } from './revenueRoutes';
+import { homeHubRoutes } from './hubRoutes/home';
+import { growHubRoutes } from './hubRoutes/grow';
 import { admissionsOpsChildRoutes } from '../pages/admin/admissionsOps/admissionsOpsRoutes';
-import { voiceStudioChildRoutes } from '../components/admin/voiceStudio/voiceStudioRoutes';
 const AdminPortalEnterPage = lazy(() => import('../pages/admin/AdminPortalEnterPage'));
 // D4 (P4-01) Colaberry Live. Both render outside AdminLayout; see the routes below.
 const StudioIndexPage = lazy(() => import('../pages/admin/live/StudioIndexPage'));
@@ -196,7 +140,10 @@ const adminRoutes = (
       <Route path="/admin/live/studio" element={<StudioIndexPage />} />
       <Route path="/admin/live/studio/:sessionId" element={<StudioWorkspacePage />} />
       <Route element={<AdminLayout />}>
-        <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+        {/* AN2.2: Home and the framed Grow hubs (Marketing, Communications, Gov Contracts) live in routes/hubRoutes/, each
+            wrapped in its hub frame. routes/__tests__/adminRouteTable.test.tsx pins every path to its page and guards. */}
+        {homeHubRoutes()}
+        {growHubRoutes()}
         <Route path="/admin/people" element={<PeoplePage />} />
         {/* `:ref` rather than `:email`: admin surfaces link with whatever identifier
             their rows carry, and most carry a lead id and no address. The segment
@@ -223,26 +170,9 @@ const adminRoutes = (
         </Route>
         {/* Admissions & Ops (AO1.4): one layout route; the 16 screens are child routes from their own module. */}
         <Route path="/admin/admissions-ops" element={<AdmissionsOpsLayout />}>{admissionsOpsChildRoutes()}</Route>
-        {/* Communications Hub (CH1.3): one route, four tabs as child routes so a refresh keeps the tab. */}
-        <Route path="/admin/comms-hub" element={<CommsHubLayout />}>
-          <Route index element={<CommsHubTodayTab />} />
-          <Route path="events" element={<CommsHubEventsTab />} />
-          <Route path="compose" element={<CommsHubComposeTab />} />
-          <Route path="schedule" element={<CommsHubScheduleTab />} />
-        </Route>
-        <Route path="/admin/voice-studio" element={<VoiceStudioLayout />}>{voiceStudioChildRoutes()}</Route>
         {/* Account self-service: reachable by every admin identity regardless
             of section scope (see UNIVERSAL_ADMIN_PATHS in adminNav.ts). */}
         <Route path="/admin/change-password" element={<AdminChangePasswordPage />} />
-        {/* War Room stays. It was redirected into the Command Center on 2026-09-06 and
-            that was wrong: War Room composes six sources (admin stats, revenue
-            dashboard, live metrics, alerts, feed, visitor stats) and the Command
-            Center had absorbed two of them. Redirecting a richer page into a
-            thinner one loses working tooling, and "only owner and admin hold
-            war_room" was an argument about who is affected, not about what is
-            lost. The redirect is reverted until the Command Center actually
-            covers what this page does. */}
-        <Route path="/admin/war-room" element={<WarRoomPage />} />
         <Route path="/admin/cohorts/:id" element={<AdminCohortDetailPage />} />
         {/* RV1.1: the Revenue group's routes live in routes/revenueRoutes.tsx (this file was at the ceiling). */}
         {revenueChildRoutes()}
@@ -253,18 +183,7 @@ const adminRoutes = (
             by the ":id" segment. */}
         <Route path="/admin/business-accounts" element={<AdminBusinessAccountsPage />} />
         <Route path="/admin/business-accounts/:id" element={<AdminBusinessAccountDetailPage />} />
-        <Route path="/admin/visitors" element={<AdminVisitorsPage />} />
-        {/* Estate map: which sites report to which brand, read live. */}
-        <Route path="/admin/tracking-estate" element={<AdminTrackingEstatePage />} />
-        <Route path="/admin/campaigns" element={<AdminCampaignsPage />} />
-        <Route path="/admin/explorer-growth" element={<ExplorerGrowthRedirect />} />
-        <Route path="/admin/growth-journey/handoffs/:id" element={<GrowthJourneyHandoffPage />} />
-        <Route path="/admin/growth-journey" element={<GrowthJourneyPage />} />
-        <Route path="/admin/campaigns/build-cold" element={<CampaignBuilderPage />} />
-        <Route path="/admin/campaigns/:id" element={<AdminCampaignDetailPage />} />
-        <Route path="/admin/apollo" element={<AdminApolloPage />} />
         <Route path="/admin/sequences" element={<Navigate to="/admin/campaigns" replace />} />
-        <Route path="/admin/import" element={<AdminImportPage />} />
         <Route path="/admin/settings" element={<AdminSettingsPage />} />
         <Route path="/admin/cape-settings" element={<AdminCapeSettingsPage />} />
         <Route path="/admin/feed-control-governance" element={<AdminFeedControlGovernancePage />} />
@@ -325,60 +244,9 @@ const adminRoutes = (
         <Route path="/admin/brain" element={<EnterpriseIntelligencePage />} />
         <Route path="/admin/ai-settings" element={<Navigate to="/admin/intelligence" replace />} />
         <Route path="/admin/intelligence" element={<IntelligenceOSPage />} />
-        <Route path="/admin/missed-opportunities" element={<MissedOpportunitiesPage />} />
         <Route path="/admin/intelligence/discovery" element={<IntelligenceDiscoveryPage />} />
         <Route path="/admin/intelligence/settings" element={<IntelligenceSettingsPage />} />
         <Route path="/admin/agent-orphans" element={<AgentOrphansPage />} />
-        <Route path="/admin/communications" element={<AdminCommunicationsPage />} />
-        {/* Every marketing page sits inside one frame that holds the chosen brand, the way
-            Loomly scopes every screen to a calendar. A layout route rather than a component
-            each page renders, so a new marketing page inherits the frame by being routed
-            here instead of by remembering to include it. */}
-        <Route element={<MarketingShell />}>
-          <Route path="/admin/marketing" element={<AdminMarketingOverviewPage />} />
-          <Route path="/admin/marketing/performance" element={<AdminMarketingPerformancePage />} />
-          {/* Brands is a marketing surface and now lives under the marketing prefix with its
-              siblings. `/admin/brands` stays as a redirect rather than a deletion: it is in
-              bookmarks, it is where the LinkedIn OAuth callback returns the browser, and the
-              redirect preserves that callback's query string. */}
-          <Route path="/admin/marketing/brands" element={<AdminBrandsPage />} />
-          {/* Brand engine approval page (BE2.2): phone first, ?brand=<id>. Its API answers 404 until the engine is switched on. */}
-          <Route path="/admin/marketing/brand-engine" element={<AdminBrandEnginePage />} />
-          {/* Producer page (BE6.2): the brand's released video briefs and master upload. Same brands section as above. */}
-          <Route path="/admin/marketing/brand-engine/producer" element={<AdminBrandProducerPage />} />
-          {/* Campaign 360 (spec section 4). Deliberately the SAME component as /admin/campaigns/:id -
-              the detail page already carries the tabs the spec describes, and a second page would
-              be the duplicate destination the spec forbids. The marketing path exists so the IA
-              in the spec resolves; the canonical page is unchanged. */}
-          <Route path="/admin/marketing/campaigns/:id" element={<AdminCampaignDetailPage />} />
-          <Route path="/admin/marketing/calendar" element={<AdminMarketingCalendarPage />} />
-          {/* Marketing composer (spec 8.1). Inherits section `campaigns` from /admin/marketing by
-              longest prefix; the API side maps /api/admin/content the same way. */}
-          <Route path="/admin/marketing/composer" element={<AdminContentComposerPage />} />
-          <Route path="/admin/marketing/composer/:id" element={<AdminContentComposerPage />} />
-          {/* The two queues the needs-attention signals link to (T015). Same section by prefix. */}
-          <Route path="/admin/marketing/content" element={<AdminContentQueuePage />} />
-          <Route path="/admin/marketing/publishing" element={<AdminPublishingQueuePage />} />
-          {/* Landing page authoring: brief -> page -> preview -> publish at /p/:brand/:slug.
-              Inside the marketing shell so it reads the brand from the bar rather than asking
-              again, and inside /admin/marketing so it inherits section `campaigns` by prefix -
-              the API side maps /api/admin/landing-pages the same way. */}
-          <Route path="/admin/marketing/landing-pages" element={<AdminLandingPagesPage />} />
-          {/* Ad spend ledger: typed, imported, or synced from Meta. Feeds the profitability card on
-              Performance. Section `campaigns` by prefix, matching /api/admin/marketing/ad-spend. */}
-          <Route path="/admin/marketing/ad-spend" element={<AdminAdSpendPage />} />
-          {/* Open House signups: BOTH rosters on one screen. The portal Events page counts
-              Eventbrite's attendees from CCPP; our own landing page writes to Postgres. On
-              2026-11-11 that was 7 and 6 with zero overlap - thirteen people, and no screen
-              showed more than seven. Section `campaigns` by prefix, matching
-              /api/admin/marketing/open-house/attendees. */}
-          <Route path="/admin/marketing/open-house-attendees" element={<AdminOpenHouseAttendeesPage />} />
-          {/* The media library (LIB-2/LIB-3): every file and link this brand can post. Inside the
-              same brand-scoped group as the rest of Marketing, because an asset belongs to one
-              brand and the switcher above is what selects it. Placed AFTER open-house-attendees
-              so it does not sit between that route and the comment explaining it. */}
-          <Route path="/admin/marketing/library" element={<AdminMediaLibraryPage />} />
-        </Route>
         <Route path="/admin/brands" element={<RedirectKeepingQuery to="/admin/marketing/brands" />} />
         <Route path="/admin/tickets" element={<AdminTicketBoardPage />} />
         <Route path="/admin/agents/:id" element={<AgentDetailPage />} />
@@ -401,31 +269,19 @@ const adminRoutes = (
         <Route path="/admin/internship/artifact/:id" element={<AdminInternArtifactPage />} />
         <Route path="/admin/internship/video/:id" element={<AdminInternVideoPage />} />
         <Route path="/admin/factory" element={<AdminFactoryCommandCenterPage />} />
-        <Route path="/admin/gov-opportunities" element={<AdminGovOpportunitiesPage />} />
         <Route path="/admin/gov-qualification" element={<AdminGovQualificationPage />} />
-        <Route path="/admin/gov-services" element={<AdminGovServicesPage />} />
         <Route path="/admin/offer-catalog" element={<AdminOfferCatalogPage />} />
-        <Route path="/admin/my-gov-contracts" element={<AdminGovSectionPage />} />
         {/* Gov Dossier moved onto Our Services (16 Nov 2026); old links land on its section there. */}
         <Route path="/admin/gov-dossier" element={<Navigate to="/admin/gov-services#dossier" replace />} />
         <Route path="/admin/case-studies/:id" element={<AdminCaseStudyDetailPage />} />
-        <Route path="/admin/inbox" element={<InboxCOSPage />} />
-        <Route path="/admin/content-queue" element={<ContentQueuePage />} />
-        <Route path="/admin/sources" element={<AdminSourcesPage />} />
         <Route path="/admin/generator/:sourceSlug/:entrySlug" element={<AdminGeneratorPage />} />
-        <Route path="/admin/ingest-logs" element={<AdminIngestLogsPage />} />
         <Route path="/admin/work-ledger-health" element={<AdminWorkLedgerHealthPage />} />
-        <Route path="/admin/executive-narrative" element={<AdminExecutiveNarrativePage />} />
-        <Route path="/admin/routing-rules" element={<AdminRoutingRulesPage />} />
-        <Route path="/admin/autonomous" element={<AdminAutonomousPage />} />
         <Route path="/admin/automation" element={<AdminAutomationPage />} />
         <Route path="/admin/reports" element={<AdminReportsPage />} />
-        <Route path="/admin/ceo" element={<CEOCommandCenter />} />
         <Route path="/admin/cb-system" element={<CbSystemCommand />} />
         {/* Old "Run My Day" port retired — it duplicated the advisor's /my-day.
             Redirect the old URL to the CB System Command dashboard. */}
         <Route path="/admin/ops" element={<Navigate to="/admin/cb-system" replace />} />
-        <Route path="/admin/trust" element={<AdminTrustCenterPage />} />
         {/* Project lifecycle. Ships dark behind ENABLE_PROJECT_LIFECYCLE; the page renders the
             disabled answer explicitly rather than an empty state. */}
         {lifecycleRoutes}

@@ -102,6 +102,10 @@ export const ROUTE_FILE_PATHS: ReadonlyArray<string> = [
   'frontend/src/routes/adminRoutes.tsx',
   // RV1.1: the Revenue routes moved out of adminRoutes.tsx into their own module.
   'frontend/src/routes/revenueRoutes.tsx',
+  // AN2.2: hub route modules (each hub's old routes, wrapped in its page frame). frontendPageDiscovery.test.ts fails
+  // if a file in frontend/src/routes/hubRoutes/ is missing here, since the engine refresh reads only this list.
+  'frontend/src/routes/hubRoutes/home.tsx',
+  'frontend/src/routes/hubRoutes/grow.tsx',
   'frontend/src/routes/portalRoutes.tsx',
   'frontend/src/routes/referralRoutes.tsx',
 ];

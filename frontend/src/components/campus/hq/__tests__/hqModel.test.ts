@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { ALL_LINKS, NAV_GROUPS, PINNED_LINKS, type NavGroup } from '../../../Layout/adminNav';
+import { adminRouteSource } from '../../../../routes/__tests__/testEnv/routeSources';
 import {
   buildHq, EXECUTIVE_FLOOR_LABEL, badgeLevel, floorStatus, buttonSub, roomHref, roomName, hqSearch, rideOrder, conciergeLine,
   readerLine, groundFor, openFloors, placePeople, type HqFloor,
@@ -358,8 +359,8 @@ describe('who is where in the building', () => {
 });
 
 describe('drift guard: the sidebar, the building and the admin routes agree', () => {
-  // RV1.1: the Revenue routes live in revenueRoutes.tsx, so read both route files.
-  const routeSrc = ['adminRoutes.tsx', 'revenueRoutes.tsx'].map((f) => fs.readFileSync(path.join(REPO, 'frontend/src/routes', f), 'utf8')).join('\n');
+  // RV1.1 and AN2.2 split the admin routes across several modules; read every one (routes/__tests__/testEnv/routeSources.ts).
+  const routeSrc = adminRouteSource();
   const routes = new Set([...routeSrc.matchAll(/path="(\/admin[^"]*)"/g)].map((m) => m[1]));
   const rooms = buildHq(() => true, true).floors.flatMap((f) => f.rooms);
 

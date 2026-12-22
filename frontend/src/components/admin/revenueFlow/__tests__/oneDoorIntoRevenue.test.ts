@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { ALL_LINKS, sectionForPath } from '../../../Layout/adminNav';
+import { adminRouteSource } from '../../../../routes/__tests__/testEnv/routeSources';
 import { OLD_PATHS, WORK_SECTIONS } from '../../../../pages/admin/revenue/screens';
 
 /**
@@ -97,8 +98,8 @@ describe('there is exactly one revenue entry in the sidebar', () => {
 });
 
 describe('the old page URL still resolves', () => {
-  // RV1.1 moved the Revenue routes to routes/revenueRoutes.tsx; read both so the guard still sees every route.
-  const routes = read('routes/adminRoutes.tsx') + read('routes/revenueRoutes.tsx');
+  // RV1.1 and AN2.2 split the admin routes across several modules; read every one so the guard still sees every route.
+  const routes = adminRouteSource();
 
   /**
    * The dashboard was live at `/admin/revenue-flow` in production before it moved, so

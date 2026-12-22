@@ -8,7 +8,7 @@
  * /trust-badges even though that route doesn't exist anywhere — the
  * operator clicks the resulting ui_review task and gets a 404.
  */
-import { readFileSync } from 'fs';
+import { readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 import {
   discoverFrontendPages, readRegisteredRoutes, readRegisteredRoutesFromContents, ROUTE_FILE_PATHS,
@@ -125,6 +125,18 @@ describe('ROUTE_FILE_PATHS covers the Revenue route module', () => {
   const repoRoot = join(__dirname, '..', '..', '..', '..');
   it('lists revenueRoutes.tsx', () => {
     expect(ROUTE_FILE_PATHS).toContain('frontend/src/routes/revenueRoutes.tsx');
+  });
+  // AN2.2: every hub route module must be listed, or its pages read as unregistered after the engine refresh.
+  it('lists every hub route module in frontend/src/routes/hubRoutes/', () => {
+    const hubFiles = readdirSync(join(repoRoot, 'frontend/src/routes/hubRoutes')).filter((f) => f.endsWith('.tsx'));
+    expect(hubFiles.length).toBeGreaterThan(0);
+    expect(hubFiles.map((f) => `frontend/src/routes/hubRoutes/${f}`).filter((p) => !ROUTE_FILE_PATHS.includes(p))).toEqual([]);
+  });
+  it('the real route files yield the moved hub paths', () => {
+    const routes = readRegisteredRoutesFromContents(ROUTE_FILE_PATHS.map((p) => readFileSync(join(repoRoot, p), 'utf8')));
+    for (const p of ['/admin/dashboard', '/admin/campaigns', '/admin/marketing/brands', '/admin/inbox', '/admin/gov-services']) {
+      expect(routes?.has(p)).toBe(true);
+    }
   });
   it('the real route files yield the Revenue paths', () => {
     const routes = readRegisteredRoutesFromContents(ROUTE_FILE_PATHS.map((p) => readFileSync(join(repoRoot, p), 'utf8')));
