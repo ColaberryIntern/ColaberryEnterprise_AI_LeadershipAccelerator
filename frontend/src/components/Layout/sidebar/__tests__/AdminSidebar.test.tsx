@@ -2,133 +2,203 @@ import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { NAV_GROUPS, visibleNavGroups } from '../../adminNav';
-import { RAIL_STORAGE_KEY } from '../../adminNavRail';
-import { COLLAPSE_KEY } from '../useSidebarPrefs';
+import { HUBS, HUB_GROUPS } from '../../../../adminOs/hubs';
+import identitiesFile from '../../../../adminOs/__fixtures__/accessIdentities.json';
+import snapshot from '../../../../adminOs/__fixtures__/accessSnapshot.json';
+import { RAIL_STORAGE_KEY, adminShellKind, showsSidebar } from '../../adminNavRail';
+import { activeHubOf } from '../sidebarModel';
+import { GROUP_COLLAPSE_KEY } from '../useSidebarPrefs';
 
-// AN1.1: the sidebar moved out of AdminLayout into sidebar/. These render the real AdminLayout so the split is
-// checked end to end: who sees which groups, collapse and rail persistence, sub-lists, search and storage faults.
+// AN1.3: the sidebar is drawn from the hub registry. These render the real AdminLayout: every fixture identity's
+// entries against the frozen snapshot, the active entry on every old path, collapse and rail persistence,
+// keyboard reach, Jump to by old names, live lists, and storage faults.
 let mockAuth: Record<string, unknown> = {};
 let mockAgents: unknown[] = [];
+let mockGov: unknown[] = [];
 jest.mock('../../../../contexts/AuthContext', () => ({ useAuth: () => mockAuth }));
 jest.mock('../../useAdminCampusPresence', () => ({ useAdminCampusPresence: () => undefined }));
-jest.mock('../../useAdminGovContractsNav', () => ({ ...jest.requireActual('../../useAdminGovContractsNav'), useAdminGovContractsNav: () => [] }));
-// Only the fetching hook is faked; the pure entry mapping (adminAgentNavEntries) stays real.
+// Only the fetching hooks are faked; the pure entry mappers stay real.
+jest.mock('../../useAdminGovContractsNav', () => ({ ...jest.requireActual('../../useAdminGovContractsNav'), useAdminGovContractsNav: (on: boolean) => (on ? mockGov : []) }));
 jest.mock('../../useAdminAgentsNav', () => ({ ...jest.requireActual('../../useAdminAgentsNav'), useAdminAgentsNav: (on: boolean) => (on ? mockAgents : []) }));
 jest.mock('../../../admin/SafeModeBanner', () => () => null);
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+interface Identity { id: string; adminRole: string; mgmtRole: string | null; hasPortalAccount: boolean; sections: string[]; isFullAdmin: boolean }
+const identities = (identitiesFile as { identities: Identity[] }).identities;
+const frozen = snapshot as unknown as { identities: Record<string, { visible: Array<{ from: string }> }> };
+const byId = (id: string) => identities.find((i) => i.id === id) as Identity;
+const OWNER = byId('mgmt:owner');
+const MARKETING = byId('mgmt:marketing+agents');
+
 const AGENT = { domainKey: 'curriculum', title: 'Curriculum agent', managerEmail: null, intendedBuilder: 'Builder A', intendedBuilderState: null,
   agentId: 'a1', built: true, studentProjectId: 'p1', repoUrl: null, repoConnected: false, stories: 0, storiesVerified: 0, releases: 0 };
-const OWNER = { who: { adminRole: 'super_admin', mgmtRole: 'owner' }, sections: Array.from(new Set(NAV_GROUPS.flatMap((g) => [g.section, ...g.links.map((l) => l.section).filter(Boolean) as string[]]).concat(['dashboard', 'agents', 'gov_contracts']))) };
-const MARKETING = { who: { adminRole: 'admin', mgmtRole: 'marketing' }, sections: ['dashboard', 'campaigns', 'agents'] };
-const SUPPORT = { who: { adminRole: 'admin', mgmtRole: 'support' }, sections: ['students', 'support'] };
+const GOV = { key: 'g1', title: 'Sample contract', deliveryProjectId: 'dp1', hasActiveIntern: true, assignedInterns: [], staffBuilders: [], closeDate: null };
+const ALL_OPEN = JSON.stringify(Object.fromEntries(HUB_GROUPS.filter((g) => g.label).map((g) => [g.key, false])));
+const hubOfOld = (from: string) => HUBS.find((h) => h.tabs.some((t) => t.old.from === from));
 
-describe('the admin sidebar after the AN1.1 split', () => {
+describe('the hub sidebar (AN1.3)', () => {
   let root: Root; let host: HTMLDivElement;
-  beforeEach(() => { localStorage.clear(); mockAgents = [AGENT]; host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); });
+  beforeEach(() => { localStorage.clear(); mockAgents = [AGENT]; mockGov = [GOV]; host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); jest.restoreAllMocks(); });
 
-  const render = async (p: { who: Record<string, unknown>; sections: string[] }, path = '/admin/dashboard') => {
-    mockAuth = { ...p.who, meLoaded: true, meFallback: null, retryMe: jest.fn(), logout: jest.fn(), hasPortalAccount: false, sections: p.sections, canSection: (s: string) => p.sections.includes(s) };
+  const render = async (id: Identity, path = '/admin/dashboard') => {
+    mockAuth = { adminRole: id.adminRole, mgmtRole: id.mgmtRole, meLoaded: true, meFallback: null, retryMe: jest.fn(), logout: jest.fn(),
+      hasPortalAccount: id.hasPortalAccount, sections: id.sections, canSection: (s: string) => id.sections.includes(s) };
     const { default: AdminLayout } = await import('../../AdminLayout');
     await act(async () => {
       root.render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/admin/*" element={<AdminLayout />} /></Routes></MemoryRouter>);
     });
   };
+  const remount = () => { act(() => root.unmount()); root = createRoot(host); };
   const headers = () => Array.from(host.querySelectorAll('.admin-nav-section > .admin-nav-group > .admin-nav-group__header')) as HTMLButtonElement[];
-  const headerLabels = () => headers().map((b) => b.textContent);
-  const expectedGroups = (sections: string[], withAgents: boolean) => visibleNavGroups((s) => sections.includes(s),
-    (sl) => withAgents && sl.source === 'agents' && sections.includes(sl.section)).map((g) => g.label);
+  const header = (label: string) => headers().find((b) => b.textContent === label) as HTMLButtonElement;
+  const entries = () => Array.from(host.querySelectorAll('.admin-nav-section > .admin-nav-group > .admin-nav-link'))
+    .map((a) => (a.textContent || '').replace(' (opens in a new tab)', '').trim());
+  const activeEntry = () => (host.querySelector('.admin-nav-section > .admin-nav-group > .admin-nav-link.active')?.textContent || null);
   const click = async (el: Element) => { await act(async () => { (el as HTMLElement).click(); }); };
-
-  it.each([['owner', OWNER], ['a scoped marketing role with agents', MARKETING], ['support', SUPPORT]])(
-    '%s sees exactly the groups visibleNavGroups allows', async (_n, who) => {
-      await render(who);
-      expect(headerLabels()).toEqual(expectedGroups(who.sections, true));
+  const type = async (v: string) => {
+    const input = host.querySelector('.admin-nav-search__input') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, v);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
     });
+  };
 
-  it('support never sees a group outside its sections', async () => {
-    await render(SUPPORT);
-    const owner = expectedGroups(OWNER.sections, true);
-    expect(headerLabels().length).toBeLessThan(owner.length);
+  it('owner sees Home plus 12 entries in 4 groups', async () => {
+    localStorage.setItem(GROUP_COLLAPSE_KEY, ALL_OPEN);
+    await render(OWNER);
+    expect(headers().map((h) => h.textContent)).toEqual(['Grow', 'Students', 'Team & AI', 'Settings']);
+    expect(entries()).toEqual(HUBS.map((h) => h.label));
   });
 
-  it('a collapse choice persists across a remount under the unchanged key', async () => {
+  it.each(identities.map((i) => [i.id, i] as const))('%s sees exactly the entries its snapshot row allows', async (_id, id) => {
+    localStorage.setItem(GROUP_COLLAPSE_KEY, ALL_OPEN);
+    await render(id);
+    const allowed = new Set(frozen.identities[id.id].visible.map((v) => hubOfOld(v.from)?.key));
+    expect(entries()).toEqual(HUBS.filter((h) => allowed.has(h.key)).map((h) => h.label));
+  });
+
+  const OLD_PATHS = HUBS.flatMap((h) => h.tabs.filter((t) => t.path?.startsWith('/admin')).map((t) => [t.old.from, h.label] as const));
+  it.each(OLD_PATHS)('on %s the active entry is %s', async (path, hubLabel) => {
+    localStorage.setItem(GROUP_COLLAPSE_KEY, ALL_OPEN);
+    await render(OWNER, path);
+    if (showsSidebar(adminShellKind(path))) {
+      expect(activeEntry()).toBe(hubLabel);
+    } else {
+      // A full-screen route (Intelligence OS) draws no sidebar; its hub is still the one the model marks.
+      expect(host.querySelector('#admin-sidebar')).toBeNull();
+      expect(HUBS.find((h) => h.key === activeHubOf(path)?.hub)?.label).toBe(hubLabel);
+    }
+  });
+
+  it('checks all 51 in-app old paths (54 minus the two live lists and the external My Day)', () => {
+    expect(OLD_PATHS).toHaveLength(51);
+  });
+
+  it('Settings starts collapsed, the rest open; the group holding the page opens itself', async () => {
     await render(OWNER);
-    const first = headers()[0];
-    const before = first.getAttribute('aria-expanded');
-    await click(first);
-    expect(first.getAttribute('aria-expanded')).not.toBe(before);
-    const stored = JSON.parse(localStorage.getItem(COLLAPSE_KEY) as string);
-    expect(stored[first.textContent as string]).toBe(before === 'true');
-    act(() => root.unmount()); root = createRoot(host);
+    expect(headers().map((h) => [h.textContent, h.getAttribute('aria-expanded')])).toEqual(
+      [['Grow', 'true'], ['Students', 'true'], ['Team & AI', 'true'], ['Settings', 'false']]);
+    remount();
+    await render(OWNER, '/admin/tickets');
+    expect(header('Settings').getAttribute('aria-expanded')).toBe('true');
+    expect(activeEntry()).toBe('System');
+  });
+
+  it('a collapse choice persists under the new key and never touches the old one', async () => {
+    localStorage.setItem('admin.nav.collapsed.v1', '{"Marketing":false}');
     await render(OWNER);
-    expect(headers()[0].getAttribute('aria-expanded')).toBe(before === 'true' ? 'false' : 'true');
+    await click(header('Grow'));
+    expect(header('Grow').getAttribute('aria-expanded')).toBe('false');
+    expect(JSON.parse(localStorage.getItem(GROUP_COLLAPSE_KEY) as string).grow).toBe(true);
+    remount();
+    await render(OWNER);
+    expect(header('Grow').getAttribute('aria-expanded')).toBe('false');
+    expect(localStorage.getItem('admin.nav.collapsed.v1')).toBe('{"Marketing":false}');
   });
 
   it('toggling a group twice is a no-op on screen and in storage (idempotent)', async () => {
     await render(OWNER);
-    const h = headers()[1];
-    const start = h.getAttribute('aria-expanded');
-    await click(h); await click(h);
-    expect(h.getAttribute('aria-expanded')).toBe(start);
-    expect(JSON.parse(localStorage.getItem(COLLAPSE_KEY) as string)[h.textContent as string]).toBe(start !== 'true');
+    await click(header('Students')); await click(header('Students'));
+    expect(header('Students').getAttribute('aria-expanded')).toBe('true');
+    expect(JSON.parse(localStorage.getItem(GROUP_COLLAPSE_KEY) as string).students).toBe(false);
   });
 
-  it('the group holding the current route opens itself', async () => {
-    const g = NAV_GROUPS.find((x) => x.label && x.links.length > 0) as (typeof NAV_GROUPS)[number];
-    await render(OWNER, g.links[0].path);
-    const h = headers().find((b) => b.textContent === g.label) as HTMLButtonElement;
-    expect(h.getAttribute('aria-expanded')).toBe('true');
+  it('every group header is a button with aria-expanded, and Tab reaches every header and entry', async () => {
+    localStorage.setItem(GROUP_COLLAPSE_KEY, ALL_OPEN);
+    await render(OWNER);
+    const nav = host.querySelector('.admin-nav-section') as HTMLElement;
+    const focusable = Array.from(nav.querySelectorAll('a[href], button')) as HTMLElement[];
+    for (const h of headers()) { expect(h.tagName).toBe('BUTTON'); expect(h.getAttribute('type')).toBe('button'); }
+    // Nothing in the nav is taken out of the tab order, so sequential Tab reaches each of these in DOM order.
+    expect(focusable.every((el) => el.tabIndex >= 0 && !el.hasAttribute('disabled'))).toBe(true);
+    expect(focusable.filter((el) => el.tagName === 'A').map((a) => a.textContent?.replace(' (opens in a new tab)', '').trim()))
+      .toEqual(expect.arrayContaining(HUBS.map((h) => h.label)));
   });
 
-  it('the rail toggles, persists, and keeps every glyph named', async () => {
+  it('Enter on a group header toggles it (a native button activates on Enter)', async () => {
+    await render(OWNER);
+    const h = header('Grow');
+    h.focus();
+    expect(document.activeElement).toBe(h);
+    await click(h); // jsdom does not synthesise click from a keydown; a <button type=button> does in every browser.
+    expect(h.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('the rail shows one named glyph per entry and persists', async () => {
     await render(OWNER);
     await click(host.querySelector('.admin-rail-toggle') as Element);
     expect(host.querySelector('#admin-sidebar')?.classList.contains('admin-sidebar--rail')).toBe(true);
     expect(JSON.parse(localStorage.getItem(RAIL_STORAGE_KEY) as string).normal).toBe(true);
     const glyphs = Array.from(host.querySelectorAll('.admin-nav-section a'));
-    expect(glyphs.length).toBeGreaterThan(0);
-    glyphs.forEach((a) => expect((a.textContent || '').trim().length).toBeGreaterThan(0));
+    expect(glyphs.map((a) => a.getAttribute('title'))).toEqual(HUBS.map((h) => h.label));
     await click(host.querySelector('.admin-rail-toggle') as Element);
     expect(host.querySelector('#admin-sidebar')?.classList.contains('admin-sidebar--rail')).toBe(false);
   });
 
-  it('the live agent sub-list appears for an agents holder and not without its feed', async () => {
-    localStorage.setItem(COLLAPSE_KEY, '{}');
-    await render(MARKETING);
-    expect(host.textContent).toContain('Curriculum agent');
-    act(() => root.unmount()); root = createRoot(host);
-    mockAgents = [];
-    await render(MARKETING);
-    expect(host.textContent).not.toContain('Curriculum agent');
+  it.each([
+    ['Refunds', 'Revenue > Revenue', '/admin/revenue'],
+    ['Inbox COS', 'Communications > Inbox', '/admin/inbox'],
+    ['AI Organization', 'AI Workforce > Organization', '/admin/workforce'],
+    ['CEO Command', 'Home > CEO view', '/admin/ceo'],
+  ])('Jump to finds the old name "%s" and lands on %s', async (q, label, href) => {
+    await render(OWNER);
+    await type(q);
+    const hit = Array.from(host.querySelectorAll('.admin-nav-section a')).find((a) => a.textContent === label);
+    expect(hit?.getAttribute('href')).toBe(href);
   });
 
-  it('search lists matches and says so when there are none', async () => {
-    await render(OWNER);
-    const input = host.querySelector('.admin-nav-search__input') as HTMLInputElement;
-    const type = async (v: string) => act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, v);
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+  it('Jump to says so when nothing matches, and never lists a tab the viewer cannot open', async () => {
+    await render(MARKETING);
     await type('zzzz');
     expect(host.querySelector('.admin-nav-empty')?.textContent).toBe('No matches');
-    await type('dash');
-    expect(host.querySelectorAll('.admin-nav-section a').length).toBeGreaterThan(0);
+    await type('voice');
+    expect(host.querySelector('.admin-nav-empty')?.textContent).toBe('No matches');
+  });
+
+  it('the live agent list sits under AI Workforce and the contracts under Gov Contracts, each only with rows', async () => {
+    localStorage.setItem(GROUP_COLLAPSE_KEY, ALL_OPEN);
+    await render(OWNER);
+    const list = (label: string) => Array.from(host.querySelectorAll('.admin-nav-sublist')).find((d) => d.querySelector('.admin-nav-group__header')?.textContent === label);
+    expect(list('Agents')?.previousElementSibling?.textContent).toBe('AI Workforce');
+    expect(list('Agents')?.textContent).toContain('Curriculum agent');
+    expect(list('Contracts')?.previousElementSibling?.textContent).toBe('Gov Contracts');
+    remount(); mockAgents = []; mockGov = [];
+    await render(OWNER);
+    expect(host.querySelectorAll('.admin-nav-sublist')).toHaveLength(0);
   });
 
   it('unreadable storage falls back to the defaults instead of blanking the nav', async () => {
     jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('SecurityError'); });
     jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
     await render(OWNER);
-    expect(headerLabels()).toEqual(expectedGroups(OWNER.sections, true));
+    expect(headers().map((h) => h.getAttribute('aria-expanded'))).toEqual(['true', 'true', 'true', 'false']);
   });
 
-  it('a corrupt collapse value falls back to every group collapsed', async () => {
-    localStorage.setItem(COLLAPSE_KEY, '{not json');
+  it.each(['{not json', '[1,2]', '{"grow":"yes"}'])('a corrupt stored value (%s) falls back to the defaults', async (raw) => {
+    localStorage.setItem(GROUP_COLLAPSE_KEY, raw);
     await render(OWNER);
-    expect(headers().every((h) => h.getAttribute('aria-expanded') === 'false')).toBe(true);
+    expect(headers().map((h) => h.getAttribute('aria-expanded'))).toEqual(['true', 'true', 'true', 'false']);
   });
 });

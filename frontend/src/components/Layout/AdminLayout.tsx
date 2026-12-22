@@ -3,26 +3,24 @@ import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import ErrorBoundary from '../ui/ErrorBoundary';
 import SafeModeBanner from '../admin/SafeModeBanner';
-import { PINNED_LINKS, ALL_LINKS, visibleNavGroups, NavLink as NavLinkT } from './adminNav';
-import { resolveLink, linkMatchesQuery } from './adminNavResolve';
 import { useAdminCampusPresence } from './useAdminCampusPresence';
 import { useAdminGovContractsNav } from './useAdminGovContractsNav';
 import { useAdminAgentsNav } from './useAdminAgentsNav';
-import { FULL_ADMIN_LINKS, isFullAdmin } from './fullAdminNav';
+import { isFullAdmin } from './fullAdminNav';
 import { subNavEntries, type NavSubCards } from './adminSubNav';
 import { adminShellKind, showsPageChrome, showsSidebar } from './adminNavRail';
 import { canGoBack } from './adminBackNav';
 import { AdminSidebar } from './sidebar/AdminSidebar';
-import type { SidebarGroupData } from './sidebar/SidebarGroup';
+import { sidebarHubGroups, jumpResults } from './sidebar/sidebarModel';
 import { useRailPrefs } from './sidebar/useSidebarPrefs';
 
 /**
- * The admin shell. This file owns WHO sees WHAT (auth, section filtering, live sub-list data) and the page frame;
- * `sidebar/` only draws what it is given (AN1.1 split, 2026-12-22: the file was 3 lines under the hard ceiling).
+ * The admin shell. This file owns WHO sees WHAT (auth, the viewer, live list data) and the page frame; `sidebar/`
+ * only draws what it is given (AN1.1 split). Since AN1.3 the sidebar is built from the hub registry
+ * (adminOs/hubs.ts) only; adminNav.ts stays as the legacy grouping that Campus HQ and the portal readers use.
  */
 function AdminLayout() {
   const { logout, canSection, hasPortalAccount, adminRole, mgmtRole, meLoaded, meFallback, retryMe } = useAuth();
-  const fullAdminLinks = isFullAdmin({ adminRole, mgmtRole, meLoaded }) ? FULL_ADMIN_LINKS : [];
   const navigate = useNavigate();
   const location = useLocation();
   useAdminCampusPresence(location.pathname, hasPortalAccount); // Campus HQ: online + on this page's floor
@@ -43,44 +41,17 @@ function AdminLayout() {
   const handleLogout = () => { logout(); navigate('/admin/login'); };
   const closeMobile = () => setSidebarOpen(false);
 
-  // RBAC: only show pinned links / groups / search hits the logged-in admin's role may access (canSection is
-  // permissive until /me resolves, so legacy admins never flash an empty nav). The backend enforces the same.
-  const pinned = PINNED_LINKS.map((l) => resolveLink(l, canSection)).filter(
-    (l): l is NavLinkT => !!l && (!l.requiresMgmtBridge || hasPortalAccount),
-  ); // resolveLink (RV1.4): the one Revenue entry opens a sales rep's or reviewer's own section.
-  // Per-contract and per-agent sub-items for the nested sub-list nodes. Each fetch only fires for a holder of its
-  // section, and each list is already row-scoped server-side. Empty => the node is not rendered at all.
-  // READ BEFORE `groups`, because a group can be kept alive by a sub-list alone.
+  // RBAC: the viewer's sections (permissive until /me resolves, so legacy admins never flash an empty nav; full-admin
+  // tabs stay hidden until then) and the portal-account flag. The backend enforces the same sections.
+  const viewer = { canSection, isFullAdmin: isFullAdmin({ adminRole, mgmtRole, meLoaded }), hasPortalAccount };
+  // Live lists (Agents, Contracts). Each fetch only fires for a holder of its section, and each list is already
+  // row-scoped server-side. An empty feed hides its list, and a hub left with nothing is dropped (sidebarModel.ts).
   const subCards: NavSubCards = {
     gov: useAdminGovContractsNav(canSection('gov_contracts')),
     agents: useAdminAgentsNav(canSection('agents')),
   };
-
-  // Filter per LINK (a link may carry its own section, e.g. Leads/Pipeline sit in the Revenue group but belong to
-  // the narrower 'leads' section), then drop any group left with nothing in it. "Nothing in it" counts SUB-LISTS as
-  // well as links (see `visibleNavGroups`): counting only links hid the Agents node from agent builders whose roles
-  // do not carry `internship`.
-  const groups: SidebarGroupData[] = visibleNavGroups(
-    (section) => canSection(section),
-    (sl) => subNavEntries(sl.source, subCards).length > 0,
-  ).map((group) => {
-    const label = group.label as string;
-    // C92: a group's LIVE sub-lists, declared in adminNav.ts (`subLists`). Shown only for a holder of the sub-list's
-    // section and only when its feed returned rows. The Campus HQ building renders the same declaration through the
-    // same mapping (adminSubNav.ts), so the two stay in sync. Collapse keys are `<group>::<source>`.
-    const subs = (group.subLists ?? [])
-      .map((sl) => ({ key: `${label}::${sl.source}`, label: sl.label, icon: `ri-${sl.icon}`,
-        entries: canSection(sl.section) ? subNavEntries(sl.source, subCards) : [] }))
-      .filter((sl) => sl.entries.length > 0);
-    return { label, links: group.links, subs };
-  });
-
-  const q = query.trim().toLowerCase();
-  const searchResults = q
-    ? [...ALL_LINKS.map((l) => resolveLink(l, canSection)).filter(
-        (l): l is NavLinkT => !!l && linkMatchesQuery(l, q) && (!l.requiresMgmtBridge || hasPortalAccount),
-      ), ...fullAdminLinks.filter((l) => l.label.toLowerCase().includes(q))]
-    : null;
+  const hubGroups = sidebarHubGroups(viewer, (source) => subNavEntries(source, subCards));
+  const searchResults = jumpResults(viewer, query);
 
   // /admin/intelligence gets no sidebar and no chrome. /admin/agents/* gets the sidebar, railed by default, beside the
   // agent page's own contextual sidebar, but no container padding, because the agent shell draws to the viewport edges.
@@ -96,7 +67,7 @@ function AdminLayout() {
       {hasSidebar && (
         <AdminSidebar
           pathname={location.pathname} shellKind={shellKind} railed={railed} mobileOpen={sidebarOpen}
-          backAvailable={backAvailable} pinned={pinned} fullAdminLinks={fullAdminLinks} groups={groups}
+          backAvailable={backAvailable} hubGroups={hubGroups}
           searchResults={searchResults} query={query} meFallback={meFallback}
           onQuery={setQuery} onBack={() => navigate(-1)} onToggleRail={toggleRailed} onNavigate={closeMobile}
           onLogout={handleLogout} onRetryMe={retryMe}

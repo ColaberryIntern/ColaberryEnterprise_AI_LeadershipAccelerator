@@ -1,35 +1,27 @@
 import React from 'react';
-import type { NavLink as NavLinkT } from '../adminNav';
-import { linkActiveOn } from '../adminNavResolve';
 import { NavItem } from './NavLinks';
+import type { SidebarHubGroup } from './sidebarModel';
 
 /**
- * Railed: the PINNED links only, as glyphs. Deliberately not every link - there are 37 across 10
- * groups, and a 56px column of 37 icons scrolls and reads as noise, which is how icon rails usually
- * fail. The pinned row is already the most-used set and it contains Dashboard, so "back to admin"
- * from the agent workspace is one click, which was the whole ask. Group labels are text with no
- * glyphs of their own, so they cannot be railed at all without inventing 10 icons; they come back
- * the moment the rail expands, along with search.
+ * Railed: one glyph per hub entry (Home plus at most 12), in sidebar order, with group headers dropped. Thirteen
+ * icons fit a 56px column without scrolling, which the old 37-link rail could not, so the rail now reaches every
+ * entry instead of only the pinned links. Each glyph keeps its name (visually hidden text plus a title).
  */
 export function SidebarRail(
-  { pinned, fullAdminLinks, pathname, onNavigate }:
-  { pinned: NavLinkT[]; fullAdminLinks: ReadonlyArray<NavLinkT>; pathname: string; onNavigate: () => void },
+  { groups, activeHub, onNavigate }: { groups: SidebarHubGroup[]; activeHub: string | null; onNavigate: () => void },
 ) {
   return (
     <div className="admin-nav-group admin-nav-group--pinned">
-      {pinned.map((link) => (
-        <NavItem key={link.path} link={link} active={linkActiveOn(link, pathname)} onNavigate={onNavigate} railed />
-      ))}
-      {fullAdminLinks.map((link) => (
-        <NavItem key={link.path} link={link} active={linkActiveOn(link, pathname)} onNavigate={onNavigate} railed />
+      {groups.flatMap((g) => g.hubs).filter((h) => h.href).map((h) => (
+        <NavItem key={h.key} link={{ path: h.href as string, label: h.label, icon: h.icon, newTab: h.newTab }}
+          active={h.key === activeHub} onNavigate={onNavigate} railed />
       ))}
     </div>
   );
 }
 
-/** Railed, the search BOX cannot fit, but search is the fast path to every link, so the icon stays
- *  as a button that expands the sidebar. Dropping search entirely would make the rail a dead end
- *  for anything outside the pinned links. */
+/** Railed, the search BOX cannot fit, but search is the fast path to every tab, so the icon stays
+ *  as a button that expands the sidebar. Dropping search entirely would make the rail a dead end. */
 export function RailSearchButton({ onExpand }: { onExpand: () => void }) {
   return (
     <div className="admin-nav-search admin-nav-search--rail">

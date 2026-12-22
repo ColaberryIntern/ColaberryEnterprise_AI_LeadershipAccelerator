@@ -61,9 +61,15 @@ describe('drift guard: every sidebar sub-list reaches the building with no other
     expect(buildHq(ALL, true, 'staff', nav, undefined, undefined, CARDS).floors[1].rooms.map((r) => r.label)).toEqual(['Curriculum, Learning & Content']);
   });
   it('the admin sidebar renders sub-lists from the declaration, not from a hard-coded group', () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'Layout', 'AdminLayout.tsx'), 'utf8');
-    expect(src).toContain('group.subLists');
-    expect(src).not.toMatch(/label === 'Interns'/);
+    // AN1.3: the sidebar draws its live lists from the hub registry's `live` tabs (sidebarModel.ts), through the same
+    // subNavEntries mapping the building uses; adminOs/__tests__/hubs.coverage.test.ts proves each `live` tab equals
+    // this adminNav.ts sub-list (source, section, detail patterns), so the two declarations cannot drift apart.
+    const layout = path.join(__dirname, '..', '..', '..', 'Layout');
+    const model = fs.readFileSync(path.join(layout, 'sidebar', 'sidebarModel.ts'), 'utf8');
+    const shell = fs.readFileSync(path.join(layout, 'AdminLayout.tsx'), 'utf8');
+    expect(model).toContain('h.tabs.filter((t) => t.live)');
+    expect(shell).toContain('subNavEntries(source, subCards)');
+    for (const src of [model, shell]) expect(src).not.toMatch(/label === '(Interns|AI Workforce|Gov Contracts)'/);
   });
 });
 

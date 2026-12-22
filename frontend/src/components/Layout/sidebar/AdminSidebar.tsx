@@ -1,14 +1,15 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
-import { NAV_GROUPS, type NavLink as NavLinkT } from '../adminNav';
-import { linkActiveOn } from '../adminNavResolve';
 import type { AdminShellKind } from '../adminNavRail';
+import type { JumpEntry } from '../../../adminOs/hubs';
 import { backTitle } from '../adminBackNav';
 import { fallbackNotice, type MeFallback } from '../../../contexts/adminSectionAccess';
 import { NavItem } from './NavLinks';
-import { SidebarGroup, type SidebarGroupData } from './SidebarGroup';
+import { SidebarHubGroup } from './SidebarHubGroup';
 import { SidebarRail, RailSearchButton } from './SidebarRail';
 import { useGroupCollapse } from './useSidebarPrefs';
+import { activeHubOf, hubIcon, type SidebarHubGroup as HubGroupData } from './sidebarModel';
+import './sidebar.css';
 
 export interface AdminSidebarProps {
   pathname: string;
@@ -17,11 +18,10 @@ export interface AdminSidebarProps {
   /** The MOBILE off-canvas drawer (under 992px); unrelated to the desktop rail. */
   mobileOpen: boolean;
   backAvailable: boolean;
-  /** The viewer's resolved nav: AdminLayout owns access and data, this component only draws it. */
-  pinned: NavLinkT[];
-  fullAdminLinks: ReadonlyArray<NavLinkT>;
-  groups: SidebarGroupData[];
-  searchResults: NavLinkT[] | null;
+  /** The viewer's hubs, from the registry (sidebarModel.ts): AdminLayout owns access and data, this only draws it. */
+  hubGroups: HubGroupData[];
+  /** Jump to results, or null when the search box is empty. */
+  searchResults: JumpEntry[] | null;
   query: string;
   meFallback: MeFallback;
   onQuery: (q: string) => void;
@@ -32,18 +32,13 @@ export interface AdminSidebarProps {
   onRetryMe: () => void;
 }
 
-/** The admin sidebar: brand row, search, permissions notice, pinned links, groups and footer. */
+/** The admin sidebar: brand row, search, permissions notice, Home and the hub groups (AN1.3), and footer. */
 export function AdminSidebar(p: AdminSidebarProps) {
   const { pathname, railed, onNavigate } = p;
   const isActive = (path: string) => pathname === path || pathname.startsWith(path + '/');
-  // Which group contains the active route, so it auto-expands. Read from every NAV_GROUPS entry, not only the
-  // viewer's, exactly as before the split (it feeds the remembered collapse state). Depends on the pathname
-  // string (not the isActive closure) so it recomputes on navigation without the react-hooks deps lint.
-  const activeGroup = useMemo(
-    () => NAV_GROUPS.find((g) => g.links.some((l) => isActive(l.path)))?.label ?? null,
-    [pathname],
-  );
-  const { collapsed, toggleGroup } = useGroupCollapse(activeGroup);
+  // The hub the current page belongs to (hubForPath), so its entry is marked and its group opens itself.
+  const active = activeHubOf(pathname);
+  const { collapsed, toggleGroup } = useGroupCollapse(active?.group ?? null);
 
   return (
     <aside
@@ -132,31 +127,22 @@ export function AdminSidebar(p: AdminSidebarProps) {
 
       <nav className="admin-nav-section">
         {railed ? (
-          <SidebarRail pinned={p.pinned} fullAdminLinks={p.fullAdminLinks} pathname={pathname} onNavigate={onNavigate} />
+          <SidebarRail groups={p.hubGroups} activeHub={active?.hub ?? null} onNavigate={onNavigate} />
         ) : p.searchResults ? (
           <div className="admin-nav-group">
             {p.searchResults.length === 0 && (
               <div className="admin-nav-empty">No matches</div>
             )}
-            {p.searchResults.map((link) => (
-              <NavItem key={link.path} link={link} active={linkActiveOn(link, pathname)} onNavigate={onNavigate} />
+            {p.searchResults.map((e) => (
+              <NavItem key={`${e.hubKey}/${e.tabKey}`} link={{ path: e.href, label: e.label, icon: hubIcon(e.hubKey), newTab: e.newTab }}
+                active={active?.hub === e.hubKey && active.tab === e.tabKey} onNavigate={onNavigate} />
             ))}
           </div>
         ) : (
-          <>
-            <div className="admin-nav-group admin-nav-group--pinned">
-              {p.pinned.map((link) => (
-                <NavItem key={link.path} link={link} active={linkActiveOn(link, pathname)} onNavigate={onNavigate} />
-              ))}
-              {p.fullAdminLinks.map((link) => (
-                <NavItem key={link.path} link={link} active={linkActiveOn(link, pathname)} onNavigate={onNavigate} />
-              ))}
-            </div>
-            {p.groups.map((group) => (
-              <SidebarGroup key={group.label} group={group} collapsed={collapsed} onToggle={toggleGroup}
-                isActive={isActive} pathname={pathname} onNavigate={onNavigate} />
-            ))}
-          </>
+          p.hubGroups.map((group) => (
+            <SidebarHubGroup key={group.key} group={group} collapsed={collapsed} onToggle={toggleGroup}
+              activeHub={active?.hub ?? null} isActive={isActive} onNavigate={onNavigate} />
+          ))
         )}
       </nav>
 

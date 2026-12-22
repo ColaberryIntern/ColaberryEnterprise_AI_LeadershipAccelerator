@@ -1,0 +1,10 @@
+/* AN1.3 hub sidebar additions. Tokens only; everything else reuses admin-shell.css. */
+
+/* A live list (Agents, Contracts) nested under its hub entry. */
+.admin-nav-sublist { margin-left: var(--space-sm); margin-top: var(--space-xs); }
+
+/* Home sits above the first group header with the same separator the pinned row had. */
+.admin-nav-group--home { padding-bottom: var(--space-xs); margin-bottom: var(--space-xs); }
+
+/* A hub kept alive only by a live list: looks like an entry, is not a link. */
+.admin-nav-link--static { cursor: default; }
