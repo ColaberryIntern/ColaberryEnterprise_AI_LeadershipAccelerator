@@ -308,6 +308,19 @@ describe('reduced motion', () => {
   });
 });
 
+
+/**
+ * Where the dark theme's rule begins in colors.css, with comments ignored.
+ *
+ * 2026-12-22: an upstream sync added a comment naming [data-theme="dark"] above the light
+ * block. A plain indexOf found the comment, cut the light theme in half and failed the
+ * action-pair test for a reason that had nothing to do with colour. -1 when there is no rule.
+ */
+function darkThemeStart(tokens: string): number {
+  const noComments = tokens.replace(/\/\*[\s\S]*?\*\//g, (c) => ' '.repeat(c.length));
+  return noComments.search(/\[data-theme="dark"\]\s*\{/);
+}
+
 describe('theming comes from the global token layer, not the portal shell', () => {
   const css = fs.readFileSync(
     path.resolve(__dirname, '..', 'liveMiniPlayer.css'), 'utf8',
@@ -327,7 +340,7 @@ describe('theming comes from the global token layer, not the portal shell', () =
     const tokens = fs.readFileSync(
       path.resolve(__dirname, '..', '..', '..', 'colaberry', 'tokens', 'colors.css'), 'utf8',
     );
-    const darkBlock = tokens.slice(tokens.indexOf('[data-theme="dark"]'));
+    const darkBlock = tokens.slice(darkThemeStart(tokens));
     const used = new Set(Array.from(css.matchAll(/var\((--[a-z0-9-]+)/g)).map((m) => m[1]));
 
     // Deliberately theme-invariant: palette primitives and the brand constants, which are the
@@ -358,7 +371,7 @@ describe('theming comes from the global token layer, not the portal shell', () =
     const tokens = fs.readFileSync(
       path.resolve(__dirname, '..', '..', '..', 'colaberry', 'tokens', 'colors.css'), 'utf8',
     );
-    const cut = tokens.indexOf('[data-theme="dark"]');
+    const cut = darkThemeStart(tokens);
     expect(cut).toBeGreaterThan(0);
     const lightSide = tokens.slice(0, cut);
     const darkSide = tokens.slice(cut);
