@@ -38,6 +38,9 @@ describe('getStandingZoom', () => {
 
   it('returns null (so the caller falls back to minting) when unset, invalid, or the read fails', async () => {
     const out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    // Only this module's own lines. stdout is shared by the whole jest worker, so a late log line from another test
+    // file (seen in CI: v1-enrollment-lookup) can land here and must not count as this module warning.
+    const mine = () => out.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"service":"open-house-session"'));
     try {
       // Only this module's own lines: another suite in the same worker can write late (2026-12-21).
       const mine = () => out.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"event":"standing_zoom_unavailable"'));
