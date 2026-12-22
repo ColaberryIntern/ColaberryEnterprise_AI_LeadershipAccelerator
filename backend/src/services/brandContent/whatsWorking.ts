@@ -42,6 +42,8 @@ export interface PostScore {
   rate: number | null;
   /** No snapshot before the cutoff: the network numbers scored as 0. */
   no_file: boolean;
+  /** The snapshot row the comments, shares, reactions and rate came from, or null (no_file). */
+  snapshot: string | null;
   post_kind: string | null; pillar: string | null; format: string | null; source: string | null;
 }
 
@@ -99,7 +101,7 @@ function scorePosts(rows: EvalRows, from: number, cutoff: number, snapshotsBefor
     return {
       id: p.subject.id, published_at: p.published_at, score, booked: line.booked, signups: line.leads, clicks: line.clicks,
       comments, shares, reactions, rate: impressions && impressions > 0 ? ((reactions + comments + shares) * 1000) / impressions : null,
-      no_file: n === null, post_kind: p.post_kind ?? null, pillar: p.pillar, format: p.format, source: p.source ?? null,
+      no_file: n === null, snapshot: n?.id ?? null, post_kind: p.post_kind ?? null, pillar: p.pillar, format: p.format, source: p.source ?? null,
     };
   });
 }

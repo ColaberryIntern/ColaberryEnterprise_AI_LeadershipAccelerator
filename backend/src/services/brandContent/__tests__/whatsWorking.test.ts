@@ -51,7 +51,7 @@ describe('evaluate', () => {
     expect(p.score).toBe(25 * 1 + 10 * 2 + 3 * 2 + 2 * 3 + 2 * 1 + 0.5 * 5);
     expect([p.booked, p.signups.n, p.clicks.n]).toEqual([{ n: 1, rows: ['call:1'] }, 2, 2]);
     expect(p.rate).toBe(((5 + 3 + 1) * 1000) / 200);
-    expect(p.no_file).toBe(false);
+    expect([p.no_file, p.snapshot]).toEqual([false, 's1-2027-02-01']);
   });
 
   it('no snapshot before the cutoff scores the network numbers as 0 and marks no_file; impressions 0 or null give a null rate', () => {
@@ -128,6 +128,14 @@ describe('evaluate', () => {
     const r = scored([3, 6, 9, 12, 15, 18, 21, 24, 27, 30], (i) => ({ post_kind: i % 2 ? 'other' : 'role_shift', pillar: i % 3 ? 'build' : 'pov' }));
     const shuffled: EvalRows = { published: [...r.published].reverse(), clicks: [...r.clicks].reverse(), signups: [], snapshots: [...r.snapshots].reverse() };
     expect(evaluate(shuffled, W)).toEqual(evaluate(r, W));
+  });
+
+  it('sign-ups in any order credit the same rows in the same order', () => {
+    const ups = [signup(5, 1, '2027-01-22T18:00:00.000Z', 'call:5'), signup(3, 1, '2027-01-22T18:00:00.000Z'), signup(4, 1, '2027-01-21T18:00:00.000Z', 'call:4')];
+    const a = evaluate(rows({ published: [post(1)], signups: ups }), W);
+    const b = evaluate(rows({ published: [post(1)], signups: [...ups].reverse() }), W);
+    expect(b).toEqual(a);
+    expect([a.posts[0].signups.rows, a.posts[0].booked.rows]).toEqual([['4', '3', '5'], ['call:4', 'call:5']]);
   });
 
   it('refuses a week that does not start on a Monday', () => {
