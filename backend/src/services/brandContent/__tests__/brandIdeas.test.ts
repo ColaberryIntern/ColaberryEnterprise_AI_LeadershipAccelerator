@@ -112,6 +112,30 @@ describe('voice', () => {
     expect(transcribeCostUsd(60)).toBeCloseTo(TRANSCRIBE_USD_PER_MINUTE, 6);
   });
 
+  it('a note dismissed while it is being transcribed stays dismissed, and its audio key is not restored', async () => {
+    let h: ReturnType<typeof harness>;
+    h = harness(async () => {
+      await dismissIdea(program(), h.ideas.rows[0].id, h.deps); // Ali dismisses it mid-transcription
+      return { text: 'late transcript', duration: 10 };
+    });
+    const out = await captureVoice(program(), ALI, voice(), h.deps);
+    expect(out.idea.state).toBe('dismissed');
+    expect(h.ideas.rows[0].meta.state).toBe('dismissed');
+    expect(h.ideas.rows[0].meta.audio_key).toBeNull();
+    expect(await listIdeas(BRAND, h.deps)).toEqual([]);
+  });
+
+  it('a note dismissed during a FAILED transcription stays dismissed with no audio key', async () => {
+    let h: ReturnType<typeof harness>;
+    h = harness(async () => {
+      await dismissIdea(program(), h.ideas.rows[0].id, h.deps);
+      throw new TranscribeError('rate', 'RateLimitError');
+    });
+    const out = await captureVoice(program(), ALI, voice(), h.deps);
+    expect(out.idea.state).toBe('dismissed');
+    expect(h.ideas.rows[0].meta.audio_key).toBeNull(); // the file was removed by the dismiss; no key may point at it
+  });
+
   it('a failed transcription is visible with its error class, keeps the audio, and retry fixes it', async () => {
     let fail = true;
     const h = harness(async () => { if (fail) throw new TranscribeError('rate', 'RateLimitError'); return { text: 'second try worked', duration: 12 }; });

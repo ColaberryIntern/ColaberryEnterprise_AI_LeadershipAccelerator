@@ -194,11 +194,16 @@ function transcription(status: Transcription['status'], errorClass: string | nul
 
 async function transcribeIdea(program: ProgramView, row: IdeaRow, d: InboxDeps): Promise<IdeaRow> {
   const attempts = row.meta.transcription?.attempts ?? 0;
-  const set = (t: Transcription, extra: { title?: string; body?: string; audio_key?: string | null } = {}) =>
-    d.ideas.update(program.brand_id, row.id, {
+  // The result is merged into a FRESH read of the idea, not the one read before the transcription call (seconds long):
+  // writing back the old metadata would undo a dismiss made meanwhile and restore an audio key whose file it removed.
+  // Same defect class as the approval door's talent-review save (Release 4 pre-deploy audit, pair 6).
+  const set = async (t: Transcription, extra: { title?: string; body?: string; audio_key?: string | null } = {}) => {
+    const now = (await d.ideas.get(program.brand_id, row.id)) ?? row;
+    return d.ideas.update(program.brand_id, row.id, {
       title: extra.title, body: extra.body,
-      meta: { ...row.meta, transcription: t, audio_key: extra.audio_key === undefined ? row.meta.audio_key : extra.audio_key },
+      meta: { ...now.meta, transcription: t, audio_key: extra.audio_key === undefined ? now.meta.audio_key : extra.audio_key },
     });
+  };
 
   const cap = await capStatus(d.usage, program.brand_id, Number(program.fields.daily_ai_cap_usd ?? 5), d.now());
   if (cap.reached) {
