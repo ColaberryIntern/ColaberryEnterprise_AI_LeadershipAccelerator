@@ -46,6 +46,11 @@ function closeDatePast(closeDate: string | null): boolean {
   return parsed ? countdownTo(parsed.ms, Date.now()).past : false;
 }
 
+/** An active intern, or a staff member building it themselves. */
+function hasBuilder(c: GovContractCard): boolean {
+  return c.hasActiveIntern || (c.staffBuilders?.length ?? 0) > 0;
+}
+
 /** The owner line: the assigned active intern, or "First +N" when more than one is assigned. */
 function ownerLabel(interns: GovContractAssignedIntern[]): string | undefined {
   if (!interns || interns.length === 0) return undefined;
@@ -66,8 +71,7 @@ function ownerLabel(interns: GovContractAssignedIntern[]): string | undefined {
  */
 export function adminGovContractNavEntries(cards: GovContractCard[]): AdminGovNavEntry[] {
   return cards
-    .filter((c) => !!c.deliveryProjectId && (c.hasActiveIntern || (c.staffBuilders?.length ?? 0) > 0)
-      && !closeDatePast(c.closeDate))
+    .filter((c) => !!c.deliveryProjectId && hasBuilder(c) && !closeDatePast(c.closeDate))
     .map((c) => ({
       key: c.deliveryProjectId as string,
       label: c.title || c.key,
@@ -75,5 +79,24 @@ export function adminGovContractNavEntries(cards: GovContractCard[]): AdminGovNa
       // Interns own the tasks when there are any; otherwise the staff member building it is the owner.
       owner: ownerLabel(c.assignedInterns?.length ? c.assignedInterns : (c.staffBuilders ?? [])),
       daysLeft: daysLeftOf(c.closeDate),
+    }));
+}
+
+/**
+ * The contracts the list above leaves out, shown under a collapsed "Inactive" sub-list in the sidebar only (Ali,
+ * 2026-12-23: "also show inactive"). Same cockpit link, so only contracts with a build qualify (an early pursuit has
+ * no cockpit and would 404). The second line says why it is inactive: "Closed" when the close date has passed,
+ * otherwise "No active builder". No days-left badge: a closed contract has none and an unbuilt one is not racing it.
+ * Campus HQ does not read this; it keeps the active list only (adminSubNav.ts subNavEntries).
+ */
+export function adminGovContractInactiveEntries(cards: GovContractCard[]): AdminGovNavEntry[] {
+  return cards
+    .filter((c) => !!c.deliveryProjectId && (!hasBuilder(c) || closeDatePast(c.closeDate)))
+    .map((c) => ({
+      key: c.deliveryProjectId as string,
+      label: c.title || c.key,
+      to: `/admin/internship/gov-contract/${c.deliveryProjectId}`,
+      owner: closeDatePast(c.closeDate) ? 'Closed' : 'No active builder',
+      daysLeft: null,
     }));
 }

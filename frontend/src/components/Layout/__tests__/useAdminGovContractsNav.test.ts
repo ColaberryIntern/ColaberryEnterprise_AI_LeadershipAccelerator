@@ -1,4 +1,4 @@
-import { adminGovContractNavEntries } from '../useAdminGovContractsNav';
+import { adminGovContractNavEntries, adminGovContractInactiveEntries } from '../useAdminGovContractsNav';
 import type { GovContractCard, GovContractAssignedIntern } from '../../../services/adminGovContractsApi';
 
 const omolola: GovContractAssignedIntern = { identityId: 'id-1', name: 'Omolola', email: 'om@x.com' };
@@ -76,5 +76,45 @@ describe('adminGovContractNavEntries — admin per-contract nav sub-items', () =
     const base = { hasActiveIntern: false, assignedInterns: [], staffBuilders: [ali] };
     expect(adminGovContractNavEntries([live({ ...base, deliveryProjectId: 'dpP', closeDate: '2020-01-01' })])).toEqual([]);
     expect(adminGovContractNavEntries([live({ ...base, deliveryProjectId: null })])).toEqual([]);
+  });
+});
+
+describe('adminGovContractInactiveEntries — the contracts the active list leaves out (Ali, 2026-12-23)', () => {
+  it('lists a closed contract as "Closed" and an unstaffed one as "No active builder", with the same cockpit link', () => {
+    expect(adminGovContractInactiveEntries([
+      live({ key: 'op:gov:c', title: 'Closed One', deliveryProjectId: 'dpC', closeDate: '2020-01-01' }),
+      live({ key: 'op:gov:u', title: 'Unstaffed One', deliveryProjectId: 'dpU', hasActiveIntern: false, assignedInterns: [] }),
+    ])).toEqual([
+      { key: 'dpC', label: 'Closed One', to: '/admin/internship/gov-contract/dpC', owner: 'Closed', daysLeft: null },
+      { key: 'dpU', label: 'Unstaffed One', to: '/admin/internship/gov-contract/dpU', owner: 'No active builder', daysLeft: null },
+    ]);
+  });
+
+  it('says "Closed" when a contract is both closed and unstaffed', () => {
+    const [e] = adminGovContractInactiveEntries([live({ deliveryProjectId: 'dpB', closeDate: '2020-01-01', hasActiveIntern: false, assignedInterns: [] })]);
+    expect(e.owner).toBe('Closed');
+  });
+
+  it('never lists a contract without a build (no cockpit to open), and an empty feed gives nothing', () => {
+    expect(adminGovContractInactiveEntries([card({ deliveryProjectId: null, closeDate: '2020-01-01' })])).toEqual([]);
+    expect(adminGovContractInactiveEntries([])).toEqual([]);
+  });
+
+  it('active and inactive split the built contracts exactly: none in both, none lost', () => {
+    const ali: GovContractAssignedIntern = { identityId: 'id-9', name: 'Ali', email: null };
+    const cards = [
+      live({ deliveryProjectId: 'a' }),
+      live({ deliveryProjectId: 'b', closeDate: '2020-01-01' }),
+      live({ deliveryProjectId: 'c', hasActiveIntern: false, assignedInterns: [] }),
+      live({ deliveryProjectId: 'd', hasActiveIntern: false, assignedInterns: [], staffBuilders: [ali] }),
+      live({ deliveryProjectId: 'e', closeDate: null }),
+      card({ deliveryProjectId: null }),
+    ];
+    const active = adminGovContractNavEntries(cards).map((e) => e.key);
+    const inactive = adminGovContractInactiveEntries(cards).map((e) => e.key);
+    expect(active).toEqual(['a', 'd', 'e']);
+    expect(inactive).toEqual(['b', 'c']);
+    // Same input twice, same output (pure).
+    expect(adminGovContractInactiveEntries(cards)).toEqual(adminGovContractInactiveEntries(cards));
   });
 });
