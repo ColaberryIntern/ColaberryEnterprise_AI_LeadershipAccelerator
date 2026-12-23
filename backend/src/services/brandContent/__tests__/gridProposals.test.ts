@@ -100,7 +100,7 @@ function world(start: ProgramView = program()) {
     async transaction(fn) {
       const saved = clone(db);
       const tx: ProposalTx = {
-        async lockProposal(b, pid) { return db.proposals.find((p) => p.id === pid && p.brand_id === b) ?? null; },
+        async lockProposal(b, pid) { return clone(db.proposals.find((p) => p.id === pid && p.brand_id === b) ?? null); }, // a copy, like a row read
         async lockProgram(b) { return clone(db.programs.find((p) => p.brand_id === b) ?? null); },
         async applyEdit(programId, edit) {
           db.edits.push({ programId, edit });
