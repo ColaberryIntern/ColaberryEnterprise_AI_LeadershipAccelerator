@@ -20,8 +20,14 @@ import { MAX_DOSSIER_ATTEMPTS, backfillDossier, dossierStatusOf, needsBackfill, 
 
 const DOSSIER = { industry: 'HVAC', location: 'Dallas', sources: ['https://kahn.test/'], sections: {}, dropped: 0, cost_usd: 0.28, generated_at: 'x' };
 const status = (reason: string, attempts: number) => ({ reason, message: 'm', attempts, at: 'x' });
-const row = (research: Record<string, unknown>) => {
-  const r = { id: 'i-1', company: 'Kahn', department: 'Service', process: 'p', understanding_id: 'u-1', research, update: jest.fn(async (v: Record<string, unknown>) => Object.assign(r, v)) };
+interface Row {
+  id: string; company: string; department: string; process: string; understanding_id: string;
+  research: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- test reads nested dossier fields
+  update: jest.Mock;
+}
+const row = (research: Record<string, unknown>): Row => {
+  const r = { id: 'i-1', company: 'Kahn', department: 'Service', process: 'p', understanding_id: 'u-1', research } as Row;
+  r.update = jest.fn(async (v: Record<string, unknown>): Promise<Row> => Object.assign(r, v));
   return r;
 };
 const deps = () => ({ usedToday: jest.fn(async () => 0), post: jest.fn(async () => undefined) });
