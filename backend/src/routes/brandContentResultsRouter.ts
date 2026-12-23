@@ -10,6 +10,7 @@ import { decideProposal, sequelizeProposalStore } from '../services/brandContent
 import { NUMBER_KEYS } from '../services/brandContent/performanceStore';
 import { sequelizeProgramStore, type ProgramView } from '../services/brandContent/programStore';
 import { readResults, type Line, type Results } from '../services/brandContent/results';
+import { readWhatsWorking, type WhatsWorkingView } from '../services/brandContent/whatsWorkingView';
 import { WorkbookError } from '../services/brandContent/xlsxRead';
 import type { QueueAccess } from './brandContentQueueRouter';
 import { logFailure, sendValidated } from './campusRoutes';
@@ -21,12 +22,14 @@ import { logFailure, sendValidated } from './campusRoutes';
  *   POST <base>/import?brandId=   multipart file, picked?    -> { saved, created, updated, captured_on, period_days, unmatched, unreadable }
  *   POST <base>/manual?brandId=   { kind, id, numbers }      -> { created }
  *   PATCH <base>/posts/:id/tags?brandId=  { post_kind?, pillar?, format? }  -> { post_kind, pillar, format }   (Release 5, W1)
- *   POST <base>/proposals/:id/approve?brandId=   -> { id, state: 'approved', changed }   (Release 5, W4)
+ *   GET  <base>/whats-working?brandId=   -> groups with verdicts and post counts, and the pending grid changes (Release 5, W6)
+ *   POST <base>/proposals/:id/approve?brandId=   -> { id, state: 'approved', changed }   (Release 5, W4; board since W6)
  *   POST <base>/proposals/:id/dismiss?brandId=   -> { id, state: 'dismissed', changed }
  *     409 when the proposal was decided the other way, or (approve) the grid changed since it was drafted; nothing written.
  *
  * `picked` is JSON: LinkedIn's id for a row to the post Ali says it is. The page sends the same file again with it.
- * Mounted on admin (all three) and on the board for SYNAPSE (GET only: files and typing are on the phone page).
+ * Mounted on admin (all) and on the board for SYNAPSE (the two GETs and the grid-change decisions: files, typing and tags
+ * are on the phone page).
  * Same approver rule as the queue. 400 bad input or unreadable file, 401, 403 not the approver, 404 no program or no such
  * post, 413 file over 900 KB (nginx's default is 1 MB for the whole request), 500 logged with nothing leaked.
  */
@@ -60,6 +63,18 @@ const ResultsOut = z.object({
   rows: z.array(RowOut), profile: LineOut, direct: LineOut, gone: LineOut, totals: LineOut,
   tag_choices: z.object({ post_kinds: ChoiceOut, pillars: ChoiceOut, formats: ChoiceOut }).strict(),
 }).strict();
+const VerdictOut = z.enum(['beats', 'trails', 'level', 'too_few']);
+const PendingOut = z.object({
+  id: z.string(), slot_key: z.string(), field: z.enum(['pillar', 'format']), from_value: z.string(), to_value: z.string(), reason: z.string(), expired: z.boolean(),
+}).strict();
+const WhatsWorkingOut = z.union([
+  z.object({
+    available: z.literal(true), week: z.string(), window_posts: n, min_posts: n, too_few: z.boolean(), brand_median: z.number(),
+    groups: z.array(z.object({ dimension: z.enum(['post_kind', 'pillar', 'format']), value: z.string(), label: z.string(), verdict: VerdictOut, median: z.number(), posts: n }).strict()),
+    pending: z.array(PendingOut),
+  }).strict(),
+  z.object({ available: z.literal(false), week: z.string(), error_class: z.string(), pending: z.array(PendingOut) }).strict(),
+]);
 const DecisionOut = z.object({ id: z.string(), state: z.enum(['approved', 'dismissed']), changed: z.boolean() }).strict();
 const TagsOut = z.object({ post_kind: z.string().nullable(), pillar: z.string().nullable(), format: z.string().nullable() }).strict();
 const ImportOut = z.object({
@@ -90,6 +105,7 @@ export interface ResultsDeps {
   manual?: typeof saveManual;
   tags?: typeof saveTags;
   decide?: (brandId: string, id: string, action: 'approve' | 'dismiss', actorId: string | null) => ReturnType<typeof decideProposal>;
+  whatsWorking?: (program: ProgramView) => Promise<WhatsWorkingView>;
 }
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: IMPORT_MAX_BYTES, files: 1, fields: 2, fieldSize: PICKED_MAX_BYTES } });
@@ -101,6 +117,7 @@ export function makeResultsRouter(base: string, guard: RequestHandler, access: Q
   const importFile = deps.importFile ?? importLinkedIn;
   const manual = deps.manual ?? saveManual;
   const tags = deps.tags ?? saveTags;
+  const whatsWorking = deps.whatsWorking ?? ((p: ProgramView) => readWhatsWorking(p));
   const decide = deps.decide ?? ((b: string, id: string, action: 'approve' | 'dismiss', actor: string | null) => decideProposal(b, id, action, actor, sequelizeProposalStore));
 
   type Ctx = { program: ProgramView; actor: Actor };
@@ -126,6 +143,25 @@ export function makeResultsRouter(base: string, guard: RequestHandler, access: Q
       if (ctx) sendValidated(res, ResultsOut, resultsOut(await read(ctx.program.brand_id), ctx.program), `brand_results_${surface}`);
     } catch (err) { refuse(res, err, 'read'); }
   });
+
+  router.get(`${base}/whats-working`, guard, async (req, res) => {
+    try {
+      const ctx = await front(req, res);
+      if (ctx) sendValidated(res, WhatsWorkingOut, await whatsWorking(ctx.program), `brand_results_${surface}_whats_working`);
+    } catch (err) { refuse(res, err, 'read'); }
+  });
+
+  for (const action of ['approve', 'dismiss'] as const) {
+    router.post(`${base}/proposals/:id/${action}`, guard, async (req, res) => {
+      try {
+        const id = ItemId.safeParse(req.params.id);
+        if (!id.success) { res.status(400).json({ error: 'That is not a grid change id.', error_class: 'ValidationError' }); return; }
+        const ctx = await front(req, res);
+        if (!ctx) return;
+        sendValidated(res, DecisionOut, await decide(ctx.program.brand_id, id.data, action, ctx.actor.adminId ?? null), `brand_results_proposal_${action}`);
+      } catch (err) { refuse(res, err, 'proposal'); }
+    });
+  }
   if (surface === 'board') return router;
 
   // Who is asking is settled before the file is read into memory.
@@ -175,16 +211,5 @@ export function makeResultsRouter(base: string, guard: RequestHandler, access: Q
     } catch (err) { refuse(res, err, 'tags'); }
   });
 
-  for (const action of ['approve', 'dismiss'] as const) {
-    router.post(`${base}/proposals/:id/${action}`, guard, async (req, res) => {
-      try {
-        const id = ItemId.safeParse(req.params.id);
-        if (!id.success) { res.status(400).json({ error: 'That is not a grid change id.', error_class: 'ValidationError' }); return; }
-        const ctx = await front(req, res);
-        if (!ctx) return;
-        sendValidated(res, DecisionOut, await decide(ctx.program.brand_id, id.data, action, ctx.actor.adminId ?? null), `brand_results_proposal_${action}`);
-      } catch (err) { refuse(res, err, 'proposal'); }
-    });
-  }
   return router;
 }

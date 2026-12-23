@@ -20,7 +20,12 @@ const RESULTS = buildResults(
 );
 const IMPORTED = { saved: 1, created: 1, updated: 0, captured_on: '2026-12-14', period_days: 7, unmatched: [], unreadable: [] };
 
-const deps = { programFor: async (b: string) => (b === BRAND ? PROGRAM : null), read: jest.fn(), importFile: jest.fn(), manual: jest.fn(), tags: jest.fn(), decide: jest.fn() };
+const WORKING = {
+  available: true, week: '2026-12-14', window_posts: 12, min_posts: 10, too_few: false, brand_median: 6,
+  groups: [{ dimension: 'format', value: 'document', label: 'Document posts (format)', verdict: 'beats', median: 12, posts: 5 }],
+  pending: [{ id: '9a000000-0000-4000-8000-0000000000b1', slot_key: 'wed.am', field: 'format', from_value: 'text', to_value: 'document', reason: 'R', expired: false }],
+};
+const deps = { programFor: async (b: string) => (b === BRAND ? PROGRAM : null), read: jest.fn(), importFile: jest.fn(), manual: jest.fn(), tags: jest.fn(), decide: jest.fn(), whatsWorking: jest.fn() };
 function call(method: 'get' | 'post' | 'patch', path = '', who: string | null = 'ali', surface: 'admin' | 'board' = 'admin', brandId = BRAND) {
   const a = express();
   a.use(express.json());
@@ -36,6 +41,7 @@ beforeEach(() => {
   deps.manual.mockReset().mockResolvedValue({ created: true });
   deps.tags.mockReset().mockResolvedValue({ post_kind: 'role_shift', pillar: null, format: null });
   deps.decide.mockReset().mockImplementation(async (_b: string, id: string, action: string) => ({ id, state: action === 'approve' ? 'approved' : 'dismissed', changed: true }));
+  deps.whatsWorking.mockReset().mockResolvedValue(WORKING);
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => jest.restoreAllMocks());
@@ -172,9 +178,47 @@ describe('grid proposals (Release 5, W4)', () => {
     },
   );
 
-  it('the board cannot decide yet (W6 adds it)', async () => {
-    expect((await decide('approve', 'ali', PROPOSAL, BRAND, 'board')).status).toBe(404);
+  it.each(['approve', 'dismiss'] as const)('board (W6): %s goes to the same store function; 401, 403 and 404 first', async (action) => {
+    expect((await decide(action, null, PROPOSAL, BRAND, 'board')).status).toBe(401);
+    expect((await decide(action, 'someone', PROPOSAL, BRAND, 'board')).status).toBe(403);
+    expect((await decide(action, 'ali', PROPOSAL, '00000000-0000-4000-8000-000000000000', 'board')).status).toBe(404);
     expect(deps.decide).not.toHaveBeenCalled();
+    expect((await decide(action, 'ali', PROPOSAL, BRAND, 'board')).status).toBe(200);
+    expect(deps.decide).toHaveBeenCalledWith(BRAND, PROPOSAL, action, 'a1');
+  });
+
+  it('the board still cannot tag', async () => {
+    expect((await call('patch', `/posts/${POST}/tags`, 'ali', 'board').send({ post_kind: 'role_shift' })).status).toBe(404);
+  });
+});
+
+describe('what\'s working (Release 5, W6)', () => {
+  it.each(['admin', 'board'] as const)('%s: the approver reads groups with verdicts and the pending grid changes', async (surface) => {
+    const r = await call('get', '/whats-working', 'ali', surface);
+    expect([r.status, r.body]).toEqual([200, WORKING]);
+    expect(deps.whatsWorking).toHaveBeenCalledWith(expect.objectContaining({ brand_id: BRAND }));
+  });
+
+  it.each(['admin', 'board'] as const)('%s: 401, 403, 404 and 400 before anything is read', async (surface) => {
+    expect((await call('get', '/whats-working', null, surface)).status).toBe(401);
+    expect((await call('get', '/whats-working', 'someone', surface)).status).toBe(403);
+    expect((await call('get', '/whats-working', 'ali', surface, '00000000-0000-4000-8000-000000000000')).status).toBe(404);
+    expect((await call('get', '/whats-working', 'ali', surface, 'nope')).status).toBe(400);
+    expect(deps.whatsWorking).not.toHaveBeenCalled();
+  });
+
+  it('not available this week still answers 200 with the pending list', async () => {
+    const down = { available: false, week: '2026-12-14', error_class: 'EvaluationError', pending: [] };
+    deps.whatsWorking.mockResolvedValue(down);
+    const r = await call('get', '/whats-working', 'ali', 'board');
+    expect([r.status, r.body]).toEqual([200, down]);
+  });
+
+  it('a failed read is logged and answers 500 without saying why', async () => {
+    deps.whatsWorking.mockRejectedValue(new Error('password authentication failed'));
+    const r = await call('get', '/whats-working', 'ali', 'board');
+    expect(r.status).toBe(500);
+    expect(JSON.stringify(r.body)).not.toContain('password');
   });
 });
 
