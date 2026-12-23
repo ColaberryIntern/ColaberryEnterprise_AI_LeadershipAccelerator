@@ -64,6 +64,8 @@ export interface EnterpriseIntakeAttributes {
   pilot_options?: unknown | null;
   researched_at?: Date | null;
   research_attempts?: number;
+  /** 2026-12-22: held while research runs, so two processes never research one intake at once (stale after 15 minutes). */
+  research_claimed_at?: Date | null;
   /** Phase 3: once the research and options are posted on the client's list. */
   bc_research_posted_at?: Date | null;
   bc_research_ticked_at?: Date | null;
@@ -183,6 +185,7 @@ class EnterpriseIntake extends Model<EnterpriseIntakeAttributes> implements Ente
   declare pilot_options: unknown | null;
   declare researched_at: Date | null;
   declare research_attempts: number;
+  declare research_claimed_at: Date | null;
   declare bc_research_posted_at: Date | null;
   declare bc_research_ticked_at: Date | null;
   declare options_email_subject: string | null;
@@ -270,6 +273,7 @@ EnterpriseIntake.init(
     pilot_options: { type: DataTypes.JSONB, allowNull: true },
     researched_at: { type: DataTypes.DATE, allowNull: true },
     research_attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    research_claimed_at: { type: DataTypes.DATE, allowNull: true },
     bc_research_posted_at: { type: DataTypes.DATE, allowNull: true },
     bc_research_ticked_at: { type: DataTypes.DATE, allowNull: true },
     options_email_subject: { type: DataTypes.STRING(255), allowNull: true },

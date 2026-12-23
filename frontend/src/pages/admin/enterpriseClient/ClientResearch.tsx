@@ -113,6 +113,8 @@ export default function ClientResearch({ c, reload }: { c: ClientDetail; reload?
                     : r.dossier === null ? 'The public web research could not be done for this run.' : 'Researched before the public dossier existed. Research again to add it.'}
                 </p>
               </>
+            ) : c.researchState === 'gave_up' ? (
+              <p className="small text-danger mb-0" data-testid="research-gave-up">Research failed after {c.researchAttempts || 3} attempts and will not retry on its own. Use Research again.</p>
             ) : <p className="small text-muted mb-0">The AI researches the company a few minutes after the interview.</p>}
           </SectionCard>
         </div>

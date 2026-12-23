@@ -51,6 +51,14 @@ describe('researchText', () => {
     expect(researchText(null, when, asText)).toBe('none');
   });
 
+  it('2026-12-22: says why a dossier is missing and whether the sweep will try again', () => {
+    const st = (reason: string, attempts: number) => ({ summary: 'x', dossier: null, dossier_status: { reason, message: 'timeout', attempts } });
+    expect(researchText(st('failed', 1), when, asText)).toContain('Public research: not done yet (failed: timeout); the sweep tries again (1 of 3 tries used).');
+    expect(researchText(st('failed', 3), when, asText)).toContain('Public research: GAVE UP after 3 tries (failed: timeout).');
+    expect(researchText(st('off', 1), when, asText)).toContain('the dossier is switched off');
+    expect(researchText(st('failed', 1), when, asText)).not.toContain('dossier_status');
+  });
+
   it('marks a fact whose source is not in the list instead of hiding it (malformed input)', () => {
     const t = researchText({ summary: 'x', dossier: { sources: [], sections: { profile: [{ text: 'Odd.', source: 'ftp://x' }, { text: 'Bare.' }] } } }, when, asText);
     expect(t).toContain('- Odd. [source: ftp://x]');

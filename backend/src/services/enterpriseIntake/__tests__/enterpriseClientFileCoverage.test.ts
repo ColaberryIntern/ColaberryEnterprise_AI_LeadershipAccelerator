@@ -13,6 +13,7 @@ const DETAIL = {
   service: 'SVC-build', engagement: 'guide', engagementOverride: 'guide', startTiming: 'START-next quarter', peopleCount: 7, hoursPerWeek: 31, hoursPerYear: 1612,
   createdAt: new Date('2026-12-12T13:19:00Z'), interviewedAt: new Date('2026-12-12T13:20:00Z'), basecampUrl: 'https://3.basecamp.com/list-77',
   phone: 'PHONE-214', website: 'https://kahn.test', department: 'DEPT-Service', process: 'PROC-dispatch by hand', requiredReturn: 'RET-same day invoices',
+  researchState: 'done', researchAttempts: 2,
   otherDeciders: 'DEC-Ownership', leadId: 4242, callConsent: true, interviewedVia: 'call',
   writeup: [{ dimension: 'pain_points', value: 'WU-missed windows' }], transcript: 'TR-hello from the interview',
   research: { summary: 'RS-family owned since 1974', open_questions: ['OQ-arrival times?'],
@@ -42,6 +43,7 @@ const EXPECT: Partial<Record<keyof ClientDetail, string[]>> = {
   engagement: ['Engagement: guide'], engagementOverride: ['(set by staff)'], leadId: ['Lead: 4242'], callConsent: ['Call consent: yes'],
   service: ['SVC-build'], startTiming: ['START-next quarter'], peopleCount: ['people: 7'], hoursPerWeek: ['hoursPerWeek: 31'], hoursPerYear: ['hoursPerYear: 1612'],
   process: ['PROC-dispatch by hand'], requiredReturn: ['RET-same day invoices'], otherDeciders: ['DEC-Ownership'],
+  researchState: ['Research: done'], researchAttempts: ['(2 attempts)'],
   writeup: ['WU-missed windows'], transcript: ['TR-hello from the interview'],
   research: ['RS-family owned since 1974', 'Industry: IND-HVAC', 'Location: LOC-Dallas', '- DOS-profile fact [1]', '- UNK-response tiers [interview]', '- OQ-arrival times? [interview]', '1. https://src.test/a'],
   pilotOptions: ['### 1. OPT-Response tracking [Build] (recommended)', '624 to 936 hours back a year'],
@@ -66,6 +68,11 @@ describe('every client field reaches the SYNAPSE E-Intake file', () => {
   // signedAt is proven on its own: the main fixture is a lost deal, and a deal is never both.
   it('signedAt: a signed deal says so', () => {
     expect(renderClientFileText({ ...FILE, base: { ...DETAIL, signedAt: new Date('2026-12-26T15:00:00Z') } as unknown as ClientDetail })).toContain('Signed Dec 26, 2026');
+  });
+
+  it('research that gave up says so plainly, with what to do', () => {
+    const t = renderClientFileText({ ...FILE, base: { ...DETAIL, research: null, researchState: 'gave_up', researchAttempts: 3 } as unknown as ClientDetail });
+    expect(t).toContain('Research: GAVE UP after every allowed attempt; use Research again on the admin page (3 attempts)');
   });
 
   it('the research is written out, never as a key dump', () => {

@@ -31,7 +31,7 @@ export function stageSteps(c: ClientDetail): StageStep[] {
   const raw: Array<{ label: string; done: boolean; note: string }> = [
     { label: 'Form', done: true, note: centralTime(c.createdAt) },
     { label: 'Interview', done: Boolean(c.interviewedAt), note: centralTime(c.interviewedAt) },
-    { label: 'Research', done: Boolean(c.research), note: centralTime(researchedAt(c)) },
+    { label: 'Research', done: Boolean(c.research), note: c.research ? centralTime(researchedAt(c)) : c.researchState === 'gave_up' ? 'Failed' : c.researchState === 'running' ? 'Running' : '' },
     { label: 'Meeting', done: Boolean(meeting), note: meeting ? `Booked ${centralTime(meeting)}` : 'Not booked' },
     { label: 'Proposal', done: Boolean(c.proposal?.sentAt), note: c.proposal?.sentAt ? `Sent ${centralTime(c.proposal.sentAt)}` : c.proposal?.draftedAt ? 'Drafted' : '' },
     { label: c.lostAt ? 'Lost' : 'Signed', done: Boolean(c.signedAt), note: centralTime(c.signedAt || c.lostAt) },
@@ -55,6 +55,9 @@ export function nextStep(c: ClientDetail): NextStep {
   if (c.lostAt) return { title: 'Closed as lost', detail: c.lostReason || 'No reason given.', tab: null, action: '' };
   if (c.signedAt) return { title: 'Signed. The work runs in the client portal', detail: 'Milestones, requests, files and billing live in the Client portal tab.', tab: 'portal', action: 'Open client portal' };
   if (!c.interviewedAt) return { title: 'Waiting for their AI interview', detail: 'Research and pilot options start a few minutes after they finish it.', tab: null, action: '' };
+  if (!c.research && c.researchState === 'gave_up') {
+    return { title: `Research failed after ${c.researchAttempts || 3} attempts`, detail: 'Nothing will retry it on its own. Start it again from the Research tab.', tab: 'research', action: 'Research again' };
+  }
   if (!c.research) return { title: 'Research is running', detail: 'The AI researches the company a few minutes after the interview. Reload to see it.', tab: null, action: '' };
   const noMeeting = !c.plan?.meeting;
   if (!c.optionsEmail?.sentAt) {
