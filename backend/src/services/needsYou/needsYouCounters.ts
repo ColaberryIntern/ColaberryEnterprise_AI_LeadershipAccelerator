@@ -73,6 +73,7 @@ export const COUNTERS: Record<Exclude<NeedsYouKey, 'gov_waiting'>, Counter> = {
   async placement_reviews() {
     const { reviewQueueCount } = await import('../placement/careerDeskStore');
     const { MAX_CONFIRM_ATTEMPTS } = await import('../placement/bookingConfirm');
-    return reviewQueueCount(MAX_CONFIRM_ATTEMPTS);
+    const { ITEM_KINDS } = await import('../placement/careerDeskQueue');
+    return reviewQueueCount(MAX_CONFIRM_ATTEMPTS, ITEM_KINDS);
   },
 };

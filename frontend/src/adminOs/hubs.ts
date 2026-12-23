@@ -35,7 +35,7 @@ export interface HubTab {
   /** Pages with no tab of their own that open inside this tab (highlight only; never access). */
   alsoActiveOn?: readonly string[];
   /** AN3.1: the Needs you row whose queue this tab opens (a key of GET /api/admin/needs-you). The backend's row list and
-   *  these keys must match one for one (backend needsYouRows.test.ts reads this file). */
+   *  these keys must match one for one (backend needsYouService.test.ts reads this file). */
   needsYou?: string;
   /** Extra Jump to words. The old link's label always matches. */
   keywords?: readonly string[];

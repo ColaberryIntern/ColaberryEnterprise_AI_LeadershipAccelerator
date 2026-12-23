@@ -69,11 +69,13 @@ const heldReplies = () => q<HeldRow>(`SELECT i.id, i.enrollment_id, e.full_name,
 /**
  * AN3.1: everything waiting on the desk, uncapped: the four lists' rows, counted with the lists' own FROM + WHERE.
  * The desk's lists are capped at LIMIT, so their lengths cannot be the number; this is.
+ * `kinds` is careerDeskQueue ITEM_KINDS: the desk shows only items of those kinds (itemView drops the rest), so the
+ * count does too. Passed in rather than imported, so this store keeps no dependency on the queue's view code.
  */
-export async function reviewQueueCount(max: number): Promise<number> {
+export async function reviewQueueCount(max: number, kinds: readonly string[]): Promise<number> {
   const [row] = await q<{ n: string | number }>(`SELECT
-      (SELECT COUNT(*) ${OPEN_ITEMS_FROM}) + (SELECT COUNT(*) ${REVIEW_IV_FROM})
-    + (SELECT COUNT(*) ${CONFIRM_FROM}) + (SELECT COUNT(*) ${HELD_FROM}) AS n`, { max });
+      (SELECT COUNT(*) ${OPEN_ITEMS_FROM} AND r.kind IN (:kinds)) + (SELECT COUNT(*) ${REVIEW_IV_FROM})
+    + (SELECT COUNT(*) ${CONFIRM_FROM}) + (SELECT COUNT(*) ${HELD_FROM}) AS n`, { max, kinds: [...kinds] });
   return Number(row?.n ?? 0);
 }
 

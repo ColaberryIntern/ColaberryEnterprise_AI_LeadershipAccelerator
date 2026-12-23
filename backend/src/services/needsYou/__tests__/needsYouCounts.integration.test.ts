@@ -66,10 +66,10 @@ describeIfDb('Needs you counters against Postgres', () => {
       `INSERT INTO openclaw_responses (post_status, execution_type, platform) SELECT 'approved', 'human_execution', 'quora' FROM generate_series(1, 40)`,
       `INSERT INTO openclaw_responses (post_status, execution_type, platform) SELECT 'ready_to_post', 'auto', 'linkedin' FROM generate_series(1, 25)`,
       `INSERT INTO openclaw_responses (post_status, execution_type, platform) VALUES ('draft', 'manual_posting', 'reddit'), ('ready_to_post', 'auto', 'reddit'), ('posted', 'human_execution', 'medium')`,
-      // Placement: 201 open items (over the 200 cap), 2 resolved; 2 interviews in review, 1 in review with NO enrollment row
+      // Placement: 201 open items (over the 200 cap), 2 resolved, 1 open of a kind the desk does not show (itemView drops it); 2 interviews in review, 1 in review with NO enrollment row
       // (the list's inner JOIN drops it, so the count must too); 1 gave-up confirm, 1 under the cap; 1 held reply.
-      `INSERT INTO placement_review_items (kind, source_event_id, enrollment_id, status) SELECT 'update', 'e:' || g, '${E}', 'open' FROM generate_series(1, 201) g`,
-      `INSERT INTO placement_review_items (kind, source_event_id, enrollment_id, status) VALUES ('update', 'r1', '${E}', 'resolved'), ('update', 'r2', '${E}', 'resolved')`,
+      `INSERT INTO placement_review_items (kind, source_event_id, enrollment_id, status) SELECT 'low_confidence', 'e:' || g, '${E}', 'open' FROM generate_series(1, 201) g`,
+      `INSERT INTO placement_review_items (kind, source_event_id, enrollment_id, status) VALUES ('low_confidence', 'r1', '${E}', 'resolved'), ('not_booked', 'r2', '${E}', 'resolved'), ('retired_kind', 'x1', '${E}', 'open')`,
       `INSERT INTO placement_interviews (enrollment_id, state) VALUES ('${E}', 'review'), ('${E}', 'review'), ('84444444-4444-4444-8444-444444444444', 'review')`,
       `INSERT INTO placement_interviews (enrollment_id, state, confirm_attempts) VALUES ('${E}', 'booked', 3), ('${E}', 'booked', 1)`,
     ];
@@ -118,7 +118,7 @@ describeIfDb('Needs you counters against Postgres', () => {
 
   it('Placement reviews equals the four desk queues counted directly, past the list cap of 200', async () => {
     const direct = await n(`SELECT
-        (SELECT COUNT(*) FROM placement_review_items WHERE status = 'open')
+        (SELECT COUNT(*) FROM placement_review_items WHERE status = 'open' AND kind <> 'retired_kind')
       + (SELECT COUNT(*) FROM placement_interviews i JOIN enrollments e ON e.id = i.enrollment_id WHERE i.state = 'review')
       + (SELECT COUNT(*) FROM placement_interviews i JOIN enrollments e ON e.id = i.enrollment_id WHERE i.state = 'booked' AND i.confirm_done_at IS NULL AND i.confirm_attempts >= 3)
       + (SELECT COUNT(*) FROM placement_interviews i JOIN placement_events x ON x.source_event_id = 'booking_link_held:' || i.id || ':' || i.booking_link_round
