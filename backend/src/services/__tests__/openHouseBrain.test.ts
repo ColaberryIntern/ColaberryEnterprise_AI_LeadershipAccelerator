@@ -61,9 +61,16 @@ describe('renderSpotlight (the builder piece is verified and carries its own lin
   const s = { name: 'Kesetebirhan Delele', role: 'AI Engineer', title: 'The Call Ended. The Next Step Did Not Have To.', industry: 'Education', metric: '551 to 0 retries', url: 'https://hire.refactored.ai/case-studies/turning-call-intent-into-the-next-action' };
   it('lists the builder, the result and the public link, and allows exactly that link', () => {
     const r = renderSpotlight(s, null);
-    expect(r.block).toContain('Kesetebirhan Delele');
+    // First name only (2026-12-23): the model is never handed a surname to copy.
+    expect(r.block).toContain('- Kesetebirhan, AI Engineer');
+    expect(r.block).not.toContain('Delele');
     expect(r.block).toContain('551 to 0 retries');
     expect(r.allowedLinks).toEqual([s.url]);
+  });
+  it('names a builder stored as "LAST, FIRST" in capitals by their first name, in normal case', () => {
+    const r = renderSpotlight({ ...s, name: 'OBI, ANAMELECHI. K', role: 'AI SYSTEMS ARCHITECT' }, null);
+    expect(r.block).toContain('- Anamelechi, AI Systems Architect');
+    expect(r.block).not.toMatch(/OBI|ANAMELECHI/);
   });
   it('adds the next live event with the Events schedule link', () => {
     const r = renderSpotlight(s, { title: 'AI Strategy And Collaboration Session', when: 'Wednesday, November 25, 10:00 AM CT' });

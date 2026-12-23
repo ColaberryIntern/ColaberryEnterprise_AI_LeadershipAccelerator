@@ -675,3 +675,20 @@ describe('Component E - emailService brand preflight', () => {
     });
   });
 });
+
+describe('sendPreRenderedEmail From name (Ali, 2026-12-23, option A)', () => {
+  const lastFrom = () => (mockSendMail.mock.calls[mockSendMail.mock.calls.length - 1]?.[0] as { from?: string } | undefined)?.from;
+  beforeEach(() => { mockSendMail.mockReset(); mockSendMail.mockResolvedValue({ messageId: 'x' }); });
+
+  it('uses the brand name it is given, on the same address', async () => {
+    await emailService.sendPreRenderedEmail({ to: 'v@example.com', subject: 's', html: '<p>x</p>', fromName: 'Maya at Colaberry Training' });
+    expect(lastFrom()).toBe(`"Maya at Colaberry Training" <${mockEnv.emailFrom}>`);
+  });
+
+  it('keeps the old name when none is given, and a hostile name cannot break the header', async () => {
+    await emailService.sendPreRenderedEmail({ to: 'v@example.com', subject: 's', html: '<p>x</p>' });
+    expect(lastFrom()).toBe(`"Maya - Colaberry Admissions" <${mockEnv.emailFrom}>`);
+    await emailService.sendPreRenderedEmail({ to: 'v@example.com', subject: 's', html: '<p>x</p>', fromName: 'A" <e@x.y>\r\nBcc: z@z.z' });
+    expect(lastFrom()).not.toMatch(/[\r\n]|<e@x\.y>/);
+  });
+});

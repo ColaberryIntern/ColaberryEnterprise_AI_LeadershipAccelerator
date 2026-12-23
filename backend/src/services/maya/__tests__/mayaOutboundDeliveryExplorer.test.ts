@@ -20,6 +20,8 @@ jest.mock('../../explorerGrowth/send/explorerSendGuards', () => {
   };
 });
 
+const mockFromName = jest.fn(async (): Promise<string | null> => 'Maya at Colaberry Training');
+jest.mock('../../explorerGrowth/send/explorerFromName', () => ({ resolveExplorerFromName: () => mockFromName() }));
 jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { deliverOutboundRow } from '../mayaOutboundDelivery';
@@ -45,6 +47,8 @@ describe('deliverOutboundRow for an Explorer Growth email', () => {
     expect(mockSendOnce).toHaveBeenCalledTimes(1);
     const { sendPreRenderedEmail } = jest.requireMock('../../emailService');
     expect(sendPreRenderedEmail).toHaveBeenCalledWith(expect.objectContaining({ replyTo: '"Maya at Colaberry" <maya@reply.colaberry.ai>' }));
+    // 2026-12-23: and it is FROM the brand, not "Maya - Colaberry Admissions".
+    expect(sendPreRenderedEmail).toHaveBeenCalledWith(expect.objectContaining({ fromName: 'Maya at Colaberry Training' }));
     expect(mockRecord).toHaveBeenCalledWith(row, 'm1');
   });
   it('a non-Explorer row never consults the Explorer guards', async () => {

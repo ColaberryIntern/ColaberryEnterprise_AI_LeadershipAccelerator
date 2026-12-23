@@ -180,3 +180,4 @@ describe('the cache is short, so an edit actually appears', () => {
     await expect(resolveExplorerSenderIdentity(1_000)).resolves.toMatchObject({ title: 'Enrollment Specialist' });
   });
 });
+
