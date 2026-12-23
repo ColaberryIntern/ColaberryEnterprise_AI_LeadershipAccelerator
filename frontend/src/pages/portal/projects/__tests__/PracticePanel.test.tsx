@@ -25,6 +25,12 @@ const SESSION = {
 let container: HTMLDivElement;
 let root: Root | null = null;
 
+// RND-42: SESSION is dated 2026-11-04 and describes a current room. A room more than a day past
+// now counts as expired, so "now" is pinned to the fixture day.
+let nowSpy: jest.SpyInstance;
+beforeEach(() => { nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-04T18:00:00Z')); });
+afterEach(() => { nowSpy.mockRestore(); });
+
 beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
