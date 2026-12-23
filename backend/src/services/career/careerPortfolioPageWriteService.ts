@@ -278,6 +278,18 @@ export interface PortfolioQueueItem {
   public_path: string;
 }
 
+/** AN3.1 Needs you: the portfolio pages awaiting review in this reviewer's scope, counted with the queue's own WHERE. */
+export async function countPortfolioReviewQueue(reviewer: ReviewerIdentity): Promise<number> {
+  const visible = await visibleEnrollmentIds(reviewer);
+  if (visible !== null && visible.length === 0) return 0;
+  const scoped = visible === null ? '' : ' AND p.enrollment_id = ANY($1::uuid[])';
+  const [rows] = await sequelize.query(
+    `SELECT COUNT(*) AS n FROM career_portfolio_pages p WHERE p.review_requested_at IS NOT NULL${scoped}`,
+    visible === null ? {} : { bind: [visible] },
+  );
+  return Number((rows as Array<{ n: string | number }>)[0]?.n ?? 0);
+}
+
 /**
  * The reviewer's queue of portfolio pages awaiting a decision.
  *

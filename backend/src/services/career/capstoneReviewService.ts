@@ -228,6 +228,21 @@ export async function setVisibility(enrollmentId: string, visibility: 'private' 
   return { visibility, indexable: visibility === 'public' };
 }
 
+/** The undecided reviews a scope covers: `null` is an unscoped admin (no filter). Shared by the queue and its count. */
+function undecidedWhere(scope: string[] | null) {
+  return {
+    decision: { [Op.is]: null } as any,
+    ...(scope !== null ? { enrollment_id: { [Op.in]: scope } } : {}),
+  };
+}
+
+/** AN3.1 Needs you: how many reviews the reviewer's queue holds, uncapped (the queue itself stops at `limit`). */
+export async function countCapstoneReviewQueue(reviewer: ReviewerIdentity): Promise<number> {
+  const scope = await visibleEnrollmentIds(reviewer);
+  if (scope !== null && scope.length === 0) return 0;
+  return CapstoneReviewApproval.count({ where: undecidedWhere(scope) });
+}
+
 /** The reviewer's queue, scoped to the learners they are over. */
 export async function listCapstoneReviewQueue(reviewer: ReviewerIdentity, limit = 50) {
   const scope = await visibleEnrollmentIds(reviewer);
@@ -235,10 +250,7 @@ export async function listCapstoneReviewQueue(reviewer: ReviewerIdentity, limit 
   if (scope !== null && scope.length === 0) return [];
 
   const pending = await CapstoneReviewApproval.findAll({
-    where: {
-      decision: { [Op.is]: null } as any,
-      ...(scope !== null ? { enrollment_id: { [Op.in]: scope } } : {}),
-    },
+    where: undecidedWhere(scope),
     order: [['requested_at', 'ASC']],
     limit,
     raw: true,

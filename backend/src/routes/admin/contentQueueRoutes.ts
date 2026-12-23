@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { requireAdmin } from '../../middlewares/authMiddleware';
-import { Op } from 'sequelize';
+import { contentQueueWhere } from '../../services/contentQueue/contentQueueFilter';
 
 const router = Router();
 
@@ -9,15 +9,8 @@ router.get('/api/admin/content-queue', requireAdmin, async (req: Request, res: R
     const { OpenclawResponse, OpenclawSignal } = require('../../models');
     const platform = req.query.platform as string;
 
-    const where: any = {
-      post_status: { [Op.in]: ['ready_to_post', 'approved'] },
-      [Op.or]: [
-        { execution_type: 'manual_posting' },
-        { execution_type: 'human_execution' },
-        { platform: { [Op.in]: ['linkedin', 'medium'] } },
-      ],
-    };
-    if (platform && platform !== 'all') where.platform = platform;
+    // AN3.1: the filter lives in contentQueueFilter.ts, shared with the Needs you count.
+    const where = contentQueueWhere(platform);
 
     const responses = await OpenclawResponse.findAll({
       where,
