@@ -85,7 +85,7 @@ function txOf(transaction: Transaction): ProposalTx {
     },
     async lockProgram(brandId) {
       await sequelize.query('SELECT id FROM brand_content_programs WHERE brand_id = :brandId FOR UPDATE', { replacements: { brandId }, type: QueryTypes.SELECT, transaction });
-      return sequelizeProgramStore.getByBrand(brandId);
+      return sequelizeProgramStore.getByBrand(brandId, transaction);
     },
     async applyEdit(programId, edit, actorId) {
       const { changed } = await sequelizeProgramStore.applyEdit(programId, edit, actorId, transaction);

@@ -28,7 +28,8 @@ export interface HistoryRow {
 }
 
 export interface ProgramStore {
-  getByBrand(brandId: string): Promise<ProgramView | null>;
+  /** Given `transaction`, read inside it (Release 5, W4: the approve re-read under the program row lock). */
+  getByBrand(brandId: string, transaction?: import('sequelize').Transaction): Promise<ProgramView | null>;
   /**
    * Applies the edit against the row as it stands under a row lock, so the recorded before-values are
    * the ones actually replaced even when two edits race. An edit that changes nothing writes nothing.
@@ -66,9 +67,9 @@ function view(row: BrandContentProgram, producers: string[] = []): ProgramView {
 }
 
 export const sequelizeProgramStore: ProgramStore = {
-  async getByBrand(brandId) {
-    const row = await BrandContentProgram.findOne({ where: { brand_id: brandId } });
-    return row ? view(row, (await producersOf([brandIdOf(row)])).get(brandIdOf(row))) : null;
+  async getByBrand(brandId, transaction) {
+    const row = await BrandContentProgram.findOne({ where: { brand_id: brandId }, transaction });
+    return row ? view(row, (await producersOf([brandIdOf(row)], transaction)).get(brandIdOf(row))) : null;
   },
   async applyEdit(programId, edit, actorAdminId, outer) {
     const run = <T>(fn: (t: import('sequelize').Transaction) => Promise<T>): Promise<T> => (outer ? fn(outer) : sequelize.transaction(fn));
