@@ -180,3 +180,25 @@ describe('the cache is short, so an edit actually appears', () => {
     await expect(resolveExplorerSenderIdentity(1_000)).resolves.toMatchObject({ title: 'Enrollment Specialist' });
   });
 });
+
+describe('the From name an Explorer email shows in the inbox (Ali, 2026-12-23, option A)', () => {
+  it('is "Maya at" the brand, for Colaberry Training', async () => {
+    const { resolveExplorerFromName } = await import('../explorerSenderIdentity');
+    resolveExplorerBrandContext.mockResolvedValue(TRAINING);
+    await expect(resolveExplorerFromName()).resolves.toBe('Maya at Colaberry Training');
+  });
+
+  it('is null, keeping the old name, when the brand cannot be read', async () => {
+    const { resolveExplorerFromName } = await import('../explorerSenderIdentity');
+    resolveExplorerBrandContext.mockResolvedValue(null);
+    await expect(resolveExplorerFromName()).resolves.toBeNull();
+    resolveExplorerBrandContext.mockRejectedValue(new Error('db down'));
+    await expect(resolveExplorerFromName()).resolves.toBeNull();
+  });
+
+  it('cannot break out of the From header', async () => {
+    const { fromNameFor } = await import('../explorerSenderIdentity');
+    expect(fromNameFor('Evil" <x@y.z>\r\nBcc: a@b.c')).toBe('Maya at Evil x@y.zBcc: a@b.c');
+    expect(fromNameFor('   ')).toBeNull();
+  });
+});

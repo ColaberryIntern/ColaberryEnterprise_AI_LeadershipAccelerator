@@ -367,6 +367,8 @@ export interface PreRenderedEmail {
   html: string;
   /** OH1h: where a reply goes (Maya's address on the Mandrill inbound domain, so the answer threads back to her). */
   replyTo?: string;
+  /** The From display name; the address is always `env.emailFrom`. Absent = "Maya - Colaberry Admissions". */
+  fromName?: string;
 }
 
 export interface PreRenderedEmailResult {
@@ -400,9 +402,11 @@ export async function sendPreRenderedEmail(params: PreRenderedEmail): Promise<Pr
     return { ok: false, error: 'Refusing to send an empty message', errorClass: 'ContractViolation' };
   }
   const r = await resolveEmailRecipient(params.to, params.subject);
+  // Re-cleaned here: this is a header, and the caller's value is configuration, not trusted.
+  const fromName = String(params.fromName ?? '').replace(/["<>\r\n\\]/g, '').trim() || 'Maya - Colaberry Admissions';
   try {
     const info = await guardedSendMail({
-      from: `"Maya - Colaberry Admissions" <${env.emailFrom}>`,
+      from: `"${fromName}" <${env.emailFrom}>`,
       to: r.to,
       subject: r.subject,
       html: params.html,

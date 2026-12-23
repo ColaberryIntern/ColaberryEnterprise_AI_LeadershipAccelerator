@@ -168,7 +168,8 @@ export async function deliverOutboundRow(row: MayaOutboundApproval): Promise<Out
         // now went to the unwatched `info@` mailbox. See `isMayaEmailRow`.
         ...(isMayaReplyRow(row) || isMayaEmailRow(row) || explorer
           ? { replyTo: await mayaReplyToAddress() }
-          : {}),
+          : {}),        // 2026-12-23 (Ali, option A): an Explorer email is from its brand, "Maya at Colaberry Training".
+        ...(explorer ? await explorerFromNameField() : {}),
       });
       return sent.ok
         ? { ok: true, messageId: sent.messageId }
@@ -205,4 +206,11 @@ export async function deliverOutboundRow(row: MayaOutboundApproval): Promise<Out
     throw new AutomatedSendBlockedError('outbound_queue', String(result.error ?? '').endsWith('_unreadable') ? 'unreadable' : 'flag_on');
   }
   throw new Error(`${result.errorClass ?? 'DeliveryFailed'}: ${result.error ?? 'provider did not accept the message'}`);
+}
+
+/** `{ fromName }` for an Explorer email, or nothing (the old name) when the brand cannot be read. */
+async function explorerFromNameField(): Promise<{ fromName?: string }> {
+  const { resolveExplorerFromName } = await import('../explorerGrowth/drafts/explorerSenderIdentity');
+  const name = await resolveExplorerFromName();
+  return name ? { fromName: name } : {};
 }
