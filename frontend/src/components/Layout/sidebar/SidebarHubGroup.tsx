@@ -26,19 +26,39 @@ function HubEntry({ hub, active, collapsed, onToggle, isActive, onNavigate }:
         </div>
       )}
       {hub.lists.map((sl) => {
+        // The list header collapses the whole list, active and inactive rows together (Ali, 2026-12-23).
         const open = !collapsed[sl.key];
-        const listActive = sl.entries.some((e) => isActive(e.to));
+        const listActive = [...sl.entries, ...sl.inactive].some((e) => isActive(e.to));
+        // The Inactive toggle starts CLOSED. Its key stores "shown" (true = shown), so the toggle's flip of a
+        // missing key opens it; it also opens itself while the current page is one of its rows.
+        const inactiveKey = `${sl.key}::inactive-shown`;
+        const inactiveActive = sl.inactive.some((e) => isActive(e.to));
+        const showInactive = !!collapsed[inactiveKey] || inactiveActive;
         return (
-          <div className="admin-nav-group admin-nav-sublist" key={sl.key}>
+          <div className="admin-nav-group admin-nav-sublist" key={sl.key} data-list={sl.key}>
             <button type="button" className={`admin-nav-group__header${listActive ? ' has-active' : ''}`}
-              onClick={() => onToggle(sl.key)} aria-expanded={open}>
-              <span>{sl.label}</span>
+              onClick={() => onToggle(sl.key)} aria-expanded={open}
+              aria-label={`${sl.label}, ${sl.entries.length} active${sl.inactive.length ? `, ${sl.inactive.length} inactive` : ''}`}>
+              <span>{sl.label} <span className="admin-nav-sublist__count" aria-hidden="true">{sl.entries.length}</span></span>
               <i className={`ri-arrow-${open ? 'down' : 'right'}-s-line`} aria-hidden="true" />
             </button>
             {open && sl.entries.map((e) => (
               <NavSubLink key={e.key} to={e.to} label={e.label} owner={e.owner} daysLeft={e.daysLeft}
                 icon={sl.icon} active={isActive(e.to)} onNavigate={onNavigate} />
             ))}
+            {open && sl.inactive.length > 0 && (
+              <div className="admin-nav-sublist__inactive" data-testid="nav-inactive">
+                <button type="button" className={`admin-nav-group__header admin-nav-sublist__inactive-toggle${inactiveActive ? ' has-active' : ''}`}
+                  onClick={() => onToggle(inactiveKey)} aria-expanded={showInactive}>
+                  <span>Inactive ({sl.inactive.length})</span>
+                  <i className={`ri-arrow-${showInactive ? 'down' : 'right'}-s-line`} aria-hidden="true" />
+                </button>
+                {showInactive && sl.inactive.map((e) => (
+                  <NavSubLink key={e.key} to={e.to} label={e.label} owner={e.owner}
+                    icon={sl.icon} active={isActive(e.to)} onNavigate={onNavigate} />
+                ))}
+              </div>
+            )}
           </div>
         );
       })}

@@ -10,15 +10,22 @@ import type { NavSubEntry } from '../adminSubNav';
  * did; a hub left with nothing at all is dropped, and a hub kept alive by a live list alone has no link of its own.
  */
 
-export interface SidebarLiveList { key: string; label: string; icon: string; entries: NavSubEntry[] }
+/** `inactive`: rows the list keeps out of its main entries (closed or unstaffed gov contracts), drawn under a
+ *  collapsed "Inactive" toggle. A list with only inactive rows still shows, so they stay reachable. */
+export interface SidebarLiveList { key: string; label: string; icon: string; entries: NavSubEntry[]; inactive: NavSubEntry[] }
 export interface SidebarHub { key: string; label: string; icon: string; href: string | null; newTab: boolean; lists: SidebarLiveList[] }
 export interface SidebarHubGroup { key: HubGroupKey; label: string | null; hubs: SidebarHub[] }
 
-export function sidebarHubGroups(who: Viewer, liveEntries: (source: NavSubListSource) => NavSubEntry[]): SidebarHubGroup[] {
+export function sidebarHubGroups(
+  who: Viewer,
+  liveEntries: (source: NavSubListSource) => NavSubEntry[],
+  inactiveEntries: (source: NavSubListSource) => NavSubEntry[] = () => [],
+): SidebarHubGroup[] {
   const hubs = visibleHubs(who).map((h) => {
     const lists = h.tabs.filter((t) => t.live).map((t) => ({
-      key: `${h.key}::${t.live}`, label: t.label, icon: `ri-${h.icon}`, entries: liveEntries(t.live as NavSubListSource),
-    })).filter((l) => l.entries.length > 0);
+      key: `${h.key}::${t.live}`, label: t.label, icon: `ri-${h.icon}`,
+      entries: liveEntries(t.live as NavSubListSource), inactive: inactiveEntries(t.live as NavSubListSource),
+    })).filter((l) => l.entries.length > 0 || l.inactive.length > 0);
     const linked = h.tabs.filter((t) => !t.live && t.href);
     const first = linked.find((t) => !t.newTab) ?? linked[0];
     if (!first && lists.length === 0) return null;

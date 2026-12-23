@@ -181,13 +181,70 @@ describe('the hub sidebar (AN1.3)', () => {
   it('the live agent list sits under AI Workforce and the contracts under Gov Contracts, each only with rows', async () => {
     localStorage.setItem(GROUP_COLLAPSE_KEY, ALL_OPEN);
     await render(OWNER);
-    const list = (label: string) => Array.from(host.querySelectorAll('.admin-nav-sublist')).find((d) => d.querySelector('.admin-nav-group__header')?.textContent === label);
+    const list = (label: string) => host.querySelector(`.admin-nav-sublist[data-list$="::${label === 'Agents' ? 'agents' : 'gov'}"]`);
     expect(list('Agents')?.previousElementSibling?.textContent).toBe('AI Workforce');
     expect(list('Agents')?.textContent).toContain('Curriculum agent');
     expect(list('Contracts')?.previousElementSibling?.textContent).toBe('Gov Contracts');
     remount(); mockAgents = []; mockGov = [];
     await render(OWNER);
     expect(host.querySelectorAll('.admin-nav-sublist')).toHaveLength(0);
+  });
+
+  describe('Gov Contracts: collapse the whole list, and the inactive ones (Ali, 2026-12-23)', () => {
+    const CLOSED = { ...GOV, key: 'g2', title: 'Closed contract', deliveryProjectId: 'dp2', closeDate: '2020-01-01' };
+    const UNSTAFFED = { ...GOV, key: 'g3', title: 'Unstaffed contract', deliveryProjectId: 'dp3', hasActiveIntern: false };
+    const gov = () => host.querySelector('.admin-nav-sublist[data-list$="::gov"]') as HTMLElement | null;
+    const govHeader = () => gov()?.querySelector(':scope > .admin-nav-group__header') as HTMLButtonElement;
+    const inactiveToggle = () => gov()?.querySelector('.admin-nav-sublist__inactive-toggle') as HTMLButtonElement | null;
+    const rows = () => Array.from(gov()?.querySelectorAll('.admin-nav-link') ?? []).map((a) => a.textContent || '');
+
+    it('the header counts the active rows; inactive ones sit under a closed "Inactive (2)" toggle', async () => {
+      localStorage.setItem(GROUP_COLLAPSE_KEY, ALL_OPEN);
+      mockGov = [GOV, CLOSED, UNSTAFFED];
+      await render(OWNER);
+      expect(govHeader().getAttribute('aria-label')).toBe('Contracts, 1 active, 2 inactive');
+      expect(inactiveToggle()?.textContent).toBe('Inactive (2)');
+      expect(inactiveToggle()?.getAttribute('aria-expanded')).toBe('false');
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0]).toContain('Sample contract');
+      await click(inactiveToggle() as HTMLButtonElement);
+      expect(rows().some((t) => t.includes('Closed contract') && t.includes('Closed'))).toBe(true);
+      expect(rows().some((t) => t.includes('Unstaffed contract') && t.includes('No active builder'))).toBe(true);
+    });
+
+    it('one click on the header collapses every contract, active and inactive, and it persists', async () => {
+      localStorage.setItem(GROUP_COLLAPSE_KEY, ALL_OPEN);
+      mockGov = [GOV, CLOSED];
+      await render(OWNER);
+      await click(inactiveToggle() as HTMLButtonElement);
+      expect(rows()).toHaveLength(2);
+      await click(govHeader());
+      expect(govHeader().getAttribute('aria-expanded')).toBe('false');
+      expect(rows()).toHaveLength(0);
+      expect(inactiveToggle()).toBeNull();
+      remount();
+      await render(OWNER);
+      expect(govHeader().getAttribute('aria-expanded')).toBe('false');
+      expect(rows()).toHaveLength(0);
+    });
+
+    it('the Inactive toggle opens itself while the page is an inactive contract', async () => {
+      localStorage.setItem(GROUP_COLLAPSE_KEY, ALL_OPEN);
+      mockGov = [GOV, CLOSED];
+      await render(OWNER, '/admin/internship/gov-contract/dp2');
+      expect(inactiveToggle()?.getAttribute('aria-expanded')).toBe('true');
+      expect(gov()?.querySelector('.admin-nav-sublist__inactive .admin-nav-link.active')?.textContent).toContain('Closed contract');
+    });
+
+    it('a list with only inactive contracts still shows, so they stay reachable; no Inactive toggle without any', async () => {
+      localStorage.setItem(GROUP_COLLAPSE_KEY, ALL_OPEN);
+      mockGov = [CLOSED];
+      await render(OWNER);
+      expect(govHeader().getAttribute('aria-label')).toBe('Contracts, 0 active, 1 inactive');
+      remount(); mockGov = [GOV];
+      await render(OWNER);
+      expect(inactiveToggle()).toBeNull();
+    });
   });
 
   it('a viewer without a live list\'s section never turns its feed on', async () => {

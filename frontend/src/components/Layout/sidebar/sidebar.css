@@ -3,6 +3,14 @@
 /* A live list (Agents, Contracts) nested under its hub entry. */
 .admin-nav-sublist { margin-left: var(--space-sm); margin-top: var(--space-xs); }
 
+/* The active-row count beside a live list's name: muted, so the name still reads first. */
+.admin-nav-sublist__count { opacity: 0.6; font-weight: 400; margin-left: var(--space-xs); }
+
+/* Closed / unstaffed rows sit under their own toggle, indented and dimmed so they never read as live work. */
+.admin-nav-sublist__inactive { margin-left: var(--space-sm); margin-top: var(--space-xs); }
+.admin-nav-sublist__inactive .admin-nav-link { opacity: 0.7; }
+.admin-nav-sublist__inactive .admin-nav-link.active { opacity: 1; }
+
 /* Home sits above the first group header with the same separator the pinned row had. */
 .admin-nav-group--home { padding-bottom: var(--space-xs); margin-bottom: var(--space-xs); }
 

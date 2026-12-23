@@ -1,7 +1,7 @@
 import type { NavSubListSource } from './adminNav';
 import type { GovContractCard } from '../../services/adminGovContractsApi';
 import type { AgentFactoryCard } from '../../services/agentFactoryApi';
-import { adminGovContractNavEntries } from './useAdminGovContractsNav';
+import { adminGovContractNavEntries, adminGovContractInactiveEntries } from './useAdminGovContractsNav';
 import { adminAgentNavEntries } from './useAdminAgentsNav';
 
 /**
@@ -18,4 +18,10 @@ export function subNavEntries(source: NavSubListSource, cards: NavSubCards): Nav
   // A source this build does not know yet shows nothing (never a guessed list); the compiler flags it here first.
   const unknown: never = source;
   return unknown;
+}
+
+/** The entries a live list keeps out of its main rows, for the admin sidebar's collapsed "Inactive" sub-list only.
+ *  Gov contracts have them (closed, or no active builder); the Agents list has none. Campus HQ never reads this. */
+export function inactiveSubNavEntries(source: NavSubListSource, cards: NavSubCards): NavSubEntry[] {
+  return source === 'gov' ? adminGovContractInactiveEntries(cards.gov ?? []) : [];
 }

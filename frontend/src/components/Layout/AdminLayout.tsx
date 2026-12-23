@@ -7,7 +7,7 @@ import { useAdminCampusPresence } from './useAdminCampusPresence';
 import { useAdminGovContractsNav } from './useAdminGovContractsNav';
 import { useAdminAgentsNav } from './useAdminAgentsNav';
 import { useAdminViewer } from './useAdminViewer';
-import { subNavEntries, type NavSubCards } from './adminSubNav';
+import { subNavEntries, inactiveSubNavEntries, type NavSubCards } from './adminSubNav';
 import { adminShellKind, showsPageChrome, showsSidebar } from './adminNavRail';
 import { canGoBack } from './adminBackNav';
 import { AdminSidebar } from './sidebar/AdminSidebar';
@@ -49,7 +49,8 @@ function AdminLayout() {
     gov: useAdminGovContractsNav(canSection('gov_contracts')),
     agents: useAdminAgentsNav(canSection('agents')),
   };
-  const hubGroups = sidebarHubGroups(viewer, (source) => subNavEntries(source, subCards));
+  const hubGroups = sidebarHubGroups(viewer, (source) => subNavEntries(source, subCards),
+    (source) => inactiveSubNavEntries(source, subCards));
   const searchResults = jumpResults(viewer, query);
 
   // /admin/intelligence gets no sidebar and no chrome. /admin/agents/* gets the sidebar, railed by default, beside the
