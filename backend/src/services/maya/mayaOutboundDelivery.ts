@@ -210,7 +210,7 @@ export async function deliverOutboundRow(row: MayaOutboundApproval): Promise<Out
 
 /** `{ fromName }` for an Explorer email, or nothing (the old name) when the brand cannot be read. */
 async function explorerFromNameField(): Promise<{ fromName?: string }> {
-  const { resolveExplorerFromName } = await import('../explorerGrowth/drafts/explorerSenderIdentity');
+  const { resolveExplorerFromName } = await import('../explorerGrowth/send/explorerFromName');
   const name = await resolveExplorerFromName();
   return name ? { fromName: name } : {};
 }

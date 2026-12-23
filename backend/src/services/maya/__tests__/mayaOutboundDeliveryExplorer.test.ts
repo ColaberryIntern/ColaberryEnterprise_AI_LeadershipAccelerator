@@ -21,7 +21,7 @@ jest.mock('../../explorerGrowth/send/explorerSendGuards', () => {
 });
 
 const mockFromName = jest.fn(async (): Promise<string | null> => 'Maya at Colaberry Training');
-jest.mock('../../explorerGrowth/drafts/explorerSenderIdentity', () => ({ resolveExplorerFromName: () => mockFromName() }));
+jest.mock('../../explorerGrowth/send/explorerFromName', () => ({ resolveExplorerFromName: () => mockFromName() }));
 jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { deliverOutboundRow } from '../mayaOutboundDelivery';
