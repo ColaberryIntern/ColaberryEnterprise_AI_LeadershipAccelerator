@@ -2,9 +2,10 @@ import { CENTRAL_TZ, instantToWallClock } from '../centralDate';
 import { clockLabel, dayLabel } from './approvalDigestMail';
 import { APPROVED_STATUSES } from './missedSlot';
 import type { Published, Snapshot } from './performanceStore';
-import { buildResults, count, type Count, type Line, type ResultRow, type Results } from './results';
+import { buildResults, count, type Count, type Line, type Results } from './results';
 import type { ClickRow, SignupRow, SlotRow } from './resultsStore';
 import { DAYS } from './slotGrid';
+import { whatsWorkingCard, whatWorkedLines, type WhatsWorkingCard } from './scorecardWhatsWorking';
 import { addDays, isoWeekday, zonedToUtc } from './zonedTime';
 
 /**
@@ -19,15 +20,17 @@ export interface ScorecardInput {
   published: readonly Published[]; clicks: readonly ClickRow[]; signups: readonly SignupRow[]; snapshots: readonly Snapshot[];
   /** Last week's slots, and the slots of the week that starts today. */
   slots: readonly SlotRow[]; nextSlots: readonly SlotRow[];
+  /** Release 5 (W5): the grid changes waiting for Ali (brand_content_grid_proposals, pending). */
+  pending?: Count;
 }
 
-export interface Top { names: string[]; by: 'sign-ups' | 'clicks' | null; n: number }
 export interface Scorecard {
   week_start: string; week_end: string;
   plan: { planned: Count; approved: Count; published: Count; missed: Count; outside_plan: Count };
   results: Results;
   youtube: { videos: Count; views: number | null; watch_minutes: number | null; subscribers_gained: number | null };
-  top_pillar: Top; top_format: Top;
+  /** Release 5 (W5): what the last 8 weeks say works, from the same E(W) the BrandWhatsWorking job reads. */
+  whats_working: WhatsWorkingCard;
   next: { planned: Count; open: Count };
   changes: Array<{ slot_id: string; local_date: string; time: string; reason: string }>;
   /** LinkedIn gives the app no impressions or engagement: they arrive only as Ali's weekly export file. */
@@ -39,24 +42,6 @@ export function linkedInImport(snapshots: readonly Snapshot[], weekEnd: string):
   const days = snapshots.filter((s) => s.source === 'import' && s.subject.kind === 'post').map((s) => s.captured_on).sort();
   const last = days.length ? days[days.length - 1] : null;
   return { last_import: last, covers_week: last !== null && last >= weekEnd };
-}
-
-/** "proof_offer" as "Proof offer". */
-const words = (s: string): string => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
-
-/** The pillar (or format) with the most sign-ups, or, when nobody signed up, the most clicks. A tie names all of them. */
-export function topOf(rows: readonly ResultRow[], of: 'pillar' | 'format'): Top {
-  for (const by of ['sign-ups', 'clicks'] as const) {
-    const sums = new Map<string, number>();
-    for (const r of rows) {
-      const name = r[of];
-      const n = by === 'sign-ups' ? r.leads.n : r.clicks.n;
-      if (name && n > 0) sums.set(name, (sums.get(name) ?? 0) + n);
-    }
-    const n = Math.max(0, ...sums.values());
-    if (n > 0) return { names: [...sums].filter(([, v]) => v === n).map(([k]) => words(k)).sort(), by, n };
-  }
-  return { names: [], by: null, n: 0 };
 }
 
 const PUBLISHED = new Set(['published', 'partially_published']);
@@ -86,7 +71,7 @@ export function buildScorecard(i: ScorecardInput): Scorecard {
     },
     results,
     youtube: { videos: count(videos.map((v) => (v.numbers as { id: string }).id)), views: total('views'), watch_minutes: total('watch_minutes'), subscribers_gained: total('subscribers_gained') },
-    top_pillar: topOf(results.rows, 'pillar'), top_format: topOf(results.rows, 'format'),
+    whats_working: whatsWorkingCard({ published: i.published, clicks: i.clicks, signups: i.signups, snapshots: i.snapshots }, i.weekStart, i.pending ?? count([])),
     next: { planned: ids(i.nextSlots.filter((s) => s.state !== 'open' && s.state !== 'skipped')), open: ids(i.nextSlots.filter((s) => s.state === 'open')) },
     linkedin: linkedInImport(i.snapshots, addDays(i.weekStart, 6)),
     changes: i.nextSlots.filter((s) => s.reason && s.state !== 'skipped').map((s) => ({ slot_id: s.id, local_date: s.local_date, time: centralTime(s.scheduled_for), reason: s.reason as string })),
@@ -100,7 +85,6 @@ const monthDay = (date: string): string => dayLabel(date).split(', ')[1];
 
 const LINES_MAX = 10;
 const shown = (l: Line): string => [plural(l.clicks.n, 'click'), plural(l.leads.n, 'sign-up'), plural(l.booked.n, 'booked call')].join(', ');
-const topLine = (what: string, t: Top): string => (t.by ? `Top ${what}: ${t.names.join(' and ')} (${t.n} ${t.n === 1 ? t.by.replace(/s$/, '') : t.by}${t.names.length > 1 ? ' each' : ''}).` : `Top ${what}: not enough to say yet.`);
 
 /** The reminder Ali asked for (2026-12-22): every Monday, say whether last week's LinkedIn file is in, and how to add it. */
 function linkedInLines(c: Scorecard): string[] {
@@ -130,7 +114,7 @@ export function renderScorecard(c: Scorecard, p: { brandName: string; resultsUrl
     'LINKEDIN NUMBERS', ...linkedInLines(c), '',
     'YOUTUBE, TOTALS TO DATE',
     c.youtube.videos.n ? `Views ${n(c.youtube.views)}, minutes watched ${n(c.youtube.watch_minutes)}, subscribers gained ${n(c.youtube.subscribers_gained)}, over ${plural(c.youtube.videos.n, 'video')} with numbers.` : 'No YouTube numbers were entered.', '',
-    'WHAT WORKED', topLine('subject', c.top_pillar), topLine('format', c.top_format), '',
+    'WHAT WORKED', ...whatWorkedLines(c.whats_working), '',
     'THIS WEEK', `${plural(c.next.planned.n, 'slot')} planned, ${c.next.open.n} open.`,
     ...c.changes.map((x) => `- ${shortDay(x.local_date)} ${clockLabel(x.time)}: ${x.reason}`),
     ...(c.changes.length ? [] : ['The planner changed nothing in your weekly grid.']), '',

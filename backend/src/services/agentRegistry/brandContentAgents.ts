@@ -123,4 +123,19 @@ export const BRAND_CONTENT_ENTRIES: AgentSeedEntry[] = [
       + 'a send that failed. Every number is stored with the rows it counts. Runs only while the Brand Content Engine is '
       + 'switched on.',
   },
+  {
+    agent_name: 'BrandWhatsWorking',
+    agent_type: 'scheduled_processor',
+    module: 'marketing',
+    source_file: 'backend/src/services/brandContent/gridProposalsJob.ts',
+    trigger_type: 'cron',
+    schedule: '*/15 6-10 * * 1',
+    category: 'maintenance',
+    description:
+      'Monday from 6:00 AM Central, every 15 minutes to 10:45, for each brand whose content program is enabled: finds the '
+      + 'pillars and formats that trailed or beat the brand two weeks running and drafts one grid change per trailing one, '
+      + 'for the approver to approve or dismiss. It never changes the grid itself. One proposal per change per week; a '
+      + 'change dismissed within 28 days is not proposed again. Runs only while the Brand Content Engine and the '
+      + 'BRAND_WHATS_WORKING_ENABLED switch are both on.',
+  },
 ];

@@ -1,0 +1,350 @@
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-orig-be81/brandenginetest.js tb-stage-be81/brandenginetest.js
+--- tb-orig-be81/brandenginetest.js	2026-12-22 18:13:11.201647900 -0600
++++ tb-stage-be81/brandenginetest.js	2026-12-22 18:14:30.745851800 -0600
+@@ -71,7 +71,7 @@
+   assert.deepEqual(v.todaySlots.map((s) => s.id), [S1, S2]);
+   assert.equal(v.count, 1);
+   assert.equal(v.week.find((s) => s.id === S2).pill, 'Approved and queued');
+-  assert.deepEqual(r.calls.map((c) => c[1]), ['/api/board/brand-engine/brands', `/api/board/brand-engine/queue?brandId=${BRAND}`, `/api/board/brand-engine/ideas?brandId=${BRAND}`, `/api/board/brand-engine/videos?brandId=${BRAND}`, `/api/board/brand-engine/videos/transcripts?brandId=${BRAND}`, `/api/board/brand-engine/briefs?brandId=${BRAND}&week=${WEEK.week_start}`, `/api/board/brand-engine/results?brandId=${BRAND}`]); // ideas BE3.1, videos BE5.1, transcripts BE5.2, briefs BE6.1, results BE7.3
++  assert.deepEqual(r.calls.map((c) => c[1]), ['/api/board/brand-engine/brands', `/api/board/brand-engine/queue?brandId=${BRAND}`, `/api/board/brand-engine/ideas?brandId=${BRAND}`, `/api/board/brand-engine/videos?brandId=${BRAND}`, `/api/board/brand-engine/videos/transcripts?brandId=${BRAND}`, `/api/board/brand-engine/briefs?brandId=${BRAND}&week=${WEEK.week_start}`, `/api/board/brand-engine/results?brandId=${BRAND}`, `/api/board/brand-engine/results/whats-working?brandId=${BRAND}`]); // ideas BE3.1, videos BE5.1, transcripts BE5.2, briefs BE6.1, results BE7.3, what's working BE8.1
+ });
+ 
+ test('engine off (404), not theirs (403), signed out: no tab and no week read', async () => {
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-orig-be81/brandpagetest.js tb-stage-be81/brandpagetest.js
+--- tb-orig-be81/brandpagetest.js	2026-12-22 18:13:11.201647900 -0600
++++ tb-stage-be81/brandpagetest.js	2026-12-22 18:16:57.499642200 -0600
+@@ -193,6 +193,29 @@
+     await send(data({ ...RV, results: null }));
+     assert.ok((await p.textContent('#board')).includes('Press Refresh to read the results.'));
+ 
++    // What's working (BE8.1): verdicts as text, the waiting changes with Approve and Dismiss; an expired one can only be dismissed.
++    const WK = { summary: '12 posts in the last 8 weeks; brand median score 6.', groups: [
++      { verdict: 'beats', pill: 'Beats the brand', line: evil + 'Document posts (format): median score 12 vs brand median 6, 5 posts.' },
++      { verdict: 'trails', pill: 'Trails the brand', line: 'Role Shift posts: median score 2.5 vs brand median 6, 1 post.' }],
++      pending: [{ id: id(7), line: 'Change Thu pm format from text to document.', reason: evil + 'Format "text" trailed two weeks running.', expired: false, busy: '', note: '' },
++        { id: id(8), line: 'Change Mon am format from text to document.', reason: '', expired: true, busy: '', note: 'The grid changed since this was proposed.' }] };
++    await send(data({ ...RV, working: WK, workingError: '' }));
++    t = await p.textContent('#board');
++    assert.ok(t.includes("What's working") && t.includes('Beats the brand') && t.includes('Trails the brand') && t.includes('Change Thu pm format from text to document.') && t.includes('The grid changed since this was proposed.'), t.slice(0, 900));
++    assert.ok(t.includes(evil + 'Document posts') && t.includes(evil + 'Format "text"'), 'verdict lines and reasons with markup are text');
++    assert.equal(await p.evaluate(() => window.pwned), undefined);
++    assert.ok((await p.textContent('[data-k="bqtab:results"]')).includes('(2 to decide)'));
++    assert.equal(await p.isDisabled(`[data-k="bqwapprove:${id(7)}"]`), false);
++    assert.equal(await p.isDisabled(`[data-k="bqwapprove:${id(8)}"]`), true, 'an expired change cannot be approved');
++    assert.equal(await p.isDisabled(`[data-k="bqwdismiss:${id(8)}"]`), false);
++    await narrow('whats-working'); await shot('whats-working');
++    await send(data({ ...RV, working: { ...WK, pending: WK.pending.map((c, i) => (i === 0 ? { ...c, busy: 'approve' } : c)) }, workingError: '' }));
++    assert.ok((await p.textContent('#board')).includes('Approving...'));
++    assert.equal(await p.isDisabled(`[data-k="bqwdismiss:${id(7)}"]`), true);
++    await send(data({ ...RV, working: { summary: 'Too few posts to tell yet: 7 in the last 8 weeks; patterns start at 10.', groups: [], pending: [] }, workingError: '' }));
++    t = await p.textContent('#board');
++    assert.ok(t.includes('Too few posts to tell yet: 7 in the last 8 weeks') && !t.includes('to decide'));
++
+     // Approve with the link (BE7.1): only on a post refused for its link.
+     await send(data(V));
+     await p.click('[data-k="bqtab:today"]');
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-orig-be81/brandresultstest.js tb-stage-be81/brandresultstest.js
+--- tb-orig-be81/brandresultstest.js	2026-12-22 18:13:11.201647900 -0600
++++ tb-stage-be81/brandresultstest.js	2026-12-22 18:17:41.761561700 -0600
+@@ -1,9 +1,9 @@
+ 'use strict';
+-// Brand engine Results view and "Approve with the link" (BE7.3, BE7.1, CC-20261210-86k5). Run: node --test brandresultstest.js.
++// Brand engine Results view, "Approve with the link" and what's working (BE7.3, BE7.1, BE8.1, CC-20261210-86k5). Run: node --test brandresultstest.js.
+ // Enterprise is a fake here.
+ const test = require('node:test'), assert = require('assert');
+ const { createBrand } = require('./extension/brandwire');
+-const { cleanResults, cleanRow, numbersLine } = require('./extension/brandresults');
++const { cleanResults, cleanRow, numbersLine, cleanWorking } = require('./extension/brandresults');
+ 
+ const BRAND = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', BRAND2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ const P1 = 'c1111111-1111-4111-8111-111111111111', V1 = 'c2222222-2222-4222-8222-222222222222', S1 = 'd1111111-1111-4111-8111-111111111111', I1 = 'd2222222-2222-4222-8222-222222222222';
+@@ -12,22 +12,29 @@
+ const row = (o) => ({ kind: 'post', id: P1, title: 'Month end close', url: 'https://www.linkedin.com/x', published_at: '2026-12-15T02:30:00.000Z', pillar: null, format: null, first_for: 1, ...line(40, 3, 1), numbers, ...o });
+ const answer = (o) => ({ rows: [row(), row({ kind: 'video', id: V1, title: 'Series: hook', numbers: null, ...line(2, 0, 0) })], profile: line(7, 1, 0), direct: line(0, 2, 0), gone: line(0, 0, 0), totals: line(49, 6, 1), ...o });
+ const slot = (o) => ({ id: S1, local_date: '2026-12-14', slot_key: 'am', scheduled_for: '2026-12-14T13:45:00.000Z', pillar: 'x', format: 'text', state: 'drafted', item: { id: I1, status: 'drafted', revision: 2, title: null, body: 'See https://a.co', media: [] }, ...o });
++const G1 = 'e1111111-1111-4111-8111-111111111111', G2 = 'e2222222-2222-4222-8222-222222222222';
++const change = (o) => ({ id: G1, slot_key: 'thu.pm', field: 'format', from_value: 'text', to_value: 'document', reason: 'Format "text" trailed two weeks running.', expired: false, ...o });
++const working = (o) => ({ available: true, week: '2026-12-14', window_posts: 12, min_posts: 10, too_few: false, brand_median: 6,
++  groups: [{ dimension: 'format', value: 'document', label: 'Document posts (format)', verdict: 'beats', median: 12, posts: 5 },
++    { dimension: 'post_kind', value: 'role_shift', label: 'Role Shift posts', verdict: 'trails', median: 2.5, posts: 1 }],
++  pending: [change(), change({ id: G2, slot_key: 'mon.am', expired: true })], ...o });
+ class Err extends Error { constructor(msg, cls) { super(msg); this.errorClass = 'ValidationError'; this.status = 409; this.serverClass = cls; } }
+ 
+-function rig({ post = () => ({}) } = {}) {
+-  const calls = [], state = { results: answer(), slot: slot() };
++function rig({ post = () => ({}), confirm = async () => true } = {}) {
++  const calls = [], state = { results: answer(), slot: slot(), working: working() };
+   const ent = {
+     signedIn: async () => true, baseUrl: () => 'https://enterprise.colaberry.ai',
+     get: async (p) => {
+       calls.push(['GET', p]);
+       if (p.endsWith('/brands')) return { brands: [{ brand_id: BRAND, name: 'Split the Work' }, { brand_id: BRAND2, name: 'Other' }] };
++      if (p.includes('/whats-working')) { if (state.working instanceof Error) throw state.working; return state.working; }
+       if (p.includes('/results')) { if (state.results instanceof Error) throw state.results; return state.results; }
+       if (p.includes('/queue')) return { week_start: '2026-12-14', today: '2026-12-14', week: [state.slot] };
+       return {};
+     },
+     post: async (p, body) => { calls.push(['POST', p, body]); const r = post(body, state); if (r instanceof Error) throw r; return r; },
+   };
+-  const brand = createBrand({ ent, openExternal: () => {}, confirm: async () => true, askMove: async () => null, onChange: () => {}, timers: { setInterval: () => 1, clearInterval: () => {} } });
++  const brand = createBrand({ ent, openExternal: () => {}, confirm, askMove: async () => null, onChange: () => {}, timers: { setInterval: () => 1, clearInterval: () => {} } });
+   return { brand, calls, state, posts: () => calls.filter((c) => c[0] === 'POST') };
+ }
+ 
+@@ -102,3 +109,70 @@
+   await r.brand.handle({ type: 'bqapprove', id: S1 });
+   assert.equal(r.brand.view().week[0].canLink, false);
+ });
++
++test('what\'s working: verdicts as plain lines, beats then trails, and the changes waiting with their reasons', async () => {
++  const r = rig();
++  await r.brand.handle({ type: 'bqlist' });
++  assert.ok(r.calls.some(([m, p]) => m === 'GET' && p === `/api/board/brand-engine/results/whats-working?brandId=${BRAND}`));
++  const w = r.brand.view().working;
++  assert.equal(w.summary, '12 posts in the last 8 weeks; brand median score 6.');
++  assert.deepEqual(w.groups, [
++    { verdict: 'beats', pill: 'Beats the brand', line: 'Document posts (format): median score 12 vs brand median 6, 5 posts.' },
++    { verdict: 'trails', pill: 'Trails the brand', line: 'Role Shift posts: median score 2.5 vs brand median 6, 1 post.' },
++  ]);
++  assert.deepEqual(w.pending.map((c) => [c.line, c.expired, c.busy]), [['Change Thu pm format from text to document.', false, ''], ['Change Mon am format from text to document.', true, '']]);
++  assert.equal(w.pending[0].reason, 'Format "text" trailed two weeks running.');
++  assert.equal(r.posts().length, 0);
++});
++
++test('too few posts says so with the real count and lists no verdicts; not available still shows the changes', () => {
++  assert.deepEqual(cleanWorking(working({ too_few: true, window_posts: 7 })).groups, []);
++  assert.equal(cleanWorking(working({ too_few: true, window_posts: 7 })).summary, 'Too few posts to tell yet: 7 in the last 8 weeks; patterns start at 10.');
++  const down = cleanWorking({ available: false, week: '2026-12-14', error_class: 'EvaluationError', pending: [change()] });
++  assert.equal(down.summary, 'What\'s working is not available this week.');
++  assert.equal(down.pending.length, 1);
++  assert.equal(cleanWorking({ available: true, pending: [] }), null); // no counts: not an answer
++  assert.equal(cleanWorking(null), null);
++  assert.equal(cleanWorking(working({ pending: [change({ id: 'x' }), change({ field: 'cadence' }), change({ expired: 'no' }), change()] })).pending.length, 1);
++  assert.equal(cleanWorking(working({ groups: [{ label: 'X', verdict: 'wins', median: 1, posts: 1 }] })).groups.length, 0);
++});
++
++test('Approve asks first and posts the approve route; Dismiss posts the dismiss route; each leaves the list', async () => {
++  const asked = [];
++  const r = rig({ confirm: async (t, d) => { asked.push([t, d]); return true; } });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqwapprove', id: G1 });
++  assert.deepEqual(asked, [['Change the grid?', 'Change Thu pm format from text to document. Weeks planned from now on use it.']]);
++  await r.brand.handle({ type: 'bqwdismiss', id: G2 });
++  assert.deepEqual(r.posts().map((c) => c[1]), [`/api/board/brand-engine/results/proposals/${G1}/approve?brandId=${BRAND}`, `/api/board/brand-engine/results/proposals/${G2}/dismiss?brandId=${BRAND}`]);
++  assert.deepEqual(r.brand.view().working.pending, []);
++});
++
++test('cancel sends nothing; an expired change cannot be approved; an unknown id or a double press sends one or none', async () => {
++  let yes = false;
++  const r = rig({ confirm: async () => yes });
++  await r.brand.handle({ type: 'bqlist' });
++  await r.brand.handle({ type: 'bqwapprove', id: G1 }); // cancelled
++  assert.equal(r.posts().length, 0);
++  yes = true;
++  await r.brand.handle({ type: 'bqwapprove', id: G2 }); // expired, even with yes
++  await r.brand.handle({ type: 'bqwdismiss', id: 'f0000000-0000-4000-8000-000000000000' }); // not listed
++  assert.equal(r.posts().length, 0);
++  await Promise.all([r.brand.handle({ type: 'bqwapprove', id: G1 }), r.brand.handle({ type: 'bqwapprove', id: G1 })]);
++  assert.equal(r.posts().length, 1);
++});
++
++test('a refusal shows the server\'s words on that change; a 409 reads the list again; Enterprise down keeps the last list', async () => {
++  const r = rig({ post: () => new Err('The grid changed since this was proposed.', 'Expired') });
++  await r.brand.handle({ type: 'bqlist' });
++  const before = r.calls.filter(([, p]) => p.includes('/whats-working')).length;
++  await r.brand.handle({ type: 'bqwapprove', id: G1 });
++  assert.equal(r.brand.view().working.pending[0].note, 'The grid changed since this was proposed.');
++  assert.equal(r.calls.filter(([, p]) => p.includes('/whats-working')).length, before + 1);
++  r.state.working = Object.assign(new Error('x'), { errorClass: 'TimeoutError' });
++  await r.brand.handle({ type: 'bqlist' });
++  assert.equal(r.brand.view().working.pending.length, 2);
++  assert.match(r.brand.view().workingError, /took too long/);
++  await r.brand.handle({ type: 'bqbrand', id: BRAND2 });
++  assert.equal(r.brand.view().working, null);
++});
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-orig-be81/extension/brandresults.js tb-stage-be81/extension/brandresults.js
+--- tb-orig-be81/extension/brandresults.js	2026-12-22 18:13:11.039781100 -0600
++++ tb-stage-be81/extension/brandresults.js	2026-12-22 18:13:55.452118500 -0600
+@@ -3,9 +3,14 @@
+ //   Read: GET /api/board/brand-engine/results?brandId= with the week, every 5 minutes and on Refresh. Counts only come back:
+ //     clicks, sign-ups and booked calls per post and video, and the networks' own numbers.
+ //   Importing the LinkedIn file and typing numbers are on the phone page, not here.
++//   What's working (BE8.1, Release 5): GET .../results/whats-working with the results: every kind of post, pillar and format
++//     with its verdict and post count, and the grid changes waiting for Ali. Approve (asks first) and Dismiss post
++//     .../results/proposals/:id/approve|dismiss; the server refuses a change the grid has moved past (409) and the list is
++//     read again. An expired change can only be dismissed. One decision per change at a time: a double press sends one.
+ //
+ // Failure modes handled: Enterprise down or slow (the last results stay shown with the reason), a malformed row (dropped, never
+-// shown half-read), a missing number (left out, never shown as 0).
++// shown half-read), a missing number (left out, never shown as 0), a what's-working answer that cannot be read (the last one
++// stays, with the reason), a refusal (the server's own words on that change).
+ 
+ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+ const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+@@ -49,16 +54,79 @@
+   return { totals, rows: rows.slice(0, 50), more: Math.max(0, rows.length - 50), dropped: r.rows.length - rows.length, others };
+ }
+ 
+-/** ctx: { ent, q(): '?brandId=...', why }. */
++const VERDICT = { beats: 'Beats the brand', trails: 'Trails the brand', level: 'About level', too_few: 'Too few posts' };
++const num = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
++const fin = (v) => typeof v === 'number' && Number.isFinite(v);
++/** "thu.pm" -> "Thu pm". */
++const slotName = (k) => str(k, 16).replace(/^(\w)(\w*)\.(\w+)$/, (_, a, b, c) => `${a.toUpperCase()}${b} ${c}`);
++
++function cleanGroup(g, brandMedian) {
++  if (!g || !VERDICT[g.verdict] || !fin(g.median) || whole(g.posts) === null || !str(g.label, 120)) return null;
++  const n = g.posts;
++  return { verdict: g.verdict, line: `${str(g.label, 120)}: median score ${num(g.median)} vs brand median ${num(brandMedian)}, ${n} post${n === 1 ? '' : 's'}.`, pill: VERDICT[g.verdict] };
++}
++function cleanChange(c) {
++  if (!c || !UUID.test(String(c.id)) || (c.field !== 'pillar' && c.field !== 'format') || typeof c.expired !== 'boolean') return null;
++  const from = str(c.from_value, 40), to = str(c.to_value, 40), slot = slotName(c.slot_key);
++  if (!from || !to || !slot) return null;
++  return { id: c.id, line: `Change ${slot} ${c.field} from ${from} to ${to}.`, reason: str(c.reason, 600), expired: c.expired };
++}
++/** The what's-working answer as the tab shows it, or null when it is not one. Every string is drawn with textContent only. */
++function cleanWorking(w) {
++  if (!w || typeof w.available !== 'boolean' || !Array.isArray(w.pending)) return null;
++  const pending = w.pending.map(cleanChange).filter(Boolean);
++  if (!w.available) return { summary: 'What\'s working is not available this week.', groups: [], pending };
++  if (whole(w.window_posts) === null || whole(w.min_posts) === null || !fin(w.brand_median) || !Array.isArray(w.groups)) return null;
++  const groups = w.groups.map((g) => cleanGroup(g, w.brand_median)).filter(Boolean);
++  const summary = w.too_few ? `Too few posts to tell yet: ${w.window_posts} in the last 8 weeks; patterns start at ${w.min_posts}.`
++    : w.brand_median <= 0 ? 'No post has scored yet in the last 8 weeks, so there is nothing to compare.'
++      : `${w.window_posts} posts in the last 8 weeks; brand median score ${num(w.brand_median)}.`;
++  return { summary, groups: w.too_few ? [] : groups, pending };
++}
++
++/** ctx: { ent, q(): '?brandId=...', why, confirm(title, detail), onChange }. */
+ function createResults(ctx) {
+-  let results = null, error = '';
++  let results = null, error = '', working = null, workingError = '';
++  const busy = new Map(), rowNote = new Map();
++  const base = '/api/board/brand-engine/results';
++  async function loadWorking() {
++    try {
++      const next = cleanWorking(await ctx.ent.get(base + '/whats-working' + ctx.q()));
++      if (next) { working = next; workingError = ''; } else workingError = 'Enterprise sent a what\'s-working answer this tab cannot read.';
++    } catch (e) { workingError = ctx.why(e); }
++  }
+   async function load() {
+     try {
+-      const next = cleanResults(await ctx.ent.get('/api/board/brand-engine/results' + ctx.q()));
++      const next = cleanResults(await ctx.ent.get(base + ctx.q()));
+       if (next) { results = next; error = ''; } else error = 'Enterprise sent results this tab cannot read.';
+     } catch (e) { error = ctx.why(e); }
++    await loadWorking();
++  }
++  const changeOf = (id) => (working && working.pending.find((c) => c.id === id)) || null;
++  async function decide(id, action) {
++    const c = changeOf(id);
++    if (!c || busy.has(id) || (action === 'approve' && c.expired)) return;
++    busy.set(id, action); rowNote.delete(id); ctx.onChange();
++    try {
++      if (action === 'approve' && !(await ctx.confirm('Change the grid?', `${c.line} Weeks planned from now on use it.`))) return;
++      await ctx.ent.post(`${base}/proposals/${encodeURIComponent(id)}/${action}` + ctx.q(), {});
++      working = { ...working, pending: working.pending.filter((x) => x.id !== id) };
++    } catch (e) {
++      rowNote.set(id, ctx.why(e));
++      if (e && e.status === 409) await loadWorking();
++    } finally { busy.delete(id); ctx.onChange(); }
++  }
++  async function handle(m) {
++    if (m.type === 'bqwapprove') { await decide(String(m.id || ''), 'approve'); return true; }
++    if (m.type === 'bqwdismiss') { await decide(String(m.id || ''), 'dismiss'); return true; }
++    return false;
++  }
++  function view() {
++    const w = working && { ...working, pending: working.pending.map((c) => ({ ...c, busy: busy.get(c.id) || '', note: rowNote.get(c.id) || '' })) };
++    return { results, resultError: error, working: w, workingError };
+   }
+-  return { load, reset: () => { results = null; error = ''; }, view: () => ({ results, resultError: error }) };
++  const reset = () => { results = null; error = ''; working = null; workingError = ''; busy.clear(); rowNote.clear(); };
++  return { load, reset, handle, view };
+ }
+ 
+-module.exports = { createResults, cleanResults, cleanRow, numbersLine };
++module.exports = { createResults, cleanResults, cleanRow, numbersLine, cleanWorking };
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-orig-be81/extension/brandview.js tb-stage-be81/extension/brandview.js
+--- tb-orig-be81/extension/brandview.js	2026-12-22 18:13:11.029727900 -0600
++++ tb-stage-be81/extension/brandview.js	2026-12-22 18:14:05.119833600 -0600
+@@ -133,7 +133,26 @@
+   return out;
+ }
+ function bqcounts(l){const g=el('div','bqcounts');for(const [k,w] of [['clicks','Clicks'],['signups','Sign-ups'],['booked','Booked calls']]){const c=el('div','');c.append(el('b','',l[k].toLocaleString('en-US')),el('span','',w));g.append(c)}return g}
++function bqworking(d,w){
++  const k=d.working;
++  const box=el('div','bqpost');box.dataset.k='bqworking';box.append(el('div','bqh','What\'s working'));
++  if(d.workingError)box.append(el('div','bqnote',d.workingError+(k?' The list below may be old.':'')));
++  if(!k){w.append(box);return}
++  box.append(el('div','bqidea',k.summary));
++  for(const g of k.groups){const r=el('div','bqmeta');r.append(el('span','bqtx',g.line),el('span','bqpill'+(g.verdict==='beats'?' ok':g.verdict==='trails'?' again':''),g.pill));box.append(r)}
++  w.append(box);
++  for(const c of k.pending){
++    const card=el('div','bqpost');card.dataset.id=c.id;
++    card.append(el('div','bqmeta',c.expired?'Grid change (the grid has moved on)':'Grid change waiting for you'),el('div','bqh',c.line));
++    if(c.reason)card.append(el('div','bqidea',c.reason));
++    const bar=el('div','bqbtns');
++    const y=el('button','main',c.busy==='approve'?'Approving...':'Approve');y.dataset.k='bqwapprove:'+c.id;y.disabled=!!c.busy||c.expired;y.onclick=()=>api.postMessage({type:'bqwapprove',id:c.id});
++    const n=el('button','',c.busy==='dismiss'?'Dismissing...':'Dismiss');n.dataset.k='bqwdismiss:'+c.id;n.disabled=!!c.busy;n.onclick=()=>api.postMessage({type:'bqwdismiss',id:c.id});
++    bar.append(y,n);card.append(bar);if(c.note)card.append(el('div','bqnote',c.note));w.append(card);
++  }
++}
+ function bqresults(d,w,out){
++  bqworking(d,w);
+   const r=d.results;
+   if(d.resultError)w.append(el('div','bqnote',d.resultError+(r?' The numbers below may be old.':'')));
+   if(!r){if(!d.resultError)w.append(el('p','msg','Press Refresh to read the results.'));return out}
+@@ -159,7 +178,7 @@
+   if(d.listError)w.append(el('div','bqnote',d.listError));
+   if(!d.loaded){w.append(el('p','msg',d.loading?'Reading the week...':'Press Refresh to read the week.'));return out}
+   const tabs=el('div','bqtabs');
+-  for(const [k,l] of [['today','Today ('+d.todaySlots.length+')'],['week','This week'],['ideas','Ideas'+(d.ideasLoaded?' ('+d.ideas.length+')':'')],['videos','Videos'+(d.videosLoaded?' ('+d.videos.length+')':'')],['briefs','Briefs'+(d.scriptsWaiting?' ('+d.scriptsWaiting+' to approve)':'')],['results','Results']]){const b=el('button','',l);b.dataset.k='bqtab:'+k;b.setAttribute('aria-pressed',String(BQTAB===k));b.onclick=()=>{BQTAB=k;bqredraw()};tabs.append(b)}
++  for(const [k,l] of [['today','Today ('+d.todaySlots.length+')'],['week','This week'],['ideas','Ideas'+(d.ideasLoaded?' ('+d.ideas.length+')':'')],['videos','Videos'+(d.videosLoaded?' ('+d.videos.length+')':'')],['briefs','Briefs'+(d.scriptsWaiting?' ('+d.scriptsWaiting+' to approve)':'')],['results','Results'+(d.working&&d.working.pending.length?' ('+d.working.pending.length+' to decide)':'')]]){const b=el('button','',l);b.dataset.k='bqtab:'+k;b.setAttribute('aria-pressed',String(BQTAB===k));b.onclick=()=>{BQTAB=k;bqredraw()};tabs.append(b)}
+   w.append(tabs);
+   if(BQTAB==='ideas')return bqideas(d,w,out);
+   if(BQTAB==='videos')return bqvideos(d,w,out);
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-orig-be81/extension/brandwire.js tb-stage-be81/extension/brandwire.js
+--- tb-orig-be81/extension/brandwire.js	2026-12-22 18:13:11.029727900 -0600
++++ tb-stage-be81/extension/brandwire.js	2026-12-22 18:13:55.452118500 -0600
+@@ -21,7 +21,8 @@
+ //     recordings POSTs /videos/recordings. Uploads and tagging are on the phone page. A video's own link is shown as its
+ //     host only, never opened from here: links leave the board only for our own https host.
+ //   Briefs (BE6.1): the week's producer briefs and avatar script approval, in brandbriefs.js (read with the week).
+-//   Results (BE7.3): what each post and video brought, read only, in brandresults.js (read with the week).
++//   Results (BE7.3): what each post and video brought, in brandresults.js (read with the week); what's working and the grid
++//     changes to approve or dismiss (BE8.1) are there too.
+ //   Approve with the link (BE7.1): offered only after the server refused this revision for its link (409 LinkPlacement).
+ //
+ // Nothing here keeps a media link: the board's page cannot load images (its CSP has no img-src), so a post shows how many
+@@ -234,7 +235,7 @@
+   };
+   const q = () => `?brandId=${encodeURIComponent(brandId)}`;
+   const briefs = createBriefs({ ent, q, week: () => (week ? week.weekStart : ''), confirm, askScript, why, onChange: () => onChange() }); // BE6.1
+-  const results = createResults({ ent, q, why }); // BE7.3
++  const results = createResults({ ent, q, why, confirm, onChange: () => onChange() }); // BE7.3; decisions BE8.1
+   const linkRefused = new Map(); // slot id -> the revision refused for its link
+ 
+   async function loadBrands() {
+@@ -439,7 +440,7 @@
+       case 'bqcsuggest': return suggestClips();
+       case 'bqcaccept': return decideClip(id, 'accept');
+       case 'bqcdismiss': return decideClip(id, 'dismiss');
+-      default: await briefs.handle(m); return undefined; // BE6.1: bqbapprove, bqbedit
++      default: if (!(await briefs.handle(m))) await results.handle(m); return undefined; // BE6.1: bqbapprove, bqbedit; BE8.1: bqwapprove, bqwdismiss
+     }
+   }
+ 
+diff -ruN -x node_modules -x '*.bak-*' -x '*.vsix' -x dist tb-orig-be81/extension/extension.js tb-stage-be81/extension/extension.js
+--- tb-orig-be81/extension/extension.js	2026-12-22 18:13:11.032777300 -0600
++++ tb-stage-be81/extension/extension.js	2026-12-22 18:13:55.452118500 -0600
+@@ -547,7 +547,7 @@
+       else if (FULL && m.type === 'stab') await strat.openMove(m.id); // a Strategy move opens (or goes to) its own tab
+       else if (FULL && typeof m.type === 'string' && /^x(list|open|back|cc|demo|ent|bc|ask|tab|brief|all|ticket|l)$/.test(m.type)) await eintake.handle(m); // E-Intake (EI1.3; xl = the EI2 links drawer)
+       else if (FULL && typeof m.type === 'string' && /^mk(list|all|pull|paste|brief|open|link|post|draft|copy|status|sync|ladder)$/.test(m.type)) await market.handle(m); // Marketplace (MK2.5)
+-      else if (FULL && typeof m.type === 'string' && /^bq(list|brand|approve|approvelink|move|skip|edit|idea|idismiss|iretry|vadd|vrec|vtrans|vclips|csuggest|caccept|cdismiss|bapprove|bedit)$/.test(m.type)) await brand.handle(m); // Brand engine (BE2.3; ideas BE3.1; videos BE5.1; transcripts BE5.2; clips BE5.3; briefs BE6.1; results BE7.3)
++      else if (FULL && typeof m.type === 'string' && /^bq(list|brand|approve|approvelink|move|skip|edit|idea|idismiss|iretry|vadd|vrec|vtrans|vclips|csuggest|caccept|cdismiss|bapprove|bedit|wapprove|wdismiss)$/.test(m.type)) await brand.handle(m); // Brand engine (BE2.3; ideas BE3.1; videos BE5.1; transcripts BE5.2; clips BE5.3; briefs BE6.1; results BE7.3; grid changes BE8.1)
+       else if (FULL && typeof m.type === 'string' && /^l(refresh|read|file|close|use|runon|new|edit|save|cancel|delete|undo|fromtab|s(hare|prev|edit|send|retry|cancel|look|forget|withdraw|fix|mine)|g(open|refresh|more|type|read|close|file|copy|add|addpick|addclose|addsettle|pull)|mremove|up(compare|do|keep|restore|close))$/.test(m.type)) await lib.handle(m); // gadd*, mremove: LB4.1 (were missing until 1.46.1); up*: LB4.2; gpull: LB4.4
+       else if (typeof m.type === 'string' && /^w(start|open|remind|cancel|refresh|all)$/.test(m.type)) await worker.handle(m);
+       else if (autopilot && typeof m.type === 'string' && /^ap(arm|digest|toggle|boost)$/.test(m.type)) { await autopilot.handle(m); await refresh(); } // Autopilot strip + row switch

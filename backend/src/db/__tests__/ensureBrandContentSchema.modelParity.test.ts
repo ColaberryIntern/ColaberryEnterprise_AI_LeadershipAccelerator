@@ -116,11 +116,11 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(Object.keys(model.getAttributes()).sort()).toEqual([...literal].sort());
   });
 
-  it('is additive: thirteen CREATE TABLE IF NOT EXISTS (action tokens BE4.1, approval digests BE4.2, transcripts BE5.2, clips BE5.3, briefs BE6.1, producers BE6.2, YouTube channels BE6.4, snapshots and scorecards BE7.3), every index IF NOT EXISTS, no ALTER or DROP', () => {
+  it('is additive: fifteen CREATE TABLE IF NOT EXISTS (action tokens BE4.1, approval digests BE4.2, transcripts BE5.2, clips BE5.3, briefs BE6.1, producers BE6.2, YouTube channels BE6.4, snapshots and scorecards BE7.3, post tags and grid proposals R5 W1/W4), every index IF NOT EXISTS, no ALTER or DROP', () => {
     expect(SRC).not.toMatch(/DROP TABLE|DROP INDEX/);
     // No existing table is altered (Ali, 2026-12-21: the BE7.6 CHECK widening was removed before Release 4 shipped).
     expect(SRC).not.toMatch(/ALTER TABLE|DO \$\$/);
-    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(13);
+    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(15);
     // Every statement is a CREATE ... IF NOT EXISTS.
     for (const sql of BRAND_CONTENT_SCHEMA_STATEMENTS) expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
   });
@@ -151,7 +151,9 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_video_briefs_brand_youtube ON video_briefs (brand_id, youtube_video_id) WHERE youtube_video_id IS NOT NULL');
     expect(DDL).toContain("CHECK (status <> 'published' OR (youtube_video_id IS NOT NULL AND youtube_url IS NOT NULL))");
     expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_youtube_channels_brand ON brand_youtube_channels (brand_id)');
-    expect(REQUIRED_INDEXES).toHaveLength(13);
+    // R5 W4: one proposal per brand, slot, field, change and week, so the Monday ticks write it once.
+    expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_content_grid_proposals_key ON brand_content_grid_proposals (brand_id, slot_key, field, from_value, to_value, week_start)');
+    expect(REQUIRED_INDEXES).toHaveLength(14);
   });
 
   it('limits slot states and autonomy levels in the database', () => {
@@ -168,7 +170,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(first).toEqual({ ok: true, missing: [], missingIndexes: [] });
     expect(second).toEqual(first);
     expect(JSON.stringify([...db.tables.entries()]) + [...db.indexes].sort().join(',')).toBe(snapshot);
-    expect(db.tables.size).toBe(13);
+    expect(db.tables.size).toBe(15);
   });
 
   it('failure path: a failed statement is skipped and the postcondition reports what is missing', async () => {
@@ -196,7 +198,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
       .map((sql) => /^CREATE UNIQUE INDEX IF NOT EXISTS (\w+) ON (\w+)/.exec(sql))
       .filter((m): m is RegExpExecArray => !!m && REQUIRED_INDEXES.includes(m[1]))
       .map((m) => m[2]));
-    expect([...owners].sort()).toEqual(['brand_ai_usage', 'brand_content_action_tokens', 'brand_content_programs', 'clip_suggestions', 'content_approval_digests', 'content_plan_slots', 'media_transcripts', 'video_briefs', 'brand_content_producers', 'brand_youtube_channels', 'content_performance_snapshots', 'brand_content_scorecards'].sort());
+    expect([...owners].sort()).toEqual(['brand_ai_usage', 'brand_content_action_tokens', 'brand_content_programs', 'clip_suggestions', 'content_approval_digests', 'content_plan_slots', 'media_transcripts', 'video_briefs', 'brand_content_producers', 'brand_youtube_channels', 'content_performance_snapshots', 'brand_content_scorecards', 'brand_content_grid_proposals'].sort());
     expect(REQUIRED_INDEXES.every((n) => BRAND_CONTENT_SCHEMA_STATEMENTS.some((s) => s.includes(`INDEX IF NOT EXISTS ${n} `)))).toBe(true);
   });
 

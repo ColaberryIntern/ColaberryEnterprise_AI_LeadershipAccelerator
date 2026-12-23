@@ -6,7 +6,7 @@ import * as resultsModule from '../../../../../services/brandResultsApi';
 /** BE7.3: the Results tab. Server counts as they are, unmatched rows picked by a person, only whole numbers typed. */
 
 jest.mock('../../../../../services/brandResultsApi', () => ({
-  ...jest.requireActual('../../../../../services/brandResultsApi'), getResults: jest.fn(), importFile: jest.fn(), saveNumbers: jest.fn(),
+  ...jest.requireActual('../../../../../services/brandResultsApi'), getResults: jest.fn(), importFile: jest.fn(), saveNumbers: jest.fn(), saveTags: jest.fn(),
 }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -19,11 +19,17 @@ const numbers = (over: Partial<resultsModule.NetworkNumbers>): resultsModule.Net
 });
 const row = (id: string, over: Partial<resultsModule.ResultRow> = {}): resultsModule.ResultRow => ({
   ...NONE, kind: 'post', id, title: `Title ${id}`, url: `https://www.linkedin.com/feed/update/${id}/`, published_at: '2026-12-16T04:30:00.000Z',
-  pillar: 'build', format: 'text', first_for: 0, numbers: null, ...over,
+  pillar: 'build', format: 'text', first_for: 0, numbers: null, post_kind: null, ...over,
 });
 const results = (over: Partial<resultsModule.Results> = {}): resultsModule.Results => ({
   rows: [row('p1', { clicks: 1200, sign_ups: 3, booked: 1, first_for: 2, numbers: numbers({ impressions: 5400, comments: 0 }) }), row('v1', { kind: 'video', url: null })],
-  profile: { clicks: 4, sign_ups: 0, booked: 0 }, direct: NONE, gone: NONE, totals: { clicks: 1204, sign_ups: 3, booked: 1 }, ...over,
+  profile: { clicks: 4, sign_ups: 0, booked: 0 }, direct: NONE, gone: NONE, totals: { clicks: 1204, sign_ups: 3, booked: 1 },
+  tag_choices: {
+    post_kinds: [{ key: 'role_shift', label: 'Role Shift' }, { key: 'other', label: 'Other' }],
+    pillars: [{ key: 'build', label: 'Build' }, { key: 'pov', label: 'Point of view' }],
+    formats: [{ key: 'document', label: 'Document' }, { key: 'text', label: 'Text' }],
+  },
+  ...over,
 });
 const done = (over: Partial<resultsModule.ImportResult> = {}): resultsModule.ImportResult => ({
   saved: 1, created: 1, updated: 0, captured_on: '2026-12-14', period_days: 7, unmatched: [], unreadable: [], ...over,
@@ -147,5 +153,58 @@ describe('typed numbers', () => {
     await click(button('Save numbers'));
     expect($('[data-testid="result-p1"] > [role="alert"]')?.textContent).toBe('That is not a live post or video of this brand.');
     expect(($('[data-key="impressions"]') as HTMLInputElement).value).toBe('10');
+  });
+});
+
+describe('tags (Release 5, W1)', () => {
+  const tagSelect = (id: string, key: string) => $(`[data-testid="tags-${id}"] select[data-key="${key}"]`) as HTMLSelectElement;
+
+  it('a post shows kind, pillar and format with the server\'s lists; a video has none', async () => {
+    await mount();
+    expect(Array.from(tagSelect('p1', 'post_kind').options).map((o) => o.textContent)).toEqual(['Not tagged', 'Role Shift', 'Other']);
+    expect(tagSelect('p1', 'pillar').value).toBe('build');
+    expect(tagSelect('p1', 'format').value).toBe('text');
+    expect($('[data-testid="tags-v1"]')).toBeNull();
+  });
+
+  it('one choice sends only that key, then reloads the results', async () => {
+    api.saveTags.mockResolvedValue({ post_kind: 'role_shift', pillar: 'build', format: 'text' });
+    await mount();
+    set(tagSelect('p1', 'post_kind'), 'role_shift');
+    await flush();
+    expect(api.saveTags).toHaveBeenCalledWith(BRAND, 'p1', { post_kind: 'role_shift' });
+    expect(api.getResults).toHaveBeenCalledTimes(2);
+    expect($('[data-testid="tags-p1"] [role="status"]')?.textContent).toBe('Saved.');
+  });
+
+  it('choosing the empty option clears the tag with null', async () => {
+    api.saveTags.mockResolvedValue({ post_kind: null, pillar: null, format: 'text' });
+    await mount();
+    set(tagSelect('p1', 'pillar'), '');
+    await flush();
+    expect(api.saveTags).toHaveBeenCalledWith(BRAND, 'p1', { pillar: null });
+  });
+
+  it('a refused tag shows the server\'s sentence and keeps the results', async () => {
+    api.saveTags.mockRejectedValue(err(400, '"x" is not a pillar this brand uses.'));
+    await mount();
+    set(tagSelect('p1', 'format'), 'document');
+    await flush();
+    expect($('[data-testid="tags-p1"] [role="alert"]')?.textContent).toBe('"x" is not a pillar this brand uses.');
+    expect(api.getResults).toHaveBeenCalledTimes(1);
+  });
+
+  it('a stored value that is not in the lists is still shown as itself', async () => {
+    api.getResults.mockResolvedValue(results({ rows: [row('p1', { pillar: 'old_pillar' })] }));
+    await mount();
+    expect(tagSelect('p1', 'pillar').value).toBe('old_pillar');
+    expect(Array.from(tagSelect('p1', 'pillar').options).map((o) => o.value)).toEqual(['', 'build', 'pov', 'old_pillar']);
+  });
+
+  it('a list the brand does not have is offered as nothing and cannot be changed', async () => {
+    api.getResults.mockResolvedValue(results({ tag_choices: { post_kinds: [{ key: 'other', label: 'Other' }], pillars: [], formats: [] } }));
+    await mount();
+    expect(tagSelect('p1', 'pillar').disabled).toBe(true);
+    expect(tagSelect('p1', 'post_kind').disabled).toBe(false);
   });
 });

@@ -55,6 +55,8 @@ export function latestNumbers(snapshots: readonly Snapshot[], subject: Subject):
 export interface Line { key: string; clicks: Count; leads: Count; booked: Count }
 export interface ResultRow extends Line {
   kind: Subject['kind']; id: string; title: string; url: string | null; published_at: string; pillar: string | null; format: string | null;
+  /** Release 5 (W1): the post's kind tag, or null. */
+  post_kind: string | null;
   /** Sign-ups this was the FIRST post or video for. Shown beside, never added to the totals. */
   first_for: Count;
   numbers: NetworkNumbers | null;
@@ -74,7 +76,7 @@ export function buildResults(published: readonly Published[], clicks: readonly C
     };
   };
   const rows = published.map((p): ResultRow => ({
-    ...line(keyOf(p.subject)), kind: p.subject.kind, id: p.subject.id, title: p.title, url: p.url, published_at: p.published_at, pillar: p.pillar, format: p.format,
+    ...line(keyOf(p.subject)), kind: p.subject.kind, id: p.subject.id, title: p.title, url: p.url, published_at: p.published_at, pillar: p.pillar, format: p.format, post_kind: p.post_kind ?? null,
     first_for: count(signups.filter((s) => s.attribution?.first && linkKey(s.attribution.first) === keyOf(p.subject)).map((s) => String(s.lead_id))),
     numbers: latestNumbers(snapshots, p.subject),
   }));

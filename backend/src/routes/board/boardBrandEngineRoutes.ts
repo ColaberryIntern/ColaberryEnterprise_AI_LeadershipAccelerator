@@ -85,7 +85,7 @@ export function boardBrandEngineRoutes(access: QueueAccess = boardQueueAccess(),
   router.use(makeTranscriptsRouter('/api/board/brand-engine/videos', signedIn, access, 'board')); // BE5.2
   router.use(makeClipsRouter('/api/board/brand-engine/videos', signedIn, access, 'board')); // BE5.3
   router.use(makeBriefsRouter('/api/board/brand-engine/briefs', signedIn, access, 'board')); // BE6.1
-  router.use(makeResultsRouter('/api/board/brand-engine/results', signedIn, access, 'board')); // BE7.3, read only
+  router.use(makeResultsRouter('/api/board/brand-engine/results', signedIn, access, 'board')); // BE7.3 reads; BE8.1 (Release 5) adds what's working and grid-change decisions
   /**
    * GET /api/board/brand-engine/brands -> { brands: [{ brand_id, name }] }: only the brands whose queue
    * this person may act on (the same rule as the queue itself). SYNAPSE shows its Brand engine tab only

@@ -9,6 +9,8 @@ import { toneProblems } from './approvalDigestMail';
 import { sequelizePerformanceStore } from './performanceStore';
 import type { ProgramView } from './programStore';
 import { sequelizeResultsStore } from './resultsStore';
+import { count } from './results';
+import { sequelizeProposalStore } from './gridProposalStore';
 import { buildScorecard, renderScorecard, type Scorecard, type ScorecardInput } from './scorecard';
 import { addDays, isoWeekday } from './zonedTime';
 
@@ -121,12 +123,17 @@ export function defaultScorecardDeps(): ScorecardDeps {
     )).length > 0,
     read: async (brandId, weekStart) => {
       const next = addDays(weekStart, 7);
-      const [published, snapshots, clicks, signups, slots, nextSlots] = await Promise.all([
+      // The waiting count is a courtesy line: a failed read is logged and the scorecard still goes, without it.
+      const pending = sequelizeProposalStore.pending(brandId).then((ps) => count(ps.map((p) => p.id)), (err: unknown) => {
+        log(line('error', randomUUID(), 'partial', { brand_id: brandId, read: 'pending_grid_changes' }, classOf(err, 'ProposalReadError')));
+        return count([]);
+      });
+      const [published, snapshots, clicks, signups, slots, nextSlots, waiting] = await Promise.all([
         sequelizePerformanceStore.published(brandId), sequelizePerformanceStore.snapshots(brandId),
         sequelizeResultsStore.clicks(brandId), sequelizeResultsStore.signups(brandId),
-        sequelizeResultsStore.slots(brandId, weekStart, addDays(weekStart, 6)), sequelizeResultsStore.slots(brandId, next, addDays(next, 6)),
+        sequelizeResultsStore.slots(brandId, weekStart, addDays(weekStart, 6)), sequelizeResultsStore.slots(brandId, next, addDays(next, 6)), pending,
       ]);
-      return { published, snapshots, clicks, signups, slots, nextSlots };
+      return { published, snapshots, clicks, signups, slots, nextSlots, pending: waiting };
     },
     record: async (row) => {
       await sequelize.query(

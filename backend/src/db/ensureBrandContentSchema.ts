@@ -1,4 +1,5 @@
 import { sequelize } from '../config/database';
+import { WHATS_WORKING_REQUIRED_COLUMNS, WHATS_WORKING_SCHEMA_STATEMENTS } from './brandWhatsWorkingSchema';
 
 /**
  * Brand Content Engine schema, Release 1 (BE1.1). Additive raw SQL, idempotent, lazy-created at boot.
@@ -291,6 +292,8 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_content_scorecards_brand_week ON brand_content_scorecards (brand_id, week_start)`,
+  // Release 5 (what's working): its own file, see brandWhatsWorkingSchema.ts.
+  ...WHATS_WORKING_SCHEMA_STATEMENTS,
 ];
 
 const REQUIRED_COLUMNS: Record<string, string[]> = {
@@ -307,6 +310,7 @@ const REQUIRED_COLUMNS: Record<string, string[]> = {
   brand_youtube_channels: ['id', 'brand_id', 'handle', 'channel_url'],
   content_performance_snapshots: ['id', 'brand_id', 'content_item_id', 'video_brief_id', 'provider', 'source', 'captured_on', 'period_days', 'impressions', 'engagements', 'views', 'external_ref'],
   brand_content_scorecards: ['id', 'brand_id', 'week_start', 'sent_at', 'numbers'],
+  ...WHATS_WORKING_REQUIRED_COLUMNS,
 };
 
 /**

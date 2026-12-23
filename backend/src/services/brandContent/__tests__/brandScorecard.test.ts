@@ -5,6 +5,8 @@ import { NO_NUMBERS, type Published, type Snapshot } from '../performanceStore';
 import { buildResults, latestNumbers } from '../results';
 import type { ClickRow, SignupRow, SlotRow } from '../resultsStore';
 import { buildScorecard, renderScorecard, type ScorecardInput } from '../scorecard';
+import { POST_KINDS } from '../postKinds';
+import { NOT_AVAILABLE, groupName, tooFewLine, waitingLine } from '../scorecardWhatsWorking';
 import { resultsUrl, runScorecard, scorecardEventId, type ScorecardDeps } from '../scorecardJob';
 import type { SendOnceResult } from '../../email/idempotentSend';
 
@@ -119,11 +121,8 @@ describe('the scorecard\'s numbers', () => {
     expect(renderScorecard(buildScorecard(input({ snapshots: [] })), input()).text).toContain('No YouTube numbers were entered.');
   });
 
-  it('the top subject goes by sign-ups, then clicks; a tie names both; nothing is claimed from nothing', () => {
-    expect(c.top_pillar).toEqual({ names: ['Build'], by: 'sign-ups', n: 1 });
-    expect(c.top_format).toEqual({ names: ['Short', 'Text'], by: 'sign-ups', n: 1 });
-    expect(buildScorecard(input({ signups: [] })).top_pillar).toEqual({ names: ['Build'], by: 'clicks', n: 2 });
-    expect(buildScorecard(input({ signups: [], clicks: [] })).top_pillar).toEqual({ names: [], by: null, n: 0 });
+  it('what worked: too few posts, with the real count of posts in the 8 weeks (videos are not posts)', () => {
+    expect(c.whats_working).toMatchObject({ available: true, week: WEEK, window: { n: 2, rows: ['p1', 'p2'] }, lines: [], pending: { n: 0, rows: [] } });
   });
 });
 
@@ -135,7 +134,7 @@ describe('the email', () => {
     for (const part of [
       'Planned 3, approved 2, published 1, missed 1. 1 more post went out outside the plan.', '- Video, video v1: 2 clicks, 1 sign-up, 1 booked call',
       '- Direct or unknown: 1 sign-up, 1 booked call', '- Your LinkedIn profile link: 1 click, 1 sign-up, 0 booked calls',
-      'Top subject: Build (1 sign-up).', 'Top format: Short and Text (1 sign-up each).', '1 slot planned, 1 open.', '- Tue 7:45 AM: No waiting idea fits Teardown.',
+      'WHAT WORKED\nToo few posts to tell yet: 2 in the last 8 weeks; patterns start at 10.\n', '1 slot planned, 1 open.', '- Tue 7:45 AM: No waiting idea fits Teardown.',
     ]) expect(m.text).toContain(part);
     expect(toneProblems(m, m.quoted)).toEqual([]);
   });
@@ -145,7 +144,8 @@ describe('the email', () => {
     const m = renderScorecard(buildScorecard(none), none);
     expect(m.text).toContain('0 sign-ups, 0 booked calls and 0 clicks');
     expect(m.text).toContain('No clicks or sign-ups came through a tracked link last week.');
-    expect(m.text).toContain('Top subject: not enough to say yet.');
+    expect(m.text).toContain('Too few posts to tell yet: 0 in the last 8 weeks; patterns start at 10.');
+    expect(m.text).not.toMatch(/Top subject|Top format/);
     expect(m.text).toContain('The planner changed nothing in your weekly grid.');
   });
 
@@ -182,6 +182,74 @@ describe('the email', () => {
     const m = renderScorecard(buildScorecard(input({ published: many, clicks: many.map((p, i) => click(`k${i}`, 'offer_post', p.subject.id)), signups: [] })), input());
     expect(m.text.match(/^- Post, /gm)).toHaveLength(10);
     expect(m.text).toContain('- 3 more posts and videos: see Results.');
+  });
+});
+
+describe('WHAT WORKED (Release 5, W5)', () => {
+  /** 5 posts of each kind, scored by tracked clicks only (3 points each), all inside the 8 weeks ending Dec 20. */
+  function kinds(scores: Record<string, number>, each = 5, tags: (kind: string) => Partial<Published> = () => ({})): ScorecardInput {
+    const posts: Published[] = [];
+    const clicks: ClickRow[] = [];
+    for (const [kind, score] of Object.entries(scores)) {
+      for (let i = 0; i < each; i += 1) {
+        const id = `${kind}-${i}`;
+        posts.push(pub('post', id, { post_kind: kind, pillar: null, format: null, published_at: '2026-12-01T18:00:00.000Z', ...tags(kind) }));
+        for (let k = 0; k < score / 3; k += 1) clicks.push(click(`${id}-c${k}`, 'offer_post', id, '2026-12-02T18:00:00.000Z'));
+      }
+    }
+    return input({ published: posts, clicks, signups: [], snapshots: [] });
+  }
+  const what = (i: ScorecardInput) => { const t = renderScorecard(buildScorecard(i), i).text; return t.slice(t.indexOf('WHAT WORKED\n') + 12, t.indexOf('\n\nTHIS WEEK')).split('\n'); };
+
+  it('at most 3 lines: groups that beat the brand first, then those that trail it, each by distance from the median', () => {
+    // Brand median of [0 x5, 3 x5, 15 x5, 30 x5] = 9. Beat: Role Shift 30 (+21), Workflow teardown 15 (+6). Trail: Other 0 (-9), Class promo 3 (-6).
+    expect(what(kinds({ other: 0, class_promo: 3, teardown: 15, role_shift: 30 }))).toEqual([
+      'Role Shift posts: median score 30 vs brand median 9, 5 posts.',
+      'Workflow teardown posts: median score 15 vs brand median 9, 5 posts.',
+      'Other posts: median score 0 vs brand median 9, 5 posts.',
+    ]);
+  });
+
+  it('9 posts is still too few; a (pillar, source) group orders the planner and is never a line', () => {
+    expect(what(kinds({ role_shift: 30, other: 0, teardown: 3 }, 3))).toEqual([tooFewLine(9)]);
+    const tagged = kinds({ role_shift: 30, other: 0 }, 5, (k) => (k === 'role_shift' ? { pillar: 'build', source: 'composer' } : {}));
+    expect(what(tagged)).toEqual([
+      'The Build pillar: median score 30 vs brand median 15, 5 posts.',
+      'Role Shift posts: median score 30 vs brand median 15, 5 posts.',
+      'Other posts: median score 0 vs brand median 15, 5 posts.',
+    ]);
+  });
+
+  it('enough posts but nothing scored, or nothing that stands out, says so plainly', () => {
+    expect(what(kinds({ other: 0, role_shift: 0 }))).toEqual(['No post has scored yet in the last 8 weeks, so there is nothing to compare.']);
+    expect(what(kinds({ other: 6, role_shift: 9 }))).toEqual(['No kind of post, pillar or format stands out from the rest yet.']);
+  });
+
+  it('counts the grid changes waiting for Ali, and leaves the line out when there are none', () => {
+    expect(what(input({ pending: { n: 2, rows: ['g1', 'g2'] } }))).toEqual([tooFewLine(2), 'Waiting for you: 2 grid changes, on Results.']);
+    expect(what(input({ pending: { n: 1, rows: ['g1'] } }))[1]).toBe('Waiting for you: 1 grid change, on Results.');
+    expect(what(input())).toEqual([tooFewLine(2)]);
+  });
+
+  it('an evaluation that fails shows "Not available this week." and the rest of the email still renders', () => {
+    const err = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const odd = input({ weekStart: '2026-12-15' }); // not a Monday: evaluate refuses it
+    const card = buildScorecard(odd);
+    expect(card.whats_working).toMatchObject({ available: false, error_class: 'RangeError' });
+    expect(what(odd)).toEqual([NOT_AVAILABLE]);
+    // Never silent: one structured line with the class and where it happened.
+    const logged = err.mock.calls.map((c) => JSON.parse(String(c[0])));
+    expect(logged).toContainEqual(expect.objectContaining({ event: 'brand_whats_working_evaluate_failed', error_class: 'RangeError', context: expect.objectContaining({ where: 'scorecard', week: '2026-12-15' }) }));
+    err.mockRestore();
+  });
+
+  it('every kind label and every fixed sentence passes the tone rules, so a label can never get the whole email refused', () => {
+    const sentences = [
+      ...POST_KINDS.map((k) => `${groupName({ dimension: 'post_kind', value: k.key })}: median score 1 vs brand median 1, 5 posts.`),
+      groupName({ dimension: 'pillar', value: 'proof_offer' }), groupName({ dimension: 'format', value: 'multi_image' }),
+      tooFewLine(0), tooFewLine(9), waitingLine(1), waitingLine(3), NOT_AVAILABLE,
+    ];
+    for (const text of sentences) expect([text, toneProblems({ subject: 'Scorecard', text })]).toEqual([text, []]);
   });
 });
 
@@ -222,6 +290,7 @@ describe('Monday at 7:00 AM Central', () => {
     expect(j.mails[0].to).toBe('approver@example.com');
     expect(j.mails[0].text).toContain(resultsUrl('https://app.example', BRAND));
     expect(j.rows.get(`${BRAND}|${WEEK}`)).toMatchObject({ messageRef: 'm1', numbers: { plan: { planned: { rows: ['s-pub', 's-appr', 's-miss'] } } } });
+    expect(j.rows.get(`${BRAND}|${WEEK}`)).toMatchObject({ numbers: { whats_working: { available: true, week: WEEK, window: { n: 2 } } } });
   });
 
   it('the mail ledger alone also stops a second send, when the row could not be written', async () => {
