@@ -23,6 +23,12 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// A request may opt out of the global error toast (a background poll that logs its own failures and keeps its last
+// answer; services/needsYouApi.ts). It still rejects, and a 401 still signs the viewer out.
+declare module 'axios' {
+  interface AxiosRequestConfig { quiet?: boolean }
+}
+
 /**
  * Mirrors `SECTION_DENIED_CODE` in `backend/src/middlewares/mgmtSectionGate.ts`.
  *
@@ -30,12 +36,6 @@ api.interceptors.request.use((config) => {
  * types package does not exist here yet. The backend exports it as a named constant so a search
  * for the string finds both ends, and a test on each side pins the literal.
  */
-// A request may opt out of the global error toast (a background poll that logs its own failures and keeps its last
-// answer; services/needsYouApi.ts). It still rejects, and a 401 still signs the viewer out.
-declare module 'axios' {
-  interface AxiosRequestConfig { quiet?: boolean }
-}
-
 const SECTION_NOT_PERMITTED = 'section_not_permitted';
 
 // Handle errors — auto-clear stale tokens on 401, surface errors via toast

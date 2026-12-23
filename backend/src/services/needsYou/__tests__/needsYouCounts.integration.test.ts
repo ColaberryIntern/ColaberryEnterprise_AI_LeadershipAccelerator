@@ -25,7 +25,12 @@ describeIfDb('Needs you counters against Postgres', () => {
   let COUNTERS: typeof import('../needsYouCounters').COUNTERS;
   const n = async (sql: string): Promise<number> => Number(((await sequelize.query(sql))[0] as Array<{ n: string }>)[0].n);
   const OWNER = { sub: 'o', email: 'owner@example.test', role: 'admin', mgmt_role: 'owner' } as never;
-  const MENTOR_NO_ENROLLMENT = { sub: 'm', email: 'm@example.test', role: 'admin', mgmt_role: 'mentor' } as never;
+  // A reviewer with no grants, which the list scopes to `[]` (careerMentorScopeService.visibleEnrollmentIds). Not
+  // role 'admin': reviewerKind treats ANY role-admin token as unscoped, mgmt_role 'mentor' included, so a real mentor
+  // token (scoped staff all carry role 'admin', authMiddleware.ts) gets the unscoped list. The counter mirrors the list
+  // either way; a mentor never reaches this row, because the section gate refuses /api/admin/career to mentors
+  // (needsYouRowGate.test.ts). The unscoped-mentor rule is pre-existing and flagged for Ali (M2), not changed here.
+  const MENTOR_NO_ENROLLMENT = { sub: 'm', email: 'm@example.test', role: 'mentor', mgmt_role: 'mentor' } as never;
 
   beforeAll(async () => {
     ({ sequelize } = await import('../../../config/database'));
@@ -105,8 +110,16 @@ describeIfDb('Needs you counters against Postgres', () => {
     expect(direct).toBe(59);
   });
 
-  it('a mentor with no enrollment on the token counts 0 (the same [] scope the list uses), not everything', async () => {
+  it('a reviewer with no grants counts 0 (the same [] scope the list uses), not everything', async () => {
     expect(await COUNTERS.portfolio_reviews(MENTOR_NO_ENROLLMENT)).toBe(0);
+  });
+
+  it('a role-admin mentor token counts exactly what its own list scope gives (the pre-existing unscoped rule, mirrored)', async () => {
+    const { visibleEnrollmentIds } = await import('../../career/careerMentorScopeService');
+    const token = { sub: 'm2', email: 'm2@example.test', role: 'admin', mgmt_role: 'mentor' };
+    const scope = await visibleEnrollmentIds({ ...token, enrollmentId: null });
+    expect(scope).toBeNull();
+    expect(await COUNTERS.portfolio_reviews(token as never)).toBe(59);
   });
 
   it('Content queue equals a direct COUNT of the human-posted filter, past the list cap of 100', async () => {
