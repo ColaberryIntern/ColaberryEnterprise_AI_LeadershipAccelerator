@@ -177,5 +177,12 @@ describeIfDb('Performance snapshots and results (requires DATABASE_URL)', () => 
     const read = await deps.read(brandId, '2027-01-18');
     expect(read.published.length).toBeGreaterThan(0);
     expect(read.slots.length).toBeGreaterThan(0);
+    // Release 5, W5: the grid changes waiting for Ali are read with the rest; only pending ones count.
+    const proposal = (state: string, to: string) => rows(
+      `INSERT INTO brand_content_grid_proposals (brand_id, week_start, slot_key, field, from_value, to_value, reason, evidence, state)
+       VALUES (:brandId, '2027-01-18', 'wed.am', 'format', 'text', :to, 'r', '{}'::jsonb, :state)`, { brandId, to, state });
+    await proposal('pending', 'document');
+    await proposal('dismissed', 'long_text');
+    expect((await deps.read(brandId, '2027-01-18')).pending?.n).toBe(1);
   });
 });
