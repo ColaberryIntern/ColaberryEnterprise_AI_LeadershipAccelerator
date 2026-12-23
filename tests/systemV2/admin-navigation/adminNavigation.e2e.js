@@ -43,7 +43,7 @@ const SCOPED = [who('mgmt:recruiter'), who('mgmt:revenue')];
 // What the endpoint would return for each identity (the server gates rows the same way: needsYouRows.ts). Full-admin
 // rows need an owner/admin; the rest need their section.
 const NEEDS = [
-  ['maya_outbound', 'full', 12], ['admissions_approvals', 'admissions_ops', 6], ['lead_queue', 'lead_queue', 5],
+  ['maya_outbound', 'full', 11], ['admissions_approvals', 'admissions_ops', 6], ['lead_queue', 'lead_queue', 5],
   ['portfolio_reviews', 'career_review', 4], ['content_queue', 'full', 3], ['gov_waiting', 'gov_contracts', 2], ['placement_reviews', 'placement', 7],
 ];
 const isFull = (i) => ['owner', 'admin'].includes(i.mgmtRole) || (!i.mgmtRole && ['admin', 'super_admin'].includes(i.adminRole));

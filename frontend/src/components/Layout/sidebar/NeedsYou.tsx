@@ -4,7 +4,7 @@ import { NEEDS_YOU_TOP, needsYouSpoken, type NeedsYouView } from '../../../admin
 
 /**
  * The purple "needs a human" badge (AN3.2). Purple is reserved for asks, so it never means status. The number is
- * hidden from screen readers and replaced by words ("12 need you"); unknown reads as "count unavailable".
+ * hidden from screen readers and replaced by words ("9 need you"); unknown reads as "count unavailable".
  * `soft`: the quieter version on a collapsed group header.
  */
 export function NeedsYouBadge({ count, soft }: { count: number | null; soft?: boolean }) {

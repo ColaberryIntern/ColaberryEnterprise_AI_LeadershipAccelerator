@@ -89,7 +89,7 @@ export function needsYouView(rows: NeedsYouApiRow[] | null, who: Viewer): NeedsY
   return { items, total, allClear: joined.every((r) => r.count === 0), byHub, byTab, byGroup };
 }
 
-/** What a screen reader hears for a badge: "12 need you". */
+/** What a screen reader hears for a badge: "9 need you". */
 export function needsYouSpoken(count: number): string {
   return `${count} need you`;
 }

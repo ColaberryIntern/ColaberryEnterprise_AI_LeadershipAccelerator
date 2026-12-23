@@ -52,17 +52,17 @@ describe('Needs you in the sidebar (AN3.2)', () => {
     .find((a) => a.textContent?.startsWith(label)) as HTMLElement;
 
   it('sits above Home, biggest first, each row linking to its queue, the badge read as "N need you"', async () => {
-    await render([row('lead_queue', 3), row('maya_outbound', 12), row('content_queue', 0)]);
+    await render([row('lead_queue', 3), row('maya_outbound', 11), row('content_queue', 0)]);
     const nav = host.querySelector('.admin-nav-section') as HTMLElement;
     expect(nav.firstElementChild).toBe(group());
-    expect(rowText()).toEqual(['Outbound messages12, 12 need you', 'Lead review3, 3 need you']);
+    expect(rowText()).toEqual(['Outbound messages11, 11 need you', 'Lead review3, 3 need you']);
     expect(rowLinks().map((a) => a.getAttribute('href'))).toEqual(['/admin/outbound-approvals', '/admin/lead-queue']);
-    expect(group()!.querySelector('h2')!.textContent).toBe('Needs you15, 15 need you');
+    expect(group()!.querySelector('h2')!.textContent).toBe('Needs you14, 14 need you');
   });
 
   it('shows five rows, then "Show N more" that reveals the rest', async () => {
     await render([row('maya_outbound', 7), row('admissions_approvals', 6), row('lead_queue', 5), row('portfolio_reviews', 4),
-      row('content_queue', 3), row('placement_reviews', 2), row('gov_waiting', 1)]);
+      row('content_queue', 3), row('placement_reviews', 3), row('gov_waiting', 2)]);
     expect(rowLinks()).toHaveLength(5);
     const more = group()!.querySelector('.admin-nav-needs__more') as HTMLButtonElement;
     expect(more.textContent).toBe('Show 2 more');
@@ -95,12 +95,12 @@ describe('Needs you in the sidebar (AN3.2)', () => {
   });
 
   it('badges the hub entry, and a collapsed group header softly', async () => {
-    await render([row('maya_outbound', 2), row('content_queue', 5), row('portfolio_reviews', 4)]);
-    expect(entry('Communications').querySelector('[data-testid="needs-you-badge"]')!.textContent).toBe('7, 7 need you');
+    await render([row('maya_outbound', 2), row('content_queue', 6), row('portfolio_reviews', 4)]);
+    expect(entry('Communications').querySelector('[data-testid="needs-you-badge"]')!.textContent).toBe('8, 8 need you');
     const grow = host.querySelector('[data-group="grow"] > .admin-nav-group__header') as HTMLButtonElement;
     expect(grow.querySelector('.admin-nav-badge')).toBeNull();
     await click(grow);
-    expect(grow.querySelector('.admin-nav-badge--soft')!.textContent).toBe('7, 7 need you');
+    expect(grow.querySelector('.admin-nav-badge--soft')!.textContent).toBe('8, 8 need you');
   });
 
   it('railed: one hand icon carries the total and opens the sidebar', async () => {

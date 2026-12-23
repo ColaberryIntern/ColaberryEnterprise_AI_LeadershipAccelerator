@@ -35,18 +35,18 @@ describe('the registry side of Needs you', () => {
 
 describe('needsYouView', () => {
   it('lists counts above 0, biggest first, ties in registry order, unknown last', () => {
-    const v = needsYouView([row('lead_queue', 3), row('maya_outbound', 12), row('content_queue', 0),
+    const v = needsYouView([row('lead_queue', 3), row('maya_outbound', 11), row('content_queue', 0),
       row('placement_reviews', null), row('portfolio_reviews', 3)], owner)!;
-    expect(v.items.map((i) => `${i.key}:${i.count}`)).toEqual(['maya_outbound:12', 'lead_queue:3', 'portfolio_reviews:3', 'placement_reviews:null']);
-    expect(v.total).toBe(18);
+    expect(v.items.map((i) => `${i.key}:${i.count}`)).toEqual(['maya_outbound:11', 'lead_queue:3', 'portfolio_reviews:3', 'placement_reviews:null']);
+    expect(v.total).toBe(17);
     expect(v.allClear).toBe(false);
   });
 
   it('sums badges per hub, per hub/tab and per group from the same rows', () => {
-    const v = needsYouView([row('maya_outbound', 2), row('content_queue', 5), row('lead_queue', 1), row('portfolio_reviews', 4)], owner)!;
-    expect(v.byHub).toEqual({ communications: 7, revenue: 1, students: 4 });
-    expect(v.byTab).toEqual({ 'communications/outbound': 2, 'communications/content-queue': 5, 'revenue/revenue': 1, 'students/portfolio': 4 });
-    expect(v.byGroup).toEqual({ grow: 8, students: 4 });
+    const v = needsYouView([row('maya_outbound', 2), row('content_queue', 6), row('lead_queue', 1), row('portfolio_reviews', 4)], owner)!;
+    expect(v.byHub).toEqual({ communications: 8, revenue: 1, students: 4 });
+    expect(v.byTab).toEqual({ 'communications/outbound': 2, 'communications/content-queue': 6, 'revenue/revenue': 1, 'students/portfolio': 4 });
+    expect(v.byGroup).toEqual({ grow: 9, students: 4 });
   });
 
   it('all zero is "all clear": no items, total 0, no badges', () => {
@@ -100,5 +100,5 @@ describe('parseNeedsYouRows', () => {
 });
 
 it('speaks a badge as "N need you"', () => {
-  expect(needsYouSpoken(12)).toBe('12 need you');
+  expect(needsYouSpoken(13)).toBe('13 need you');
 });
