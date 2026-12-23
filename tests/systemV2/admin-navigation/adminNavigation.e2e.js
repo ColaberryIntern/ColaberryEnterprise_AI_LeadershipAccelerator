@@ -237,6 +237,8 @@ async function oldLinks(base, browser) {
 const TRIES = 3;
 async function compareCards(baseline, browser) {
   const regressions = [];
+  // Pages whose own layout crashes on the stub on main too (no h1 on either build): judged on "main shows a card" only.
+  const untitled = [];
   const pages = new Map();
   for (const c of cards) if (!pages.has(`${c.id} ${c.path}`)) pages.set(`${c.id} ${c.path}`, c);
   const byId = new Map();
@@ -247,13 +249,14 @@ async function compareCards(baseline, browser) {
       for (const c of list) {
         let carded = false; const titles = new Set();
         for (let i = 0; i < TRIES; i += 1) { const r = await openPath(s, baseline, c.path, { record: false }); carded = carded || !!r.card; if (r.title) titles.add(r.title); }
+        if (!titles.size) untitled.push(c.path);
         if (!carded) regressions.push(`${id} ${c.path}: crashes on this build only ("${c.card}")`);
         else if (titles.size && !titles.has(c.title)) regressions.push(`${id} ${c.path}: frame title "${c.title}" on this build, "${[...titles].join('/')}" on main`);
       }
     } finally { await s.ctx.close(); }
   }
   check(`no page crashes because of this build (${pages.size} page(s) with a stub-data card, each replayed ${TRIES}x on main)`, regressions.length === 0, regressions.slice(0, 5).join(' | '));
-  if (pages.size) console.log(`NOTE  ${pages.size} page(s) show their own error card on empty stub data, as they do on main, frame intact: ${[...new Set(cards.map((c) => c.path))].slice(0, 8).join(', ')}`);
+  if (pages.size) console.log(`NOTE  ${pages.size} page(s) show their own error card on empty stub data, as they do on main: ${pages.size - untitled.length} with the frame title matching main, ${untitled.length} with no title on either build (${new Set(untitled).size} distinct page(s) across identities, whose own layout crashes on the stub: ${[...new Set(untitled)].join(', ')})`);
 }
 
 (async () => {

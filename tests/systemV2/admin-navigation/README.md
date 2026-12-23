@@ -27,6 +27,6 @@ Exit codes: `0` every check passed, `1` a check failed, `2` refused or could not
 
 ## Why a baseline build
 
-The stub answers every API with empty data, so about 30 old pages show their own "Something went wrong" card, and several throw a different message on each visit, depending on which answer lands first. Those cards come from the pages' data, not from the navigation, and they look the same on main. Replaying each one on main is what separates them from a crash this build causes. Checked by planting a throw in the hub wrapper for two hubs: the run fails on every page of both.
+The stub answers every API with empty data, so about 30 pages (32 across the three identities in the current run) show their own "Something went wrong" card, and several throw a different message on each visit, depending on which answer lands first. Those cards come from the pages' data, not from the navigation, and they look the same on main. Replaying each one on main is what separates them from a crash this build causes. A page whose own layout crashes on the stub on both builds (no title on either) is judged only on main showing a card too; the closing NOTE line names those pages. Checked by planting a throw in the hub wrapper for two hubs: the run fails on every page of both.
 
 There is no CI job for `tests/systemV2`; run this locally before shipping a navigation change.
