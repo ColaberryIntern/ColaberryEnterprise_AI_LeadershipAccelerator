@@ -232,10 +232,15 @@ describe('WHAT WORKED (Release 5, W5)', () => {
   });
 
   it('an evaluation that fails shows "Not available this week." and the rest of the email still renders', () => {
+    const err = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     const odd = input({ weekStart: '2026-12-15' }); // not a Monday: evaluate refuses it
     const card = buildScorecard(odd);
     expect(card.whats_working).toMatchObject({ available: false, error_class: 'RangeError' });
     expect(what(odd)).toEqual([NOT_AVAILABLE]);
+    // Never silent: one structured line with the class and where it happened.
+    const logged = err.mock.calls.map((c) => JSON.parse(String(c[0])));
+    expect(logged).toContainEqual(expect.objectContaining({ event: 'brand_whats_working_evaluate_failed', error_class: 'RangeError', context: expect.objectContaining({ where: 'scorecard', week: '2026-12-15' }) }));
+    err.mockRestore();
   });
 
   it('every kind label and every fixed sentence passes the tone rules, so a label can never get the whole email refused', () => {

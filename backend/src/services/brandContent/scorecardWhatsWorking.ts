@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { postKindLabel } from './postKinds';
 import type { Count } from './results';
 import { evaluate, MIN_WINDOW_POSTS, type EvalRows, type Group } from './whatsWorking';
@@ -8,7 +9,8 @@ import { evaluate, MIN_WINDOW_POSTS, type EvalRows, type Group } from './whatsWo
  *
  *   - Groups that beat the brand first, then groups that trail it, each by how far its median is from the brand's.
  *   - Kind of post, pillar and format only: (pillar, source) orders the planner and is never a sentence.
- *   - Too few posts says so with the real count. evaluate failing shows "Not available this week." and the email still goes.
+ *   - Too few posts says so with the real count. evaluate failing shows "Not available this week.", logs
+ *     brand_whats_working_evaluate_failed with its error_class, and the email still goes.
  *   - The grid changes waiting for Ali are counted, never described here: he decides them on Results.
  */
 export const WHAT_WORKED_MAX = 3;
@@ -18,10 +20,27 @@ export type WhatsWorkingCard =
   | { available: true; week: string; window: Count; brand_median: number; lines: WhatWorkedLine[]; pending: Count }
   | { available: false; week: string; pending: Count; error_class: string };
 
+/** The stable class of an evaluate failure: the error's own name, or EvaluationError for a bare Error. */
+export const evaluateErrorClass = (err: unknown): string => {
+  const name = (err as Error)?.name;
+  return name && name !== 'Error' ? name : 'EvaluationError';
+};
+
+/** One structured error line for an evaluate failure, so a fallback is never silent (CLAUDE.md Observability). */
+export function logEvaluateFailure(where: 'scorecard' | 'results', week: string, err: unknown): string {
+  const errorClass = evaluateErrorClass(err);
+  console.error(JSON.stringify({
+    timestamp: new Date().toISOString(), level: 'error', service: 'brand_content', event: 'brand_whats_working_evaluate_failed',
+    correlation_id: randomUUID(), outcome: 'failure', error_class: errorClass,
+    context: { where, week, message: String((err as Error)?.message ?? '').slice(0, 200) },
+  }));
+  return errorClass;
+}
+
 export function whatsWorkingCard(rows: EvalRows, week: string, pending: Count): WhatsWorkingCard {
   let e;
   try { e = evaluate(rows, week); } catch (err) {
-    return { available: false, week, pending, error_class: (err as Error)?.name && (err as Error).name !== 'Error' ? (err as Error).name : 'EvaluationError' };
+    return { available: false, week, pending, error_class: logEvaluateFailure('scorecard', week, err) };
   }
   const brand = e.brand_median;
   const gap = (g: Group) => Math.abs(g.median - brand);

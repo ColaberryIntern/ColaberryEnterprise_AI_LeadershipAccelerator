@@ -2,7 +2,7 @@ import { centralDateKey } from '../centralDate';
 import { currentValue, type GridField } from './gridProposals';
 import { sequelizeProposalStore, type StoredProposal } from './gridProposalStore';
 import type { ProgramView } from './programStore';
-import { groupName } from './scorecardWhatsWorking';
+import { groupName, logEvaluateFailure } from './scorecardWhatsWorking';
 import { evaluate, MIN_WINDOW_POSTS, type EvalRows, type Verdict } from './whatsWorking';
 import { rankWeekFor, readEvalRows } from './whatsWorkingRank';
 
@@ -13,7 +13,8 @@ import { rankWeekFor, readEvalRows } from './whatsWorkingRank';
  *   - Same evaluation as the scorecard and the BrandWhatsWorking job: W = the Monday of the latest finished week.
  *   - (pillar, source) groups are left out: they order the planner and are never shown as a sentence.
  *   - A pending change whose slot no longer holds its from_value is marked expired (approving it would be a 409).
- *   - Failure modes: evaluate throwing gives available=false with an error_class, and the pending list still shows;
+ *   - Failure modes: evaluate throwing gives available=false with an error_class (logged as
+ *     brand_whats_working_evaluate_failed), and the pending list still shows;
  *     a failed read of rows or proposals is the route's 500 (logged), never a half answer.
  */
 export interface GroupView { dimension: 'post_kind' | 'pillar' | 'format'; value: string; label: string; verdict: Verdict; median: number; posts: number }
@@ -32,8 +33,7 @@ export function whatsWorkingView(rows: EvalRows, week: string, pending: readonly
   const waiting = pending.map((p) => pendingView(p, program));
   let e;
   try { e = evaluate(rows, week); } catch (err) {
-    const name = (err as Error)?.name;
-    return { available: false, week, error_class: name && name !== 'Error' ? name : 'EvaluationError', pending: waiting };
+    return { available: false, week, error_class: logEvaluateFailure('results', week, err), pending: waiting };
   }
   const groups = e.groups
     .filter((g): g is typeof g & { dimension: GroupView['dimension'] } => g.dimension !== 'pillar_source')

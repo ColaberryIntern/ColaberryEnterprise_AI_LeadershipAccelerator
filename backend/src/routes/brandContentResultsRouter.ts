@@ -108,6 +108,34 @@ export interface ResultsDeps {
   whatsWorking?: (program: ProgramView) => Promise<WhatsWorkingView>;
 }
 
+type Ctx = { program: ProgramView; actor: Actor };
+interface RouteKit {
+  router: Router; base: string; guard: RequestHandler; surface: 'admin' | 'board';
+  front: (req: Request, res: Response) => Promise<Ctx | null>;
+  refuse: (res: Response, err: unknown, name: string) => void;
+}
+
+/** Release 5 (W4, W6): what's working and Ali's decision on a grid change. Mounted on both surfaces. */
+function addWhatsWorkingRoutes(k: RouteKit, whatsWorking: (p: ProgramView) => Promise<WhatsWorkingView>, decide: NonNullable<ResultsDeps['decide']>): void {
+  k.router.get(`${k.base}/whats-working`, k.guard, async (req, res) => {
+    try {
+      const ctx = await k.front(req, res);
+      if (ctx) sendValidated(res, WhatsWorkingOut, await whatsWorking(ctx.program), `brand_results_${k.surface}_whats_working`);
+    } catch (err) { k.refuse(res, err, 'read'); }
+  });
+  for (const action of ['approve', 'dismiss'] as const) {
+    k.router.post(`${k.base}/proposals/:id/${action}`, k.guard, async (req, res) => {
+      try {
+        const id = ItemId.safeParse(req.params.id);
+        if (!id.success) { res.status(400).json({ error: 'That is not a grid change id.', error_class: 'ValidationError' }); return; }
+        const ctx = await k.front(req, res);
+        if (!ctx) return;
+        sendValidated(res, DecisionOut, await decide(ctx.program.brand_id, id.data, action, ctx.actor.adminId ?? null), `brand_results_proposal_${action}`);
+      } catch (err) { k.refuse(res, err, 'proposal'); }
+    });
+  }
+}
+
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: IMPORT_MAX_BYTES, files: 1, fields: 2, fieldSize: PICKED_MAX_BYTES } });
 
 export function makeResultsRouter(base: string, guard: RequestHandler, access: QueueAccess, surface: 'admin' | 'board', deps: ResultsDeps = {}): Router {
@@ -120,7 +148,6 @@ export function makeResultsRouter(base: string, guard: RequestHandler, access: Q
   const whatsWorking = deps.whatsWorking ?? ((p: ProgramView) => readWhatsWorking(p));
   const decide = deps.decide ?? ((b: string, id: string, action: 'approve' | 'dismiss', actor: string | null) => decideProposal(b, id, action, actor, sequelizeProposalStore));
 
-  type Ctx = { program: ProgramView; actor: Actor };
   async function front(req: Request, res: Response): Promise<Ctx | null> {
     const q = Query.safeParse(req.query);
     if (!q.success) { res.status(400).json({ error: 'brandId must be a UUID' }); return null; }
@@ -144,24 +171,7 @@ export function makeResultsRouter(base: string, guard: RequestHandler, access: Q
     } catch (err) { refuse(res, err, 'read'); }
   });
 
-  router.get(`${base}/whats-working`, guard, async (req, res) => {
-    try {
-      const ctx = await front(req, res);
-      if (ctx) sendValidated(res, WhatsWorkingOut, await whatsWorking(ctx.program), `brand_results_${surface}_whats_working`);
-    } catch (err) { refuse(res, err, 'read'); }
-  });
-
-  for (const action of ['approve', 'dismiss'] as const) {
-    router.post(`${base}/proposals/:id/${action}`, guard, async (req, res) => {
-      try {
-        const id = ItemId.safeParse(req.params.id);
-        if (!id.success) { res.status(400).json({ error: 'That is not a grid change id.', error_class: 'ValidationError' }); return; }
-        const ctx = await front(req, res);
-        if (!ctx) return;
-        sendValidated(res, DecisionOut, await decide(ctx.program.brand_id, id.data, action, ctx.actor.adminId ?? null), `brand_results_proposal_${action}`);
-      } catch (err) { refuse(res, err, 'proposal'); }
-    });
-  }
+  addWhatsWorkingRoutes({ router, base, guard, surface, front, refuse }, whatsWorking, decide);
   if (surface === 'board') return router;
 
   // Who is asking is settled before the file is read into memory.

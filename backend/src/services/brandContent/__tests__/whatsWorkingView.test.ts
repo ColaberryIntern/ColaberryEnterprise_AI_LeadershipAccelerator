@@ -55,9 +55,13 @@ describe('whatsWorkingView (pure)', () => {
 
   it('evaluate failing: not available with a stable error class, and the pending list still shows', () => {
     const bad = { published: null, clicks: [], signups: [], snapshots: [] } as unknown as EvalRows;
+    const err = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     const v = whatsWorkingView(bad, W, [proposal()], program());
     expect(v).toMatchObject({ available: false, week: W, error_class: 'TypeError' });
     expect(v.pending).toHaveLength(1);
+    expect(err).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(err.mock.calls[0][0]))).toMatchObject({ level: 'error', event: 'brand_whats_working_evaluate_failed', outcome: 'failure', error_class: 'TypeError', context: { where: 'results', week: W } });
+    err.mockRestore();
   });
 });
 
