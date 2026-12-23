@@ -7,11 +7,20 @@
  */
 export const PRACTICE_ROOM_GRACE_MS = 24 * 60 * 60 * 1000;
 
+type RoomTimes = { startAt: string | null; endAt: string | null };
+
+/**
+ * Whether the room's time (its end, or its start with no end) is more than a day past.
+ * An unknown or unreadable time is never past, so a room is never hidden on bad data.
+ */
+export function isPastRoom(session: RoomTimes, now: number = Date.now()): boolean {
+  const end = Date.parse(session.endAt || session.startAt || '');
+  return Number.isFinite(end) && end + PRACTICE_ROOM_GRACE_MS < now;
+}
+
 export function isExpiredUnusedRoom(
-  session: { startAt: string | null; endAt: string | null; recordings?: unknown[] },
+  session: RoomTimes & { recordings?: unknown[] },
   now: number = Date.now(),
 ): boolean {
-  const end = Date.parse(session.endAt || session.startAt || '');
-  if (!Number.isFinite(end) || end + PRACTICE_ROOM_GRACE_MS >= now) return false;
-  return (session.recordings || []).length === 0;
+  return isPastRoom(session, now) && (session.recordings || []).length === 0;
 }

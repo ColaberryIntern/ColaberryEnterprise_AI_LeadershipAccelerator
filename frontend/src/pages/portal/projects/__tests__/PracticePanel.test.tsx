@@ -115,6 +115,52 @@ describe('reserving a practice room', () => {
   });
 });
 
+// RND-42 option A (CC-20261222-r7k2): a learner who recorded in a room whose time has
+// passed keeps their takes on screen AND gets the booking form under them.
+describe('RND-42: a past room that holds a take', () => {
+  const PAST_NOW = Date.parse('2026-11-06T18:00:00Z'); // two days after the fixture room
+  const TAKE = { id: 'rec1', partNo: 1, playbackUrl: '/play/rec1', shareState: 'private' };
+  const PAST_WITH_TAKE = { ...SESSION, recordingState: 'ready', recordings: [TAKE] };
+
+  it('shows the takes, the booking form under them, and no way into the old room', async () => {
+    nowSpy.mockReturnValue(PAST_NOW);
+    portalApi.get.mockResolvedValue({ data: { session: PAST_WITH_TAKE } });
+    mount();
+    await flush();
+    expect(q('ps-practice-booked')).not.toBeNull();
+    expect(q('ps-practice-form')).not.toBeNull();
+    expect(q('ps-practice-again')).not.toBeNull();
+    expect(q('ps-practice-form')?.textContent).toContain('Reserve a new practice room');
+    expect(q('ps-getready')).toBeNull();
+  });
+
+  it('booking again swaps in the new room, with no form left over', async () => {
+    nowSpy.mockReturnValue(PAST_NOW);
+    portalApi.get.mockResolvedValue({ data: { session: PAST_WITH_TAKE } });
+    portalApi.post.mockResolvedValue({ data: {
+      ...SESSION, attemptId: 'at2', attemptNo: 3,
+      startAt: '2026-11-07T19:00:00.000Z', endAt: '2026-11-07T19:30:00.000Z',
+    } });
+    mount();
+    await flush();
+    await type('2026-11-07T13:00');
+    await click(q('ps-practice-submit'));
+    expect(portalApi.post).toHaveBeenCalledTimes(1);
+    expect(q('ps-practice-booked')?.textContent).toContain('#3');
+    expect(q('ps-practice-form')).toBeNull();
+    expect(q('ps-getready')).not.toBeNull();
+  });
+
+  it('a room still within its day shows no booking form and keeps the way in', async () => {
+    portalApi.get.mockResolvedValue({ data: { session: PAST_WITH_TAKE } });
+    mount();
+    await flush();
+    expect(q('ps-practice-booked')).not.toBeNull();
+    expect(q('ps-practice-form')).toBeNull();
+    expect(q('ps-getready')).not.toBeNull();
+  });
+});
+
 describe('the recording state is reported honestly', () => {
   const booked = (over: Record<string, unknown> = {}) => ({ ...SESSION, ...over });
 

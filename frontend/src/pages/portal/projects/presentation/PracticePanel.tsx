@@ -9,6 +9,7 @@ import {
   hasUsableRoom,
   type PracticeSession,
 } from './presentationApi';
+import { isPastRoom } from './practiceRoomExpiry';
 
 /**
  * The Practice stage: reserve a room to rehearse in.
@@ -99,9 +100,11 @@ function recordingLine(state: string): { label: string; tone: 'ok' | 'wait' | 'i
 
 /** The reserved slot, once there is one. */
 function BookedSlot(
-  { session, projectId, storyId, demo, onRefresh }:
+  { session, projectId, storyId, demo, past, onRefresh }:
   {
     session: PracticeSession;
+    /** RND-42: the room's time has passed; its takes stay, but there is no room to go into. */
+    past?: boolean;
     projectId: string;
     storyId: string;
     demo?: boolean;
@@ -243,7 +246,7 @@ function BookedSlot(
     </div>
     {/* The get-ready step only appears once there is actually a room to go into.
         Offering it earlier would be a consent screen for a door that is not there. */}
-    {session.meetingReady && (
+    {session.meetingReady && !past && (
       <GetReadyPanel
         projectId={projectId}
         storyId={storyId}
@@ -372,60 +375,77 @@ export default function PracticePanel({ projectId, storyId, demo }: PracticePane
   // or the booking cancelled, the server now reports no session at all — this is the
   // second line of defence, so a stale payload in an open tab still offers the form
   // instead of a room card with no time in it.
+  //
+  // RND-42: a room whose time has passed but that holds a take stays on screen, so the
+  // take is never hidden, and the booking form sits under it. Booking again gives the
+  // learner a fresh take; the old one keeps its room and recording as history.
   if (hasUsableRoom(session)) {
-    return (
+    const past = isPastRoom(session);
+    const slot = (
       <BookedSlot
         session={session}
         projectId={projectId}
         storyId={storyId}
         demo={demo}
+        past={past}
         onRefresh={refreshSession}
       />
     );
+    if (!past) return slot;
+    return <>{slot}{renderForm(true)}</>;
   }
 
-  return (
-    <form className="ps-card" onSubmit={submit} data-testid="ps-practice-form">
-      <h3>Reserve a practice room</h3>
-      <label className="ps-label" htmlFor="ps-practice-when">
-        When do you want to rehearse? ({DEFAULT_MINUTES} minutes, shown back to you in Central)
-      </label>
-      <input
-        id="ps-practice-when"
-        className="ps-input"
-        type="datetime-local"
-        value={when}
-        onChange={(e) => setWhen(e.target.value)}
-        data-testid="ps-practice-when"
-      />
-      {when && (
-        <p className="ps-note ps-note--soft" data-testid="ps-practice-echo">
-          That is {centralLabel(localToIso(when))}.
-        </p>
-      )}
+  return renderForm(false);
 
-      {problem && (
-        <p className="ps-note" data-testid="ps-practice-problem" role="status">{problem}</p>
-      )}
-
-      <div className="ps-acts">
-        <button className="ps-btn" type="submit" disabled={busy} data-testid="ps-practice-submit">
-          {busy ? 'Reserving…' : 'Reserve this time'}
-        </button>
-        {/* Offered only when the server actually told us a free time. Inventing one
-            would send the student straight back into the same refusal. */}
-        {nextFree && (
-          <button
-            className="ps-btn ps-btn--soft"
-            type="button"
-            onClick={takeNextFree}
-            disabled={busy}
-            data-testid="ps-practice-next-free"
-          >
-            Take {centralLabel(nextFree)} instead
-          </button>
+  function renderForm(again: boolean) {
+    return (
+      <form className="ps-card" onSubmit={submit} data-testid="ps-practice-form">
+        <h3>{again ? 'Reserve a new practice room' : 'Reserve a practice room'}</h3>
+        {again && (
+          <p className="ps-note ps-note--soft" data-testid="ps-practice-again">
+            That room's time has passed. Your takes stay above. Pick a new time to practice again.
+          </p>
         )}
-      </div>
-    </form>
-  );
+        <label className="ps-label" htmlFor="ps-practice-when">
+          When do you want to rehearse? ({DEFAULT_MINUTES} minutes, shown back to you in Central)
+        </label>
+        <input
+          id="ps-practice-when"
+          className="ps-input"
+          type="datetime-local"
+          value={when}
+          onChange={(e) => setWhen(e.target.value)}
+          data-testid="ps-practice-when"
+        />
+        {when && (
+          <p className="ps-note ps-note--soft" data-testid="ps-practice-echo">
+            That is {centralLabel(localToIso(when))}.
+          </p>
+        )}
+
+        {problem && (
+          <p className="ps-note" data-testid="ps-practice-problem" role="status">{problem}</p>
+        )}
+
+        <div className="ps-acts">
+          <button className="ps-btn" type="submit" disabled={busy} data-testid="ps-practice-submit">
+            {busy ? 'Reserving…' : 'Reserve this time'}
+          </button>
+          {/* Offered only when the server actually told us a free time. Inventing one
+              would send the student straight back into the same refusal. */}
+          {nextFree && (
+            <button
+              className="ps-btn ps-btn--soft"
+              type="button"
+              onClick={takeNextFree}
+              disabled={busy}
+              data-testid="ps-practice-next-free"
+            >
+              Take {centralLabel(nextFree)} instead
+            </button>
+          )}
+        </div>
+      </form>
+    );
+  }
 }
