@@ -187,13 +187,13 @@ describe('the email', () => {
 
 describe('WHAT WORKED (Release 5, W5)', () => {
   /** 5 posts of each kind, scored by tracked clicks only (3 points each), all inside the 8 weeks ending Dec 20. */
-  function kinds(scores: Record<string, number>): ScorecardInput {
+  function kinds(scores: Record<string, number>, each = 5, tags: (kind: string) => Partial<Published> = () => ({})): ScorecardInput {
     const posts: Published[] = [];
     const clicks: ClickRow[] = [];
     for (const [kind, score] of Object.entries(scores)) {
-      for (let i = 0; i < 5; i += 1) {
+      for (let i = 0; i < each; i += 1) {
         const id = `${kind}-${i}`;
-        posts.push(pub('post', id, { post_kind: kind, pillar: null, format: null, published_at: '2026-12-01T18:00:00.000Z' }));
+        posts.push(pub('post', id, { post_kind: kind, pillar: null, format: null, published_at: '2026-12-01T18:00:00.000Z', ...tags(kind) }));
         for (let k = 0; k < score / 3; k += 1) clicks.push(click(`${id}-c${k}`, 'offer_post', id, '2026-12-02T18:00:00.000Z'));
       }
     }
@@ -207,6 +207,16 @@ describe('WHAT WORKED (Release 5, W5)', () => {
       'Role Shift posts: median score 30 vs brand median 9, 5 posts.',
       'Workflow teardown posts: median score 15 vs brand median 9, 5 posts.',
       'Other posts: median score 0 vs brand median 9, 5 posts.',
+    ]);
+  });
+
+  it('9 posts is still too few; a (pillar, source) group orders the planner and is never a line', () => {
+    expect(what(kinds({ role_shift: 30, other: 0, teardown: 3 }, 3))).toEqual([tooFewLine(9)]);
+    const tagged = kinds({ role_shift: 30, other: 0 }, 5, (k) => (k === 'role_shift' ? { pillar: 'build', source: 'composer' } : {}));
+    expect(what(tagged)).toEqual([
+      'The Build pillar: median score 30 vs brand median 15, 5 posts.',
+      'Role Shift posts: median score 30 vs brand median 15, 5 posts.',
+      'Other posts: median score 0 vs brand median 15, 5 posts.',
     ]);
   });
 
