@@ -3,18 +3,23 @@
  *
  *   1. For an owner and two scoped roles: every sidebar entry opens, every tab in its hub's tab bar opens, and no page
  *      is blank (the sidebar marks an active entry and the content area has text).
- *   2. Every one of the owner's old sidebar links (the 54 in the frozen access snapshot) still opens, inside the hub
- *      the registry says, with that entry marked active.
- *   3. Needs you: each row's badge equals the count the endpoint returned, each hub badge equals the sum of its rows,
- *      every row links to a page that opens, and a role with no queues sees no group and no badge.
- *   4. No uncaught page error anywhere.
+ *   2. Every one of the owner's 54 old sidebar links (the frozen access snapshot) is checked for what it is: an in-shell
+ *      page opens inside a hub with its entry active; a new-tab page resolves to its own route; the external link is
+ *      offered as a new-tab tab; a live list (Agents, Contracts) shows its rows and each row opens.
+ *   3. Needs you: each row's badge equals the count the endpoint returned, rows are biggest first, hub badges add up to
+ *      the total, every row opens its queue, and a role with no queues sees no group and no badge.
+ *   4. No page crashes because of this build. The stub answers every API with empty data, so some old pages show their
+ *      own "Something went wrong" card on it. Every such card is replayed against BASELINE_BUILD_DIR (a build of main,
+ *      the release before this one) with the same identity and the same stub: the run FAILS on any card that main does
+ *      not show the same way. That is how a crash caused by wrapping a page in a hub, or by Needs you, is caught.
+ *   5. No uncaught page error on any in-shell page.
  *
- * LOCAL ONLY. It serves a frontend build itself on 127.0.0.1 and answers every /api call in the browser with stub data
- * (no backend, no database, nothing can send). A BASE_URL that is not localhost is refused (lib/localOnly, exit 2).
- * The stub makes old pages render with empty data; an old page that shows its own error card on empty data is counted
- * and listed (it is the page's data, not the navigation), and does not fail the run.
+ * LOCAL ONLY. It serves both builds itself on 127.0.0.1 and answers every /api call in the browser with stub data (no
+ * backend, no database, nothing can send). A BASE_URL that is not plain-http localhost is refused (lib/localOnly).
  *
- * Usage (repo root):  BUILD_DIR=frontend/build PW_PATH=<path to node_modules/playwright> node tests/systemV2/admin-navigation/adminNavigation.e2e.js
+ * Usage (repo root):
+ *   BUILD_DIR=<this branch's build> BASELINE_BUILD_DIR=<main's build> PW_PATH=<node_modules/playwright> \
+ *     node tests/systemV2/admin-navigation/adminNavigation.e2e.js
  * Exit 0 = every check passed · 1 = a check failed · 2 = refused or could not set up.
  */
 const fs = require('fs');
@@ -24,15 +29,16 @@ const path = require('path');
 const { assertLocalOnly } = require('../lib/localOnly');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
-const BUILD = path.resolve(process.env.BUILD_DIR || path.join(ROOT, 'frontend', 'build'));
-const SHOTS = process.env.SHOT_DIR || path.join(os.tmpdir(), `adminNavigation-e2e-${Date.now()}`);
 const fail2 = (reason) => { console.error(JSON.stringify({ event: 'admin_nav_e2e_refused', outcome: 'failure', error_class: 'ConfigError', reason })); process.exit(2); };
-if (!fs.existsSync(path.join(BUILD, 'index.html'))) fail2(`no build at ${BUILD}`);
+const BUILD = path.resolve(process.env.BUILD_DIR || path.join(ROOT, 'frontend', 'build'));
+if (!process.env.BASELINE_BUILD_DIR) fail2('BASELINE_BUILD_DIR (a build of main) is required: it is what tells a stub-data crash from a crash this build causes');
+const BASELINE = path.resolve(process.env.BASELINE_BUILD_DIR);
+for (const d of [BUILD, BASELINE]) if (!fs.existsSync(path.join(d, 'index.html'))) fail2(`no build at ${d}`);
+const SHOTS = process.env.SHOT_DIR || path.join(os.tmpdir(), `adminNavigation-e2e-${Date.now()}`);
 const { chromium } = require(process.env.PW_PATH || 'playwright');
 
 // Old links that open in a new tab and leave the admin shell by design (hubsData newTab): the portal bridge and Live Studio.
 const OUT_OF_SHELL = ['/admin/ai-training-enter', '/admin/live/studio'];
-const stubDataErrors = [];
 const fixtures = path.join(ROOT, 'frontend', 'src', 'adminOs', '__fixtures__');
 const identities = JSON.parse(fs.readFileSync(path.join(fixtures, 'accessIdentities.json'), 'utf8')).identities;
 const snapshot = JSON.parse(fs.readFileSync(path.join(fixtures, 'accessSnapshot.json'), 'utf8'));
@@ -48,13 +54,17 @@ const NEEDS = [
 ];
 const isFull = (i) => ['owner', 'admin'].includes(i.mgmtRole) || (!i.mgmtRole && ['admin', 'super_admin'].includes(i.adminRole));
 const needsFor = (i) => ({ rows: NEEDS.filter(([, g]) => (g === 'full' ? isFull(i) : i.sections.includes(g))).map(([key, , count]) => ({ key, count })) });
+// One sample row per live list, so the Agents and Contracts lists render and their rows can be opened.
+const AGENT = { domainKey: 'curriculum', title: 'Sample agent', managerEmail: null, intendedBuilder: 'Builder A', intendedBuilderState: null,
+  agentId: 'a1', built: true, studentProjectId: 'p1', repoUrl: null, repoConnected: false, stories: 0, storiesVerified: 0, releases: 0 };
+const GOV = { key: 'g1', title: 'Sample contract', deliveryProjectId: 'dp-1', hasActiveIntern: true, assignedInterns: [{ name: 'Intern A' }], staffBuilders: [], closeDate: '2027-03-01' };
 
-function serve() {
+function serve(dir) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.ico': 'image/x-icon' };
   return new Promise((resolve) => {
     const s = http.createServer((req, res) => {
-      let f = path.normalize(path.join(BUILD, decodeURIComponent((req.url || '/').split('?')[0])));
-      if (!f.startsWith(BUILD) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(BUILD, 'index.html');
+      let f = path.normalize(path.join(dir, decodeURIComponent((req.url || '/').split('?')[0])));
+      if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(dir, 'index.html');
       res.setHeader('content-type', types[path.extname(f)] || 'application/octet-stream');
       fs.createReadStream(f).pipe(res);
     }).listen(0, '127.0.0.1', () => resolve(s));
@@ -63,9 +73,10 @@ function serve() {
 
 const results = [];
 const check = (name, ok, detail = '') => { results.push(!!ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
-const pageErrorCards = [];
+/** Every error card seen on this build: replayed on main's build at the end. */
+const cards = [];
 
-async function session(browser, base, id) {
+async function session(browser, id) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
   await ctx.addInitScript(() => {
     const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, '');
@@ -82,15 +93,16 @@ async function session(browser, base, id) {
       : u.endsWith('/admin/needs-you') ? needs
       // Production answers with Maya's agent, so /admin/outbound-approvals lands on her workspace (AdminMayaLegacyRedirect).
       : u.endsWith('/admin/maya/golive') ? { agent: { id: 'sample-maya-agent' } }
-      : u.endsWith('/admin/gov-contracts') ? { scope: 'all', projects: [] }
-      : u.endsWith('/admin/agent-factory') ? { agents: [] }
+      : u.endsWith('/admin/gov-contracts') ? { scope: 'all', projects: [GOV] }
+      : u.endsWith('/admin/agent-factory') ? { agents: [AGENT] }
       : { leads: [], data: [], items: [], rows: [], results: [], students: [], members: [], held: [], heldNote: '', total: 0, page: 1, totalPages: 0 };
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
-  return { ctx, page, errors, needs };
+  return { ctx, page, errors, needs, id };
 }
 
-async function openPath(page, base, p) {
+async function openPath(s, base, p, { record = true } = {}) {
+  const { page } = s;
   await page.goto(`${base}${p}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   // /admin/intelligence is the one fullscreen shell: no sidebar by design (adminNavRail.ts), so it is judged on content.
   const fullscreen = new URL(`${base}${p}`).pathname === '/admin/intelligence';
@@ -98,47 +110,48 @@ async function openPath(page, base, p) {
     await page.waitForSelector(fullscreen ? '#root *' : '#admin-sidebar', { timeout: 20000 });
   } catch (e) {
     // Reported as that page failing, so one bad page does not hide every check after it.
-    return { path: await page.evaluate(() => location.pathname), active: null, contentChars: 0, errorCard: false, noShell: true };
+    return { path: await page.evaluate(() => location.pathname), active: null, contentChars: 0, card: null, noShell: true };
   }
-  await page.waitForTimeout(500);
-  return page.evaluate((fs) => {
+  await page.waitForTimeout(600);
+  const r = await page.evaluate((fs) => {
     const content = fs ? document.getElementById('root') : document.querySelector('.admin-content');
     const text = (content?.innerText || '').trim();
+    // A page can hold several cards (one per panel); all of them, sorted, so the comparison does not depend on order.
+    const msgs = [...text.matchAll(/Something went wrong\s*\n+\s*([^\n]*)/g)].map((x) => x[1].trim() || '(no message)').sort();
     return { path: location.pathname, active: fs ? 'fullscreen' : (document.querySelector('#admin-sidebar .admin-nav-link.active')?.textContent?.trim() || null),
-      contentChars: text.length, errorCard: /Something went wrong/.test(text) };
+      contentChars: text.length, card: msgs.length ? msgs.join(' + ') : null,
+      // The page frame's title (hub title or page header). A crash this build causes in the frame takes it out.
+      title: (content?.querySelector('h1')?.innerText || '').trim() || null };
   }, fullscreen);
+  if (record && r.card) cards.push({ id: s.id.id, path: p, card: r.card, title: r.title });
+  return r;
 }
+const opened = (r) => !!r.active && r.contentChars >= 10;
 
 /** Every entry, then every in-app tab of its hub, for one identity. */
 async function walkEntries(base, browser, id) {
-  const s = await session(browser, base, id);
+  const s = await session(browser, id);
   try {
-    await openPath(s.page, base, '/admin/dashboard');
+    await openPath(s, base, '/admin/dashboard');
     const entries = await s.page.$$eval('.admin-nav-section > .admin-nav-group > a.admin-nav-link', (as) =>
       as.filter((a) => !a.target).map((a) => ({ label: a.childNodes[1]?.textContent?.trim() || a.textContent.trim(), href: a.getAttribute('href') })));
     check(`${id.id}: the sidebar has entries`, entries.length > 0, `${entries.length}`);
-    let tabsSeen = 0; let blank = [];
+    let tabsSeen = 0; const blank = [];
     for (const e of entries) {
-      const r = await openPath(s.page, base, e.href);
-      if (!r.active || r.contentChars < 10) blank.push(`${e.label} ${r.path}`);
-      if (r.errorCard) pageErrorCards.push(`${id.id} ${r.path}`);
+      const r = await openPath(s, base, e.href);
+      if (!opened(r)) blank.push(`${e.label} ${r.path}`);
       const tabs = await s.page.$$eval('[data-testid="hub-tab-bar"] a.hub-tab-link:not([target])', (as) => as.map((a) => a.getAttribute('href')));
-      for (const t of tabs) {
-        tabsSeen += 1;
-        const tr = await openPath(s.page, base, t);
-        if (!tr.active || tr.contentChars < 10) blank.push(`tab ${t}`);
-        if (tr.errorCard) pageErrorCards.push(`${id.id} ${tr.path}`);
-      }
+      for (const t of tabs) { tabsSeen += 1; if (!opened(await openPath(s, base, t))) blank.push(`tab ${t}`); }
     }
     check(`${id.id}: every entry and every tab opens and is not blank`, blank.length === 0, blank.length ? blank.join('; ') : `${entries.length} entries, ${tabsSeen} tabs`);
     check(`${id.id}: no uncaught page error`, s.errors.length === 0, s.errors.slice(0, 3).join(' | '));
   } finally { await s.ctx.close(); }
 }
 
-async function needsYouChecks(base, browser, id, shot) {
-  const s = await session(browser, base, id);
+async function needsYouChecks(base, browser, id) {
+  const s = await session(browser, id);
   try {
-    await openPath(s.page, base, '/admin/dashboard');
+    await openPath(s, base, '/admin/dashboard');
     // Open "Show N more" first, so every row is on screen to compare.
     const more = await s.page.$('[data-testid="needs-you"] .admin-nav-needs__more');
     if (more) { await more.click(); await s.page.waitForTimeout(200); }
@@ -148,7 +161,7 @@ async function needsYouChecks(base, browser, id, shot) {
       return {
         group: !!g,
         rows: g ? Array.from(g.querySelectorAll('a[data-needs-you]')).map((a) => ({ key: a.dataset.needsYou, count: num(a), href: a.getAttribute('href') })) : [],
-        hubs: Array.from(document.querySelectorAll('.admin-nav-section > .admin-nav-group > .admin-nav-link')).map((a) => ({ label: a.textContent.replace(/,.*$/, '').replace(/\d+$/, '').trim(), count: num(a) })),
+        hubs: Array.from(document.querySelectorAll('.admin-nav-section > .admin-nav-group > .admin-nav-link')).map((a) => ({ count: num(a) })),
         anyBadge: document.querySelectorAll('[data-testid="needs-you-badge"]').length,
       };
     });
@@ -157,63 +170,109 @@ async function needsYouChecks(base, browser, id, shot) {
       check(`${id.id}: no queues, so no Needs you group and no badge`, !seen.group && seen.anyBadge === 0);
       return;
     }
-    if (shot) await s.page.locator('#admin-sidebar').screenshot({ path: path.join(SHOTS, `${id.id.replace(/[^a-z0-9]+/gi, '_')}-sidebar.png`) });
-    const want = Object.fromEntries(positive.map((r) => [r.key, r.count]));
-    const got = Object.fromEntries(seen.rows.map((r) => [r.key, r.count]));
-    check(`${id.id}: each Needs you row equals the endpoint`, JSON.stringify(Object.keys(want).sort().map((k) => [k, want[k]])) === JSON.stringify(Object.keys(got).sort().map((k) => [k, got[k]])),
-      JSON.stringify(got));
+    await s.page.locator('#admin-sidebar').screenshot({ path: path.join(SHOTS, `${id.id.replace(/[^a-z0-9]+/gi, '_')}-sidebar.png`) });
+    const fmt = (rows) => JSON.stringify(rows.map((r) => [r.key, r.count]).sort());
+    check(`${id.id}: each Needs you row equals the endpoint`, fmt(positive) === fmt(seen.rows), fmt(seen.rows));
     const order = seen.rows.map((r) => r.count);
     check(`${id.id}: rows are biggest first`, order.every((c, i) => i === 0 || c <= order[i - 1]));
     const total = positive.reduce((a, r) => a + r.count, 0);
     const hubSum = seen.hubs.reduce((a, h) => a + (h.count || 0), 0);
     check(`${id.id}: hub badges add up to the endpoint total`, hubSum === total, `${hubSum} of ${total}`);
     const bad = [];
-    for (const r of seen.rows) { const o = await openPath(s.page, base, r.href); if (!o.active || o.contentChars < 10) bad.push(r.href); }
+    for (const r of seen.rows) if (!opened(await openPath(s, base, r.href))) bad.push(r.href);
     check(`${id.id}: every Needs you row opens its queue`, bad.length === 0, bad.join(', '));
     check(`${id.id}: no uncaught page error on Needs you`, s.errors.length === 0, s.errors.slice(0, 3).join(' | '));
   } finally { await s.ctx.close(); }
 }
 
+/** Each of the 54 old links, checked for what it actually is (never just counted). */
 async function oldLinks(base, browser) {
-  const s = await session(browser, base, OWNER);
+  const s = await session(browser, OWNER);
   try {
     const all = snapshot.identities[OWNER.id].visible;
-    const inShell = all.filter((v) => v.href && v.href.startsWith('/admin') && !OUT_OF_SHELL.includes(v.href));
+    const kind = (v) => (v.from.startsWith('live:') ? 'live' : /^https:\/\//.test(v.from) ? 'external'
+      : OUT_OF_SHELL.includes(v.from) ? 'newtab' : v.from.startsWith('/admin') ? 'shell' : 'unknown');
+    const unknown = all.filter((v) => kind(v) === 'unknown').map((v) => v.from);
+    check('owner: every old link is a known kind (in shell, new tab, external, live list)', unknown.length === 0, unknown.join(', '));
+
+    const shell = all.filter((v) => kind(v) === 'shell');
     const bad = [];
-    for (const v of inShell) {
-      const r = await openPath(s.page, base, v.href);
-      if (!r.active || r.contentChars < 10) bad.push(v.href);
-      if (r.errorCard) pageErrorCards.push(`old ${v.href}`);
-    }
-    check(`owner: all ${inShell.length} in-shell old links open inside a hub (of ${all.length} old links)`, bad.length === 0, bad.join(', '));
+    for (const v of shell) if (!opened(await openPath(s, base, v.href))) bad.push(v.href);
+    check(`owner: all ${shell.length} in-shell old links open inside a hub with their entry active`, bad.length === 0, bad.join(', '));
     check('owner: no uncaught page error across the in-shell old links', s.errors.length === 0, s.errors.slice(0, 3).join(' | '));
-    // The new-tab pages leave the admin shell by design. Each must still resolve to its own route (no redirect, no 404);
-    // an error they throw on empty stub data is listed, not failed, because it is the page's data, not the navigation.
-    const before = s.errors.length;
+
+    const newtab = all.filter((v) => kind(v) === 'newtab');
     const outside = [];
-    for (const p of OUT_OF_SHELL) { const r = await openPath(s.page, base, p); if (!r.noShell || r.path !== p) outside.push(`${p} -> ${r.path}`); }
-    check(`owner: the ${OUT_OF_SHELL.length} new-tab old links resolve to their own pages, outside the shell by design`, outside.length === 0, outside.join(', '));
-    stubDataErrors.push(...s.errors.slice(before).map((e) => `new-tab page: ${e}`));
-    const external = all.filter((v) => !v.href || !v.href.startsWith('/admin')).length;
-    check(`owner: every old link is accounted for (${inShell.length} in shell + ${OUT_OF_SHELL.length} new tab + ${external} other sites = ${all.length})`,
-      inShell.length + OUT_OF_SHELL.length + external === all.length);
+    for (const v of newtab) { const r = await openPath(s, base, v.href, { record: false }); if (!r.noShell || r.path !== v.href) outside.push(`${v.href} -> ${r.path}`); }
+    check(`owner: the ${newtab.length} new-tab old links resolve to their own pages (outside the shell by design)`, outside.length === 0, outside.join(', '));
+    // Their tab must also open in a new tab, not inside the shell.
+    await openPath(s, base, '/admin/accelerator', { record: false });
+    const studioTab = await s.page.$('[data-testid="hub-tab-bar"] a[href="/admin/live/studio"][target="_blank"]');
+    check('owner: Live Studio is offered as a new-tab tab', !!studioTab);
+
+    for (const v of all.filter((x) => kind(x) === 'external')) {
+      await openPath(s, base, '/admin/students', { record: false });
+      const a = await s.page.$(`[data-testid="hub-tab-bar"] a[href="${v.href}"][target="_blank"]`);
+      check(`owner: the external old link ${v.href} is offered as a new-tab tab`, !!a);
+    }
+
+    for (const v of all.filter((x) => kind(x) === 'live')) {
+      const src = v.from.slice('live:'.length);
+      await openPath(s, base, '/admin/dashboard', { record: false });
+      const rows = await s.page.$$eval(`.admin-nav-sublist[data-list$="::${src}"] a.admin-nav-link`, (as) => as.map((a) => a.getAttribute('href')));
+      const r = rows[0] ? await openPath(s, base, rows[0]) : null;
+      check(`owner: the live list ${v.from} shows its row and the row opens`, rows.length === 1 && !!r && opened(r), `${rows.length} row(s)${r ? `, ${r.path}` : ''}`);
+    }
   } finally { await s.ctx.close(); }
 }
 
+/**
+ * Replays every page that showed an error card on main's build, 3 times, with the same identity and stub. Messages are
+ * not compared: several pages throw on whichever stub-shaped answer lands first, so the message changes run to run.
+ * What a crash caused by THIS build changes is deterministic, and it is what fails the run:
+ *   - the page never shows a card on main (in 3 visits), or
+ *   - the page's frame title (its h1) is there on main but missing or different on this build, which is what a crash
+ *     in the hub wrapper or the shell looks like (the shell's boundary replaces the frame, not just the page body).
+ */
+const TRIES = 3;
+async function compareCards(baseline, browser) {
+  const regressions = [];
+  const pages = new Map();
+  for (const c of cards) if (!pages.has(`${c.id} ${c.path}`)) pages.set(`${c.id} ${c.path}`, c);
+  const byId = new Map();
+  for (const c of pages.values()) { if (!byId.has(c.id)) byId.set(c.id, []); byId.get(c.id).push(c); }
+  for (const [id, list] of byId) {
+    const s = await session(browser, identities.find((i) => i.id === id));
+    try {
+      for (const c of list) {
+        let carded = false; const titles = new Set();
+        for (let i = 0; i < TRIES; i += 1) { const r = await openPath(s, baseline, c.path, { record: false }); carded = carded || !!r.card; if (r.title) titles.add(r.title); }
+        if (!carded) regressions.push(`${id} ${c.path}: crashes on this build only ("${c.card}")`);
+        else if (titles.size && !titles.has(c.title)) regressions.push(`${id} ${c.path}: frame title "${c.title}" on this build, "${[...titles].join('/')}" on main`);
+      }
+    } finally { await s.ctx.close(); }
+  }
+  check(`no page crashes because of this build (${pages.size} page(s) with a stub-data card, each replayed ${TRIES}x on main)`, regressions.length === 0, regressions.slice(0, 5).join(' | '));
+  if (pages.size) console.log(`NOTE  ${pages.size} page(s) show their own error card on empty stub data, as they do on main, frame intact: ${[...new Set(cards.map((c) => c.path))].slice(0, 8).join(', ')}`);
+}
+
 (async () => {
-  const server = await serve();
-  const { base } = assertLocalOnly({ base: process.env.BASE_URL || `http://127.0.0.1:${server.address().port}` });
+  const server = await serve(BUILD);
+  const baseServer = await serve(BASELINE);
+  const { base, baseline } = assertLocalOnly({
+    base: process.env.BASE_URL || `http://127.0.0.1:${server.address().port}`,
+    baseline: `http://127.0.0.1:${baseServer.address().port}`,
+  });
   fs.mkdirSync(SHOTS, { recursive: true });
   const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'msedge', headless: process.env.HEADED !== '1' });
   try {
     for (const id of [OWNER, ...SCOPED]) await walkEntries(base, browser, id);
-    for (const id of [OWNER, ...SCOPED]) await needsYouChecks(base, browser, id, true);
+    for (const id of [OWNER, ...SCOPED]) await needsYouChecks(base, browser, id);
     await oldLinks(base, browser);
+    await compareCards(baseline, browser);
   } catch (e) {
     check('the run finished', false, e && e.message);
-  } finally { await browser.close(); server.close(); }
-  if (stubDataErrors.length) console.log(`NOTE  ${stubDataErrors.length} error(s) from new-tab pages on empty stub data: ${stubDataErrors.slice(0, 3).join(' | ')}`);
-  if (pageErrorCards.length) console.log(`NOTE  ${pageErrorCards.length} old page(s) showed their own error card on empty stub data: ${[...new Set(pageErrorCards)].slice(0, 10).join('; ')}`);
+  } finally { await browser.close(); server.close(); baseServer.close(); }
   const passed = results.filter(Boolean).length;
   console.log(`\n${passed} of ${results.length} checks passed. Screenshots: ${SHOTS}`);
   process.exit(passed === results.length ? 0 : 1);
