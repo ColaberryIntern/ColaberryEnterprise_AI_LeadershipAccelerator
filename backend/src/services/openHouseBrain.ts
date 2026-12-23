@@ -38,6 +38,7 @@
  * nothing (an empty block), and with a reader that throws (an empty block, never invented).
  */
 import type { SequenceStep } from '../models/FollowUpSequence';
+import { builderFirstName, builderRole } from './builderDisplayName';
 import type { BrainItem, BrainItemKind } from './mayaBrain/mayaBrainItems';
 import { isPublicSourceUrl, isServable } from './mayaBrain/mayaBrainItems';
 import { earliestListableEventStart } from './eventListingCutoff';
@@ -171,7 +172,9 @@ export function renderSpotlight(s: SpotlightFacts | null, ev: LiveEventFacts | n
   const allowedLinks: string[] = [];
   if (s) {
     lines.push('A REAL BUILDER (public on hire.refactored.ai; use their first name and what they built)');
-    lines.push(`- ${s.name}${s.role ? `, ${s.role}` : ''}`);
+    // First name only, re-cased: the directory holds names as typed ("OBI, ANAMELECHI. K"). builderDisplayName.ts
+    const role = builderRole(s.role);
+    lines.push(`- ${builderFirstName(s.name)}${role ? `, ${role}` : ''}`);
     lines.push(`- What they built: "${s.title}"${s.industry ? ` (${s.industry})` : ''}`);
     if (s.metric) lines.push(`- The result, in their case study: ${s.metric}`);
     lines.push(`- Their story, public: ${s.url}`);
