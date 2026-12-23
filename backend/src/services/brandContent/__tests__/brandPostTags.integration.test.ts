@@ -9,6 +9,7 @@
  *
  * Runs under scripts/ci/runIntegrationSuites.js. With no DATABASE_URL it SKIPS loudly. Never point it at production.
  */
+export {}; // a module, so HAS_DB does not clash with other import-free test files under tsconfig.test.json
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 const describeIfDb = HAS_DB ? describe : describe.skip;
 if (!HAS_DB) console.warn('[brandPostTags.integration] SKIPPED: no DATABASE_URL. The tag upsert and the published() joins need a real Postgres.');

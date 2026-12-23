@@ -135,7 +135,7 @@ describe('plannerJob', () => {
   });
   afterEach(() => jest.restoreAllMocks());
   const run = async (rankDep?: () => Promise<PlanRank | null>) => {
-    const w = memoryPlan(async () => rankInput().ideas, () => RANK_NOW);
+    const w = memoryPlan(async () => [...rankInput().ideas], () => RANK_NOW);
     const deps = { ...w.deps([program]), ...(rankDep ? { rank: rankDep } : {}) };
     await runBrandPlanner('daily', deps);
     return w.rows.map((r) => [r.local_date, r.slot_key, r.idea_item_id]);
