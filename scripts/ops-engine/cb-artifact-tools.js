@@ -139,7 +139,7 @@ async function buildImage({ prompt, size = '1024x1024', filename }) {
 // =============================================================================
 // Upload + attach to Basecamp comment
 // =============================================================================
-async function uploadAndAttach({ bcGet, bcPost, bucketId, recId, localFilePath, filename, caption }) {
+async function uploadAndAttach({ bcGet, bcGetAll, bcPost, bucketId, recId, localFilePath, filename, caption }) {
   // Step 1: POST /attachments.json with the file body to get an attachable_sgid
   const buf = fs.readFileSync(localFilePath);
   const ACCOUNT = '3945211';
@@ -152,72 +152,132 @@ async function uploadAndAttach({ bcGet, bcPost, bucketId, recId, localFilePath, 
   // too. Easiest: read the token from the same fallback the dispatcher uses.
   // Caller passes us the Authorization header indirectly through bcGet/bcPost
   // (they already have the token). We extract by calling a sentinel GET first.
-  const ping = await fetch(`${BASE}/projects/${bucketId}.json`, { headers: { Authorization: tokenHeader || '', Accept: 'application/json' } });
+  const ping = await timedFetch(`${BASE}/projects/${bucketId}.json`, { headers: { Authorization: tokenHeader || '', Accept: 'application/json' } });
   const finalAuth = tokenHeader || (ping.ok ? tokenHeader : null);
   if (!finalAuth) {
     // Fall back: use the same hardcoded token the dispatcher carries
     const FALLBACK = '';
-    return uploadAndAttachWithAuth({ bcPost, bucketId, recId, buf, filename, caption, auth: `Bearer ${FALLBACK}` });
+    return uploadAndAttachWithAuth({ bcGet, bcGetAll, bcPost, bucketId, recId, buf, filename, caption, auth: `Bearer ${FALLBACK}` });
   }
-  return uploadAndAttachWithAuth({ bcPost, bucketId, recId, buf, filename, caption, auth: tokenHeader });
+  return uploadAndAttachWithAuth({ bcGet, bcGetAll, bcPost, bucketId, recId, buf, filename, caption, auth: tokenHeader });
 }
 
-async function uploadAndAttachWithAuth({ bcPost, bucketId, recId, buf, filename, caption, auth }) {
-  const ACCOUNT = '3945211';
-  // Step 1: register the file as an Attachment to get an attachable_sgid
-  const url = `https://3.basecampapi.com/${ACCOUNT}/attachments.json?name=${encodeURIComponent(filename)}`;
-  const r = await fetch(url, {
+// PF3.2. Three defects this function used to have, each one now pinned by a test in
+// __tests__/cb-artifact-tools.test.js:
+//  1. Doubled extensions. A vault upload's `base_name` is the name WITHOUT its extension: Basecamp
+//     appends the blob's own. Passing "x.pdf" stored "x.pdf.pdf" (14 of 22 files in one CB Artifacts
+//     folder, since 2 June 2026). baseNameFor() strips it; normalizeFilename() also repairs a model
+//     that already wrote "x.pdf.pdf" or "x.PDF".
+//  2. The broken-attachment glyph. An sgid is spent once. The same sgid went to the vault upload
+//     and then into the comment, so the comment rendered U+2612 instead of a preview. The vault and
+//     the comment now get separate uploads, and the comment is read back: a glyph throws, so the
+//     caller returns { ok: false } instead of reporting an attachment nobody can open.
+//  3. Duplicates. Posting the same file twice on one thread attached it twice. A comment on the
+//     thread that already carries this filename is reused instead.
+// Every Basecamp call carries a timeout. Failure modes: an upload, comment or read-back error
+// throws to the caller (cb-system-handler turns it into { ok: false, error }); the vault copy is
+// best-effort and its failure is logged with its class, never swallowed silently. No retries here:
+// the model's tool loop decides whether to try again, and the duplicate check makes that safe.
+const { attachmentRendering } = require(path.resolve(__dirname, '../artifacts/attachArtifactToTicket'));
+
+const CB_TIMEOUT_MS = 30000;
+const timedFetch = (url, opts = {}) => fetch(url, { ...opts, signal: AbortSignal.timeout(CB_TIMEOUT_MS) });
+
+/** "Report.PDF.pdf" -> "Report" for ext "pdf". Strips every trailing copy of the extension. */
+function baseNameFor(filename, ext) {
+  const re = new RegExp(`(\\.${ext})+$`, 'i');
+  return String(filename || '').trim().replace(re, '') || `cb-${ext}-${Date.now()}`;
+}
+
+/** The one filename used everywhere: base name plus exactly one lowercase extension. */
+function normalizeFilename(filename, ext) {
+  return `${baseNameFor(filename, ext)}.${ext}`;
+}
+
+const extOf = (filename) => ((String(filename).match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase();
+
+async function registerBlob({ auth, buf, filename }) {
+  const url = `https://3.basecampapi.com/3945211/attachments.json?name=${encodeURIComponent(filename)}`;
+  const r = await timedFetch(url, {
     method: 'POST',
     headers: { Authorization: auth, 'Content-Type': mimeFor(filename), 'User-Agent': 'CB System Artifact Tools' },
     body: buf,
   });
-  if (!r.ok) throw new Error(`UPLOAD ${url} -> ${r.status} ${await r.text()}`);
-  const attach = await r.json();
-  const sgid = attach.attachable_sgid;
+  return (await okJson(r, 'UPLOAD attachment')).attachable_sgid;
+}
 
-  // Step 2: ALSO upload to the project Vault so the file lives in Docs & Files
-  // (not just buried in a comment). Per Ali's directive: artifacts go in Vault,
-  // comments link to them.
+/** Parse a Basecamp response, or throw a classified error (a 429 body is not a project). */
+async function okJson(r, what) {
+  if (r.ok) return r.json();
+  const err = new Error(`${what} -> ${r.status}`);
+  err.name = r.status === 429 ? 'RateLimitError' : r.status === 401 || r.status === 403 ? 'AuthError' : 'UpstreamUnavailable';
+  throw err;
+}
+
+/**
+ * A comment on this thread that already carries this file, or null. Reads EVERY page: Basecamp
+ * returns 15 comments a page, oldest first, so page one alone misses a recent copy on any longer
+ * thread. Without bcGetAll it falls back to page one and says so.
+ */
+async function findExistingAttachment({ bcGet, bcGetAll, bucketId, recId, filename }) {
+  const p = `/buckets/${bucketId}/recordings/${recId}/comments.json`;
+  if (!bcGetAll) console.warn(JSON.stringify({ level: 'warn', service: 'cb-artifact-tools', event: 'dedupe_first_page_only', context: { recId } }));
+  const comments = bcGetAll ? await bcGetAll(p) : await bcGet(p);
+  const needle = `filename="${filename}"`;
+  const hit = (Array.isArray(comments) ? comments : []).find((c) => String(c.content || '').includes(needle) && !attachmentRendering(c.content).broken);
+  return hit || null;
+}
+
+async function fileInVault({ auth, bucketId, sgid, baseName, caption }) {
+  const H = { Authorization: auth, Accept: 'application/json', 'User-Agent': 'CB System' };
+  const A = 'https://3.basecampapi.com/3945211';
+  const proj = await okJson(await timedFetch(`${A}/projects/${bucketId}.json`, { headers: H }), 'GET project');
+  const vault = (proj.dock || []).find((d) => d.name === 'vault');
+  if (!vault) return null;
+  const subs = await okJson(await timedFetch(`${A}/buckets/${bucketId}/vaults/${vault.id}/vaults.json`, { headers: H }), 'GET vaults');
+  let folder = Array.isArray(subs) ? subs.find((v) => v.title === 'CB Artifacts') : null;
+  if (!folder) {
+    folder = await okJson(await timedFetch(`${A}/buckets/${bucketId}/vaults/${vault.id}/vaults.json`, {
+      method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'CB Artifacts' }),
+    }), 'POST vault folder');
+  }
+  const upload = await okJson(await timedFetch(`${A}/buckets/${bucketId}/vaults/${folder.id}/uploads.json`, {
+    method: 'POST', headers: { ...H, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ attachable_sgid: sgid, base_name: baseName, description: caption || '' }),
+  }), 'POST vault upload');
+  return upload.app_url || null;
+}
+
+async function uploadAndAttachWithAuth({ bcGet, bcGetAll, bcPost, bucketId, recId, buf, filename: rawName, caption, auth }) {
+  const ext = extOf(rawName) || 'pdf';
+  const filename = normalizeFilename(rawName, ext);
+
+  const existing = await findExistingAttachment({ bcGet, bcGetAll, bucketId, recId, filename });
+  if (existing) return { sgid: null, filename, commentId: existing.id, commentUrl: existing.app_url, vaultUrl: null, reused: true };
+
+  // Two uploads, two sgids: one for Docs & Files, one for the comment. Basecamp de-duplicates the blob.
   let vaultUploadUrl = null;
   try {
-    // Find the project's main vault from the dock
-    const projResp = await fetch(`https://3.basecampapi.com/${ACCOUNT}/projects/${bucketId}.json`, { headers: { Authorization: auth, Accept: 'application/json', 'User-Agent': 'CB System' } });
-    const proj = await projResp.json();
-    const vault = (proj.dock || []).find((d) => d.name === 'vault');
-    if (vault) {
-      // Find or create "CB Artifacts" sub-folder
-      const subsResp = await fetch(`https://3.basecampapi.com/${ACCOUNT}/buckets/${bucketId}/vaults/${vault.id}/vaults.json`, { headers: { Authorization: auth, Accept: 'application/json', 'User-Agent': 'CB System' } });
-      const subs = await subsResp.json();
-      let folder = Array.isArray(subs) ? subs.find((v) => v.title === 'CB Artifacts') : null;
-      if (!folder) {
-        const createResp = await fetch(`https://3.basecampapi.com/${ACCOUNT}/buckets/${bucketId}/vaults/${vault.id}/vaults.json`, {
-          method: 'POST',
-          headers: { Authorization: auth, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'CB System' },
-          body: JSON.stringify({ title: 'CB Artifacts' }),
-        });
-        folder = await createResp.json();
-      }
-      // Upload to the CB Artifacts sub-folder
-      const uploadResp = await fetch(`https://3.basecampapi.com/${ACCOUNT}/buckets/${bucketId}/vaults/${folder.id}/uploads.json`, {
-        method: 'POST',
-        headers: { Authorization: auth, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'CB System' },
-        body: JSON.stringify({ attachable_sgid: sgid, base_name: filename, description: caption || '' }),
-      });
-      const upload = await uploadResp.json();
-      vaultUploadUrl = upload.app_url;
-    }
+    const vaultSgid = await registerBlob({ auth, buf, filename });
+    vaultUploadUrl = await fileInVault({ auth, bucketId, sgid: vaultSgid, baseName: baseNameFor(filename, ext), caption });
   } catch (e) {
-    console.warn(`vault-upload soft-fail: ${e.message}`);
+    console.warn(JSON.stringify({ level: 'warn', service: 'cb-artifact-tools', event: 'vault_upload_failed', error_class: ['TimeoutError', 'RateLimitError', 'AuthError'].includes(e.name) ? e.name : 'UpstreamUnavailable', message: e.message }));
   }
+  const sgid = await registerBlob({ auth, buf, filename });
 
-  // Step 3: post a comment with the bc-attachment AND a Vault link if available
   const captionHtml = caption ? `<div>${caption}</div>` : '';
   const vaultLinkHtml = vaultUploadUrl
     ? `<div style="margin-top:8px;font-size:12px;color:#475569"><strong>Stored in Docs &amp; Files:</strong> <a href="${vaultUploadUrl}">${filename}</a></div>`
     : '';
-  const content = `${captionHtml}<bc-attachment sgid="${sgid}" caption="${(filename || '').replace(/"/g, '&quot;')}"></bc-attachment>${vaultLinkHtml}`;
+  const content = `${captionHtml}<bc-attachment sgid="${sgid}" caption="${filename.replace(/"/g, '&quot;')}"></bc-attachment>${vaultLinkHtml}`;
   const posted = await bcPost(`/buckets/${bucketId}/recordings/${recId}/comments.json`, { content });
-  return { sgid, filename, commentId: posted.id, commentUrl: posted.app_url, vaultUrl: vaultUploadUrl };
+
+  // Read it back: the 201 above says nothing about whether the attachment resolved.
+  const back = await bcGet(`/buckets/${bucketId}/comments/${posted.id}.json`);
+  if (attachmentRendering(back && back.content).broken) {
+    throw new Error(`${filename} was posted but renders as a broken attachment (comment ${posted.id}). Do not tell anyone it is attached.`);
+  }
+  return { sgid, filename, commentId: posted.id, commentUrl: posted.app_url, vaultUrl: vaultUploadUrl, reused: false };
 }
 
-module.exports = { buildPdf, buildXlsx, buildImage, uploadAndAttach };
+module.exports = { buildPdf, buildXlsx, buildImage, uploadAndAttach, uploadAndAttachWithAuth, baseNameFor, normalizeFilename };

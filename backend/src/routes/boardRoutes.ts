@@ -22,6 +22,7 @@ import govAskRoutes from './board/boardGovAskRoutes'; // GP3: Ask, a question to
 import govPagesRoutes from './board/boardGovPagesRoutes'; // GP5: the Needs summary (the Package Brief is /gov/:projectId/brief?view=package)
 import govAwardRoutes from './board/boardGovAwardRoutes'; // GV3.4: result, Ali's award approval, delivery build
 import queueRoutes from './board/boardQueueRoutes';
+import grantReadyRoutes from './board/boardGrantReadyRoutes'; // CC-20261222-tmag: tool built -> confirm, grant, enable from SYNAPSE
 import presenceRoutes from './board/boardPresenceRoutes';
 import roleRoutes from './board/boardRoleRoutes'; // AB1.1-AB1.5: role tabs + capability approvals
 import onlineRoutes from './board/boardOnlineRoutes'; // AB2.1: Online now + messages
@@ -104,7 +105,7 @@ const StateStr = z.string().regex(/^[0-9a-f]{32,96}$/);
 const Start = z.object({ email: Email, state: StateStr }).strict();
 const Verify = z.object({ email: Email, code: z.string().regex(/^\d{6}$/), state: StateStr }).strict();
 const MeOut = z.object({ email: z.string(), name: z.string(), known: z.boolean(), isApprover: z.boolean(), sections: z.array(z.string()),
-  govMember: z.boolean(), govProjects: z.array(z.string()), agentDomains: z.array(z.string()), govTeam: z.boolean().optional(), isGovDecider: z.boolean().optional(), isGovLead: z.boolean().optional(), staff: z.boolean().optional(),
+  govMember: z.boolean(), govProjects: z.array(z.string()), agentDomains: z.array(z.string()), builtDomains: z.array(z.string()).optional(), govTeam: z.boolean().optional(), isGovDecider: z.boolean().optional(), isGovLead: z.boolean().optional(), staff: z.boolean().optional(),
   mgmtRole: z.string().nullable().optional(), // AB1.1: the role tab
   student: z.object({ enrollmentId: z.string(), cohortId: z.string().nullable(), activeProjectId: z.string().nullable() }).strict().optional() }).strict();
 const GovOut = z.object({ scope: z.enum(['all', 'member', 'none']), contracts: z.array(z.object({
@@ -186,6 +187,7 @@ router.use(govProjectRoutes);
 router.use(govAskRoutes);
 router.use(govWorkRoutes);
 router.use(queueRoutes);
+router.use(grantReadyRoutes);
 router.use(trackRoutes);
 router.use(presenceRoutes);
 router.use(roleRoutes);

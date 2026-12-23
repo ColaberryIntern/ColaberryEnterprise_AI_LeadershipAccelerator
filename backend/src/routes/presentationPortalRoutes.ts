@@ -745,6 +745,7 @@ router.post('/api/portal/projects/:projectId/tasks/:storyId/presentation-launch'
       // permitted, the room simply is not usable at this instant.
       if (r.reason === 'not_booked') return res.status(409).json({ error: 'This take has no room yet.' });
       if (r.reason === 'not_ready') return res.status(409).json({ error: 'The room is still being created. Try again in a few seconds.' });
+      if (r.reason === 'expired') return res.status(409).json({ error: 'This room\'s time has passed. Reserve a new time on the Practice step.' });
       if (r.reason === 'not_authorized') return res.status(403).json({ error: 'You are not authorized to join this session.' });
       return res.status(404).json({ error: 'Project not found' });
     }

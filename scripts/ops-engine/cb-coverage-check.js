@@ -130,13 +130,8 @@ async function runChecksFor({ bucketId, recId }) {
     checks.push(check('11. Recent comments include allowed-requester author', recentFromAllowed.length > 0,
       `${recentFromAllowed.length} from allowlist, others: ${recent.filter(c => !ALLOWED_REQUESTER_IDS.has(c.creator?.id)).map(c => c.creator?.name).join(', ').slice(0, 60)}`));
     // Mention detection
-    const CB_PLAINTEXT_RE = /\b(CB System|CB Sys|CB)\b/i;
-    const CB_SGID_MARKER = '/Person/37708014';
-    const mentioning = recentFromAllowed.filter((c) => {
-      if (!c.content) return false;
-      if (c.content.includes(CB_SGID_MARKER)) return true;
-      return CB_PLAINTEXT_RE.test(c.content.replace(/<[^>]+>/g, ' '));
-    });
+    const { isCBMention } = require('./cb-mention');
+    const mentioning = recentFromAllowed.filter((c) => isCBMention(c.content));
     checks.push(check('12. Recent comments include @CB mention pattern', mentioning.length > 0,
       `${mentioning.length} comments match CB mention regex`));
   }

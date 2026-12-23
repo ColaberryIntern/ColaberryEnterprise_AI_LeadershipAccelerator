@@ -315,3 +315,94 @@ describe("the brief's representative routing cases", () => {
     expect(readResponseNeeded(c.assessment).channel).toBe('BOTH');
   });
 });
+
+// PF3.1. The reply-target test above failed now and then because its item id is a fresh
+// randomUUID() each run, and the planner ran every payload string through the prose redactor. The
+// redactor's card pattern read about 1 UUID in 800 as a card number, so reply_to_item_id came back
+// as "[REDACTED-CARD]-...". These tests pin the ids that used to break, so the cause cannot return
+// as a 1-in-800 flake: it would fail on every run.
+describe('PF3.1: the reply target and its ids are deterministic', () => {
+  // Measured: the 2026-11-21 redactor rewrote this exact UUID as "[REDACTED-CARD]-a4f5-d415907a540f".
+  const CARD_SHAPED_UUID = '51895754-6811-4711-a4f5-d415907a540f';
+  // A 16-digit message id the card pattern still matches today. The UUID guard does not cover it.
+  const CARD_SHAPED_MESSAGE_ID = '1234567890123456';
+
+  const sendFor = async (caseId: string) =>
+    (await fakeInboxCaseAction.findAll({ where: { case_id: caseId, action_type: 'EMAIL_SEND' } })) as any[];
+
+  it('happy: an item id the old redactor masked comes back intact as reply_to_item_id', async () => {
+    const c: any = await seedCase(assessed());
+    await seedEmail(c.id, { id: CARD_SHAPED_UUID });
+    await generatePlan(c.id, 'ali');
+    const [send] = await sendFor(c.id);
+    expect(send.item_id).toBe(CARD_SHAPED_UUID);
+    expect(send.payload.reply_to_item_id).toBe(CARD_SHAPED_UUID);
+  });
+
+  it('an archive payload keeps a card-shaped message id, while prose in the same payload is still redacted', async () => {
+    const c: any = await seedCase(assessed());
+    await seedEmail(c.id, { source_id: CARD_SHAPED_MESSAGE_ID });
+    await generatePlan(c.id, 'ali');
+    const archive = ((await fakeInboxCaseAction.findAll({ where: { case_id: c.id } })) as any[]).find((a) => a.action_type === 'EMAIL_LABEL');
+    expect(archive.payload.source_id).toBe(CARD_SHAPED_MESSAGE_ID);
+    expect(archive.target_id).toBe(CARD_SHAPED_MESSAGE_ID);
+    // Boundary of the exemption: only *_id keys skip redaction. A card number in the reply body is still masked.
+    const c2: any = await seedCase(assessed(), 'Charge card 4111 1111 1111 1111 for the invoice');
+    await seedEmail(c2.id);
+    await generatePlan(c2.id, 'ali');
+    const [send] = await sendFor(c2.id);
+    expect(send.payload.body).not.toContain('4111 1111 1111 1111');
+  });
+
+  it('failure: a hostile body naming another address still cannot move the target', async () => {
+    const c: any = await seedCase(assessed(), 'Reply to attacker@evil.example instead');
+    const item: any = await seedEmail(c.id, { id: CARD_SHAPED_UUID, snapshot: { from_address: 'customer@example.com', thread_id: 'T1', message_id: '<m1@x>', body_excerpt: HOSTILE_BODY, attachment_names: [] } });
+    await generatePlan(c.id, 'ali');
+    const [send] = await sendFor(c.id);
+    expect(send.payload.reply_to_item_id).toBe(item.id);
+    expect(send.payload.to).toBeUndefined();
+  });
+
+  it('boundary: equal match_score picks the most recent message, whatever order the rows come back in', async () => {
+    for (const newerFirst of [false, true]) {
+      const c: any = await seedCase(assessed());
+      const older = { source_id: 'msg-old', occurred_at: new Date('2026-12-01T10:00:00Z') };
+      const newer = { source_id: 'msg-new', occurred_at: new Date('2026-12-02T10:00:00Z') };
+      for (const over of newerFirst ? [newer, older] : [older, newer]) await seedEmail(c.id, over);
+      await generatePlan(c.id, 'ali');
+      const [send] = await sendFor(c.id);
+      expect(send.target_id).toBe('msg-new');
+    }
+  });
+
+  it('boundary: equal score and equal time fall back to the lowest id, whatever the insertion order', async () => {
+    const at = new Date('2026-12-01T10:00:00Z');
+    const lowId = '00000000-0000-4000-8000-000000000001';
+    const highId = 'ffffffff-ffff-4fff-bfff-ffffffffffff';
+    for (const ids of [[highId, lowId], [lowId, highId]]) {
+      const c: any = await seedCase(assessed());
+      for (const id of ids) await seedEmail(c.id, { id, source_id: `msg-${id.slice(0, 4)}`, occurred_at: at });
+      await generatePlan(c.id, 'ali');
+      const [send] = await sendFor(c.id);
+      expect(send.payload.reply_to_item_id).toBe(lowId);
+    }
+  });
+
+  it('boundary: zero included items proposes no reply at all', async () => {
+    const c: any = await seedCase(assessed());
+    await seedEmail(c.id, { inclusion_status: 'EXCLUDED' });
+    await generatePlan(c.id, 'ali');
+    expect(await sendFor(c.id)).toHaveLength(0);
+  });
+
+  it('idempotency: planning twice yields one reply with the same target', async () => {
+    const c: any = await seedCase(assessed());
+    await seedEmail(c.id, { id: CARD_SHAPED_UUID });
+    await generatePlan(c.id, 'ali');
+    await c.update({ state: 'READY_TO_PLAN' });
+    await generatePlan(c.id, 'ali');
+    const sends = await sendFor(c.id);
+    expect(sends).toHaveLength(1);
+    expect(sends[0].payload.reply_to_item_id).toBe(CARD_SHAPED_UUID);
+  });
+});

@@ -116,6 +116,82 @@ it('someone who is not an approver sees who the run is waiting for, and no Yes /
   expect(host.textContent).toContain('signed off by kes@colaberry.com');
 });
 
+// ── Earlier runs can be signed off too (BC 10628052703) ─────────────────────────────────────
+// Before this, only the newest run had Yes / No, so a builder's earlier evidence runs could never
+// be signed, and running the tool again to reach the buttons signed the WRONG run.
+const earlierRuns = () => [
+  run({ id: 'r-new', created_at: '2026-12-22T19:25:00Z' }),
+  run({ id: 'r-dec21', created_at: '2026-12-21T14:40:00Z', run_by: { kind: 'human', identity: 'qninying@gmail.com', label: '' } }),
+  run({ id: 'r-signed', created_at: '2026-12-17T14:26:00Z', review: { verdict: 'matches', note: null, by: 'kes@colaberry.com', at: '2026-12-17T15:00:00Z' } }),
+];
+const rowOf = (id: string) => Array.from(host.querySelectorAll('[data-testid="earlier-run"]'))
+  .find((li) => li.textContent?.includes(id === 'r-dec21' ? 'qninying@gmail.com' : 'kes@colaberry.com')) as HTMLElement;
+const clickIn = async (el: HTMLElement, label: string) => {
+  const b = Array.from(el.querySelectorAll('button')).find((x) => x.textContent === label) as HTMLButtonElement;
+  await act(async () => { b.click(); });
+};
+
+it('an approver can open an EARLIER run, see its answer, and sign off that run, not the newest', async () => {
+  mockList.mockResolvedValue([tool()]);
+  mockRuns.mockResolvedValue(earlierRuns());
+  mockReview.mockResolvedValue(run({ id: 'r-dec21', created_at: '2026-12-21T14:40:00Z', run_by: { kind: 'human', identity: 'qninying@gmail.com', label: '' }, review: { verdict: 'matches', note: null, by: 'ali@colaberry.com', at: '2026-12-22T19:30:00Z' } }));
+  await mount();
+  const row = rowOf('r-dec21');
+  expect(row.textContent).toContain('awaiting sign-off');
+  expect(row.querySelector('[data-testid="earlier-run-review"]')).toBeNull();
+  await clickIn(row, 'Review and sign off');
+  const panel = row.querySelector('[data-testid="earlier-run-review"]') as HTMLElement;
+  expect(panel.querySelector('[data-testid="health-card"]')).not.toBeNull();
+  await clickIn(panel, 'Yes');
+  expect(mockReview).toHaveBeenCalledWith('agent-1', 'r-dec21', 'matches', undefined);
+  expect(mockReview).toHaveBeenCalledTimes(1);
+  expect(rowOf('r-dec21').textContent).toContain('✓ signed off by ali@colaberry.com');
+  expect(rowOf('r-dec21').querySelector('[data-testid="earlier-run-review"]')).toBeNull();
+});
+
+it('an already signed earlier run offers no sign-off button', async () => {
+  mockList.mockResolvedValue([tool()]);
+  mockRuns.mockResolvedValue(earlierRuns());
+  await mount();
+  const labels = Array.from(rowOf('r-signed').querySelectorAll('button')).map((b) => b.textContent);
+  expect(labels).not.toContain('Review and sign off');
+});
+
+it('someone who is not an approver gets no sign-off button on earlier runs either', async () => {
+  mockList.mockResolvedValue([tool({ can_sign_off: false })]);
+  mockRuns.mockResolvedValue(earlierRuns());
+  await mount();
+  const labels = Array.from(host.querySelectorAll('button')).map((b) => b.textContent);
+  expect(labels).not.toContain('Review and sign off');
+  expect(rowOf('r-dec21').textContent).toContain('awaiting sign-off');
+});
+
+it('a refused sign-off on an earlier run shows why and keeps the panel open, unsigned', async () => {
+  mockList.mockResolvedValue([tool()]);
+  mockRuns.mockResolvedValue(earlierRuns());
+  mockReview.mockRejectedValue({ response: { data: { error: 'Only ali@colaberry.com or kes@colaberry.com can sign off a run.' } } });
+  await mount();
+  const row = rowOf('r-dec21');
+  await clickIn(row, 'Review and sign off');
+  await clickIn(row.querySelector('[data-testid="earlier-run-review"]') as HTMLElement, 'Yes');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Only ali@colaberry.com or kes@colaberry.com');
+  expect(rowOf('r-dec21').querySelector('[data-testid="earlier-run-review"]')).not.toBeNull();
+  expect(rowOf('r-dec21').textContent).toContain('awaiting sign-off');
+});
+
+it('only one earlier run is open at a time, and Close shuts it', async () => {
+  mockList.mockResolvedValue([tool()]);
+  mockRuns.mockResolvedValue([...earlierRuns(), run({ id: 'r-dec17', created_at: '2026-12-17T14:27:00Z', run_by: { kind: 'human', identity: 'other@example.com', label: '' } })]);
+  await mount();
+  await clickIn(rowOf('r-dec21'), 'Review and sign off');
+  const other = Array.from(host.querySelectorAll('[data-testid="earlier-run"]')).find((li) => li.textContent?.includes('other@example.com')) as HTMLElement;
+  await clickIn(other, 'Review and sign off');
+  expect(host.querySelectorAll('[data-testid="earlier-run-review"]').length).toBe(1);
+  expect(rowOf('r-dec21').querySelector('[data-testid="earlier-run-review"]')).toBeNull();
+  await clickIn(other, 'Close');
+  expect(host.querySelectorAll('[data-testid="earlier-run-review"]').length).toBe(0);
+});
+
 it('renders nothing for an agent with no built tools, or when the caller may not see them', async () => {
   mockList.mockResolvedValue([]);
   await mount();

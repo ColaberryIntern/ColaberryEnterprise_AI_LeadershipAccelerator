@@ -197,3 +197,39 @@ describe('pacing dials reach the send', () => {
     expect(seen).toEqual([{ minGapMinutes: 20, perPersonDays: 7, windowStartHour: 9, windowEndHour: 17 }]);
   });
 });
+
+describe('schedule dials reach the tick (Ali, 2026-12-22: days, how often, spread)', () => {
+  const noCandidates = () => { throw new Error('must not read candidates'); };
+
+  it('does nothing on a day that is not chosen', async () => {
+    // NOW is Monday; weekdays-only minus Monday.
+    const { d } = deps({ settings: async () => ({ ...ON, activeDays: [2, 3, 4, 5] }), candidates: noCandidates });
+    expect((await runAutoApproveTick({}, d)).outcome).toBe('not_a_send_day');
+  });
+
+  it('acts only on its check interval', async () => {
+    // 10:00 is 120 minutes after 8:00: a 45-minute check skips it, a 30-minute check acts.
+    const skip = deps({ settings: async () => ({ ...ON, checkEveryMinutes: 45 }), candidates: noCandidates });
+    expect((await runAutoApproveTick({}, skip.d)).outcome).toBe('not_a_check_tick');
+    const act = deps({ settings: async () => ({ ...ON, checkEveryMinutes: 30 }) });
+    expect((await runAutoApproveTick({}, act.d)).outcome).toBe('sent');
+  });
+
+  it('waits for the next spread-out slot once one has gone today', async () => {
+    // Cap 3 over 8-19: the 2nd send opens at 11:40, so at 10:00 with 1 sent it waits.
+    const wait = deps({ autoSentToday: async () => 1, candidates: noCandidates });
+    expect((await runAutoApproveTick({}, wait.d)).outcome).toBe('waiting_for_slot');
+    const bunched = deps({ autoSentToday: async () => 1, settings: async () => ({ ...ON, spreadEvenly: false }) });
+    expect((await runAutoApproveTick({}, bunched.d)).outcome).toBe('sent');
+  });
+
+  it('writes the schedule into the decision note', async () => {
+    const notes: string[] = [];
+    const { d } = deps({
+      settings: async () => ({ ...ON, activeDays: [1, 2, 3, 4, 5], checkEveryMinutes: 30 }),
+      approve: async (id, note) => { notes.push(note); return { ok: true, id, status: 'sent' }; },
+    });
+    await runAutoApproveTick({}, d);
+    expect(notes[0]).toContain('days Mon/Tue/Wed/Thu/Fri, check every 30m, spread evenly');
+  });
+});

@@ -1,145 +1,96 @@
-import {
-  NAV_GROUPS,
-  PINNED_LINKS,
-  type NavGroup,
-  type NavLink,
-} from '../../components/Layout/adminNav';
-import { resolveLink } from '../../components/Layout/adminNavResolve';
+import { HUBS, resolveTab, type Hub, type HubTab } from '../../adminOs/hubs';
 
 /**
  * AF12.18 - what the person you are viewing as can reach in the admin sidebar.
  *
  * ## Why this exists
  *
- * Ali, 2026-11-22, from a campus screenshot: *"The access is messed up. Sarbjit should be able
- * to open Marketing but can't."* Her access was never broken. What he could not do was SEE her
- * access, so a withheld bridge read as a missing grant and cost a round trip and a false alarm
- * that a builder had lost her section.
+ * Ali, 2026-11-22, from a campus screenshot: a builder "should be able to open Marketing but can't". Her access was
+ * never broken. What he could not do was SEE her access, so a withheld bridge read as a missing grant and cost a
+ * round trip and a false alarm that a builder had lost her section.
+ *
+ * ## AN1.4: it describes the hub sidebar
+ *
+ * The admin sidebar is drawn from the hub registry (adminOs/hubs.ts) since AN1.3, so this panel describes hubs:
+ * Home plus up to 12 entries, each with the tabs the badge opens. It no longer restates the access rule: it calls
+ * the registry's own `resolveTab`, the function the sidebar uses, so the two cannot disagree. `viewAsAccess.test.ts`
+ * proves that for every identity in the frozen access snapshot.
  *
  * ## Why there are three answers and not two
  *
- * `visibleNavGroups` keeps a group the viewer can reach ONLY through a sub-list, which is the bug
- * Quincy Ninying reported on 2 Nov: he held `agents` but not `internship`, and the whole Interns
- * group vanished before its sub-lists were looked at. A sub-list's entries are row scoped on the
- * server, so holding its section is necessary and not sufficient: whether anything appears under
- * it depends on which rows are hers.
- *
- * Collapsing that into a boolean has to pick a lie. `false` hides a node she is entitled to,
- * which is Quincy's bug again, now inside the tool built to explain it. `true` promises a node
- * that may be empty. So it is its own state, `via_list`, and the panel says what it depends on.
- * Sarbjit sits exactly here: `marketing` grants `dashboard`, `campaigns` and `brands`, and her
- * one extra section is `agents`, whose only home in the sidebar is a sub-list of Interns.
- *
- * ## Why the rule is written here as well as in adminNav
- *
- * `visibleNavGroups` is the canonical rule and this would rather have called it. It cannot: it
- * closes over the module-level `NAV_GROUPS`, so it is not answerable about an injected sidebar,
- * and a test that pins this panel's labels against the live sidebar would fail on any unrelated
- * nav edit. So the rule is restated once, in `openLinksOf` below, and
- * `viewAsAccess.test.ts` asserts the two AGREE on the live sidebar across several real
- * section sets. The duplication is real and is held shut by that test rather than by hope: if
- * someone changes the rule in `adminNav.ts`, the agreement test fails here.
+ * A live list's entries (the Agents and Contracts lists) are row scoped on the server, so holding its section is
+ * necessary and not sufficient: whether anything appears under it depends on which rows are hers. A hub reached ONLY
+ * through such a list is its own state, `via_list`, and the panel says what it depends on. Collapsing it into a
+ * boolean would either hide a node she is entitled to or promise one that may be empty.
  *
  * ## Read only, and no route anywhere
  *
- * This describes access; it never opens it. There is deliberately no href in the result: the
- * management bridge stays refused during view-as for the reason in `mgmtBridgeGate.ts`, and a
- * panel that explained the refusal while offering a way around it would be worth less than no
- * panel. Pure, so the answer is assertable without a browser or a session.
+ * This describes access; it never opens it. There is deliberately no href in the result: the management bridge stays
+ * refused during view-as for the reason in `mgmtBridgeGate.ts`, and a panel that explained the refusal while offering
+ * a way around it would be worth less than no panel. Pure, so the answer is assertable without a browser or a session.
  */
 
-/** How the viewer reaches an area of the sidebar. */
+/** How the viewer reaches a hub of the sidebar. */
 export type ViewAsReach = 'open' | 'via_list' | 'withheld';
 
-/** One sidebar group as this viewer would find it. */
+/** One hub as this viewer would find it. */
 export interface ViewAsArea {
-  /** The group's own label, or its section key when the sidebar gives it no label. */
+  key: string;
   label: string;
-  section: string;
+  /** The sections any of its tabs needs ('full admin' for a tab only a full administrator gets). */
+  sections: readonly string[];
   reach: ViewAsReach;
-  /** Page labels inside the group that their sections open. */
+  /** Tab labels the badge opens. */
   pages: readonly string[];
-  /** Page labels inside the group that their sections do not open. */
+  /** Of `pages`, those that also need a linked staff portal account (AI Training), when that is not known. */
+  conditionalPages: readonly string[];
+  /** Tab labels the badge does not open. */
   withheldPages: readonly string[];
-  /** Sub-list labels whose section they hold. Entries under each are row scoped on the server. */
+  /** Live list labels whose section they hold. Entries under each are row scoped on the server. */
   lists: readonly string[];
 }
 
-/** A pinned link, which has no group to belong to. */
-export interface ViewAsPinned {
-  label: string;
-  /** True when the link needs a linked staff portal account as well as the section. */
-  conditional: boolean;
-}
-
 export interface ViewAsAccess {
-  pinnedOpen: readonly ViewAsPinned[];
-  pinnedWithheld: readonly string[];
   areas: readonly ViewAsArea[];
   openCount: number;
   viaListCount: number;
   withheldCount: number;
 }
 
-/** The sidebar to read. Injectable so a test can pin exact labels without depending on the live nav. */
-export interface ViewAsNav {
-  pinned: readonly NavLink[];
-  groups: readonly NavGroup[];
-}
+/** What else, besides the sections, decides a tab. Unknown portal account = such tabs count as open and are flagged. */
+export interface ViewAsWho { isFullAdmin?: boolean; hasPortalAccount?: boolean }
 
-export const LIVE_VIEW_AS_NAV: ViewAsNav = { pinned: PINNED_LINKS, groups: NAV_GROUPS };
-
-const groupLabel = (g: NavGroup): string => g.label ?? g.section;
-
-/**
- * The links in a group this viewer opens.
- *
- * THIS IS THE RULE, and it is `visibleNavGroups`' rule: a link's own section when it has one,
- * otherwise the group's. Nothing else in this file decides access. See the note above on why it
- * is restated here and on the test that keeps it honest.
- */
-const openLinksOf = (g: NavGroup, canSection: (s: string) => boolean): readonly NavLink[] =>
-  g.links.filter((l) => canSection(l.section ?? g.section));
+const sectionOf = (t: HubTab): string => t.section ?? 'full admin';
 
 /**
  * What the holder of `sections` would find in the admin sidebar.
  *
- * `sections` is the list `GET /api/portal/mgmt/status` returns for whoever's token the request
- * carried. In a view-as tab that is the VIEWED person, which is the whole reason this is useful:
- * nothing here is inferred from the admin's own session.
+ * `sections` is the list `GET /api/portal/mgmt/status` returns for whoever's token the request carried. In a view-as
+ * tab that is the VIEWED person, which is the whole reason this is useful: nothing here is inferred from the admin's
+ * own session.
  */
-export function viewAsAccess(sections: readonly string[], nav: ViewAsNav = LIVE_VIEW_AS_NAV): ViewAsAccess {
+export function viewAsAccess(sections: readonly string[], who: ViewAsWho = {}, hubs: readonly Hub[] = HUBS): ViewAsAccess {
   const held = new Set(sections);
-  const canSection = (s: string): boolean => held.has(s);
+  const viewer = { canSection: (s: string) => held.has(s), isFullAdmin: !!who.isFullAdmin, hasPortalAccount: who.hasPortalAccount ?? true };
 
-  const areas: ViewAsArea[] = nav.groups.map((g) => {
-    const open = openLinksOf(g, canSection);
-    const openPaths = new Set(open.map((l) => l.path));
-    const lists = (g.subLists ?? []).filter((sl) => canSection(sl.section)).map((sl) => sl.label);
+  const areas: ViewAsArea[] = hubs.map((h) => {
+    const pagesTabs = h.tabs.filter((t) => !t.live);
+    const open = pagesTabs.filter((t) => resolveTab(t, viewer));
+    const lists = h.tabs.filter((t) => t.live && resolveTab(t, viewer)).map((t) => t.label);
     const reach: ViewAsReach = open.length > 0 ? 'open' : lists.length > 0 ? 'via_list' : 'withheld';
     return {
-      label: groupLabel(g),
-      section: g.section,
+      key: h.key,
+      label: h.label,
+      sections: [...new Set(h.tabs.map(sectionOf))],
       reach,
-      pages: open.map((l) => l.label),
-      withheldPages: g.links.filter((l) => !openPaths.has(l.path)).map((l) => l.label),
+      pages: open.map((t) => t.label),
+      conditionalPages: who.hasPortalAccount === undefined ? open.filter((t) => t.requiresMgmtBridge).map((t) => t.label) : [],
+      withheldPages: pagesTabs.filter((t) => !open.includes(t)).map((t) => t.label),
       lists,
     };
   });
 
-  const pinnedOpen: ViewAsPinned[] = [];
-  const pinnedWithheld: string[] = [];
-  for (const l of nav.pinned) {
-    // A link with no section is unreachable rather than public, the same rule the campus tower's
-    // `room()` applies and the same one `accessibleLinksForDomain` applies in Admin OS.
-    // RV1.4: resolveLink, so a link with fallbacks (Revenue for a sales rep) counts as open, as the sidebar shows it.
-    if (resolveLink(l, canSection)) pinnedOpen.push({ label: l.label, conditional: !!l.requiresMgmtBridge });
-    else pinnedWithheld.push(l.label);
-  }
-
   return {
-    pinnedOpen,
-    pinnedWithheld,
     areas,
     openCount: areas.filter((a) => a.reach === 'open').length,
     viaListCount: areas.filter((a) => a.reach === 'via_list').length,

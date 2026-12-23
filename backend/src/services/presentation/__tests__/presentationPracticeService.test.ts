@@ -63,6 +63,13 @@ const input = (over: Record<string, unknown> = {}) => ({
   startAt: START, endAt: END, ...over,
 }) as any;
 
+// RND-42: these fixtures are dated 2026-11-04 and describe a room that is still current.
+// A room more than a day past now counts as expired, so "now" is pinned to the fixture day.
+const FIXTURE_NOW = Date.parse('2026-11-04T18:00:00Z');
+let nowSpy: jest.SpyInstance;
+beforeEach(() => { nowSpy = jest.spyOn(Date, 'now').mockReturnValue(FIXTURE_NOW); });
+afterEach(() => { nowSpy.mockRestore(); });
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockTree.mockResolvedValue({ id: 'p1', name: 'Load Intake Agent', lists: [] });
@@ -308,6 +315,40 @@ describe('the room the take pointed at is gone', () => {
     // Nothing healed, nothing reserved, no second room.
     expect(releaseForAttempt).not.toHaveBeenCalled();
     expect(reserve).not.toHaveBeenCalled();
+    expect(book).not.toHaveBeenCalled();
+  });
+});
+
+describe('RND-42: the open take\'s room has expired', () => {
+  const TWO_DAYS_AFTER = Date.parse('2026-11-06T20:00:00Z'); // the 19:30 end + more than a day
+  const expired = { id: 'old-b', state: 'scheduled', related_project_id: 'p1', start_at: START, end_at: END };
+
+  it('opens a NEW take and books it, instead of handing back the expired room', async () => {
+    nowSpy.mockReturnValue(TWO_DAYS_AFTER);
+    const open = attemptRow({ id: 'at1', attempt_no: 1, booking_id: 'old-b', attempt_state: 'scheduled' });
+    attempts.findAll.mockResolvedValue([open]);
+    bookings.findByPk.mockResolvedValue(expired);
+    attempts.create.mockImplementationOnce(async (v: Record<string, unknown>) => attemptRow({ ...v, id: 'at2' }));
+
+    const r = await startPracticeAttempt(input({ startAt: new Date('2026-12-28T19:00:00Z'), endAt: new Date('2026-12-28T19:30:00Z') }));
+
+    expect(r.ok).toBe(true);
+    expect(attempts.create).toHaveBeenCalledWith(expect.objectContaining({ attempt_no: 2 }));
+    expect(book).toHaveBeenCalledTimes(1);
+    expect(book.mock.calls[0][1].idempotency_key).toBe('presentation-attempt-at2');
+    expect((open as any).update).not.toHaveBeenCalled(); // the old take keeps its booking, as history
+    if (r.ok) expect(r.session.bookingId).toBe('b1');
+  });
+
+  it('a room that has not expired is still a no-op repeat click (the control)', async () => {
+    const open = attemptRow({ id: 'at1', attempt_no: 1, booking_id: 'old-b', attempt_state: 'scheduled' });
+    attempts.findAll.mockResolvedValue([open]);
+    bookings.findByPk.mockResolvedValue(expired); // pinned "now" is the fixture day: not expired
+
+    const r = await startPracticeAttempt(input());
+
+    expect(r.ok && r.created).toBe(false);
+    expect(attempts.create).not.toHaveBeenCalled();
     expect(book).not.toHaveBeenCalled();
   });
 });

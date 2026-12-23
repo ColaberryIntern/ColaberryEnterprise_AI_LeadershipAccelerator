@@ -7,7 +7,9 @@
  * emails, calls) are cut first and the cut is said in words. Pure.
  */
 import { isUnavailable, type ClientFile, type Section } from './enterpriseClientFile';
+import type { ClientDetail } from './enterpriseClientDetail';
 import { stripSignedLinks } from './enterpriseIntakeText';
+import { askText, optionsText, researchSourcesText, researchText } from './enterpriseClientFileResearch';
 
 /** Signed links never leave the server in this text: one guard for the whole intake service (enterpriseIntakeText). */
 export { stripSignedLinks };
@@ -57,6 +59,33 @@ function cut(s: string, max: number, what: string): string {
   return s.length <= max ? s : `${s.slice(0, max)}\n[${what} cut at ${max.toLocaleString('en-US')} characters]`;
 }
 
+/**
+ * 2026-12-22 (Ali: "harden the process as part of the spine"): where every field of the client record goes in this
+ * file. Typed against ClientDetail, so a field added to the admin page's record does not compile until someone decides
+ * here whether the SYNAPSE E-Intake tab gets it. enterpriseClientFileCoverage.test.ts checks each "rendered" claim.
+ */
+const RESEARCH_STATE_TEXT: Record<ClientDetail['researchState'], string> = {
+  not_interviewed: 'not started (no interview yet)', waiting: 'waiting for the sweep', running: 'running now', done: 'done',
+  gave_up: 'GAVE UP after every allowed attempt; use Research again on the admin page',
+};
+
+export const FILE_TEXT_COVERAGE: Record<keyof ClientDetail, string> = {
+  id: 'rendered: Links (the Enterprise profile URL)',
+  company: 'rendered: title', fullName: 'rendered: Contact', role: 'rendered: Contact', email: 'rendered: Contact', phone: 'rendered: Contact',
+  website: 'rendered: head', department: 'rendered: head', stage: 'rendered: head', createdAt: 'rendered: head', interviewedAt: 'rendered: head',
+  interviewedVia: 'rendered: head', engagement: 'rendered: head', engagementOverride: 'rendered: head', leadId: 'rendered: head', callConsent: 'rendered: head',
+  service: 'rendered: What they told us', startTiming: 'rendered: What they told us', peopleCount: 'rendered: What they told us',
+  hoursPerWeek: 'rendered: What they told us', hoursPerYear: 'rendered: What they told us', process: 'rendered: What they told us',
+  requiredReturn: 'rendered: What they told us', otherDeciders: 'rendered: What they told us',
+  writeup: 'rendered: Interview write-up', transcript: 'rendered: Interview transcript',
+  research: 'rendered: Research, Ask in the meeting, Research sources', pilotOptions: 'rendered: Pilot options',
+  researchState: 'rendered: head', researchAttempts: 'rendered: head',
+  optionsEmail: 'rendered: Options email', proposal: 'rendered: Proposal', signedAt: 'rendered: Signed / lost', lostAt: 'rendered: Signed / lost',
+  lostReason: 'rendered: Signed / lost', plan: 'rendered: Meeting, Files they shared at booking, Timeline', businessAccount: 'rendered: Business account',
+  basecampUrl: 'rendered: Links', projectUrl: 'rendered: Links',
+  pricePlaceholder: 'not rendered: a fixed token for the proposal editor, not customer data',
+};
+
 export function renderClientFileText(f: ClientFile, cap = TEXT_CAP): string {
   const b = f.base;
   const head = isUnavailable(b)
@@ -65,7 +94,9 @@ export function renderClientFileText(f: ClientFile, cap = TEXT_CAP): string {
       `# ${b.company || b.fullName}: Enterprise customer file`,
       `Contact: ${b.fullName}${b.role ? `, ${b.role}` : ''} <${b.email}>${b.phone ? `, ${b.phone}` : ''}`,
       `Website: ${b.website || 'none'} · Department: ${b.department || 'none'} · Stage: ${b.stage}`,
-      `Booked: ${when(b.createdAt)} · Interviewed: ${when(b.interviewedAt) || 'not yet'}`,
+      `Booked: ${when(b.createdAt)} · Interviewed: ${when(b.interviewedAt) || 'not yet'}${b.interviewedVia ? ` (${b.interviewedVia === 'call' ? 'phone' : 'typed'})` : ''}`,
+      `Research: ${RESEARCH_STATE_TEXT[b.researchState]}${b.researchAttempts ? ` (${b.researchAttempts} ${b.researchAttempts === 1 ? 'attempt' : 'attempts'})` : ''}`,
+      `Engagement: ${b.engagement}${b.engagementOverride ? ' (set by staff)' : ' (from their form)'} · Lead: ${b.leadId ?? 'none'} · Call consent: ${b.callConsent ? 'yes' : 'no'}`,
     ].join('\n') + '\n';
 
   const parts: Array<[string, string, number | null]> = [];
@@ -73,8 +104,10 @@ export function renderClientFileText(f: ClientFile, cap = TEXT_CAP): string {
     parts.push(['What they told us', asText({ process: b.process, people: b.peopleCount, hoursPerWeek: b.hoursPerWeek, hoursPerYear: b.hoursPerYear,
       start: b.startTiming, service: b.service, requiredReturn: b.requiredReturn, otherDeciders: b.otherDeciders }), null]);
     parts.push(['Interview write-up', b.writeup.map((w) => `- ${w.dimension}: ${w.value}`).join('\n'), null]);
-    parts.push(['Research', asText(b.research), null]);
-    parts.push(['Pilot options (internal)', asText(b.pilotOptions), null]);
+    // 2026-12-22: written out like the admin Research tab, so the E-Intake tab reads the dossier, not a key dump.
+    parts.push(['Research', researchText(b.research, when, (v) => asText(v)), null]);
+    parts.push(['Ask in the meeting', askText(b.research) || 'none', null]);
+    parts.push(['Pilot options (internal)', optionsText(b.pilotOptions, b.hoursPerYear), null]);
     parts.push(['Meeting', b.plan.meeting ? `${when(b.plan.meeting.start)}${b.plan.meeting.link ? ` · ${b.plan.meeting.link}` : ''}` : 'not booked', null]);
     parts.push(['Options email (internal)', b.optionsEmail.subject ? `Sent: ${when(b.optionsEmail.sentAt) || 'not sent'}\nSubject: ${b.optionsEmail.subject}\n${b.optionsEmail.body || ''}` : 'none', null]);
     parts.push(['Proposal (internal)', b.proposal.subject ? `Drafted: ${when(b.proposal.draftedAt)} · Sent: ${when(b.proposal.sentAt) || 'not sent'}\nSubject: ${b.proposal.subject}\n${b.proposal.body || ''}` : 'none', null]);
@@ -89,6 +122,7 @@ export function renderClientFileText(f: ClientFile, cap = TEXT_CAP): string {
       ...Object.entries(p.sections).map(([k, rows]) => `${k}: ${rows.length ? `\n${rows.map((r) => `- ${r.title}${r.status ? ` [${r.status}]` : ''}${r.date ? ` (${when(r.date)})` : ''}`).join('\n')}` : 'none'}`)].join('\n')), null]);
   parts.push(['Timeline', f.timeline.map((t) => `- ${when(t.at)}: ${t.what}`).join('\n'), null]);
   parts.push(['Links', asText({ enterpriseProfile: f.urls.enterprise, basecampList: f.urls.basecampList, basecampProject: f.urls.basecampProject, website: f.urls.website }), null]);
+  if (!isUnavailable(b)) parts.push(['Research sources', researchSourcesText(b.research) || 'none', null]);
   // The long, cuttable parts go last so the head and the decisions always survive the cap.
   parts.push(['Emails with them', sectionText(f.emails, (es) => es.map((e) => `### ${when(e.at)} · ${e.from} · ${e.subject}\n${e.text}`).join('\n\n')), 40_000]);
   parts.push(['Calls with them', sectionText(f.calls, (cs) => cs.map((c) => `### ${when(c.at)}${c.direction ? ` · ${c.direction}` : ''}${c.status ? ` · ${c.status}` : ''}\n${c.transcript}`).join('\n\n')), 30_000]);

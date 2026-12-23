@@ -24,8 +24,8 @@ const REPO = path.resolve(__dirname, '../..');
 const STATE_PATH = path.resolve(REPO, 'tmp/ops-engine/inbound-state.json');
 
 const ALI_ID = 17454835;
-const CB_SGID_MARKER = '/Person/37708014';
-const CB_PLAINTEXT_RE = /\b(CB System|CB Sys|CB)\b/i;
+// Same wake rule as the live dispatcher (PF3.2), so "missed" means missed by that rule.
+const { isCBMention } = require('./cb-mention');
 
 const WATCHED_BUCKETS = [
   46697389, 47126345, 47346103,
@@ -66,13 +66,6 @@ async function bcGet(p) {
   const r = await fetch(p.startsWith('http') ? p : BASE + p, { headers: H() });
   if (!r.ok) throw new Error(`GET ${p} -> ${r.status}`);
   return r.json();
-}
-
-function isCBMention(content) {
-  if (!content) return false;
-  if (content.includes(CB_SGID_MARKER)) return true;
-  const stripped = content.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
-  return CB_PLAINTEXT_RE.test(stripped);
 }
 
 function loadState() {

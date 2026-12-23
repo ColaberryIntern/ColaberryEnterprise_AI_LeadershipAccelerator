@@ -1,4 +1,5 @@
 import portalApi from '../../../../utils/portalApi';
+import { isExpiredUnusedRoom } from './practiceRoomExpiry';
 
 /**
  * Client for the Presentation Studio's read-only prompt endpoint.
@@ -162,10 +163,11 @@ const DEAD_BOOKING_STATES = ['cancelled', 'removed', 'rejected'];
  * that no longer existed, so the panel showed a booked room with no time, forever, and
  * never offered to book another. A usable room has a start time and a live booking.
  */
-export function hasUsableRoom(session: PracticeSession | null | undefined): session is PracticeSession {
+export function hasUsableRoom(session: PracticeSession | null | undefined, now: number = Date.now()): session is PracticeSession {
   if (!session || !session.bookingId) return false;
   if (!session.startAt) return false;
-  return !DEAD_BOOKING_STATES.includes(session.bookingState ?? '');
+  if (DEAD_BOOKING_STATES.includes(session.bookingState ?? '')) return false;
+  return !isExpiredUnusedRoom(session, now); // RND-42: a past room nobody recorded in
 }
 
 export interface PracticeSession {

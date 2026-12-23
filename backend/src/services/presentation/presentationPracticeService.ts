@@ -4,6 +4,7 @@ import PresentationAttempt from '../../models/PresentationAttempt';
 import RoomBooking, { isDeadBooking } from '../../models/RoomBooking';
 import { reserveSlot, releaseSlot, releaseSlotsForAttempt } from './presentationCapacityService';
 import { toSessionView, SessionView } from './presentationSessionService';
+import { practiceBookingExpired } from './practiceBookingExpiry';
 
 /**
  * Starting a practice run: one attempt, one reserved slot, one room.
@@ -170,7 +171,19 @@ export async function startPracticeAttempt(input: StartPracticeInput): Promise<S
   });
   if (!assignment) return { ok: false, reason: 'not_found' };
 
-  const { attempt, created } = await allocateAttempt(String(assignment.id), mode, input.newAttempt === true);
+  let { attempt, created } = await allocateAttempt(String(assignment.id), mode, input.newAttempt === true);
+
+  // RND-42: the open take's room has expired. Booking again on THIS attempt would hand
+  // back the same old booking (its idempotency key is the attempt id), so the learner
+  // gets a fresh take. The old one keeps its booking and any recording, as history.
+  // A double click races into allocateAttempt's unique index and gets the same new row.
+  if (!created && attempt.booking_id) {
+    const old = await RoomBooking.findByPk(String(attempt.booking_id));
+    if (old && !isDeadBooking(old) && practiceBookingExpired(old)) {
+      log('practice_expired_booking_new_attempt', { attempt_id: String(attempt.id), booking_id: String(attempt.booking_id) });
+      ({ attempt, created } = await allocateAttempt(String(assignment.id), mode, true));
+    }
+  }
 
   // Already booked — a repeat click on a take that has a room is a no-op, not a
   // second reservation.

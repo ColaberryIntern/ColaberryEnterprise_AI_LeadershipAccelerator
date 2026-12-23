@@ -58,25 +58,34 @@ describe('the admin sidebar', () => {
     await act(async () => {
       root.render(<MemoryRouter initialEntries={['/admin/dashboard']}><Routes><Route path="/admin/*" element={<AdminLayout />} /></Routes></MemoryRouter>);
     });
-    return (path: string) =>
-      Array.from(host.querySelectorAll('a')).some((a) => a.getAttribute('href') === path);
+    // AN1.3: these pages are tabs of the Communications hub now, not sidebar links, so the sidebar reaches them
+    // through Jump to. Search the page's own name and look for its link among the results.
+    return async (path: string) => {
+      const word = (FULL_ADMIN_LINKS.find((l) => l.path === path) as { label: string }).label;
+      const input = host.querySelector('.admin-nav-search__input') as HTMLInputElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, word);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      return Array.from(host.querySelectorAll('a')).some((a) => a.getAttribute('href') === path);
+    };
   };
 
   it('shows Voice Studio to a full admin', async () => {
-    expect((await renderAs({ adminRole: 'admin', mgmtRole: 'owner' }, ['dashboard', 'system']))('/admin/voice-studio')).toBe(true);
+    expect(await (await renderAs({ adminRole: 'admin', mgmtRole: 'owner' }, ['dashboard', 'system']))('/admin/voice-studio')).toBe(true);
   });
   it('hides it from scoped staff, including a role that holds the system section', async () => {
-    expect((await renderAs({ adminRole: 'admin', mgmtRole: 'mentor' }, ['dashboard', 'career_review']))('/admin/voice-studio')).toBe(false);
-    expect((await renderAs({ adminRole: 'admin', mgmtRole: 'platform' }, ['dashboard', 'system']))('/admin/voice-studio')).toBe(false);
+    expect(await (await renderAs({ adminRole: 'admin', mgmtRole: 'mentor' }, ['dashboard', 'career_review']))('/admin/voice-studio')).toBe(false);
+    expect(await (await renderAs({ adminRole: 'admin', mgmtRole: 'platform' }, ['dashboard', 'system']))('/admin/voice-studio')).toBe(false);
   });
 
   // The queue decides whether a real person receives an email, so it gets the same two proofs
   // rather than inheriting Voice Studio's. Until 2026-12-05 it had no sidebar link at all.
   it('shows the outbound approval queue to a full admin', async () => {
-    expect((await renderAs({ adminRole: 'admin', mgmtRole: 'owner' }, ['dashboard', 'system']))('/admin/outbound-approvals')).toBe(true);
+    expect(await (await renderAs({ adminRole: 'admin', mgmtRole: 'owner' }, ['dashboard', 'system']))('/admin/outbound-approvals')).toBe(true);
   });
   it('hides the outbound approval queue from scoped staff', async () => {
-    expect((await renderAs({ adminRole: 'admin', mgmtRole: 'marketing' }, ['dashboard', 'campaigns']))('/admin/outbound-approvals')).toBe(false);
-    expect((await renderAs({ adminRole: 'admin', mgmtRole: 'platform' }, ['dashboard', 'system']))('/admin/outbound-approvals')).toBe(false);
+    expect(await (await renderAs({ adminRole: 'admin', mgmtRole: 'marketing' }, ['dashboard', 'campaigns']))('/admin/outbound-approvals')).toBe(false);
+    expect(await (await renderAs({ adminRole: 'admin', mgmtRole: 'platform' }, ['dashboard', 'system']))('/admin/outbound-approvals')).toBe(false);
   });
 });

@@ -95,4 +95,10 @@ describe('status', () => {
     expect(s.locked_reason).toMatch(/evidence floor/);
     expect((await readAutoApproveStatus(deps().d)).locked_reason).toBeNull();
   });
+
+  it('shows the day\'s planned send times from the saved dials', async () => {
+    const s = await readAutoApproveStatus(deps().d);
+    expect(s.planned_send_times).toHaveLength(s.settings.dailyCap);
+    expect(s.planned_send_times[0]).toBe(`${((s.settings.windowStartHour + 11) % 12) + 1}:00 ${s.settings.windowStartHour < 12 ? 'AM' : 'PM'}`);
+  });
 });

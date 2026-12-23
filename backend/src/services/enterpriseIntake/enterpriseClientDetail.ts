@@ -13,6 +13,7 @@ import { env } from '../../config/env';
 import { businessAccountFor } from './enterpriseClientBusinessAccount';
 import { stageOf } from './enterpriseIntakeSync';
 import { PRICE_PLACEHOLDER } from './enterpriseIntakeActions';
+import { MAX_RESEARCH_ATTEMPTS, researchStateOf } from './researchClaim';
 
 export const basecampListUrl = (i: EnterpriseIntake): string | null =>
   i.bc_todolist_id && env.enterpriseIntakeBcProjectId
@@ -67,6 +68,9 @@ export async function clientDetail(i: EnterpriseIntake) {
     writeup: ((record?.items as Array<{ dimension: string; value: string }>) || []).map((x) => ({ dimension: x.dimension, value: x.value })),
     transcript: i.transcript,
     research: i.research,
+    // 2026-12-22: where the research stands, so a run that gave up is shown instead of "running" forever.
+    researchState: researchStateOf(i, MAX_RESEARCH_ATTEMPTS),
+    researchAttempts: i.research_attempts || 0,
     pilotOptions: i.pilot_options,
     optionsEmail: { subject: i.options_email_subject, body: i.options_email_body, sentAt: i.options_email_sent_at },
     proposal: { subject: i.proposal_subject, body: i.proposal_body, draftedAt: i.proposal_drafted_at, sentAt: i.proposal_sent_at },

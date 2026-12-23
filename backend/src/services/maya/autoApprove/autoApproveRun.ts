@@ -4,8 +4,9 @@ import type { EvidenceStanding } from '../sendEmailEvidenceFloor';
 import { effectivePacing, inSendWindow, type StricterPacing } from '../outboundPacing';
 import { centralClock, centralDayBounds, formatCentral } from '../centralTime';
 import {
-  AUTO_APPROVE_DECIDER, stricterPacingOf, trip, type AutoApproveSettings, type TripReason,
+  AUTO_APPROVE_DECIDER, scheduleDialsOf, stricterPacingOf, trip, type AutoApproveSettings, type TripReason,
 } from './autoApproveSettings';
+import { WEEKDAY_NAMES, isActiveDay, isCheckTick, slotIsOpen } from './autoApproveSchedule';
 import { evaluateEligibility, type AutoApproveCandidate, type IneligibleReason } from './autoApproveEligibility';
 
 /**
@@ -23,7 +24,8 @@ import { evaluateEligibility, type AutoApproveCandidate, type IneligibleReason }
  *      who has since unsubscribed / bounced / been marked do-not-contact, switches it OFF and keeps
  *      the reason. A person switching it back on is the only way to clear that.
  *   4. the evidence floor (20 decisions, 5 rejections, people only) must still be met
- *   5. outside 8:00-19:00 Central, or today's auto cap reached -> nothing
+ *   5. outside the window, not a send day, not a check tick, today's auto cap reached, or today's
+ *      next spread-out slot not open yet -> nothing (autoApproveSchedule.ts)
  *   6. newest eligible message first: eligibility rules, then the Explorer send guards read-only,
  *      then `autoApproveExplorerOutbound`, which re-runs pacing and delivers through every guard
  *   7. a copy to the reviewer, sent once per message
@@ -34,6 +36,7 @@ import { evaluateEligibility, type AutoApproveCandidate, type IneligibleReason }
 
 export type TickOutcome =
   | 'skipped_lock' | 'off' | 'tripped' | 'floor_not_met' | 'outside_window' | 'daily_cap_reached'
+  | 'not_a_send_day' | 'not_a_check_tick' | 'waiting_for_slot'
   | 'nothing_eligible' | 'paced' | 'sent' | 'would_send' | 'delivery_failed';
 
 export interface TickResult {
@@ -97,8 +100,13 @@ async function tick(deps: AutoApproveRunDeps, dryRun: boolean): Promise<TickResu
 
   // 5. Cheap global stops before reading any message.
   const pacing = stricterPacingOf(s);
+  const dials = scheduleDialsOf(s);
   if (!inSendWindow(centralClock(now).hour, effectivePacing(pacing))) return { outcome: 'outside_window' };
-  if ((await deps.autoSentToday(now)) >= s.dailyCap) return { outcome: 'daily_cap_reached' };
+  if (!isActiveDay(now, dials.activeDays)) return { outcome: 'not_a_send_day' };
+  if (!isCheckTick(now, dials.windowStartHour, dials.checkEveryMinutes)) return { outcome: 'not_a_check_tick' };
+  const sentToday = await deps.autoSentToday(now);
+  if (sentToday >= s.dailyCap) return { outcome: 'daily_cap_reached' };
+  if (!slotIsOpen(now, sentToday, dials)) return { outcome: 'waiting_for_slot' };
 
   // 6. Newest first.
   const skipped: NonNullable<TickResult['skipped']> = {};
@@ -110,7 +118,9 @@ async function tick(deps: AutoApproveRunDeps, dryRun: boolean): Promise<TickResu
     if (dryRun) return { outcome: 'would_send', approvalId: c.id, skipped };
 
     const note = `auto-approved ${formatCentral(now)}: daily cap ${s.dailyCap}, max age ${s.maxAgeHours}h, min score ${s.minScore}, `
-      + `gap ${s.minGapMinutes}m, per person ${s.perPersonDays}d, window ${s.windowStartHour}:00-${s.windowEndHour}:00`;
+      + `gap ${s.minGapMinutes}m, per person ${s.perPersonDays}d, window ${s.windowStartHour}:00-${s.windowEndHour}:00, `
+      + `days ${s.activeDays.map((d) => WEEKDAY_NAMES[d]).join('/') || 'none'}, check every ${s.checkEveryMinutes}m, `
+      + `${s.spreadEvenly ? 'spread evenly' : 'not spread'}`;
     const r = await deps.approve(c.id, note, pacing);
     if (r.ok) {
       deps.log('maya_auto_approve_sent', 'success', { id: c.id, recipient_ref: c.recipient_ref });

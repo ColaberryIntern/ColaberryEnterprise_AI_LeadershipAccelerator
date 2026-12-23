@@ -67,6 +67,14 @@ const press = async (label: RegExp) => {
   });
 };
 
+const openTab = async (label: string) => {
+  const t = Array.from(container.querySelectorAll('[role="tab"]')).find((x) => x.firstChild?.textContent === label) as HTMLButtonElement | undefined;
+  if (!t) throw new Error(`no tab ${label}`);
+  await act(async () => {
+    t.click();
+  });
+};
+
 describe('the list', () => {
   it('shows each client with its stage and hours a year, and filters by stage', async () => {
     get.mockResolvedValue({ data: { clients: [ROW, { ...ROW, id: 'b', company: 'Beta Co', stage: 'Signed' }] } });
@@ -84,16 +92,53 @@ describe('the list', () => {
 describe('one client', () => {
   beforeEach(() => get.mockResolvedValue({ data: { client: DETAIL } }));
 
-  it('shows what we know: the form, the write-up, the research and the options', async () => {
+  it('opens on the Overview: the stage line, the next step and the key figures', async () => {
     await mount(`/admin/enterprise-clients/${ID}`);
+    expect(container.querySelector('[data-testid="tab-overview"]')).not.toBeNull();
+    expect(container.querySelector('[aria-current="step"]')!.textContent).toContain('Meeting');
+    expect(container.querySelector('[data-testid="next-step"]')!.textContent).toContain('Book the meeting and send the pilot options');
+    expect(container.querySelector('[data-testid="kpis"]')!.textContent).toContain('1,040');
+    // Only the open tab renders: the staff portal panels do not load on the Overview.
+    expect(container.querySelector('[data-testid="tab-portal"]')).toBeNull();
+  });
+
+  it('shows what we know, one tab at a time: the write-up, the research and the options', async () => {
+    await mount(`/admin/enterprise-clients/${ID}`);
+    await openTab('Interview');
     expect(container.querySelector('[data-testid="writeup"]')!.textContent).toContain('McLeod TMS.');
-    expect(container.querySelector('[data-testid="options"]')!.textContent).toContain('Order intake agent');
+    await openTab('Research');
     expect(container.textContent).toContain('Who approves rebills?');
+    await openTab('Pilot options');
+    expect(container.querySelector('[data-testid="options"]')!.textContent).toContain('Order intake agent');
+  });
+
+  it('the Next step button opens the tab where that step is done', async () => {
+    await mount(`/admin/enterprise-clients/${ID}`);
+    await press(/^Review options email$/);
+    expect(container.querySelector('[data-testid="tab-options"]')).not.toBeNull();
+  });
+
+  it('opens the tab named in the URL, and ignores a tab it does not know', async () => {
+    await mount(`/admin/enterprise-clients/${ID}?tab=research`);
+    expect(container.querySelector('[data-testid="tab-research"]')).not.toBeNull();
+    act(() => root.unmount());
+    container.remove();
+    await mount(`/admin/enterprise-clients/${ID}?tab=nonsense`);
+    expect(container.querySelector('[data-testid="tab-overview"]')).not.toBeNull();
+  });
+
+  it('the Client portal tab shows one staff panel at a time', async () => {
+    await mount(`/admin/enterprise-clients/${ID}`);
+    await openTab('Client portal');
+    const nav = container.querySelector('nav[aria-label="Client portal panels"]')!;
+    expect(nav.querySelectorAll('button')).toHaveLength(11);
+    expect(nav.querySelector('[aria-pressed="true"]')!.textContent).toBe('Milestones');
   });
 
   it('sends the options email only on the click, with the edited text, then reloads', async () => {
     post.mockResolvedValue({ data: { ok: true } });
     await mount(`/admin/enterprise-clients/${ID}`);
+    await openTab('Pilot options');
     expect(post).not.toHaveBeenCalled();
     await press(/^Send from Ali$/);
     expect(post).toHaveBeenCalledWith(`/api/admin/enterprise-clients/${ID}/options-email`, { subject: 'Your pilot options', body: 'Hi Dana' });
@@ -104,6 +149,7 @@ describe('one client', () => {
   it('shows a refusal from the server instead of losing it', async () => {
     post.mockRejectedValue({ response: { data: { error: 'Not sent: it uses the word "free".' } } });
     await mount(`/admin/enterprise-clients/${ID}`);
+    await openTab('Pilot options');
     await press(/^Send from Ali$/);
     expect(container.textContent).toContain('Not sent: it uses the word "free".');
   });
@@ -111,6 +157,7 @@ describe('one client', () => {
   it('drafts the proposal on request, and shows the price instruction', async () => {
     post.mockResolvedValue({ data: { ok: true } });
     await mount(`/admin/enterprise-clients/${ID}`);
+    await openTab('Pilot options');
     await press(/Draft the proposal/);
     expect(post).toHaveBeenCalledWith(`/api/admin/enterprise-clients/${ID}/proposal/draft`, {});
   });
@@ -118,6 +165,7 @@ describe('one client', () => {
   it('marks lost with the reason typed', async () => {
     post.mockResolvedValue({ data: { ok: true } });
     await mount(`/admin/enterprise-clients/${ID}`);
+    await openTab('Pilot options');
     const input = container.querySelector('input[aria-label="Why it was lost"]') as HTMLInputElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Budget');
