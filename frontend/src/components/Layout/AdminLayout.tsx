@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import ErrorBoundary from '../ui/ErrorBoundary';
@@ -13,6 +13,8 @@ import { canGoBack } from './adminBackNav';
 import { AdminSidebar } from './sidebar/AdminSidebar';
 import { sidebarHubGroups, jumpResults } from './sidebar/sidebarModel';
 import { useRailPrefs } from './sidebar/useSidebarPrefs';
+import { useNeedsYou, NeedsYouContext } from './useNeedsYou';
+import { needsYouView } from '../../adminOs/needsYou';
 
 /**
  * The admin shell. This file owns WHO sees WHAT (auth, the viewer, live list data) and the page frame; `sidebar/`
@@ -33,6 +35,10 @@ function AdminLayout() {
   // two never both apply - see the @media in admin-shell.css.
   const shellKind = adminShellKind(location.pathname);
   const { railed, toggleRailed } = useRailPrefs(shellKind);
+  // /admin/intelligence gets no sidebar and no chrome. /admin/agents/* gets the sidebar, railed by default, beside the
+  // agent page's own contextual sidebar, but no container padding, because the agent shell draws to the viewport edges.
+  const hasSidebar = showsSidebar(shellKind);
+  const pageChrome = showsPageChrome(shellKind);
 
   // Read during render rather than held in state: useLocation already re-renders this component on every
   // navigation, and window.history.state is only meaningful after the router has pushed.
@@ -52,11 +58,10 @@ function AdminLayout() {
   const hubGroups = sidebarHubGroups(viewer, (source) => subNavEntries(source, subCards),
     (source) => inactiveSubNavEntries(source, subCards));
   const searchResults = jumpResults(viewer, query);
-
-  // /admin/intelligence gets no sidebar and no chrome. /admin/agents/* gets the sidebar, railed by default, beside the
-  // agent page's own contextual sidebar, but no container padding, because the agent shell draws to the viewport edges.
-  const hasSidebar = showsSidebar(shellKind);
-  const pageChrome = showsPageChrome(shellKind);
+  // Needs you (AN3.2): one poll for the shell. The sidebar draws the group and badges; each hub's tab bar reads the
+  // same view through NeedsYouContext. Rows come back already gated per viewer (needsYouService.ts).
+  const needsYouRows = useNeedsYou(hasSidebar);
+  const needsYou = useMemo(() => needsYouView(needsYouRows, viewer), [needsYouRows, viewer]);
 
   return (
     <div className={`d-flex min-vh-100 admin-shell${railed ? ' admin-shell--railed' : ''}`}>
@@ -67,7 +72,7 @@ function AdminLayout() {
       {hasSidebar && (
         <AdminSidebar
           pathname={location.pathname} shellKind={shellKind} railed={railed} mobileOpen={sidebarOpen}
-          backAvailable={backAvailable} hubGroups={hubGroups}
+          backAvailable={backAvailable} hubGroups={hubGroups} needsYou={needsYou}
           searchResults={searchResults} query={query} meFallback={meFallback}
           onQuery={setQuery} onBack={() => navigate(-1)} onToggleRail={toggleRailed} onNavigate={closeMobile}
           onLogout={handleLogout} onRetryMe={retryMe}
@@ -100,7 +105,9 @@ function AdminLayout() {
 
         <div className={pageChrome ? 'container-fluid px-4 py-4' : ''}>
           <ErrorBoundary>
-            <Outlet />
+            <NeedsYouContext.Provider value={needsYou}>
+              <Outlet />
+            </NeedsYouContext.Provider>
           </ErrorBoundary>
         </div>
       </div>

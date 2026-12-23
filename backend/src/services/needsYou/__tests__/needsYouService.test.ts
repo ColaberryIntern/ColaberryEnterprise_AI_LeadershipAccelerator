@@ -118,7 +118,7 @@ describe('the row list', () => {
 
   it('matches the needsYou keys the hub tabs declare in frontend/src/adminOs/hubsData.ts, one for one', () => {
     const src = fs.readFileSync(path.resolve(__dirname, '../../../../../frontend/src/adminOs/hubsData.ts'), 'utf8');
-    const declared = [...src.matchAll(/needsYou:\s*'([a-z_]+)'/g)].map((m) => m[1]);
+    const declared = [...src.matchAll(/needsYou:\s*\{\s*key:\s*'([a-z_]+)'/g)].map((m) => m[1]);
     expect([...declared].sort()).toEqual([...NEEDS_YOU_KEYS].sort());
     expect(new Set(declared).size).toBe(declared.length);
   });

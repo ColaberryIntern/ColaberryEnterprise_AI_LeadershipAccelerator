@@ -21,7 +21,7 @@ export const HUBS: readonly Hub[] = [
     tab('trust', 'Trust Center', '/admin/trust', 'trust', 'Trust Center'),
   ]},
   { key: 'revenue', label: 'Revenue', icon: 'money-dollar-circle-line', group: 'grow', registry: 'revenue', tabs: [
-    tab('revenue', 'Revenue', '/admin/revenue', 'revenue', 'Revenue', undefined, { needsYou: 'lead_queue',
+    tab('revenue', 'Revenue', '/admin/revenue', 'revenue', 'Revenue', undefined, { needsYou: { key: 'lead_queue', label: 'Lead review', href: '/admin/lead-queue' },
       fallbacks: [{ section: 'leads', path: '/admin/leads' }, { section: 'lead_queue', path: '/admin/lead-queue' }],
       keywords: ['Revenue Room', 'Refunds', 'Leads', 'Pipeline', 'Enterprise Clients', 'Opportunities', 'Funnel', 'Lead Queue', 'Cash'],
       alsoActiveOn: ['/admin/revenue-room', '/admin/refunds', '/admin/leads', '/admin/pipeline', '/admin/enterprise-clients',
@@ -44,8 +44,8 @@ export const HUBS: readonly Hub[] = [
   { key: 'communications', label: 'Communications', icon: 'chat-3-line', group: 'grow', tabs: [
     tab('calendar', 'Calendar', '/admin/comms-hub', 'comms_hub', 'Communications Hub'),
     tab('messages', 'Messages', '/admin/communications', 'campaigns', 'Communications'),
-    tab('outbound', 'Outbound approvals', '/admin/outbound-approvals', undefined, 'Outbound approvals', undefined, { fullAdmin: true, needsYou: 'maya_outbound' }),
-    tab('content-queue', 'Content queue', '/admin/content-queue', 'inbox_content', 'Content Queue', undefined, { needsYou: 'content_queue' }),
+    tab('outbound', 'Outbound approvals', '/admin/outbound-approvals', undefined, 'Outbound approvals', undefined, { fullAdmin: true, needsYou: { key: 'maya_outbound', label: 'Outbound messages' } }),
+    tab('content-queue', 'Content queue', '/admin/content-queue', 'inbox_content', 'Content Queue', undefined, { needsYou: { key: 'content_queue', label: 'Content to publish' } }),
     tab('inbox', 'Inbox', '/admin/inbox', 'inbox_content', 'Inbox COS'),
     tab('missed', 'Missed opportunities', '/admin/missed-opportunities', 'inbox_content', 'Missed Opportunities'),
     tab('voice-studio', 'Voice Studio', '/admin/voice-studio', undefined, 'Voice Studio', undefined, { fullAdmin: true }),
@@ -53,23 +53,23 @@ export const HUBS: readonly Hub[] = [
   { key: 'gov', label: 'Gov Contracts', icon: 'government-line', group: 'grow', tabs: [
     tab('opportunities', 'Opportunities', '/admin/gov-opportunities', 'program', 'Gov Opportunities', undefined,
       { alsoActiveOn: ['/admin/gov-services'], keywords: ['Our Services'] }),
-    tab('waiting', 'Waiting on me', '/admin/my-gov-contracts', 'gov_contracts', 'Waiting on me', undefined, { needsYou: 'gov_waiting' }),
+    tab('waiting', 'Waiting on me', '/admin/my-gov-contracts', 'gov_contracts', 'Waiting on me', undefined, { needsYou: { key: 'gov_waiting', label: 'Gov: waiting on me' } }),
     tab('contracts', 'Contracts', undefined, 'gov_contracts', 'Contracts', 'live:gov',
       { live: 'gov', livePaths: [/^\/admin\/internship\/gov-contract\/[A-Za-z0-9-]{1,64}$/] }),
   ]},
   { key: 'admissions-ops', label: 'Admissions & Ops', icon: 'graduation-cap-line', group: 'students', registry: 'admissions_ops', tabs: [
-    tab('overview', 'Admissions & Ops', '/admin/admissions-ops', 'admissions_ops', 'Admissions & Ops', undefined, { needsYou: 'admissions_approvals' }),
+    tab('overview', 'Admissions & Ops', '/admin/admissions-ops', 'admissions_ops', 'Admissions & Ops', undefined, { needsYou: { key: 'admissions_approvals', label: 'Admissions approvals', href: '/admin/admissions-ops/approvals' } }),
   ]},
   { key: 'students', label: 'Students', icon: 'file-user-line', group: 'students', tabs: [
     tab('story', 'Student Story', '/admin/students', 'students', 'Student Story', undefined, { alsoActiveOn: ['/admin/people'] }),
-    tab('portfolio', 'Portfolio Review', '/admin/career-review', 'career_review', 'Portfolio Review', undefined, { needsYou: 'portfolio_reviews' }),
+    tab('portfolio', 'Portfolio Review', '/admin/career-review', 'career_review', 'Portfolio Review', undefined, { needsYou: { key: 'portfolio_reviews', label: 'Portfolio reviews' } }),
     tab('my-day', 'My Day', 'https://advisor.colaberry.ai/my-day/', 'students', 'My Day', undefined, { newTab: true }),
     tab('ai-training', 'AI Training', '/admin/ai-training-enter', 'students', 'AI Training', undefined,
       { newTab: true, requiresMgmtBridge: true }),
   ]},
   { key: 'placement', label: 'Placement', icon: 'user-star-line', group: 'students', tabs: [
     tab('students', 'Student prep', '/admin/placement/students', 'placement', 'Student prep'),
-    tab('queue', 'Review queue', '/admin/placement/queue', 'placement', 'Review queue', undefined, { needsYou: 'placement_reviews' }),
+    tab('queue', 'Review queue', '/admin/placement/queue', 'placement', 'Review queue', undefined, { needsYou: { key: 'placement_reviews', label: 'Placement reviews' } }),
     tab('inboxes', 'Inbox health', '/admin/placement/inboxes', 'placement', 'Inbox health'),
     tab('bookings', 'Bookings', '/admin/placement/bookings', 'placement', 'Bookings'),
     tab('fees', 'Placements and fees', '/admin/placement/fees', 'placement', 'Placements and fees'),

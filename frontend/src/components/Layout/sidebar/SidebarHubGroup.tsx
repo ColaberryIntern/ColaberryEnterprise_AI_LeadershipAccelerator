@@ -1,6 +1,8 @@
 import React from 'react';
 import { NavItem, NavSubLink } from './NavLinks';
+import { NeedsYouBadge } from './NeedsYou';
 import type { SidebarHub, SidebarHubGroup as GroupData } from './sidebarModel';
+import type { NeedsYouView } from '../../../adminOs/needsYou';
 
 interface Props {
   group: GroupData;
@@ -9,15 +11,18 @@ interface Props {
   activeHub: string | null;
   isActive: (path: string) => boolean;
   onNavigate: () => void;
+  /** AN3.2: Needs you counts, for the purple badges on hub entries and collapsed group headers (null: none). */
+  needsYou?: NeedsYouView | null;
 }
 
 /** One hub entry: a link to its first visible tab, then its live lists (Agents, Contracts), each expandable. */
-function HubEntry({ hub, active, collapsed, onToggle, isActive, onNavigate }:
+function HubEntry({ hub, active, collapsed, onToggle, isActive, onNavigate, needsYou }:
   { hub: SidebarHub; active: boolean } & Omit<Props, 'group' | 'activeHub'>) {
   return (
     <>
       {hub.href ? (
-        <NavItem link={{ path: hub.href, label: hub.label, icon: hub.icon, newTab: hub.newTab }} active={active} onNavigate={onNavigate} />
+        <NavItem link={{ path: hub.href, label: hub.label, icon: hub.icon, newTab: hub.newTab }} active={active} onNavigate={onNavigate}
+          badge={needsYou?.byHub[hub.key]} />
       ) : (
         // Kept alive by a live list alone: the viewer may open those entries but no tab with a page of its own.
         <div className={`admin-nav-link admin-nav-link--static${active ? ' active' : ''}`}>
@@ -67,10 +72,10 @@ function HubEntry({ hub, active, collapsed, onToggle, isActive, onNavigate }:
 }
 
 /** A hub group (Grow, Students, Team & AI, Settings): a header button with aria-expanded, then its entries. Home has no header. */
-export function SidebarHubGroup({ group, collapsed, onToggle, activeHub, isActive, onNavigate }: Props) {
+export function SidebarHubGroup({ group, collapsed, onToggle, activeHub, isActive, onNavigate, needsYou }: Props) {
   const entries = group.hubs.map((hub) => (
     <HubEntry key={hub.key} hub={hub} active={hub.key === activeHub} collapsed={collapsed} onToggle={onToggle}
-      isActive={isActive} onNavigate={onNavigate} />
+      isActive={isActive} onNavigate={onNavigate} needsYou={needsYou} />
   ));
   if (!group.label) return <div className="admin-nav-group admin-nav-group--home">{entries}</div>;
   const isCollapsed = !!collapsed[group.key];
@@ -79,7 +84,8 @@ export function SidebarHubGroup({ group, collapsed, onToggle, activeHub, isActiv
     <div className="admin-nav-group" data-group={group.key}>
       <button type="button" className={`admin-nav-group__header${hasActive ? ' has-active' : ''}`}
         onClick={() => onToggle(group.key)} aria-expanded={!isCollapsed}>
-        <span>{group.label}</span>
+        {/* Collapsed, the group still says something inside it waits on the viewer (a soft badge). */}
+        <span>{group.label}{isCollapsed && <NeedsYouBadge count={needsYou?.byGroup[group.key] ?? 0} soft />}</span>
         <i className={`ri-arrow-${isCollapsed ? 'right' : 'down'}-s-line`} aria-hidden="true" />
       </button>
       {!isCollapsed && entries}

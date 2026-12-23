@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import type { NavLink as NavLinkT } from '../adminNav';
+import { NeedsYouBadge } from './NeedsYou';
 
 /** A nested nav sub-item (gov contract / agent): the title on one line, the OWNER on a muted second line,
  *  so both nested nodes make clear who owns the tasks. */
@@ -40,8 +41,8 @@ export function NavSubLink(
 }
 
 export function NavItem(
-  { link, active, onNavigate, railed }:
-  { link: NavLinkT; active: boolean; onNavigate: () => void; railed?: boolean },
+  { link, active, onNavigate, railed, badge }:
+  { link: NavLinkT; active: boolean; onNavigate: () => void; railed?: boolean; badge?: number },
 ) {
   // Railed, the glyph is the only thing on screen, so the label has to survive in the
   // accessibility tree or the link loses its accessible name entirely. `visually-hidden`
@@ -52,6 +53,8 @@ export function NavItem(
     <>
       <i className={`ri-${link.icon} admin-nav-ricon`} aria-hidden="true" />
       <span className={railed ? 'visually-hidden' : undefined}>{link.label}</span>
+      {/* AN3.2: how many items in this hub wait on the viewer (Needs you). Railed, the rail's hand icon carries it. */}
+      {!railed && badge ? <NeedsYouBadge count={badge} /> : null}
     </>
   );
   const title = railed ? link.label : undefined;

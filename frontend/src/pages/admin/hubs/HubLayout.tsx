@@ -5,6 +5,8 @@ import ErrorBoundary from '../../../components/ui/ErrorBoundary';
 import { useAdminViewer } from '../../../components/Layout/useAdminViewer';
 import { HUBS, type Hub } from '../../../adminOs/hubs';
 import { hubFrame, isInAppHref, type FrameTab } from './hubFrame';
+import { useNeedsYouView } from '../../../components/Layout/useNeedsYou';
+import { NeedsYouBadge } from '../../../components/Layout/sidebar/NeedsYou';
 import './hub.css';
 
 /**
@@ -15,7 +17,7 @@ import './hub.css';
  * h1 (and hides it when it only repeats the hub's name). A page that throws is caught under the bar, keyed on the
  * path, so the viewer can still pick another tab. `hubs` exists so a test can hand in a fixture hub.
  */
-function TabLink({ t, active }: { t: FrameTab; active: boolean }): React.ReactElement {
+function TabLink({ t, active, badge }: { t: FrameTab; active: boolean; badge?: number }): React.ReactElement {
   const { href } = t;
   const cls = `nav-link hub-tab-link${active ? ' active' : ''}`;
   if (t.newTab || !isInAppHref(href)) {
@@ -30,6 +32,7 @@ function TabLink({ t, active }: { t: FrameTab; active: boolean }): React.ReactEl
   return (
     <Link to={href} className={cls} aria-current={active ? 'page' : undefined} data-testid={`hub-tab-${t.key}`}>
       {t.label}
+      {badge ? <NeedsYouBadge count={badge} /> : null}
     </Link>
   );
 }
@@ -46,6 +49,8 @@ function LiveHere({ tab }: { tab: { key: string; label: string } }): React.React
 export default function HubLayout({ hubKey, hubs = HUBS }: { hubKey: string; hubs?: readonly Hub[] }): React.ReactElement {
   const { pathname } = useLocation();
   const who = useAdminViewer();
+  // AN3.2: the purple Needs you count on the tab whose queue waits on the viewer (null outside the admin shell).
+  const needsYou = useNeedsYouView();
   const hub = hubs.find((h) => h.key === hubKey);
   const frame = useMemo(() => (hub ? hubFrame(hub, pathname, who) : null), [hub, pathname, who]);
   const nesting = useMemo(() => ({ shellTitle: hub?.label ?? '' }), [hub]);
@@ -62,7 +67,7 @@ export default function HubLayout({ hubKey, hubs = HUBS }: { hubKey: string; hub
               <React.Fragment key={t.key}>
                 {frame.liveTab && frame.liveTab.at === i && <LiveHere tab={frame.liveTab} />}
                 <li className="nav-item">
-                  <TabLink t={t} active={frame.activeKey === t.key} />
+                  <TabLink t={t} active={frame.activeKey === t.key} badge={needsYou?.byTab[`${hub.key}/${t.key}`]} />
                 </li>
               </React.Fragment>
             ))}
