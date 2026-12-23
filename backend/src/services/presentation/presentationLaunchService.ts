@@ -2,6 +2,7 @@ import { getOwnedProjectTree } from '../projects/projectReadService';
 import PresentationAssignment from '../../models/PresentationAssignment';
 import PresentationAttempt from '../../models/PresentationAttempt';
 import RoomBooking from '../../models/RoomBooking';
+import { practiceBookingExpired } from './practiceBookingExpiry';
 
 /**
  * Handing a student the link, at the moment they ask for it.
@@ -47,7 +48,7 @@ export interface LaunchBrief {
 
 export type LaunchResult =
   | { ok: true; joinUrl: string; attemptId: string; brief: LaunchBrief }
-  | { ok: false; reason: 'not_found' | 'not_booked' | 'not_ready' | 'not_authorized' };
+  | { ok: false; reason: 'not_found' | 'not_booked' | 'not_ready' | 'not_authorized' | 'expired' };
 
 function briefFor(booking: RoomBooking): LaunchBrief {
   const privacy = String(booking.privacy || 'public');
@@ -86,6 +87,9 @@ export async function launchAttempt(input: LaunchInput): Promise<LaunchResult> {
 
   const booking = await RoomBooking.findByPk(String(attempt.booking_id));
   if (!booking) return { ok: false, reason: 'not_booked' };
+  // RND-42: never hand out the link of a room whose time ended over a day ago; Zoom deletes
+  // those meetings, and the learner would land on "Invalid meeting ID".
+  if (practiceBookingExpired(booking)) return { ok: false, reason: 'expired' };
 
   const { joinBooking } = await import('../communityRooms/roomBookingService');
   try {
