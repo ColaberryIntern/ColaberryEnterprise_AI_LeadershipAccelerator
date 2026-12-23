@@ -13,7 +13,7 @@ import { careerPrepDoorsFor, type CareerPrepFloorState } from './careerPrepDoors
  *
  * PRESENTATION ONLY. A room is open when the viewer is staff and holds the room's section (`link.section ?? group.section`,
  * the same rule as ALL_LINKS). Section keys stay the only access truth and mgmtSectionGate stays the one enforcement point,
- * so this building can never show open what the admin sidebar would hide (the principle at the top of adminOs/domains.ts).
+ * so this building can never show open what the admin sidebar would hide (the principle at the top of adminOs/hubs.ts).
  *
  * C92: a group's LIVE sub-lists (adminNav.ts `subLists`, e.g. Interns -> Gov Contracts, Agents) are rooms on that floor too,
  * built from the same cards and the same mapping as the sidebar (adminSubNav.ts), and only for a holder of the sub-list's

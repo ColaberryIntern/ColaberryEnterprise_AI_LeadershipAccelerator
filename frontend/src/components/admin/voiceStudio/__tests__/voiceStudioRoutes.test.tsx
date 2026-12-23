@@ -1,6 +1,5 @@
-import fs from 'fs';
-import path from 'path';
 import { voiceStudioChildRoutes } from '../voiceStudioRoutes';
+import { adminRouteSource } from '../../../../routes/__tests__/testEnv/routeSources';
 
 describe('Voice Studio child routes', () => {
   it('has one route per console tab, Overview as the index, keys unique', () => {
@@ -11,7 +10,9 @@ describe('Voice Studio child routes', () => {
   });
 
   it('the real admin route table mounts them under the literal /admin/voice-studio parent', () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'routes', 'adminRoutes.tsx'), 'utf8');
-    expect(src).toContain('<Route path="/admin/voice-studio" element={<VoiceStudioLayout />}>{voiceStudioChildRoutes()}</Route>');
+    // AN2.2 moved the route into routes/hubRoutes/grow.tsx (inside the Communications hub frame); read every admin
+    // route module. The parent path, the layout and the child routes must still be exactly these.
+    const src = adminRouteSource();
+    expect(src).toMatch(/<Route (?:key="[^"]*" )?path="\/admin\/voice-studio" element=\{<VoiceStudioLayout \/>\}>\{voiceStudioChildRoutes\(\)\}<\/Route>/);
   });
 });

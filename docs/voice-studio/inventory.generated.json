@@ -2280,7 +2280,7 @@
    "envVars": []
   },
   {
-   "path": "frontend/src/routes/adminRoutes.tsx",
+   "path": "frontend/src/routes/hubRoutes/grow.tsx",
    "role": "UI",
    "callTypes": [],
    "envVars": [

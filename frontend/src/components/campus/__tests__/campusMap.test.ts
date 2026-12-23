@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { adminRouteSource } from '../../../routes/__tests__/testEnv/routeSources';
 import { CAMPUS_BUILDINGS, buildingForPath, buildingsFor, buildingName, careerBuildingFor, CHOW_ROUTE } from '../campusMap';
 
 // The catalog must only point at routes that exist. Read the route tree as text: importing it
@@ -78,7 +79,7 @@ describe('campus catalog', () => {
   // C6: the Staff Office's links reach real admin pages through the Management Portal bridge; /portal/view-as is gone (it
   // needs an admin-minted token and showed an error when browsed to).
   it('the Staff Office links go through the bridge to admin pages that exist, and never to /portal/view-as', () => {
-    const ADMIN = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'routes', 'adminRoutes.tsx'), 'utf8');
+    const ADMIN = adminRouteSource(); // every admin route module, since AN2.2 split them
     const staff = careerBuildingFor('staff');
     expect(staff.rooms.map((r) => r.label)).toEqual(['Handoffs', 'People', 'View as a learner']);
     for (const r of staff.rooms) {

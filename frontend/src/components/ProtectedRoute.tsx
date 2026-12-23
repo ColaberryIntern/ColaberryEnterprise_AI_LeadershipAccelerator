@@ -1,12 +1,8 @@
 import React from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import {
-  sectionForPath,
-  API_ENFORCED_PATHS,
-  firstAccessiblePath,
-  UNIVERSAL_ADMIN_PATHS,
-} from './Layout/adminNav';
+import { firstAccessiblePath } from './Layout/adminNav';
+import { adminRouteVerdict } from './adminRouteVerdict';
 
 /**
  * Gate for every /admin route.
@@ -39,23 +35,10 @@ function ProtectedRoute() {
     return <Outlet />;
   }
 
-  const pathname = location.pathname;
-  if (UNIVERSAL_ADMIN_PATHS.includes(pathname)) {
-    return <Outlet />;
-  }
-
-  // Paths whose scope one section key cannot express, so the API decides. See
-  // API_ENFORCED_PATHS in adminNav.ts — bouncing here would refuse identities the
-  // backend authorises, and the page renders the API's 403 plainly when it comes.
-  if (API_ENFORCED_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'))) {
-    return <Outlet />;
-  }
-
-  const section = sectionForPath(pathname);
-  const isScopedRep = adminRole === 'sales' && !mgmtRole;
-  const allowed = section ? canSection(section) : !isScopedRep;
-
-  if (!allowed) {
+  // Universal account pages and API-enforced paths pass; everything else is
+  // `section ? canSection(section) : !isScopedRep`. See adminRouteVerdict.ts (API_ENFORCED_PATHS: bouncing
+  // here would refuse identities the backend authorises, and the page renders the API's 403 plainly).
+  if (adminRouteVerdict(location.pathname, { canSection, adminRole, mgmtRole }) === 'denied') {
     return <Navigate to={firstAccessiblePath(canSection)} replace />;
   }
 

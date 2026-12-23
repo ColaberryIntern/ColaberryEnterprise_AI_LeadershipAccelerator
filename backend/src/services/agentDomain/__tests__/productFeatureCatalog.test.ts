@@ -10,7 +10,7 @@
  * getting clever.
  */
 
-import { readFileSync } from 'fs';
+import { readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 import {
   CURATED_DOMAINS,
@@ -99,9 +99,12 @@ describe('EVERY DOOR IS A REAL DOOR — checked against the router, not proof-re
   // It reads the frontend router from the backend test suite, which is unusual and deliberate:
   // the claim being checked is a cross-stack one, and the only alternative is a second hand-kept
   // list that can drift in the same silent way.
-  // RV1.1: the Revenue routes live in their own module, revenueRoutes.tsx, which adminRoutes.tsx mounts.
-  const routerSource = ['adminRoutes.tsx', 'revenueRoutes.tsx']
-    .map((f) => readFileSync(join(__dirname, '..', '..', '..', '..', '..', 'frontend', 'src', 'routes', f), 'utf8'))
+  // RV1.1 and AN2.2: the admin routes are split across adminRoutes.tsx, revenueRoutes.tsx and every module in
+  // routes/hubRoutes/, all mounted by adminRoutes.tsx. Read the whole folder so a new hub module is seen unasked.
+  const routesDir = join(__dirname, '..', '..', '..', '..', '..', 'frontend', 'src', 'routes');
+  const routerSource = ['adminRoutes.tsx', 'revenueRoutes.tsx',
+    ...readdirSync(join(routesDir, 'hubRoutes')).filter((f) => f.endsWith('.tsx')).map((f) => join('hubRoutes', f))]
+    .map((f) => readFileSync(join(routesDir, f), 'utf8'))
     .join('\n');
   const mounted = new Set(
     [...routerSource.matchAll(/path="(\/admin\/[^"]*)"/g)].map((m) => m[1]),

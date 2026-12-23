@@ -1,5 +1,5 @@
 import { ALL_LINKS, NAV_GROUPS, sectionForPath } from '../components/Layout/adminNav';
-import { DOMAINS } from '../adminOs/domains';
+import { hubForPath } from '../adminOs/hubs';
 
 /**
  * The Growth Journey workspace's nav entry, asserted specifically (Phase 6, T613).
@@ -89,13 +89,14 @@ describe('the handoff detail page needs NO unlisted-path row', () => {
   });
 });
 
-describe('the workspace is placed in a domain', () => {
-  it('the growth domain absorbs it', () => {
-    // `domains.test.ts` fails a classified path with no domain — the state its
-    // own comment calls "reachable and unplaced". This names the expected owner
-    // rather than relying on that suite to notice.
-    const growth = DOMAINS.find((d) => d.key === 'growth');
-    expect(growth?.absorbs).toContain(PATH);
+describe('the workspace is placed in a hub', () => {
+  it('opens inside Marketing > Growth Journey, detail pages included', () => {
+    // AN1.2 retired adminOs/domains.ts for the hub registry (adminOs/hubs.ts). `hubs.snapshot.test.ts` fails a
+    // classified path with no hub; this names the expected owner rather than relying on that suite to notice.
+    for (const p of [PATH, `${PATH}/handoffs/abc`]) {
+      const home = hubForPath(p);
+      expect(home && `${home.hub.key}/${home.tab.key}`).toBe('marketing/growth-journey');
+    }
   });
 });
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { useMgmtStatus } from '../../pages/portal/useMgmtStatus';
-import { viewAsAccess, viewAsSummary, type ViewAsArea, type ViewAsPinned } from '../../pages/portal/viewAsAccess';
+import { viewAsAccess, viewAsSummary, type ViewAsArea } from '../../pages/portal/viewAsAccess';
 
 /**
  * AF12.18 - the scoped-access panel for a view-as session.
@@ -59,13 +59,15 @@ const S: Record<string, React.CSSProperties> = {
 const TONE: Record<string, string> = { open: '#38a169', via_list: '#d69e2e', withheld: '#cbd5e0' };
 
 function AreaRow({ a }: { a: ViewAsArea }): React.ReactElement {
+  // A tab that also needs a linked portal account (AI Training) says so; the panel cannot see that link.
+  const page = (p: string): string => (a.conditionalPages.includes(p) ? `${p} (also needs a linked portal account)` : p);
   const detail = a.reach === 'open'
-    ? a.pages.join(', ')
+    ? a.pages.map(page).join(', ')
     : a.reach === 'via_list'
       ? `Only through ${a.lists.join(', ')}, and only if any of those rows are theirs. The ${a.label} pages themselves stay closed.`
-      : `Needs the ${a.section} section.`;
+      : `Needs ${a.sections.length > 1 ? 'one of: ' : 'the '}${a.sections.join(', ')}${a.sections.length > 1 ? '' : ' section'}.`;
   return (
-    <div style={S.row} data-testid={`va-area-${a.section}-${a.reach}`}>
+    <div style={S.row} data-testid={`va-area-${a.key}-${a.reach}`}>
       <span style={{ ...S.dot, background: TONE[a.reach] }} aria-hidden="true" />
       <span style={S.rowMain}>
         <span style={S.rowLabel}>{a.label}</span>
@@ -83,13 +85,15 @@ export interface ViewAsAccessPanelProps {
   roleLabel: string | null;
   sections: readonly string[];
   isMgmt: boolean;
+  /** Owner or mgmt admin: the tabs only a full administrator gets (Voice Studio, Outbound approvals) open too. */
+  fullAdmin?: boolean;
   /** True until the status request settles. A panel about access must not answer before it knows. */
   loading: boolean;
   onClose: () => void;
 }
 
 /** The panel itself, with no fetching in it, so what it says is assertable from its props alone. */
-export function ViewAsAccessPanel({ email, roleLabel, sections, isMgmt, loading, onClose }: ViewAsAccessPanelProps): React.ReactElement {
+export function ViewAsAccessPanel({ email, roleLabel, sections, isMgmt, fullAdmin, loading, onClose }: ViewAsAccessPanelProps): React.ReactElement {
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { closeRef.current?.focus(); }, []);
   useEffect(() => {
@@ -99,9 +103,8 @@ export function ViewAsAccessPanel({ email, roleLabel, sections, isMgmt, loading,
   }, [onClose]);
 
   const who = email || 'this member';
-  const access = viewAsAccess(sections);
+  const access = viewAsAccess(sections, { isFullAdmin: !!fullAdmin });
   const byReach = (r: string): ViewAsArea[] => access.areas.filter((a) => a.reach === r);
-  const pinned = (p: ViewAsPinned): string => (p.conditional ? `${p.label} (also needs a linked portal account)` : p.label);
 
   return (
     <div style={S.scrim} onClick={onClose} data-testid="va-scrim">
@@ -144,29 +147,19 @@ export function ViewAsAccessPanel({ email, roleLabel, sections, isMgmt, loading,
               <div style={S.kick}>Open to them</div>
               {byReach('open').length === 0
                 ? <p style={S.rowSmall}>No area of the sidebar opens on their sections.</p>
-                : byReach('open').map((a) => <AreaRow a={a} key={a.section + a.label} />)}
+                : byReach('open').map((a) => <AreaRow a={a} key={a.key} />)}
 
               {byReach('via_list').length > 0 && (
                 <>
                   <div style={S.kick}>Reachable only through a list</div>
-                  {byReach('via_list').map((a) => <AreaRow a={a} key={a.section + a.label} />)}
+                  {byReach('via_list').map((a) => <AreaRow a={a} key={a.key} />)}
                 </>
               )}
-
-              <div style={S.kick}>Quick links on their sidebar</div>
-              <p data-testid="va-pinned">
-                {access.pinnedOpen.length === 0
-                  ? 'None.'
-                  : access.pinnedOpen.map(pinned).join(', ') + '.'}
-                {access.pinnedWithheld.length > 0 && (
-                  <span style={S.rowSmall}>Closed: {access.pinnedWithheld.join(', ')}.</span>
-                )}
-              </p>
 
               <div style={S.kick}>Closed to them</div>
               {byReach('withheld').length === 0
                 ? <p style={S.rowSmall}>Nothing. Their badge opens every area.</p>
-                : byReach('withheld').map((a) => <AreaRow a={a} key={a.section + a.label} />)}
+                : byReach('withheld').map((a) => <AreaRow a={a} key={a.key} />)}
             </>
           )}
           <p style={S.note}>
@@ -191,6 +184,8 @@ export default function ViewAsAccessSheet({ email, onClose }: { email: string; o
       roleLabel={status.label}
       sections={status.sections}
       isMgmt={status.is_mgmt}
+      // A bridged staff token is a full admin exactly for these two roles (requireFullAdmin's broad roles).
+      fullAdmin={status.role === 'owner' || status.role === 'admin'}
       loading={status.loading}
       onClose={onClose}
     />

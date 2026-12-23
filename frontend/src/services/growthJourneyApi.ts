@@ -64,7 +64,7 @@ import api from '../utils/api';
  *   - `nginx/nginx.conf:95` proxies only `location /api/` to the backend.
  *
  * So `/admin/growth-journey/status/registry` fell through to `location /` - and
- * because `/admin/growth-journey` is ALSO a React route (adminRoutes.tsx:187), it
+ * because `/admin/growth-journey` is ALSO a React route (routes/hubRoutes/grow.tsx since AN2.2), it
  * returned index.html with 200 OK rather than a 404. All 10 sibling admin services
  * carry the prefix; this file was the only one that did not, including the
  * `explorerGrowthApi.ts` this page was modelled on (its BASE is
