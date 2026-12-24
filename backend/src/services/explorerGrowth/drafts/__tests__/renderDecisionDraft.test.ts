@@ -186,6 +186,11 @@ function groundingStub(block = 'KNOWLEDGE BASE (use these facts to answer accura
 }
 
 describe('the happy path', () => {
+  it('a draft for Christmas Day closes with the greeting, stored before anyone reviews it (2026-12-24)', async () => {
+    const h = harness();
+    await renderDecisionDraft(decision({ decision_date: '2026-12-25' }), h.deps);
+    expect(h.committed[0].input.body).toBe('<p>Generated body</p><p>Merry Christmas from all of us at Colaberry.</p>');
+  });
   it('generates, validates, persists an unsendable draft, and links the decision', async () => {
     const h = harness();
     const out = await renderDecisionDraft(decision(), h.deps);

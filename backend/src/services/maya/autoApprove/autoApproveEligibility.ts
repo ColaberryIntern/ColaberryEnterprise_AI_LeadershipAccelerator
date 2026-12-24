@@ -1,5 +1,6 @@
 import type { AutoApproveSettings } from './autoApproveSettings';
 import { checkStaleDates } from './staleDateCheck';
+import { centralYmd, staleHolidayGreeting } from '../../holidayGreeting';
 
 /**
  * May the auto-approver take THIS message? Pure: the row, its draft's quality verdict, its score,
@@ -32,7 +33,8 @@ export interface AutoApproveCandidate {
 export type IneligibleReason =
   | 'not_explorer_email' | 'not_pending' | 'too_old' | 'expired'
   | 'draft_not_current' | 'quality_not_clean' | 'score_missing' | 'score_below_minimum'
-  | 'names_a_past_date' | 'names_today' | 'names_a_past_weekday' | 'relative_day_from_an_earlier_day';
+  | 'names_a_past_date' | 'names_today' | 'names_a_past_weekday' | 'relative_day_from_an_earlier_day'
+  | 'holiday_greeting_off_day';
 
 export interface Eligibility {
   eligible: boolean;
@@ -71,5 +73,9 @@ export function evaluateEligibility(c: AutoApproveCandidate, s: AutoApproveSetti
   }
   const dates = checkStaleDates({ subject: c.subject, body: c.body, composedAt: new Date(c.created_at) }, now);
   if (!dates.ok) return { eligible: false, reason: dates.refusal, phrase: dates.phrase };
+  // A holiday greeting is right only on its holiday (holidayGreeting.ts): a Christmas draft still
+  // queued on the 26th waits for a person.
+  const greeting = staleHolidayGreeting(`${c.subject ?? ''} ${c.body}`, centralYmd(now));
+  if (greeting) return { eligible: false, reason: 'holiday_greeting_off_day', phrase: greeting };
   return { eligible: true };
 }
