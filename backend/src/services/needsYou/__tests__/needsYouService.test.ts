@@ -33,10 +33,10 @@ afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
 describe('buildNeedsYou', () => {
   it('an owner gets every row, in the row table order, each with its count', async () => {
-    mockCounts.placement_reviews = async () => 12;
+    mockCounts.placement_reviews = async () => 13;
     const out = await buildNeedsYou(OWNER, ctx);
     expect(out.rows.map((r) => r.key)).toEqual([...NEEDS_YOU_KEYS]);
-    expect(out.rows.find((r) => r.key === 'placement_reviews')).toEqual({ key: 'placement_reviews', count: 12 });
+    expect(out.rows.find((r) => r.key === 'placement_reviews')).toEqual({ key: 'placement_reviews', count: 13 });
     expect(out.rows.find((r) => r.key === 'gov_waiting')).toEqual({ key: 'gov_waiting', count: 4 });
   });
 
