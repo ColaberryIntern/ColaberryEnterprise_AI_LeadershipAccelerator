@@ -34,7 +34,7 @@ function warn(event: string, error_class: string, context: Record<string, unknow
 }
 
 /** Grant any annual offer this member qualifies for, as an account credit the
- *  checkout then applies. Alumni first: it lasts to year end, while a flash
+ *  checkout then applies. Alumni first: it lasts to 31 Jan 2027, while a flash
  *  offer closes the same night, and the two never stack. */
 export async function applyFlashOffer(enrollmentId: string, nowMs: number): Promise<void> {
   if (process.env.JEST_WORKER_ID) return;

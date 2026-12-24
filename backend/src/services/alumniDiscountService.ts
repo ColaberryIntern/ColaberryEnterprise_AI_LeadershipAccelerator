@@ -1,6 +1,6 @@
 /**
  * alumniDiscountService — the 2026 alumni offer: 50% off the ANNUAL membership
- * for any Colaberry alumnus, through 31 Dec 2026 (Central). Rules live in
+ * for any Colaberry alumnus, through 31 Jan 2027 (Central). Rules live in
  * alumniDiscountRules (pure); this module does the lookups and the grant.
  *
  * How it works, with no schema change (same shape as the Open House flash offer):
@@ -11,7 +11,7 @@
  *       b. a live CCPP lookup for a placement (HiredDate) on their email.
  *  2. If so, it grants an annual-only account credit worth 50% of the year.
  *     The existing checkout applies it, so the student simply sees $894.
- *  3. After 31 Dec 2026 no new credit is granted and an unspent one stops
+ *  3. After 31 Jan 2027 no new credit is granted and an unspent one stops
  *     discounting checkouts (isAlumniCreditExpired), with a short settle grace.
  *
  * Failure modes (Failure-First Design):
@@ -98,8 +98,8 @@ export async function ensureAlumniCredit(
     sourceEventId: alumniSourceId(enrollmentId),
     grantedBy: 'alumni-offer-2026',
     note: evidence === 'transition_list'
-      ? 'Transition offer: 50% off the annual membership through 31 Dec 2026 (with the $105 contract release)'
-      : `Alumni offer: 50% off the annual membership through 31 Dec 2026 (evidence: ${evidence})`,
+      ? 'Transition offer: 50% off the annual membership through 31 Jan 2027 (with the $105 contract release)'
+      : `Alumni offer: 50% off the annual membership through 31 Jan 2027 (evidence: ${evidence})`,
   });
   return { granted, reason: granted ? 'granted' : 'already_granted', evidence };
 }

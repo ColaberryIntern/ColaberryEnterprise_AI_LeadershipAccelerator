@@ -64,7 +64,7 @@ export function creditApplyTarget(chargeCents: number): number {
 /** Available (unspent) credit rows for an enrollment, oldest first. With `plan`,
  *  only the rows that may be applied to that plan (annual-only credits drop out
  *  of a monthly charge). An Open House flash credit past its deadline, or a 2026
- *  alumni credit past 31 Dec 2026 (plus `graceMs`), is no longer available. */
+ *  alumni credit past 31 Jan 2027 (plus `graceMs`), is no longer available. */
 export async function availableCreditRows(enrollmentId: string, plan?: string, nowMs: number = Date.now(), graceMs = 0): Promise<AccountCredit[]> {
   const rows = ((await AccountCredit.findAll({
     where: { enrollment_id: enrollmentId, status: 'available' },

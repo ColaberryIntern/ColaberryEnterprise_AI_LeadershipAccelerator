@@ -18,8 +18,8 @@ export const ALUMNI_REASON = 'alumni_annual_2026';
 /** 50% of the annual year ($1,788 -> $894). */
 export const ALUMNI_CENTS = Math.round(ANNUAL_CHARGE_CENTS / 2);
 
-/** The offer closes at the end of 31 Dec 2026, Central (CST = UTC-6). */
-export const ALUMNI_OFFER_END_MS = Date.parse('2027-01-01T06:00:00Z');
+/** The offer closes at the end of 31 Jan 2027, Central (CST = UTC-6). It was 31 Dec 2026; Ali extended it on 23 Dec 2026. */
+export const ALUMNI_OFFER_END_MS = Date.parse('2027-02-01T06:00:00Z');
 
 /** A checkout begun before the deadline may settle a little after it. */
 export const ALUMNI_SETTLE_GRACE_MS = 2 * 60 * 60 * 1000;
@@ -36,7 +36,7 @@ export function alumniSourceId(enrollmentId: string): string {
 
 /**
  * Whether a credit row is an alumni credit past the offer end (+ grace). An
- * unspent alumni credit stops discounting checkouts on 1 Jan 2027; other
+ * unspent alumni credit stops discounting checkouts on 1 Feb 2027; other
  * credits never expire here.
  */
 export function isAlumniCreditExpired(reason: string | null | undefined, nowMs: number, graceMs = 0): boolean {

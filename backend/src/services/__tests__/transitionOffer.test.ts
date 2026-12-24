@@ -74,6 +74,11 @@ describe('transitionApplies', () => {
     expect(isTransitionOfferOpen(AFTER_END - 1)).toBe(true);
     expect(isTransitionOfferOpen(AFTER_END)).toBe(false);
   });
+  it('runs to the end of 31 Jan 2027, Central (Ali extended it from 31 Dec on 23 Dec 2026)', () => {
+    expect(isTransitionOfferOpen(Date.parse('2027-01-15T18:00:00Z'))).toBe(true);
+    expect(isTransitionOfferOpen(Date.parse('2027-02-01T05:59:00Z'))).toBe(true);
+    expect(TRANSITION_OFFER_END_MS).toBe(Date.parse('2027-02-01T06:00:00Z'));
+  });
 });
 
 describe('isTransitionEligible', () => {
