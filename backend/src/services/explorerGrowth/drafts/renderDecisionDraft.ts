@@ -40,6 +40,7 @@ import {
 } from '../explorerBrainPick';
 import { DEFAULT_BRAIN_RULES, enabledRotation, type MayaBrainRules } from '../brainRules';
 import { screenMayaCopy } from '../../openHouseCountdown';
+import { withHolidayGreeting } from '../../holidayGreeting';
 
 /** OH1o: one earlier Explorer email to this person, full text (for the prompt and the repetition screen). */
 export interface EarlierEmail { subject: string; body: string; date: string | null }
@@ -594,7 +595,9 @@ export async function renderDecisionDraft(
   // 72 drafts). Repaired, not refused: refusing would reject nine drafts in ten. Runs AFTER the
   // screen so the compliant text is what every check below reads and what gets persisted.
   const styleFixed = repairExclamations(screen.body);
-  const body = styleFixed.html;
+  // Ali, 2026-12-24: "include a Merry Xmas for the holidays or any other holiday". Added here,
+  // before storage, so the reviewed bytes are the sent bytes. The draft sends on its decision day.
+  const body = withHolidayGreeting(styleFixed.html, decision.decision_date);
   const copyIssues = [
     ...screen.problems,
     ...bannedCopyIssues(body),

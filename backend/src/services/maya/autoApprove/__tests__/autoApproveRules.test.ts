@@ -231,3 +231,26 @@ describe('pacing dials: stricter than the agreed rules, never looser', () => {
     expect(s.minGapMinutes).toBe(15);
   });
 });
+
+describe('holiday greetings: right on the holiday, held for a person on any other day (2026-12-24)', () => {
+  const s = { ...AUTO_APPROVE_DEFAULTS, enabled: true };
+  const at = (iso: string) => new Date(iso);
+  const row = (body: string, created: string): AutoApproveCandidate => ({
+    id: '00000000-0000-4000-8000-000000000002',
+    composed_by: 'explorer_growth:day2', status: 'pending_approval', channel: 'email',
+    created_at: at(created), expires_at: null, subject: 'Your next step', body,
+    correlation_id: '1', recipient_ref: 'lead:42', draft_status: 'explorer_draft',
+    quality_gate: { valid: true, issues: [] }, score: 32,
+  });
+  const XMAS = '<p>Hi Sam,</p><p>Your next step is ready.</p><p>Merry Christmas from all of us at Colaberry.</p>';
+
+  it('sends a Christmas greeting on Christmas Day', () => {
+    // Composed 3 AM CT Dec 25, sending 10 AM CT Dec 25.
+    expect(evaluateEligibility(row(XMAS, '2026-12-25T09:00:00Z'), s, at('2026-12-25T16:00:00Z')).eligible).toBe(true);
+  });
+
+  it('holds the same draft on the 26th', () => {
+    expect(evaluateEligibility(row(XMAS, '2026-12-25T09:00:00Z'), s, at('2026-12-26T16:00:00Z')))
+      .toEqual({ eligible: false, reason: 'holiday_greeting_off_day', phrase: 'merry christmas' });
+  });
+});
