@@ -157,7 +157,7 @@ const SubscriptionSection: React.FC<{ onToast?: (m: string) => void }> = ({ onTo
     <div className={`set-plans${withFree ? ' has-current-plan' : ''}`}>
       {view.transition_offer_eligible && (
         <div className="set-transition-offer" style={{ gridColumn: '1 / -1' }} data-testid="transition-offer">
-          <div className="ttl">Transition offer: $999, through December 31</div>
+          <div className="ttl">Transition offer: $999, through January 31</div>
           <p>
             Exit your current agreement and get a full year on the new platform at 50% off:
             $105 contract release + $894 for the year = <strong>$999</strong>, charged once today.
@@ -172,7 +172,7 @@ const SubscriptionSection: React.FC<{ onToast?: (m: string) => void }> = ({ onTo
         <div className="set-credit-banner" style={{ gridColumn: '1 / -1' }}>
           <span className="set-credit-chip">${money(creditCents / 100)} credit</span>
           <span>{view.has_alumni_credit
-            ? `As a Colaberry alum, you get 50% off the annual plan through December 31. Your $${money(creditFor('annual') / 100)} alumni discount comes off your first payment automatically when you choose the annual plan.`
+            ? `As a Colaberry alum, you get 50% off the annual plan through January 31. Your $${money(creditFor('annual') / 100)} alumni discount comes off your first payment automatically when you choose the annual plan.`
             : annualOnlyCents > 0
             ? `Your $${money(creditCents / 100)} Open House credit is on your account. It comes off your first payment automatically when you choose the annual plan${creditFor('monthly') > 0 ? ` ($${money(creditFor('monthly') / 100)} of it also applies to monthly)` : ''}.`
             : `Your $${money(creditCents / 100)} Open House deposit is on your account — it comes off your first payment automatically, whichever plan you choose.`}</span>

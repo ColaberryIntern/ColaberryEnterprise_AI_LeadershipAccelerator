@@ -1,8 +1,8 @@
 /**
  * 2026 alumni offer: 50% off the ANNUAL membership for anyone labeled alumni or
- * with a CCPP placement date, through 31 Dec 2026 (Central). Covers the pure
+ * with a CCPP placement date, through 31 Jan 2027 (Central; extended from 31 Dec 2026). Covers the pure
  * rules, the eligibility/grant flow (deps stubbed: no DB, no CCPP), and the
- * ledger treating the credit as annual-only and expiring at year end.
+ * ledger treating the credit as annual-only and expiring at the end of 31 Jan 2027.
  */
 import {
   ALUMNI_REASON, ALUMNI_CENTS, ALUMNI_OFFER_END_MS, ALUMNI_SETTLE_GRACE_MS,
@@ -19,8 +19,9 @@ jest.mock('../../models', () => ({
 jest.mock('../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 
 const NOV_20 = Date.parse('2026-11-20T17:00:00Z');
-const DEC_31_LATE_CT = Date.parse('2027-01-01T05:59:00Z'); // 11:59 PM CST on 31 Dec
-const JAN_1_CT = Date.parse('2027-01-01T06:00:00Z');       // midnight CST
+const JAN_31_LATE_CT = Date.parse('2027-02-01T05:59:00Z'); // 11:59 PM CST on 31 Jan
+const NEW_YEARS_DAY = Date.parse('2027-01-01T18:00:00Z');   // the old deadline is past
+const FEB_1_CT = Date.parse('2027-02-01T06:00:00Z');       // midnight CST
 
 function deps(over: Partial<AlumniDiscountDeps> = {}): AlumniDiscountDeps & { grant: jest.Mock } {
   return {
@@ -40,18 +41,20 @@ describe('alumni offer rules', () => {
     expect(ALUMNI_CENTS).toBe(89400);
   });
 
-  it('is open through 11:59 PM CT on 31 Dec 2026 and closed at midnight CT', () => {
+  it('is open through 11:59 PM CT on 31 Jan 2027 (past the old 31 Dec deadline) and closed at midnight CT', () => {
     expect(isAlumniOfferOpen(NOV_20)).toBe(true);
-    expect(isAlumniOfferOpen(DEC_31_LATE_CT)).toBe(true);
-    expect(isAlumniOfferOpen(JAN_1_CT)).toBe(false);
-    expect(ALUMNI_OFFER_END_MS).toBe(JAN_1_CT);
+    expect(isAlumniOfferOpen(NEW_YEARS_DAY)).toBe(true);
+    expect(isAlumniOfferOpen(JAN_31_LATE_CT)).toBe(true);
+    expect(isAlumniOfferOpen(FEB_1_CT)).toBe(false);
+    expect(ALUMNI_OFFER_END_MS).toBe(FEB_1_CT);
   });
 
-  it('an alumni credit expires at year end, with the settle grace; other credits never do', () => {
-    expect(isAlumniCreditExpired(ALUMNI_REASON, DEC_31_LATE_CT)).toBe(false);
-    expect(isAlumniCreditExpired(ALUMNI_REASON, JAN_1_CT)).toBe(true);
-    expect(isAlumniCreditExpired(ALUMNI_REASON, JAN_1_CT, ALUMNI_SETTLE_GRACE_MS)).toBe(false);
-    expect(isAlumniCreditExpired('open_house_deposit', JAN_1_CT + 1e10)).toBe(false);
+  it('an alumni credit expires at the end of 31 Jan 2027, with the settle grace; other credits never do', () => {
+    expect(isAlumniCreditExpired(ALUMNI_REASON, NEW_YEARS_DAY)).toBe(false);
+    expect(isAlumniCreditExpired(ALUMNI_REASON, JAN_31_LATE_CT)).toBe(false);
+    expect(isAlumniCreditExpired(ALUMNI_REASON, FEB_1_CT)).toBe(true);
+    expect(isAlumniCreditExpired(ALUMNI_REASON, FEB_1_CT, ALUMNI_SETTLE_GRACE_MS)).toBe(false);
+    expect(isAlumniCreditExpired('open_house_deposit', FEB_1_CT + 1e10)).toBe(false);
   });
 
   it('a lead marks alumni by label, by source, or by a placement date', () => {
@@ -112,7 +115,7 @@ describe('ensureAlumniCredit', () => {
 
   it('does nothing after the offer closes (no lookups at all)', async () => {
     const d = deps({ findLeadSignals: jest.fn(async () => [{ lead_source_type: 'alumni' }]) });
-    expect(await ensureAlumniCredit('e-1', JAN_1_CT, d)).toEqual({ granted: false, reason: 'offer_closed' });
+    expect(await ensureAlumniCredit('e-1', FEB_1_CT, d)).toEqual({ granted: false, reason: 'offer_closed' });
     expect(d.findEmail).not.toHaveBeenCalled();
     expect(d.grant).not.toHaveBeenCalled();
   });
@@ -156,10 +159,10 @@ describe('the ledger treats the alumni credit as annual-only and expiring', () =
     expect(creditUsableOnPlan(ALUMNI_REASON, 'monthly')).toBe(false);
   });
 
-  it('drops out of available credit after 31 Dec 2026 CT, but the deposit stays', async () => {
+  it('drops out of available credit after 31 Jan 2027 CT, but the deposit stays', async () => {
     (AccountCredit.findAll as jest.Mock).mockResolvedValue([alumni, deposit]);
-    expect((await availableCreditRows('e-1', 'annual', DEC_31_LATE_CT)).map((r) => r.id)).toEqual(['a', 'd']);
-    expect((await availableCreditRows('e-1', 'annual', JAN_1_CT)).map((r) => r.id)).toEqual(['d']);
+    expect((await availableCreditRows('e-1', 'annual', JAN_31_LATE_CT)).map((r) => r.id)).toEqual(['a', 'd']);
+    expect((await availableCreditRows('e-1', 'annual', FEB_1_CT)).map((r) => r.id)).toEqual(['d']);
     expect((await availableCreditRows('e-1', 'monthly', NOV_20)).map((r) => r.id)).toEqual(['d']);
   });
 });

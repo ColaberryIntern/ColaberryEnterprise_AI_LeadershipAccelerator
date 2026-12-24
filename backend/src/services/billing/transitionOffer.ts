@@ -4,7 +4,7 @@
  *
  * What the Saturday Session (Dec 12, 2026) promised, option 2 of three:
  *   exit your current contract + a full year on the new platform at 50% off
- *   = $105 contract release + $894 (half of $1,788) = $999, through Dec 31, 2026.
+ *   = $105 contract release + $894 (half of $1,788) = $999, through Jan 31, 2027 (extended from Dec 31 by Ali on Dec 23).
  * Ali, Dec 12: option 2 is taken through a checkout link on the platform, and when
  * someone pays, Taiwo is emailed automatically so she ends their old contract.
  *
@@ -15,7 +15,7 @@
  *     exactly who was told, and it can be audited.
  *  2. The link is /portal/settings?offer=transition. An eligible member starting an
  *     ANNUAL checkout with offer=transition gets the 50% annual credit (the alumni
- *     credit row, so it expires Dec 31 and never stacks) and a one-time $105
+ *     credit row, so it expires with the alumni offer on Jan 31 and never stacks) and a one-time $105
  *     surcharge added to that first charge only. subscriptions.surcharge_cents
  *     records it; amount_cents stays the full $1,788 so renewal never repeats it.
  *     A list member who is not a genuine alumnus owes the $105 on any annual
@@ -26,7 +26,7 @@
  * Failure modes (Failure-First Design):
  *  - Settings read fails or the value is malformed: fail CLOSED (not eligible), log
  *    with a stable error_class; the member gets the normal checkout, never an error.
- *  - Offer closed (after 31 Dec 2026, Central): not eligible, normal checkout.
+ *  - Offer closed (after 31 Jan 2027, Central): not eligible, normal checkout.
  *  - Notification send fails: logged with error_class, never throws, so a paid
  *    activation is never rolled back. activateByRef runs the notify only on the
  *    first activation, so a duplicate webhook does not double-email. If the email is
@@ -44,7 +44,7 @@ export const TRANSITION_OFFER_PARAM = 'transition';
 /** The one-time contract release added to the first annual charge. */
 export const TRANSITION_RELEASE_CENTS = 10500;
 
-/** Same deadline as the alumni 50%: end of 31 Dec 2026, Central. */
+/** Same deadline as the alumni 50%: end of 31 Jan 2027, Central. */
 export const TRANSITION_OFFER_END_MS = ALUMNI_OFFER_END_MS;
 
 export function isTransitionOfferOpen(nowMs: number): boolean {
