@@ -15,6 +15,8 @@ import { HUBS } from './hubsData';
 
 export type HubGroupKey = 'home' | 'grow' | 'students' | 'team' | 'settings';
 
+export interface NeedsYouLink { key: string; label: string; href?: string }
+
 export interface HubTab {
   key: string;
   label: string;
@@ -34,6 +36,10 @@ export interface HubTab {
   fallbacks?: ReadonlyArray<{ section: string; path: string }>;
   /** Pages with no tab of their own that open inside this tab (highlight only; never access). */
   alsoActiveOn?: readonly string[];
+  /** AN3.1: the Needs you row whose queue this tab opens (a key of GET /api/admin/needs-you). The backend's row list and
+   *  these keys must match one for one (backend needsYouService.test.ts reads this file). AN3.2: `label` names the
+   *  row in the sidebar's Needs you group; `href` lands on the queue itself when it is not the tab's own path. */
+  needsYou?: NeedsYouLink;
   /** Extra Jump to words. The old link's label always matches. */
   keywords?: readonly string[];
   /** The sidebar link this tab replaces: its label and its path (`live:<source>` for a live list). */

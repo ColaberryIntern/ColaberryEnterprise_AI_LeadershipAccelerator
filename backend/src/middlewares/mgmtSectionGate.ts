@@ -41,6 +41,10 @@ const AGNOSTIC = [
   // RV2.1: the Revenue workspace API serves three sections (revenue, leads, lead_queue), the People case again.
   // Enforced by requireAnyRevenueSection on every route, and filtered per field by the summary service.
   '/api/admin/revenue-hub',
+  // AN3.1: Needs you counts one queue per row across many sections (and Maya, which has none). Enforced per ROW in
+  // needsYouService: a row is counted only when gateAllowsPath (this file) and the row's own route guard pass for the
+  // path its list API lives at, so the count never reveals a queue the caller cannot open.
+  '/api/admin/needs-you',
   // Campus HQ: the Management Portal's presence heartbeat. About the CALLER only (the enrollment comes from the token),
   // writes their own online time and HQ floor, returns no data. Every admin identity needs it, like /api/admin/me.
   '/api/admin/campus/here',
@@ -89,27 +93,31 @@ export function mgmtSectionGate(req: Request, res: Response, next: NextFunction)
     return next(); // bad token — requireAdmin will 401
   }
 
+  if (gateAllowsPath(payload, req.path)) return next();
+  res.status(403).json({ error: SECTION_DENIED, code: SECTION_DENIED_CODE });
+}
+
+/**
+ * The gate's decision for one verified token and one request path, with no request or response: the middleware above
+ * is this plus token parsing. AN3.1 Needs you calls it with the path each row's list API lives at, so a row is shown
+ * exactly when the caller could open that list (the row-to-gate test proves the two agree).
+ */
+export function gateAllowsPath(payload: Pick<AuthPayload, 'role' | 'mgmt_role'> & Pick<Partial<AuthPayload>, 'mgmt_extra_sections'>, path: string): boolean {
   // Only bridge-minted staff tokens are gated. Legacy admins pass untouched.
-  if (!payload.mgmt_role) return next();
+  if (!payload.mgmt_role) return true;
 
   const allowed = adminAllowedSections(payload);
-  if (allowed.length >= ALL_SECTIONS.length) return next(); // owner — everything
+  if (allowed.length >= ALL_SECTIONS.length) return true; // owner — everything
 
-  if (AGNOSTIC.some((p) => matchesPrefix(req.path, p))) return next();
+  if (AGNOSTIC.some((p) => matchesPrefix(path, p))) return true;
 
-  const section = pathToSection(req.path);
+  const section = pathToSection(path);
   const isBroad = payload.mgmt_role === 'admin'; // near-full: deny only forbidden-mapped
 
-  if (isBroad) {
-    // Admin (all-but-inbox): deny only a path mapped to a section they lack.
-    if (section && !allowed.includes(section)) {
-      res.status(403).json({ error: SECTION_DENIED, code: SECTION_DENIED_CODE });
-      return;
-    }
-    return next(); // everything else (mapped-allowed or unmapped cross-cutting) is fine
-  }
+  // Admin (all-but-inbox): deny only a path mapped to a section they lack; everything else
+  // (mapped-allowed or unmapped cross-cutting) is fine.
+  if (isBroad) return !(section && !allowed.includes(section));
 
   // Scoped role (curriculum/revenue/admissions/support): allow ONLY its sections.
-  if (section && allowed.includes(section)) return next();
-  res.status(403).json({ error: SECTION_DENIED, code: SECTION_DENIED_CODE });
+  return !!(section && allowed.includes(section));
 }

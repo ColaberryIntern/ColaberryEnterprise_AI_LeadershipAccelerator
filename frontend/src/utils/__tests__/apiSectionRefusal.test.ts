@@ -123,3 +123,25 @@ describe('every other failure still reaches the person', () => {
     expect(toasts).toEqual(['Refused.']);
   });
 });
+
+// AN3.2: the Needs you poll runs every minute and handles its own failures, so it opts out of the toast with
+// `quiet`. Only that request is silenced; the same failure without the flag still raises one.
+describe('a quiet request raises no toast', () => {
+  const fail = (status: number | undefined, quiet: boolean) =>
+    rejected({ response: status ? { status, data: { error: 'x' } } : undefined, config: { url: '/api/admin/needs-you', method: 'get', quiet } })
+      .catch(() => undefined);
+
+  it('silences 5xx, 4xx and network failures for a quiet request', async () => {
+    await fail(500, true); await fail(404, true); await fail(undefined, true);
+    expect(toasts).toEqual([]);
+  });
+
+  it('still toasts the same failures without the flag', async () => {
+    await fail(500, false); await fail(undefined, false);
+    expect(toasts).toHaveLength(2);
+  });
+
+  it('still rejects, so the caller sees the failure', async () => {
+    await expect(rejected({ response: { status: 500, data: {} }, config: { quiet: true } })).rejects.toBeDefined();
+  });
+});

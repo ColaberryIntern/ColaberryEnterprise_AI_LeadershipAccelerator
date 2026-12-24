@@ -23,6 +23,12 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// A request may opt out of the global error toast (a background poll that logs its own failures and keeps its last
+// answer; services/needsYouApi.ts). It still rejects, and a 401 still signs the viewer out.
+declare module 'axios' {
+  interface AxiosRequestConfig { quiet?: boolean }
+}
+
 /**
  * Mirrors `SECTION_DENIED_CODE` in `backend/src/middlewares/mgmtSectionGate.ts`.
  *
@@ -41,7 +47,7 @@ api.interceptors.response.use(
       if (window.location.pathname.startsWith('/admin')) {
         window.location.href = '/admin/login';
       }
-    } else if (globalErrorHandler) {
+    } else if (globalErrorHandler && !error.config?.quiet) {
       const status = error.response?.status;
       if (status === 429) {
         globalErrorHandler('Too many requests. Please wait a moment.');

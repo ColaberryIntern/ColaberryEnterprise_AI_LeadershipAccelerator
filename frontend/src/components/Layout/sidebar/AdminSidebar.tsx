@@ -7,6 +7,8 @@ import { fallbackNotice, type MeFallback } from '../../../contexts/adminSectionA
 import { NavItem } from './NavLinks';
 import { SidebarHubGroup } from './SidebarHubGroup';
 import { SidebarRail, RailSearchButton } from './SidebarRail';
+import { NeedsYouGroup, RailNeedsYouButton } from './NeedsYou';
+import type { NeedsYouView } from '../../../adminOs/needsYou';
 import { useGroupCollapse } from './useSidebarPrefs';
 import { activeHubOf, hubIcon, type SidebarHubGroup as HubGroupData } from './sidebarModel';
 import './sidebar.css';
@@ -20,6 +22,8 @@ export interface AdminSidebarProps {
   backAvailable: boolean;
   /** The viewer's hubs, from the registry (sidebarModel.ts): AdminLayout owns access and data, this only draws it. */
   hubGroups: HubGroupData[];
+  /** AN3.2: what waits on this viewer (adminOs/needsYou.ts), or null to draw no Needs you group and no badges. */
+  needsYou: NeedsYouView | null;
   /** Jump to results, or null when the search box is empty. */
   searchResults: JumpEntry[] | null;
   query: string;
@@ -127,7 +131,10 @@ export function AdminSidebar(p: AdminSidebarProps) {
 
       <nav className="admin-nav-section">
         {railed ? (
-          <SidebarRail groups={p.hubGroups} activeHub={active?.hub ?? null} onNavigate={onNavigate} />
+          <>
+            {p.needsYou && <RailNeedsYouButton view={p.needsYou} onExpand={p.onToggleRail} />}
+            <SidebarRail groups={p.hubGroups} activeHub={active?.hub ?? null} onNavigate={onNavigate} />
+          </>
         ) : p.searchResults ? (
           <div className="admin-nav-group">
             {p.searchResults.length === 0 && (
@@ -139,10 +146,14 @@ export function AdminSidebar(p: AdminSidebarProps) {
             ))}
           </div>
         ) : (
-          p.hubGroups.map((group) => (
-            <SidebarHubGroup key={group.key} group={group} collapsed={collapsed} onToggle={toggleGroup}
-              activeHub={active?.hub ?? null} isActive={isActive} onNavigate={onNavigate} />
-          ))
+          <>
+            {/* Needs you sits above Home: the first thing in the menu is what waits on a human (AN3.2). */}
+            {p.needsYou && <NeedsYouGroup view={p.needsYou} onNavigate={onNavigate} />}
+            {p.hubGroups.map((group) => (
+              <SidebarHubGroup key={group.key} group={group} collapsed={collapsed} onToggle={toggleGroup}
+                activeHub={active?.hub ?? null} isActive={isActive} onNavigate={onNavigate} needsYou={p.needsYou} />
+            ))}
+          </>
         )}
       </nav>
 

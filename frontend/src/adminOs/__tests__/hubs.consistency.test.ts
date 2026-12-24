@@ -1,4 +1,5 @@
 import { HUBS, visibleHubs, hubTabBar, jumpIndex, hubForPath, oldLinkHome, type Viewer } from '../hubs';
+import { needsYouLinks } from '../needsYou';
 
 /**
  * AN1.2 consistency: the sidebar entry list, each hub's tab bar, the Jump to index and hubForPath are four views
@@ -74,4 +75,18 @@ describe('a scoped viewer gets the same four views, filtered the same way', () =
     expect(visibleHubs(holding())).toEqual([]);
     expect(jumpIndex(holding())).toEqual([]);
   });
+});
+
+// AN3.2: Needs you is a fifth view of the same table. Its rows, their links and the badge positions (hub entry, tab,
+// group) all come from a tab's `needsYou`, so each row's link must open inside the very hub and tab that carries it.
+it('Needs you rows come from the table, one per declared queue, each linking inside its own hub and tab', () => {
+  const declared = HUBS.flatMap((h) => h.tabs.filter((t) => t.needsYou).map((t) => `${h.key}/${t.key}`));
+  const links = needsYouLinks(owner);
+  expect(links.map((l) => `${l.hubKey}/${l.tabKey}`)).toEqual(declared);
+  expect(new Set(links.map((l) => l.key)).size).toBe(links.length);
+  for (const l of links) {
+    const r = hubForPath(l.href);
+    expect(r && `${r.hub.key}/${r.tab.key}`).toBe(`${l.hubKey}/${l.tabKey}`);
+    expect(HUBS.find((h) => h.key === l.hubKey)!.group).toBe(l.group);
+  }
 });

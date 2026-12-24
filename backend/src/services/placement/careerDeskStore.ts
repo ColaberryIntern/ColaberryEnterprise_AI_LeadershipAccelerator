@@ -30,8 +30,20 @@ export interface NewInterview { enrollmentId: string; sourceEventId: string; com
   contactName: string | null; contactEmail: string | null; confidence: number | null }
 export interface Audit { subjectType: string; subjectId: string; event: string; actor: string; from?: string | null; to?: string | null; payload: Rep }
 
+/*
+ * AN3.1: the FROM + WHERE of each review-queue list, shared with reviewQueueCount below, so the Needs you count and the
+ * list the desk shows can never disagree (joins included: an inner JOIN on enrollments drops a row from both).
+ */
+const OPEN_ITEMS_FROM = `FROM placement_review_items r LEFT JOIN enrollments e ON e.id = r.enrollment_id WHERE r.status = 'open'`;
+const REVIEW_IV_FROM = `FROM placement_interviews i JOIN enrollments e ON e.id = i.enrollment_id WHERE i.state = 'review'`;
+const CONFIRM_FROM = `FROM placement_interviews i JOIN enrollments e ON e.id = i.enrollment_id
+  WHERE i.state = 'booked' AND i.confirm_done_at IS NULL AND i.confirm_attempts >= :max`;
+const HELD_FROM = `FROM placement_interviews i JOIN enrollments e ON e.id = i.enrollment_id
+  JOIN placement_events x ON x.source_event_id = 'booking_link_held:' || i.id || ':' || i.booking_link_round
+  WHERE i.state = 'new' AND i.booking_link_round IS NOT NULL AND i.booking_link_sent_at IS NULL`;
+
 const openItems = () => q<ItemRow>(`SELECT r.id, r.kind, r.source_event_id, r.enrollment_id, r.interview_id, r.summary, r.created_at, e.full_name
-  FROM placement_review_items r LEFT JOIN enrollments e ON e.id = r.enrollment_id WHERE r.status = 'open' ORDER BY r.created_at, r.id LIMIT ${LIMIT}`);
+  ${OPEN_ITEMS_FROM} ORDER BY r.created_at, r.id LIMIT ${LIMIT}`);
 
 const item = async (id: string): Promise<ItemRow | undefined> => (await q<ItemRow>(`SELECT id, kind, source_event_id, enrollment_id, interview_id, summary, created_at,
   status, NULL AS full_name FROM placement_review_items WHERE id = :id`, { id }))[0];
@@ -44,18 +56,28 @@ const related = (ids: string[]) => (ids.length ? q<RelatedRow>(`SELECT id, enrol
 const reviewInterviews = () => q<ReviewIvRow>(`SELECT i.id, i.enrollment_id, e.full_name, i.company, i.position, i.confidence, i.contact_name, i.contact_email, i.updated_at,
     (SELECT x.event FROM placement_events x WHERE x.subject_type = 'placement_interview' AND x.subject_id = i.id::text AND x.to_state = 'review'
       ORDER BY x.created_at DESC, x.id DESC LIMIT 1) AS reason
-  FROM placement_interviews i JOIN enrollments e ON e.id = i.enrollment_id WHERE i.state = 'review' ORDER BY i.updated_at, i.id LIMIT ${LIMIT}`);
+  ${REVIEW_IV_FROM} ORDER BY i.updated_at, i.id LIMIT ${LIMIT}`);
 
 /** Booked interviews whose after-booking work (room, invites) gave up (bookingConfirm.ts MAX_CONFIRM_ATTEMPTS). */
 const confirmGaveUp = (max: number) => q<ConfirmRow>(`SELECT i.id, i.enrollment_id, e.full_name, i.company, i.position, i.starts_at
-  FROM placement_interviews i JOIN enrollments e ON e.id = i.enrollment_id
-  WHERE i.state = 'booked' AND i.confirm_done_at IS NULL AND i.confirm_attempts >= :max ORDER BY i.starts_at, i.id LIMIT ${LIMIT}`, { max });
+  ${CONFIRM_FROM} ORDER BY i.starts_at, i.id LIMIT ${LIMIT}`, { max });
 
 /** Booking-link replies HELD while employer mail was off (or unreadable): still new, never sent, a held row for the round. */
 const heldReplies = () => q<HeldRow>(`SELECT i.id, i.enrollment_id, e.full_name, i.company, i.position, i.contact_email, x.created_at AS held_at
-  FROM placement_interviews i JOIN enrollments e ON e.id = i.enrollment_id
-  JOIN placement_events x ON x.source_event_id = 'booking_link_held:' || i.id || ':' || i.booking_link_round
-  WHERE i.state = 'new' AND i.booking_link_round IS NOT NULL AND i.booking_link_sent_at IS NULL ORDER BY x.created_at, i.id LIMIT ${LIMIT}`);
+  ${HELD_FROM} ORDER BY x.created_at, i.id LIMIT ${LIMIT}`);
+
+/**
+ * AN3.1: everything waiting on the desk, uncapped: the four lists' rows, counted with the lists' own FROM + WHERE.
+ * The desk's lists are capped at LIMIT, so their lengths cannot be the number; this is.
+ * `kinds` is careerDeskQueue ITEM_KINDS: the desk shows only items of those kinds (itemView drops the rest), so the
+ * count does too. Passed in rather than imported, so this store keeps no dependency on the queue's view code.
+ */
+export async function reviewQueueCount(max: number, kinds: readonly string[]): Promise<number> {
+  const [row] = await q<{ n: string | number }>(`SELECT
+      (SELECT COUNT(*) ${OPEN_ITEMS_FROM} AND r.kind IN (:kinds)) + (SELECT COUNT(*) ${REVIEW_IV_FROM})
+    + (SELECT COUNT(*) ${CONFIRM_FROM}) + (SELECT COUNT(*) ${HELD_FROM}) AS n`, { max, kinds: [...kinds] });
+  return Number(row?.n ?? 0);
+}
 
 const interview = async (id: string): Promise<IvRow | undefined> => (await q<IvRow>(`SELECT i.id, i.enrollment_id, i.state, i.company, i.position, i.contact_email,
     i.booking_link_round, i.booking_link_sent_at, i.token_expires_at, e.full_name, j.address AS job_address
