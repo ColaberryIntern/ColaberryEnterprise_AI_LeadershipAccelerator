@@ -149,6 +149,11 @@ describe('GET /api/ali/open-house', () => {
     expect(res.body).toEqual({ open_house: null });
   });
 
+  it('an event that is not announced is treated as none, even with labels', async () => {
+    const res = await request(appWith({ openHouse: { load: async () => ({ ...OPEN_HOUSE, announced: false }) } })).get(`${ALI_PUBLIC_BASE}/open-house`);
+    expect(res.body).toEqual({ open_house: null });
+  });
+
   it('an announced event missing its labels is treated as none', async () => {
     const res = await request(appWith({ openHouse: { load: async () => ({ announced: true, date_label: 'Mon' }) } })).get(`${ALI_PUBLIC_BASE}/open-house`);
     expect(res.body).toEqual({ open_house: null });
@@ -170,7 +175,7 @@ describe('GET /api/ali/open-house', () => {
   });
 
   it('CCPP hanging: gives up at the timeout and returns null', async () => {
-    const res = await request(appWith({ openHouse: { load: () => new Promise(() => undefined), timeoutMs: 20 } })).get(`${ALI_PUBLIC_BASE}/open-house`);
+    const res = await request(appWith({ openHouse: { load: () => new Promise(() => undefined), timeoutMs: 20 } })).get(`${ALI_PUBLIC_BASE}/open-house`).timeout(3000);
     expect(res.body).toEqual({ open_house: null });
     expect(lines().find((l) => l.event === 'synapse_connect_open_house_unavailable')).toMatchObject({ error_class: 'TimeoutError' });
   });

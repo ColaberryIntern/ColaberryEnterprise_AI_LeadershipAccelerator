@@ -261,7 +261,9 @@ describe('live panel content (SC2.1a)', () => {
     expect(byText('[role="dialog"] a', 'Browse all stories')).toBeTruthy();
   });
 
-  it('a slow answer arriving after the panel closed does not write to an unmounted panel', async () => {
+  // The `live` guard in CardLiveContent is ordinary effect cleanup; React 18 no longer reports a write to an unmounted
+  // component, so this checks only what a visitor could see: closing mid-load leaves no panel and nothing throws.
+  it('closing the panel while stories are still loading leaves no panel behind and throws nothing', async () => {
     let resolve: (v: unknown) => void = () => undefined;
     mockFetchStories.mockReturnValue(new Promise((r) => { resolve = r; }));
     const err = jest.spyOn(console, 'error').mockImplementation(() => undefined);
