@@ -26,6 +26,7 @@ function deps(over: Partial<BridgeDeps> = {}) {
     createLead: jest.fn(async () => ({ lead: { id: 501, update }, isDuplicate: false })),
     entryPointFor: jest.fn(async () => ({ sourceId: 'reg-1', entryPointId: 'ep-exchange' })),
     logActivity: jest.fn(async () => undefined),
+    activityExists: jest.fn(async () => false),
     ...over,
   };
   return { d: d as unknown as BridgeDeps & { [K in keyof BridgeDeps]: jest.Mock }, update };
@@ -126,6 +127,30 @@ describe('bridgeToLead', () => {
   it('a database failure propagates (the contact row is the durable record; the caller retries)', async () => {
     const { d } = deps({ createLead: jest.fn(async () => { throw new Error('connection reset'); }) });
     await expect(bridgeToLead(base(), d)).rejects.toThrow('connection reset');
+  });
+
+  it('idempotent replay: the same call again (same correlation id) adds no second activity', async () => {
+    const seen = new Set<string>();
+    const { d } = deps({
+      findByEmail: jest.fn(async () => (seen.size ? { id: 501 } : null)),
+      logActivity: jest.fn(async (a: { lead_id: number; metadata?: Record<string, unknown> }) => { seen.add(`${a.lead_id}:${a.metadata?.correlation_id}`); }),
+      activityExists: jest.fn(async (leadId: number, cid: string) => seen.has(`${leadId}:${cid}`)),
+    });
+    await bridgeToLead(base(), d);
+    await bridgeToLead(base(), d);
+    expect(d.logActivity).toHaveBeenCalledTimes(1);
+    await bridgeToLead(base({ correlationId: '7c0e0000-0000-4000-8000-000000000002' }), d);
+    expect(d.logActivity).toHaveBeenCalledTimes(2);
+    expect(d.activityExists).toHaveBeenLastCalledWith(501, '7c0e0000-0000-4000-8000-000000000002');
+  });
+
+  it('industry is trimmed and capped at 100 characters; blank is not stamped', async () => {
+    const one = deps();
+    await bridgeToLead(base({ industry: `  ${'x'.repeat(150)}  ` }), one.d);
+    expect((one.update.mock.calls as unknown as Array<[Record<string, unknown>]>)[0][0].industry).toBe('x'.repeat(100));
+    const two = deps();
+    await bridgeToLead(base({ industry: '   ' }), two.d);
+    expect((two.update.mock.calls as unknown as Array<[Record<string, unknown>]>)[0][0]).not.toHaveProperty('industry');
   });
 
   it('idempotent: the second run attaches to the lead the first run made', async () => {

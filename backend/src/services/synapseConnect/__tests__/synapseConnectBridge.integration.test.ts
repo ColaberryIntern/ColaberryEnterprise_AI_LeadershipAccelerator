@@ -11,7 +11,7 @@
  *
  * Running it: CI's integration tier (scripts/ci/runIntegrationSuites.js) gives this suite its own database. Locally:
  *   docker run --rm -d --name pg-sc-bridge -p 55451:5432 -e POSTGRES_PASSWORD=pw postgres:16-alpine
- *   DATABASE_URL=postgres://postgres:pw@localhost:55451/postgres npx jest connectLeadBridge.integration
+ *   DATABASE_URL=postgres://postgres:pw@localhost:55451/postgres npx jest synapseConnectBridge.integration
  *   docker rm -f pg-sc-bridge
  * With no DATABASE_URL the suite SKIPS and says so. Never point it at production: it creates and truncates tables.
  */
@@ -24,7 +24,7 @@ const describeIfDb = HAS_DB ? describe : describe.skip;
 
 if (!HAS_DB) {
   // eslint-disable-next-line no-console
-  console.warn('[connectLeadBridge.integration] SKIPPED: no DATABASE_URL. It is NOT evidence the bridge writes correctly unless it ran.');
+  console.warn('[synapseConnectBridge.integration] SKIPPED: no DATABASE_URL. It is NOT evidence the bridge writes correctly unless it ran.');
 }
 
 describeIfDb('connectLeadBridge against real Postgres', () => {
@@ -121,10 +121,17 @@ describeIfDb('connectLeadBridge against real Postgres', () => {
 
   it('the same email twice (any case) attaches to the same lead', async () => {
     await bridge.bridgeToLead(input());
-    const again = await bridge.bridgeToLead(input({ email: 'DANA@Example.com', phone: '' }));
+    const again = await bridge.bridgeToLead(input({ email: 'DANA@Example.com', phone: '', correlationId: '7c0e0000-0000-4000-8000-000000000002' }));
     expect(again).toMatchObject({ outcome: 'attached', matchedBy: 'email' });
     expect(await leads()).toHaveLength(1);
     expect((await activities()).map((a) => (a.metadata as { outcome: string }).outcome)).toEqual(['created', 'attached']);
+  });
+
+  it('a retried call (same correlation id) adds no second activity: real JSONB lookup', async () => {
+    await bridge.bridgeToLead(input());
+    await bridge.bridgeToLead(input());
+    expect(await leads()).toHaveLength(1);
+    expect(await activities()).toHaveLength(1);
   });
 
   it('the same phone under a new email attaches to the same lead', async () => {

@@ -21,7 +21,7 @@ import { logConnect } from './connectLog';
  *
  * Failure-first: (1) a database error propagates to the caller (the capture flow retries the contact later; the
  * contact row is the durable record). (2) No retry here. (3) Recovery: re-running is safe: the lookup attaches to the
- * lead the first run made. (4) Handled: invalid input, existing by email, existing by phone, the createLead race, a
+ * lead the first run made, and the same correlation id adds no second activity. (4) Handled: invalid input, existing by email, existing by phone, the createLead race, a
  * missing registry entry point (lead still made, stamps skipped, warned). Not handled: a lead deleted between lookup
  * and activity write (the error propagates).
  */
@@ -65,6 +65,8 @@ export interface BridgeDeps {
   createLead: (input: LeadInput) => Promise<{ lead: LeadLike; isDuplicate: boolean }>;
   entryPointFor: (registrySourceId: string | null, method: ArrivalMethod) => Promise<{ sourceId: string; entryPointId: string } | null>;
   logActivity: (params: { lead_id: number; type: string; subject?: string; metadata?: Record<string, unknown> }) => Promise<unknown>;
+  /** True when this lead already has the Connect activity for this correlation id (a retried call). */
+  activityExists: (leadId: number, correlationId: string) => Promise<boolean>;
 }
 
 /** The LeadInput for one arrival, per the field table in R0_DESIGN_NOTE.md section 2. Pure. */
@@ -90,9 +92,9 @@ export function buildLeadInput(input: BridgeInput): Record<string, unknown> {
 }
 
 async function defaultDeps(): Promise<BridgeDeps> {
-  const [{ default: Lead }, leadService, { logActivity }, { default: LeadSource }, { default: EntryPoint }] = await Promise.all([
+  const [{ default: Lead }, leadService, { logActivity }, { default: LeadSource }, { default: EntryPoint }, { default: Activity }] = await Promise.all([
     import('../../models/Lead'), import('../leadService'), import('../activityService'),
-    import('../../models/LeadSource'), import('../../models/EntryPoint'),
+    import('../../models/LeadSource'), import('../../models/EntryPoint'), import('../../models/Activity'),
   ]);
   return {
     findByEmail: (email) => Lead.findOne({ where: where(fn('LOWER', col('email')), email) }) as Promise<LeadLike | null>,
@@ -107,6 +109,10 @@ async function defaultDeps(): Promise<BridgeDeps> {
       return entry?.id ? { sourceId, entryPointId: entry.id } : null;
     },
     logActivity: (params) => logActivity(params),
+    activityExists: async (leadId, correlationId) => Boolean(await Activity.findOne({
+      where: { lead_id: leadId, metadata: { subtype: 'synapse_connect', correlation_id: correlationId } } as never,
+      attributes: ['id'],
+    })),
   };
 }
 
@@ -121,6 +127,13 @@ function activity(leadId: number, input: BridgeInput, outcome: 'created' | 'atta
       interest_area: input.interest_area, correlation_id: input.correlationId,
     },
   };
+}
+
+/** Idempotent activity: a retried call (same correlation id) adds no second row; a new visit (new id) does. */
+async function record(d: BridgeDeps, leadId: number, input: BridgeInput, outcome: 'created' | 'attached', matchedBy?: string): Promise<boolean> {
+  if (await d.activityExists(leadId, input.correlationId)) return false;
+  await d.logActivity(activity(leadId, input, outcome, matchedBy));
+  return true;
 }
 
 export async function bridgeToLead(input: BridgeInput, deps?: BridgeDeps): Promise<BridgeResult> {
@@ -140,14 +153,14 @@ export async function bridgeToLead(input: BridgeInput, deps?: BridgeDeps): Promi
   const existing = byEmail ?? (data.phone ? await d.findByPhone(data.phone) : null);
   if (existing) {
     const matchedBy = byEmail ? 'email' : 'phone';
-    await d.logActivity(activity(existing.id, input, 'attached', matchedBy));
+    await record(d, existing.id, input, 'attached', matchedBy);
     logConnect({ level: 'info', event: 'synapse_connect_lead_attached', correlationId: input.correlationId, outcome: 'success', context: { lead_id: existing.id, matched_by: matchedBy, method: input.method } });
     return { outcome: 'attached', leadId: existing.id, matchedBy };
   }
 
   const { lead, isDuplicate } = await d.createLead(data);
   if (isDuplicate) {
-    await d.logActivity(activity(lead.id, input, 'attached', 'create_race'));
+    await record(d, lead.id, input, 'attached', 'create_race');
     logConnect({ level: 'info', event: 'synapse_connect_lead_attached', correlationId: input.correlationId, outcome: 'success', context: { lead_id: lead.id, matched_by: 'create_race', method: input.method } });
     return { outcome: 'attached', leadId: lead.id, matchedBy: 'create_race' };
   }
@@ -160,7 +173,7 @@ export async function bridgeToLead(input: BridgeInput, deps?: BridgeDeps): Promi
   if (input.industry?.trim()) stamps.industry = input.industry.trim().slice(0, 100);
   if (Object.keys(stamps).length > 0 && lead.update) await lead.update(stamps);
 
-  await d.logActivity(activity(lead.id, input, 'created'));
+  await record(d, lead.id, input, 'created');
   logConnect({ level: 'info', event: 'synapse_connect_lead_created', correlationId: input.correlationId, outcome: 'success', context: { lead_id: lead.id, method: input.method, stamped: Object.keys(stamps) } });
   return { outcome: 'created', leadId: lead.id };
 }
