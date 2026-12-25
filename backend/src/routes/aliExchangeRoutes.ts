@@ -9,7 +9,11 @@ import { sendValidated } from './campusRoutes';
  * POST /api/ali/session/:id/exchange (SC2.2a): the visitor shares their details from the card; the bridge turns them
  * into one Lead. Mounted inside createAliPublicRouter, so the Synapse Connect flag governs it (off: 404).
  *
- * Limits (kit NF-3, R0_DESIGN_NOTE.md section 12): lead-creating calls only.
+ * Limits (kit NF-3, R0_DESIGN_NOTE.md section 12): they apply to this one lead-creating route and count every call to it,
+ * including ones that fail validation (the safer choice: a stream of bad bodies is throttled too).
+ * OPEN (decision for Ali before the SC2.5 deploy): `req.ip` here is what Express sees after `trust proxy` 1. Behind
+ * Cloudflare -> nginx that is probably the Cloudflare edge, not the visitor (middlewares/authFailureLog.ts), so the
+ * per-IP ceiling may be shared by everyone on one edge. leadRateLimiter has the same behavior today.
  * - 5 per 15 minutes per IP plus session id: the leadRateLimiter strictness per person, without one conference Wi-Fi
  *   address blocking the whole room.
  * - 60 per hour per IP across all sessions: a new session cannot be minted to get around the first limit.
