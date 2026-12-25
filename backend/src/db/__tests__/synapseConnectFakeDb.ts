@@ -32,6 +32,11 @@ export function fakeDb(opts: FakeDbOptions = {}) {
   const entryPoints: Row[] = [];
   const fieldSources: Row[] = [];
   let ids = 0;
+  /** The boolean literals in an INSERT's VALUES list, in order, so the fake stores what the SQL actually says. */
+  const bools = (sql: string): boolean[] => {
+    const values = /VALUES \((.*)\)\s*$/m.exec(sql)?.[1] || '';
+    return values.split(',').map((v) => v.trim()).filter((v) => v === 'true' || v === 'false').map((v) => v === 'true');
+  };
   const uuid = (): string => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}`;
 
   const insert = (table: Row[], row: Row, keys: string[][], sql: string, conflictClause: RegExp): void => {
@@ -57,7 +62,7 @@ export function fakeDb(opts: FakeDbOptions = {}) {
     }
     if (sql.startsWith('INSERT INTO lead_sources')) {
       if (opts.failSeed === 'lead_sources') throw new Error('column "source_type" does not exist');
-      insert(leadSources, { id: uuid(), slug: r.slug, name: r.name, domain: r.domain, source_type: r.source_type, is_active: true },
+      insert(leadSources, { id: uuid(), slug: r.slug, name: r.name, domain: r.domain, source_type: r.source_type, is_active: bools(sql)[0] },
         [['slug']], sql, /ON CONFLICT \(slug\) DO NOTHING/);
       return [[], 0];
     }
@@ -70,8 +75,9 @@ export function fakeDb(opts: FakeDbOptions = {}) {
     }
     if (sql.startsWith('INSERT INTO field_lead_sources')) {
       if (opts.failSeed === 'field_lead_sources') throw new Error('relation "field_lead_sources" does not exist');
-      insert(fieldSources, { id: uuid(), slug: r.slug, code: r.code, name: r.name, kind: r.kind, lead_source_id: r.lead_source_id, is_default: true, is_active: false },
-        [['slug'], ['code'], ['is_default']], sql, /ON CONFLICT DO NOTHING/);
+      const [isDefault, isActive] = bools(sql);
+      insert(fieldSources, { id: uuid(), slug: r.slug, code: r.code, name: r.name, kind: r.kind, lead_source_id: r.lead_source_id, is_default: isDefault, is_active: isActive },
+        [['slug'], ['code'], ...(isDefault ? [['is_default']] : [])], sql, /ON CONFLICT DO NOTHING/);
       return [[], 0];
     }
     if (sql.startsWith('SELECT slug FROM entry_points')) return [entryPoints.filter((x) => x.source_id === r.source_id).map((x) => ({ slug: x.slug })), 0];
