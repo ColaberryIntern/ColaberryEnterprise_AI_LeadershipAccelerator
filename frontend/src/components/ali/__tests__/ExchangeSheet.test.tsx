@@ -63,6 +63,7 @@ describe('ExchangeSheet', () => {
     expect($('.ac-fine')?.textContent).toBe("You get Ali's contact either way. Yours is shared only when you tap Exchange.");
     expect(field('Name').required).toBe(true);
     expect(field('Email').getAttribute('type')).toBe('email');
+    expect(container.querySelector('input[type="tel"]')).toBeNull();
     expect(mockSubmit).not.toHaveBeenCalled();
   });
 
@@ -92,11 +93,10 @@ describe('ExchangeSheet', () => {
   it('ticking the box is the only way updates become true; optional fields are sent when filled', async () => {
     await render();
     await fillRequired();
-    await type('Phone', '214 555 0100');
     await type('LinkedIn profile URL', 'https://www.linkedin.com/in/dana-reyes');
     await click($('.ac-check input'));
     await submit();
-    expect(mockSubmit.mock.calls[0][1]).toMatchObject({ updates: true, phone: '214 555 0100', linkedin_url: 'https://www.linkedin.com/in/dana-reyes' });
+    expect(mockSubmit.mock.calls[0][1]).toMatchObject({ updates: true, linkedin_url: 'https://www.linkedin.com/in/dana-reyes' });
   });
 
   it('no chip picked sends "staying connected"', async () => {

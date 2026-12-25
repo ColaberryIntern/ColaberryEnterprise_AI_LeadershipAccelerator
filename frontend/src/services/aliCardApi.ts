@@ -67,7 +67,7 @@ export async function fetchOpenHouse(): Promise<CardOpenHouse | null> {
  * on a retry, so a retried request the server already handled adds nothing twice.
  */
 export interface ExchangeRequest {
-  name: string; email: string; phone?: string; company?: string; linkedin_url?: string;
+  name: string; email: string; company?: string; linkedin_url?: string;
   interests: Interest[]; updates: boolean; message?: string;
 }
 export async function submitExchange(sessionId: string, body: ExchangeRequest, correlationId: string): Promise<void> {

@@ -6,7 +6,9 @@ import { errorMessageOf, submitExchange, type CardContent, type ExchangeRequest,
  * Ali's contact comes first and needs nothing from the visitor. Their details are sent only when they tap Exchange.
  * The updates box is separate and starts unticked; follow-up about their own request does not depend on it.
  * An offering's inquiry ("Invite Ali to speak") opens this sheet with that interest already picked; the business
- * question's words arrive as the message. The card-photo option arrives in SC5.5a.
+ * question's words arrive as the message. The card-photo option arrives in SC5.5a. No phone field: a public phone
+ * field must ask permission to use it (backend consent/__tests__/everyPhoneFormAsksPermission.test.ts), which this
+ * sheet does not do yet; email is enough for Ali to follow up.
  */
 interface Props {
   card: CardContent;
@@ -34,7 +36,7 @@ const newId = (): string => {
 };
 
 export default function ExchangeSheet({ card, sessionId, interest, message, vcardHref }: Props): React.ReactElement {
-  const [fields, setFields] = useState({ name: '', email: '', phone: '', company: '', linkedin_url: '', message });
+  const [fields, setFields] = useState({ name: '', email: '', company: '', linkedin_url: '', message });
   const [picked, setPicked] = useState<Interest[]>(interest ? [interest] : []);
   const [updates, setUpdates] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -52,7 +54,7 @@ export default function ExchangeSheet({ card, sessionId, interest, message, vcar
     const body: ExchangeRequest = {
       name: fields.name.trim(), email: fields.email.trim(), interests: picked.length > 0 ? picked : ['staying_connected'], updates,
     };
-    for (const k of ['phone', 'company', 'linkedin_url', 'message'] as const) if (fields[k].trim()) body[k] = fields[k].trim();
+    for (const k of ['company', 'linkedin_url', 'message'] as const) if (fields[k].trim()) body[k] = fields[k].trim();
     attempt.current = attempt.current ?? newId();
     setPhase('sending');
     setError(null);
@@ -86,7 +88,6 @@ export default function ExchangeSheet({ card, sessionId, interest, message, vcar
     <form className="ac-form" onSubmit={onSubmit}>
       <label>Name<input value={fields.name} onChange={set('name')} required maxLength={120} autoComplete="name" /></label>
       <label>Email<input type="email" value={fields.email} onChange={set('email')} required maxLength={255} autoComplete="email" /></label>
-      <label>Phone <span>(optional)</span><input type="tel" value={fields.phone} onChange={set('phone')} maxLength={30} autoComplete="tel" /></label>
       <label>Company <span>(optional)</span><input value={fields.company} onChange={set('company')} maxLength={160} autoComplete="organization" /></label>
       <label>LinkedIn profile URL <span>(optional)</span><input type="url" value={fields.linkedin_url} onChange={set('linkedin_url')} maxLength={300} placeholder="https://www.linkedin.com/in/..." /></label>
       <p className="ac-lead" id="ac-interests">Tell me what you&apos;re interested in.</p>

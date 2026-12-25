@@ -14,6 +14,9 @@ import { sequelizeLeadSourceStore, type LeadSourceStore } from './leadSourceStor
  *   attributed to where Ali met them. The session then remembers the lead (first one wins; never overwritten).
  * - The updates box is separate and unticked: it alone sets consent_contact. Follow-up about their own request does
  *   not depend on it (PC-9).
+ * - No phone: a public form that collects a phone must ask permission to use it (consent/__tests__/
+ *   everyPhoneFormAsksPermission.test.ts) and record it. Exchange takes email only until that consent path is wired;
+ *   the strict body refuses a phone with 400 rather than store one without permission.
  * - Interests: the first picked is the primary (interest_area); all of them ride on the activity. Never written to
  *   recommended_offer / secondary_offers (R0 gap N3).
  *
@@ -35,7 +38,6 @@ export const LINKEDIN_URL = /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/(in|compan
 export const EXCHANGE_BODY = z.object({
   name: z.string().trim().min(1).max(120),
   email: z.string().trim().toLowerCase().email().max(255),
-  phone: optional(z.string().trim().max(30).regex(/^[0-9+().\s-]{7,30}$/)),
   company: optional(z.string().trim().max(160)),
   title: optional(z.string().trim().max(120)),
   linkedin_url: optional(z.string().trim().max(300).regex(LINKEDIN_URL)),
@@ -83,7 +85,6 @@ export async function submitExchange(
     method: 'card_exchange',
     name: body.name,
     email: body.email,
-    phone: body.phone,
     company: body.company,
     title: body.title,
     linkedin_url: body.linkedin_url,

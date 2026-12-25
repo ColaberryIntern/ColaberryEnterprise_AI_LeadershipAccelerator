@@ -61,7 +61,7 @@ describe('POST /api/ali/session/:id/exchange', () => {
   it('creates one lead attributed to the session source, links the session, answers only { shared: true }', async () => {
     const t = appWith();
     const sid = await t.newSession();
-    const res = await request(t.app).post(url(sid)).send(body({ phone: '214-555-0100', company: 'Reyes Freight', linkedin_url: 'https://www.linkedin.com/in/dana-reyes' }));
+    const res = await request(t.app).post(url(sid)).send(body({ company: 'Reyes Freight', linkedin_url: 'https://www.linkedin.com/in/dana-reyes' }));
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ shared: true });
     expect(res.headers['cache-control']).toBe('no-store');
@@ -131,7 +131,7 @@ describe('POST /api/ali/session/:id/exchange', () => {
     ['a LinkedIn URL over http', { linkedin_url: 'http://www.linkedin.com/in/dana' }],
     ['a name over 120 characters', { name: 'x'.repeat(121) }],
     ['a message over 1000 characters', { message: 'x'.repeat(1001) }],
-    ['a phone with letters', { phone: 'call me maybe' }],
+    ['a phone number (not collected without permission to use it)', { phone: '214-555-0100' }],
     ['updates as a string', { updates: 'yes' }],
   ])('400 for %s, nothing created', async (_label, over) => {
     const t = appWith();
@@ -143,7 +143,7 @@ describe('POST /api/ali/session/:id/exchange', () => {
   it('boundaries: a 120-character name and a 1000-character message pass; blank optional fields are ignored', async () => {
     const t = appWith();
     const sid = await t.newSession();
-    await request(t.app).post(url(sid)).send(body({ name: 'x'.repeat(120), message: 'm'.repeat(1000), phone: '  ', linkedin_url: '', company: '' })).expect(200);
+    await request(t.app).post(url(sid)).send(body({ name: 'x'.repeat(120), message: 'm'.repeat(1000), linkedin_url: '', company: '' })).expect(200);
     expect(t.leads[0].data).toMatchObject({ phone: '', company: '' });
     expect(t.leads[0].stamps).not.toHaveProperty('linkedin_url');
   });
