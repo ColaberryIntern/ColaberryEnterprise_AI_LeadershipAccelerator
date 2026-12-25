@@ -114,7 +114,7 @@ async function defaultDeps(): Promise<BridgeDeps> {
     },
     logActivity: (params) => logActivity(params),
     activityExists: async (leadId, correlationId) => Boolean(await Activity.findOne({
-      // `as never`: Sequelize's WhereOptions type does not model a nested JSONB containment filter on metadata; the query itself is valid Postgres JSONB matching (proven by the retried-call integration test).
+      // `as never`: Sequelize's WhereOptions type does not model a nested JSONB containment filter on metadata; the query itself is valid Postgres JSONB matching, exercised by the retried-call case in synapseConnectBridge.integration.test.ts (CI integration tier; it does not run without a database).
       where: { lead_id: leadId, metadata: { subtype: 'synapse_connect', correlation_id: correlationId } } as never,
       attributes: ['id'],
     })),

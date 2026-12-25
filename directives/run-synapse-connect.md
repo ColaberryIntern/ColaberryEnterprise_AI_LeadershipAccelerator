@@ -34,7 +34,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
    - `synapse_connect_exchange_shared`
    - `synapse_connect_lead_created` or `synapse_connect_lead_attached`
    - a bad body logs `synapse_connect_exchange_invalid` with field names only
-6. **Ali reviews** in Admin leads. "Where Ali met them" filters to one source, card leads carry a badge, and the lead page shows the source name, kind, date and how the person arrived.
+6. **Ali reviews** in Admin leads. "Where Ali met them" filters to one source: the leads the card created there plus anyone who was already a lead and exchanged there (linked through `connect_sessions.lead_id`; their original source is kept). Leads the card created carry a badge. The lead page shows the source name, kind, date and how the person arrived ("Already a lead, met through the card" for the second kind).
 
 ## 4. Outputs
 - Rows:

@@ -184,6 +184,36 @@ describeIfDb('POST /api/ali/session/:id/exchange against real Postgres', () => {
     expect(await leads()).toHaveLength(perIpHour);
   });
 
+  it('someone already in Leads from another source: attached, and shown under the event in Admin leads and on their lead page', async () => {
+    const Lead = (await import('../../../models/Lead')).default;
+    const { buildLeadWhere } = await import('../../leads/leadWhere');
+    const { fieldSourceForLead, sequelizeFieldSourceReader, MET_AGAIN_LABEL } = await import('../leadFieldSource');
+    const existing = await Lead.create({ name: 'Pat Owens', email: 'pat@example.com', source: 'open_house', form_type: 'contact' } as never);
+    const stranger = await Lead.create({ name: 'Sam Lee', email: 'sam@example.com', source: 'open_house', form_type: 'contact' } as never);
+    const app = await freshApp();
+    const sid = await newSession();
+    await request(app).post(url(sid)).send(body({ name: 'Pat Owens', email: 'PAT@example.com' })).expect(200);
+    const rows = await leads();
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.id === existing.id)).toMatchObject({ source: 'open_house', form_type: 'contact' });
+    const underEvent = await Lead.findAll({ where: buildLeadWhere({ field_source: SLUG }), attributes: ['id'] });
+    expect(underEvent.map((l) => l.id)).toEqual([existing.id]);
+    expect(underEvent.map((l) => l.id)).not.toContain(stranger.id);
+    expect(await Lead.findAll({ where: buildLeadWhere({ field_source: 'some-other-event' }), attributes: ['id'] })).toHaveLength(0);
+    expect(await fieldSourceForLead({ id: existing.id, source: 'open_house', utm_campaign: null, form_type: 'contact' }, sequelizeFieldSourceReader))
+      .toMatchObject({ slug: SLUG, name: 'AI Summit Dallas', arrival: MET_AGAIN_LABEL, known: true });
+    expect(await fieldSourceForLead({ id: stranger.id, source: 'open_house', utm_campaign: null, form_type: 'contact' }, sequelizeFieldSourceReader)).toBeNull();
+    expect(enrollSpy).not.toHaveBeenCalled();
+  });
+
+  it('a lead the card created is found by both arms once, never twice', async () => {
+    const Lead = (await import('../../../models/Lead')).default;
+    const { buildLeadWhere } = await import('../../leads/leadWhere');
+    const app = await freshApp();
+    await request(app).post(url(await newSession())).send(body()).expect(200);
+    expect(await Lead.findAll({ where: buildLeadWhere({ field_source: SLUG }), attributes: ['id'] })).toHaveLength(1);
+  });
+
   it('a bad email answers 400 and creates nothing', async () => {
     const app = await freshApp();
     const sid = await newSession();

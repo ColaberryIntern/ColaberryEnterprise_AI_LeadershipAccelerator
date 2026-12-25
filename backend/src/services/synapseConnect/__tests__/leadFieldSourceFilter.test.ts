@@ -18,25 +18,56 @@ import { leadFilterSchema } from '../../../schemas/leadAdminSchema';
 import { handleAdminListLeads } from '../../../controllers/adminLeadController';
 import { fieldSourceHandlers } from '../../../controllers/adminLeadFieldSourceController';
 import { LEAD_SOURCE_GROUPS } from '../../leads/leadSourceGroups';
-import { ARRIVAL_LABEL, fieldSourceForLead, type FieldSourceOption, type FieldSourceReader } from '../leadFieldSource';
+import { ARRIVAL_LABEL, MET_AGAIN_LABEL, fieldSourceForLead, type FieldSourceOption, type FieldSourceReader } from '../leadFieldSource';
+import { leadIdsMetThroughVisitsSql } from '../fieldSourceSlug';
 
 const SUMMIT: FieldSourceOption = { slug: 'ai-summit-dallas-2027-01-12', name: 'AI Summit Dallas', kind: 'event', starts_on: '2027-01-12' };
-const reader = (rows: FieldSourceOption[] = [SUMMIT]): FieldSourceReader => ({
+const reader = (rows: FieldSourceOption[] = [SUMMIT], visits: Record<number, string> = {}): FieldSourceReader => ({
   list: async (limit) => rows.slice(0, limit),
   bySlug: async (slug) => rows.find((r) => r.slug === slug) ?? null,
+  byVisitLead: async (leadId) => rows.find((r) => r.slug === visits[leadId]) ?? null,
 });
+
+/** The field_source clause buildLeadWhere adds: created by the card there, OR linked to a card visit there. */
+const clauseFor = (slug: string) => {
+  const where = leadService.buildLeadWhere({ field_source: slug });
+  return (where[Op.and] as Array<Record<symbol, unknown>>)[0];
+};
 
 describe('buildLeadWhere: field_source', () => {
   it('matches only Connect leads from that field source, ANDed with the other filters', () => {
     const where = leadService.buildLeadWhere({ field_source: SUMMIT.slug, status: 'new' });
     expect(where.status).toBe('new');
-    expect(where[Op.and]).toEqual([{ source: 'synapse_connect' }, { utm_campaign: SUMMIT.slug }]);
+    expect(where[Op.and]).toHaveLength(1);
+    const arms = (where[Op.and][0] as Record<symbol, unknown[]>)[Op.or];
+    expect(arms).toHaveLength(2);
+    expect(arms[0]).toEqual({ [Op.and]: [{ source: 'synapse_connect' }, { utm_campaign: SUMMIT.slug }] });
+    const visitArm = arms[1] as { id: Record<symbol, { val: string }> };
+    expect(visitArm.id[Op.in].val).toBe(leadIdsMetThroughVisitsSql(SUMMIT.slug));
+  });
+
+  it('the visit arm finds people who were already leads: connect_sessions.lead_id under that source slug', () => {
+    const sql = leadIdsMetThroughVisitsSql(SUMMIT.slug)!;
+    expect(sql).toContain('FROM connect_sessions cs JOIN field_lead_sources f ON f.id = cs.field_lead_source_id');
+    expect(sql).toContain(`WHERE f.slug = '${SUMMIT.slug}'`);
+    expect(sql).toContain('cs.lead_id IS NOT NULL');
+    expect(sql.startsWith('(SELECT cs.lead_id ')).toBe(true);
+  });
+
+  it('a slug that could break out of the quotes never reaches SQL: the clause matches nothing', () => {
+    for (const bad of ["x' OR '1'='1", 'Upper-Case', '-leading', 'a'.repeat(161), 'semi;colon']) {
+      expect(leadIdsMetThroughVisitsSql(bad)).toBeNull();
+      expect(clauseFor(bad)).toEqual({ id: { [Op.is]: null } });
+    }
+    expect(leadIdsMetThroughVisitsSql('')).toBeNull();
+    expect(leadService.buildLeadWhere({ field_source: '' })).toEqual({});
+    expect(leadIdsMetThroughVisitsSql('a'.repeat(160))).not.toBeNull();
   });
 
   it('keeps a website filter intact alongside it (neither overwrites the other)', () => {
     const where = leadService.buildLeadWhere({ field_source: SUMMIT.slug, website: 'open_house' });
     expect(where.source).toEqual({ [Op.in]: ['open_house'] });
-    expect(where[Op.and]).toEqual([{ source: 'synapse_connect' }, { utm_campaign: SUMMIT.slug }]);
+    expect(where[Op.and]).toEqual([clauseFor(SUMMIT.slug)]);
   });
 
   it('leads from other sources are unchanged: without field_source there is no new clause', () => {
@@ -106,6 +137,20 @@ describe('fieldSourceForLead', () => {
   });
   it('any other source is null (other leads unchanged)', async () => {
     expect(await fieldSourceForLead({ source: 'open_house', utm_campaign: SUMMIT.slug, form_type: 'card_exchange' }, reader())).toBeNull();
+  });
+
+  it('a lead from another source that exchanged on the card: the source of its card visit, "already a lead"', async () => {
+    const r = reader([SUMMIT], { 41: SUMMIT.slug });
+    expect(await fieldSourceForLead({ id: 41, source: 'open_house', utm_campaign: 'spring', form_type: 'contact' }, r))
+      .toEqual({ ...SUMMIT, arrival: MET_AGAIN_LABEL, known: true });
+    expect(await fieldSourceForLead({ id: 42, source: 'open_house', utm_campaign: 'spring', form_type: 'contact' }, r)).toBeNull();
+  });
+
+  it('no id, or a non-positive id: no visit lookup at all', async () => {
+    const r = reader([SUMMIT], { 0: SUMMIT.slug }); const spy = jest.spyOn(r, 'byVisitLead');
+    expect(await fieldSourceForLead({ source: 'open_house' }, r)).toBeNull();
+    expect(await fieldSourceForLead({ id: 0, source: 'open_house' }, r)).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
   });
   it('a slug with no row still answers, marked unknown', async () => {
     expect(await fieldSourceForLead({ source: 'synapse_connect', utm_campaign: 'gone-event', form_type: 'captured_card' }, reader()))
