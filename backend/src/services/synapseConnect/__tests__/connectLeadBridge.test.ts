@@ -99,6 +99,8 @@ describe('bridgeToLead', () => {
     const { d } = deps({ createLead: jest.fn(async () => ({ lead: { id: 33, update }, isDuplicate: true })) });
     expect(await bridgeToLead(base(), d)).toEqual({ outcome: 'attached', leadId: 33, matchedBy: 'create_race' });
     expect(update).not.toHaveBeenCalled();
+    expect(d.logActivity).toHaveBeenCalledTimes(1);
+    expect(d.logActivity.mock.calls[0][0]).toMatchObject({ lead_id: 33, metadata: { outcome: 'attached', matched_by: 'create_race' } });
   });
 
   it('validation failure keeps the caller informed: refused with field names, no lookup, no create, no values logged', async () => {
