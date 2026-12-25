@@ -117,7 +117,7 @@ export async function createSource(raw: unknown, adminId: string | null, deps: D
     }
     if (res.conflict !== 'code') throw new LeadSourceError('ValidationError', `source conflicts with an existing unique key (${res.conflict})`);
   }
-  throw new LeadSourceError('CodeSpaceExhausted', `no free short code after ${CODE_ATTEMPTS} attempts`);
+  throw new LeadSourceError('CodeSpaceExhausted', `no unused short code after ${CODE_ATTEMPTS} attempts`);
 }
 
 export async function startWalk(raw: unknown, adminId: string | null, deps: Deps = defaults): Promise<{ source: FieldSourceRow; created: boolean }> {
