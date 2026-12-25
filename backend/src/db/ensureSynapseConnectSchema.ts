@@ -1,4 +1,5 @@
 import { sequelize } from '../config/database';
+import { seedSynapseConnect } from './synapseConnectSeeds';
 
 /**
  * Synapse Connect schema (SC1.1, docs/synapse-connect/R0_DESIGN_NOTE.md). Additive raw SQL, idempotent, lazy-created at
@@ -175,6 +176,8 @@ export interface SynapseConnectSchemaResult {
   ok: boolean;
   missing: Array<{ table: string; columns: string[] }>;
   missingIndexes: string[];
+  /** Seeds still absent after seeding (SC1.1a, db/synapseConnectSeeds.ts); empty when seeded. */
+  missingSeeds: string[];
 }
 
 type Query = (sql: string, opts?: { replacements?: Record<string, unknown> }) => Promise<unknown>;
@@ -187,9 +190,10 @@ const log = (level: 'warn' | 'error', event: string, context: Record<string, unk
   if (level === 'error') console.error(line); else console.warn(line);
 };
 
-/** Create the tables (idempotent), then check the postcondition. `query` is injectable for tests. */
+/** Create the tables (idempotent), seed them (idempotent), then check the postcondition. Injectable for tests. */
 export async function ensureSynapseConnectSchema(
   query: Query = (sql, opts) => sequelize.query(sql, opts),
+  seed: (q: Query) => Promise<string[]> = seedSynapseConnect,
 ): Promise<SynapseConnectSchemaResult> {
   for (const sql of SYNAPSE_CONNECT_SCHEMA_STATEMENTS) {
     try {
@@ -197,6 +201,14 @@ export async function ensureSynapseConnectSchema(
     } catch (err: unknown) {
       log('warn', 'synapse_connect_schema_stmt_skipped', { statement: sql.split('\n')[0].slice(0, 120), message: (err as Error)?.message?.split('\n')[0] }, 'SchemaStatementFailed');
     }
+  }
+
+  let missingSeeds: string[] = [];
+  try {
+    missingSeeds = await seed(query);
+  } catch (err: unknown) {
+    missingSeeds = ['seed_run'];
+    log('error', 'synapse_connect_seed_run_failed', { message: (err as Error)?.message }, 'SeedRunFailed');
   }
 
   const missing: Array<{ table: string; columns: string[] }> = [];
@@ -227,6 +239,7 @@ export async function ensureSynapseConnectSchema(
     log('warn', 'synapse_connect_schema_verify_failed', { message: (err as Error)?.message }, 'SchemaVerificationFailed');
   }
 
-  console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: 'info', service: 'synapse-connect', event: 'synapse_connect_schema_ensured', outcome: missing.length === 0 && missingIndexes.length === 0 ? 'success' : 'partial' }));
-  return { ok: missing.length === 0 && missingIndexes.length === 0, missing, missingIndexes };
+  const ok = missing.length === 0 && missingIndexes.length === 0 && missingSeeds.length === 0;
+  console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: 'info', service: 'synapse-connect', event: 'synapse_connect_schema_ensured', outcome: ok ? 'success' : 'partial' }));
+  return { ok, missing, missingIndexes, missingSeeds };
 }

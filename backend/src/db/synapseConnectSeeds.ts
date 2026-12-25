@@ -1,0 +1,97 @@
+/**
+ * Synapse Connect seeds (SC1.1a, docs/synapse-connect/R0_DESIGN_NOTE.md section on lead sources). Run by
+ * ensureSynapseConnectSchema at every boot, after the tables exist:
+ *
+ * - one registry lead_sources row, slug `synapse-connect` (domain enterprise.colaberry.ai, no API key, source_type field);
+ * - five entry_points under it, one per arrival method;
+ * - the standing field_lead_sources row "Printed business card" (slug printed-card, is_default), linked to the registry
+ *   row. The printed QR opens /ali with no code, so this row is the fallback attribution (kit 06_EXPERIENCE_SPEC.md:211).
+ *
+ * Idempotency: every insert is keyed on a natural key with ON CONFLICT DO NOTHING (lead_sources.slug,
+ * entry_points (source_id, slug), field_lead_sources slug / code / one-default). A second boot, or two boots racing,
+ * adds nothing; an existing row with the same slug is reused and never edited (an operator may have renamed it).
+ * Depends on ensureIngestionSchema (lead_sources, entry_points) and ensureMultiTenantSchema (source_type, entry_type),
+ * both awaited earlier in server.ts.
+ *
+ * Failure modes handled: a failing insert is logged (SeedStatementFailed) and the rest still run; the postcondition
+ * reports what is missing (SchemaInvariantViolation). Not handled: a reused registry row that was deactivated by hand;
+ * it stays inactive on purpose. Rollback: seeded rows are left in place; with the flag off nothing reads them.
+ */
+
+type Query = (sql: string, opts?: { replacements?: Record<string, unknown> }) => Promise<unknown>;
+
+export const REGISTRY_SOURCE = {
+  slug: 'synapse-connect',
+  name: "Synapse Connect (Ali's card)",
+  domain: 'enterprise.colaberry.ai',
+  source_type: 'field',
+} as const;
+
+/** entry_type uses the registry's own vocabulary (models/EntryPoint.ts): a form the visitor fills, a CTA, or intake by Ali. */
+export const ENTRY_POINTS = [
+  { slug: 'card_exchange', name: 'Card: exchange', entry_type: 'form' },
+  { slug: 'card_blueprint', name: 'Card: blueprint', entry_type: 'form' },
+  { slug: 'card_handoff', name: 'Card: demo-pilot hand-off', entry_type: 'cta' },
+  { slug: 'captured_card', name: 'Card: captured by Ali', entry_type: 'intake' },
+  { slug: 'captured_voice', name: 'Voice: captured by Ali', entry_type: 'intake' },
+] as const;
+
+export const DEFAULT_FIELD_SOURCE = {
+  slug: 'printed-card',
+  code: 'card',
+  name: 'Printed business card',
+  kind: 'standing',
+} as const;
+
+export const SEED_SQL = {
+  registry: `INSERT INTO lead_sources (id, slug, name, domain, source_type, is_active, created_at, updated_at)
+VALUES (gen_random_uuid(), :slug, :name, :domain, :source_type, true, NOW(), NOW())
+ON CONFLICT (slug) DO NOTHING`,
+  registryId: `SELECT id FROM lead_sources WHERE slug = :slug`,
+  entryPoint: `INSERT INTO entry_points (id, source_id, slug, name, entry_type, is_active, created_at, updated_at)
+VALUES (gen_random_uuid(), :source_id, :slug, :name, :entry_type, true, NOW(), NOW())
+ON CONFLICT (source_id, slug) DO NOTHING`,
+  defaultSource: `INSERT INTO field_lead_sources (slug, code, name, kind, lead_source_id, is_default, is_active)
+VALUES (:slug, :code, :name, :kind, :lead_source_id, true, false)
+ON CONFLICT DO NOTHING`,
+  entrySlugs: `SELECT slug FROM entry_points WHERE source_id = :source_id`,
+  defaultCount: `SELECT COUNT(*)::int AS n FROM field_lead_sources WHERE is_default`,
+} as const;
+
+const log = (level: 'warn' | 'error', event: string, context: Record<string, unknown>, errorClass: string): void => {
+  const line = JSON.stringify({
+    timestamp: new Date().toISOString(), level, service: 'synapse-connect', event, outcome: 'failure', error_class: errorClass, context,
+  });
+  if (level === 'error') console.error(line); else console.warn(line);
+};
+
+const rows = <T>(res: unknown): T[] => ((res as [T[], unknown])?.[0]) || [];
+
+async function attempt(query: Query, step: string, sql: string, replacements: Record<string, unknown>): Promise<unknown> {
+  try {
+    return await query(sql, { replacements });
+  } catch (err: unknown) {
+    log('warn', 'synapse_connect_seed_failed', { step, message: (err as Error)?.message?.split('\n')[0] }, 'SeedStatementFailed');
+    return undefined;
+  }
+}
+
+/** Seed (idempotent), then check. Returns the names of anything still missing; empty means seeded. */
+export async function seedSynapseConnect(query: Query): Promise<string[]> {
+  await attempt(query, 'registry', SEED_SQL.registry, { ...REGISTRY_SOURCE });
+  const sourceId = rows<{ id: string }>(await attempt(query, 'registry_id', SEED_SQL.registryId, { slug: REGISTRY_SOURCE.slug }))[0]?.id;
+  if (!sourceId) {
+    const missing = [`lead_sources:${REGISTRY_SOURCE.slug}`, ...ENTRY_POINTS.map((e) => `entry_points:${e.slug}`), `field_lead_sources:${DEFAULT_FIELD_SOURCE.slug}`];
+    log('error', 'SchemaInvariantViolation', { missing_seeds: missing }, 'SchemaInvariantViolation');
+    return missing;
+  }
+  for (const ep of ENTRY_POINTS) await attempt(query, `entry_point:${ep.slug}`, SEED_SQL.entryPoint, { source_id: sourceId, ...ep });
+  await attempt(query, 'default_source', SEED_SQL.defaultSource, { ...DEFAULT_FIELD_SOURCE, lead_source_id: sourceId });
+
+  const present = new Set(rows<{ slug: string }>(await attempt(query, 'verify_entry_points', SEED_SQL.entrySlugs, { source_id: sourceId })).map((r) => r.slug));
+  const missing = ENTRY_POINTS.filter((e) => !present.has(e.slug)).map((e) => `entry_points:${e.slug}`);
+  const defaults = rows<{ n: number }>(await attempt(query, 'verify_default', SEED_SQL.defaultCount, {}))[0]?.n ?? 0;
+  if (defaults !== 1) missing.push(`field_lead_sources:${DEFAULT_FIELD_SOURCE.slug}`);
+  if (missing.length > 0) log('error', 'SchemaInvariantViolation', { missing_seeds: missing }, 'SchemaInvariantViolation');
+  return missing;
+}

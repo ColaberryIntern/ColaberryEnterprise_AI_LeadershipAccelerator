@@ -10,6 +10,7 @@ import {
   ensureSynapseConnectSchema,
 } from '../ensureSynapseConnectSchema';
 import { ConnectCard, ConnectContact, ConnectSession, FieldLeadSource } from '../../models/synapseConnectModels';
+import { ddlColumns as fakeDdlColumns, fakeDb } from './synapseConnectFakeDb';
 
 /**
  * SC1.1: DDL and model parity for the four Synapse Connect tables, idempotency of the boot ensure, the postcondition,
@@ -109,38 +110,6 @@ describe('Synapse Connect schema is additive and idempotent', () => {
     ]));
   });
 
-  /** A fake Postgres that remembers created tables and indexes, so a second run must change nothing. */
-  function fakeDb(opts: { failIndex?: string } = {}) {
-    const tables = new Map<string, string[]>();
-    const indexes = new Set<string>();
-    const executed: string[] = [];
-    const query = jest.fn(async (sql: string, o?: { replacements?: Record<string, unknown> }) => {
-      if (sql.startsWith('CREATE TABLE IF NOT EXISTS')) {
-        executed.push(sql);
-        const table = /CREATE TABLE IF NOT EXISTS (\w+)/.exec(sql)![1];
-        if (!tables.has(table)) tables.set(table, ddlColumns(table));
-        return [[], 0];
-      }
-      if (/^CREATE (UNIQUE )?INDEX IF NOT EXISTS/.test(sql)) {
-        executed.push(sql);
-        const name = /IF NOT EXISTS (\w+)/.exec(sql)![1];
-        if (name === opts.failIndex) throw new Error('could not create unique index: duplicate key');
-        indexes.add(name);
-        return [[], 0];
-      }
-      if (sql.includes('information_schema.columns')) {
-        const table = o!.replacements!.table as string;
-        return [(tables.get(table) || []).map((column_name) => ({ column_name })), 0];
-      }
-      if (sql.includes('pg_indexes')) {
-        const names = o!.replacements!.names as string[];
-        return [names.filter((n) => indexes.has(n)).map((indexname) => ({ indexname })), 0];
-      }
-      throw new Error(`unexpected SQL: ${sql.slice(0, 60)}`);
-    });
-    return { query, tables, indexes, executed };
-  }
-
   let logSpy: jest.SpyInstance;
   let warnSpy: jest.SpyInstance;
   let errSpy: jest.SpyInstance;
@@ -156,11 +125,12 @@ describe('Synapse Connect schema is additive and idempotent', () => {
     const first = await ensureSynapseConnectSchema(db.query);
     const snapshot = { tables: [...db.tables.keys()].sort(), indexes: [...db.indexes].sort() };
     const second = await ensureSynapseConnectSchema(db.query);
-    expect(first).toEqual({ ok: true, missing: [], missingIndexes: [] });
+    expect(first).toEqual({ ok: true, missing: [], missingIndexes: [], missingSeeds: [] });
     expect(second).toEqual(first);
     expect({ tables: [...db.tables.keys()].sort(), indexes: [...db.indexes].sort() }).toEqual(snapshot);
     expect(snapshot.tables).toEqual(['connect_cards', 'connect_contacts', 'connect_sessions', 'field_lead_sources']);
     expect(db.executed).toHaveLength(SYNAPSE_CONNECT_SCHEMA_STATEMENTS.length * 2);
+    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 5, 1]);
     expect(errSpy).not.toHaveBeenCalled();
   });
 
@@ -177,7 +147,7 @@ describe('Synapse Connect schema is additive and idempotent', () => {
   it('a missing column is reported per table', async () => {
     const db = fakeDb();
     await ensureSynapseConnectSchema(db.query);
-    db.tables.set('connect_cards', ddlColumns('connect_cards').filter((c) => c !== 'send_claim'));
+    db.tables.set('connect_cards', fakeDdlColumns('connect_cards').filter((c) => c !== 'send_claim'));
     const res = await ensureSynapseConnectSchema(db.query);
     expect(res.ok).toBe(false);
     expect(res.missing).toEqual([{ table: 'connect_cards', columns: ['send_claim'] }]);
@@ -188,8 +158,20 @@ describe('Synapse Connect schema is additive and idempotent', () => {
       if (sql.startsWith('SELECT')) throw new Error('connection terminated');
       return [[], 0];
     });
-    await expect(ensureSynapseConnectSchema(query)).resolves.toMatchObject({ ok: true });
+    await expect(ensureSynapseConnectSchema(query, async () => [])).resolves.toMatchObject({ ok: true });
     expect(warnSpy.mock.calls.map((c) => JSON.parse(c[0] as string).error_class)).toContain('SchemaVerificationFailed');
+  });
+});
+
+describe('Synapse Connect ensure runs the seeds', () => {
+  it('a seed function that throws is reported (SeedRunFailed), the ensure still resolves, ok is false', async () => {
+    const err = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const res = await ensureSynapseConnectSchema(fakeDb().query, async () => { throw new Error('boom'); });
+      expect(res).toMatchObject({ ok: false, missingSeeds: ['seed_run'], missing: [], missingIndexes: [] });
+      expect(err.mock.calls.map((c) => JSON.parse(c[0] as string).error_class)).toContain('SeedRunFailed');
+    } finally { err.mockRestore(); log.mockRestore(); }
   });
 });
 
