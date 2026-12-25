@@ -6,7 +6,8 @@ import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import AdminMayaLegacyRedirect from '../AdminMayaLegacyRedirect';
+import AdminMayaLegacyRedirect, { AGENT_LIST_FALLBACK } from '../AdminMayaLegacyRedirect';
+import routeTable from '../../../routes/__fixtures__/adminRouteTable.json';
 import * as api from '../../../services/mayaConsoleApi';
 
 jest.mock('../../../services/mayaConsoleApi', () => ({
@@ -33,6 +34,7 @@ async function land(entry: string): Promise<string> {
         <Routes>
           <Route path="/admin/outbound-approvals" element={<AdminMayaLegacyRedirect tab="outbound" />} />
           <Route path="/admin/agents/*" element={<Where />} />
+          <Route path={AGENT_LIST_FALLBACK} element={<Where />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -58,4 +60,21 @@ it('keeps the #fragment so the link can land on a section', async () => {
 
 it('adds nothing when there is no fragment', async () => {
   expect(await land('/admin/outbound-approvals')).toBe('/admin/agents/maya-id?tab=outbound');
+});
+
+it('falls back to the agent list when Maya has no agent row', async () => {
+  mocked.getMayaGoLive.mockResolvedValue({ agent: null } as unknown as Awaited<ReturnType<typeof api.getMayaGoLive>>);
+  expect(await land('/admin/outbound-approvals')).toBe(AGENT_LIST_FALLBACK);
+});
+
+it('offers the agent list as a link when the lookup fails', async () => {
+  mocked.getMayaGoLive.mockRejectedValue(new Error('network down'));
+  await land('/admin/outbound-approvals');
+  expect(container.querySelector('a')?.getAttribute('href')).toBe(AGENT_LIST_FALLBACK);
+});
+
+it('sends the reader to a route that exists, never the old dead /admin/agents', () => {
+  const paths = new Set((routeTable as { entries: Array<{ path: string }> }).entries.map((e) => e.path));
+  expect(paths.has(AGENT_LIST_FALLBACK)).toBe(true);
+  expect(paths.has('/admin/agents')).toBe(false);
 });
