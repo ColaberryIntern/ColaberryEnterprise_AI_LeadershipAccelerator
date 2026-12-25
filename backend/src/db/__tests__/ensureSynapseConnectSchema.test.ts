@@ -18,7 +18,8 @@ import { ddlColumns as fakeDdlColumns, fakeDb } from './synapseConnectFakeDb';
  * would only prove the code equals itself) and compared as sets against both the DDL and the Sequelize model.
  */
 const DDL = SYNAPSE_CONNECT_SCHEMA_STATEMENTS.join('\n');
-const MIGRATION = fs.readFileSync(path.join(__dirname, '..', '..', 'seeds', 'migrations', 'add_synapse_connect_tables.sql'), 'utf8');
+// Line endings normalized: the repo stores LF, but a Windows checkout (core.autocrlf) can hand this file over as CRLF.
+const MIGRATION = fs.readFileSync(path.join(__dirname, '..', '..', 'seeds', 'migrations', 'add_synapse_connect_tables.sql'), 'utf8').replace(/\r\n/g, '\n');
 const SERVER = fs.readFileSync(path.join(__dirname, '..', '..', 'server.ts'), 'utf8');
 
 function tableBody(table: string): string {
