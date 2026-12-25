@@ -26,9 +26,17 @@ import { getMayaGoLive, mayaErrorMessage } from '../../services/mayaConsoleApi';
  * If the lookup fails, this falls back to the agent list rather than to a blank page: the reader
  * asked for an agent's workspace, and the list is the nearest honest answer.
  *
+ * The list has no page of its own (2026-12-25): it is the AI Workforce hub's live Agents tab, a
+ * sidebar list. The fallback used to be `/admin/agents`, which no route answers, so it 404d. It is
+ * now the Agent dashboard: it opens inside the AI Workforce frame, where that list sits, and it is
+ * on `dashboard`, the section every mgmt role holds, so nobody who reaches this page is turned away.
+ *
  * The `#fragment` rides along (2026-12-21), so `/admin/outbound-approvals#maya-auto-approve` lands
  * on the auto-approval dials rather than the top of the queue.
  */
+/** Where to send the reader when Maya's workspace cannot be resolved. Pinned to a real route by the test. */
+export const AGENT_LIST_FALLBACK = '/admin/agent-dashboard';
+
 export default function AdminMayaLegacyRedirect({ tab }: { tab?: 'outbound' }): React.ReactElement {
   const [to, setTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +47,7 @@ export default function AdminMayaLegacyRedirect({ tab }: { tab?: 'outbound' }): 
     getMayaGoLive()
       .then((r) => {
         if (cancelled) return;
-        setTo(r.agent ? `/admin/agents/${r.agent.id}${tab ? `?tab=${tab}` : ''}${hash}` : '/admin/agents');
+        setTo(r.agent ? `/admin/agents/${r.agent.id}${tab ? `?tab=${tab}` : ''}${hash}` : AGENT_LIST_FALLBACK);
       })
       .catch((e) => {
         if (!cancelled) setError(mayaErrorMessage(e, 'Could not find her workspace.'));
@@ -56,7 +64,7 @@ export default function AdminMayaLegacyRedirect({ tab }: { tab?: 'outbound' }): 
           ? `${error} Her console now lives on her agent workspace.`
           : 'This page moved onto her agent workspace. Taking you there…'}
       </p>
-      {error && <a className="btn btn-outline-primary btn-sm" href="/admin/agents">Open the agent list</a>}
+      {error && <a className="btn btn-outline-primary btn-sm" href={AGENT_LIST_FALLBACK}>Open the agent list</a>}
     </div>
   );
 }
