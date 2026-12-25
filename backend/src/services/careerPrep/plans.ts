@@ -1,6 +1,6 @@
 import { sequelize } from '../../config/database';
 import { PREP_SKILLS } from '../../db/ensureCareerPrepSchema';
-import { buildPlan, type Plan, type PlanKind } from './planBuilder';
+import { buildPlan, recordFirst, type Plan, type PlanKind } from './planBuilder';
 import { loadPrepData } from './prepData';
 import { readingsFor } from './prepViews';
 import { centralDate } from './readiness';
@@ -57,7 +57,7 @@ export async function activePlan(enrollmentId: string, interviewId: string, now 
   const r = (rows as Array<Record<string, unknown>>)[0];
   if (!r) return null;
   const today = centralDate(now);
-  const days = (r.days as Plan['days']).filter((d) => d.date >= today).map(({ date, segments }) => ({ date, segments }));
+  const days = (r.days as Plan['days']).filter((d) => d.date >= today).map(({ date, segments }) => ({ date, segments: recordFirst(segments) })); // a plan saved Learn-first shows as it will run
   return { id: String(r.id), interviewId: String(r.interview_id), plan: { kind: r.kind as PlanKind, minutes: Number(r.minutes), days },
     ...(r.focus_skill ? { focusSkill: String(r.focus_skill) } : {}) };
 }

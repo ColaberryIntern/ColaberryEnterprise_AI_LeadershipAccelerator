@@ -191,6 +191,15 @@ export const CAREER_PREP_STATEMENTS: readonly string[] = [
      skills JSONB NOT NULL DEFAULT '{}'::jsonb,
      PRIMARY KEY (enrollment_id, interview_id, date)
    )`,
+  // 2026-12-22 (usage findings): one row per student per Central day the room was opened, so "never opened it"
+  // can be told apart from "opened it and left". A reopen the same day only moves last_at (roomOpens.ts).
+  `CREATE TABLE IF NOT EXISTS prep_room_opens (
+     enrollment_id UUID NOT NULL REFERENCES enrollments(id) ON DELETE CASCADE,
+     date DATE NOT NULL,
+     first_at TIMESTAMPTZ NOT NULL,
+     last_at TIMESTAMPTZ NOT NULL,
+     PRIMARY KEY (enrollment_id, date)
+   )`,
   SKILL_SEED,
 ];
 
@@ -202,6 +211,7 @@ export const CCPP_LINK_ROLLBACK = 'ALTER TABLE career_interviews DROP COLUMN IF 
 
 /** Run by hand to roll CP1.2 back. Never run at boot. Dependents first. */
 export const CAREER_PREP_ROLLBACK: readonly string[] = [
+  'DROP TABLE IF EXISTS prep_room_opens',
   'DROP TABLE IF EXISTS prep_reminders',
   'DROP TABLE IF EXISTS prep_readiness_daily',
   'DROP TABLE IF EXISTS prep_saved_answers',

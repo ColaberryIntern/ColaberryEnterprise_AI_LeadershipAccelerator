@@ -66,4 +66,10 @@ describe('activePlan', () => {
     mockQuery.mockResolvedValueOnce([[], 0]);
     await expect(activePlan('e2', 'i1')).rejects.toBeInstanceOf(NotYoursError);
   });
+  it('shows a plan saved Learn-first in record-first order, the order its sessions now run in', async () => {
+    const segs = ['warmup', 'learn', 'try', 'cooldown'].map((kind) => ({ kind, title: kind, minutes: 1 }));
+    own().mockResolvedValueOnce([[{ id: 'pl1', interview_id: 'i1', kind: 'days', minutes: 20, days: [{ date: '2026-11-17', segments: segs }] }], 1]);
+    const r = await activePlan('e1', 'i1', new Date('2026-11-17T18:00:00Z'));
+    expect(r?.plan.days[0].segments.map((s) => s.kind)).toEqual(['warmup', 'try', 'learn', 'cooldown']);
+  });
 });

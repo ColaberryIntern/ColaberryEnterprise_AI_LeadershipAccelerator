@@ -27,7 +27,7 @@ const thisSession: Row[] = [
   { skill: 'few_fillers', value: 90, source: 'video', ref: 'attempt:a1', at: NOW },
 ];
 const refs = new Set(['attempt:a1']);
-const session: SessionView = { id: 's1', planId: 'p1', status: 'finished', startedAt: daysAgo(0).toISOString(), secondsActive: 660, segments: [] };
+const session: SessionView = { id: 's1', planId: 'p1', status: 'finished', startedAt: daysAgo(0).toISOString(), secondsActive: 660, segments: [], ordinal: 0 };
 
 describe('buildRecap (CP4.5)', () => {
   const data = dataOf([...base, ...thisSession]);

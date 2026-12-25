@@ -5,6 +5,8 @@ import { campusOnFor } from '../services/campus/campusPilot';
 import { careerPrepEnabled } from '../services/careerPrep/careerPrepFlag';
 import { loadPrepData } from '../services/careerPrep/prepData';
 import { addInterview, createPractice, linkHireInterviews } from '../services/careerPrep/interviews';
+import { PostingNotFoundError, setJobPosting } from '../services/careerPrep/jobPosting';
+import { recordRoomOpen } from '../services/careerPrep/roomOpens';
 import { buildDashboard, buildSummary } from '../services/careerPrep/prepViews';
 import { linkCcppOnOpen } from '../services/careerPrep/ccppInterviews';
 import { askCora } from '../services/careerPrep/coraService';
@@ -84,6 +86,8 @@ export async function getDashboard(req: Request, res: Response): Promise<void> {
   try {
     await linkQuietly(req.participant!.sub);
     const now = new Date();
+    // Opening the room is recorded once per Central day; a failed write never blocks the dashboard.
+    await recordRoomOpen(req.participant!.sub, now).catch((err) => logFailure('career_prep_room_open_failed', err));
     const data = await loadPrepData(req.participant!.sub, now);
     if (q.data.interviewId && !data.interviews.some((i) => i.id === q.data.interviewId)) { res.status(404).json({ error: 'Not found' }); return; }
     sendValidated(res, DashboardResponse, buildDashboard(data, now, q.data.interviewId), 'career_prep_dashboard');
@@ -108,6 +112,25 @@ export async function postInterview(req: Request, res: Response): Promise<void> 
   } catch (err) {
     logFailure('career_prep_interview_create_failed', err);
     res.status(500).json({ error: 'Could not save the interview.' });
+  }
+}
+
+const PostingParams = z.object({ id: z.string().uuid() }).strict();
+// 40 characters is jdQuestions' own floor: anything shorter could not ground a single question.
+export const PostingBody = z.object({ jdText: z.string().trim().min(40).max(20_000) }).strict();
+
+/** Add (or replace) the job posting of one of the student's interviews; its questions are rewritten from it. */
+export async function putJobPosting(req: Request, res: Response): Promise<void> {
+  const p = PostingParams.safeParse(req.params);
+  const b = PostingBody.safeParse(req.body);
+  if (!p.success || !b.success) { res.status(400).json({ error: 'Paste the job posting (at least a few lines) and try again.' }); return; }
+  try {
+    const r = await setJobPosting(req.participant!.sub, p.data.id, b.data.jdText);
+    res.json({ questions: r.questions ?? null });
+  } catch (err) {
+    if (err instanceof PostingNotFoundError) { res.status(404).json({ error: 'Not found' }); return; }
+    logFailure('career_prep_job_posting_failed', err);
+    res.status(500).json({ error: 'Could not save the job posting.' });
   }
 }
 
@@ -221,6 +244,7 @@ router.get('/api/portal/career-prep/flags', requireParticipant, getCareerPrepFla
 router.get('/api/portal/career-prep/summary', requireParticipant, requireCareerPrep, getSummary);
 router.get('/api/portal/career-prep/dashboard', requireParticipant, requireCareerPrep, getDashboard);
 router.post('/api/portal/career-prep/interviews', requireParticipant, requireCareerPrep, postInterview);
+router.put('/api/portal/career-prep/interviews/:id/job-posting', requireParticipant, requireCareerPrep, putJobPosting);
 router.post('/api/portal/career-prep/cora', requireParticipant, requireCareerPrep, postCora);
 router.post('/api/portal/career-prep/plans', requireParticipant, requireCareerPrep, postPlan);
 router.get('/api/portal/career-prep/plans', requireParticipant, requireCareerPrep, getPlan);
