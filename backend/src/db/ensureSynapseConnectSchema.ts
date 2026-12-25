@@ -1,0 +1,232 @@
+import { sequelize } from '../config/database';
+
+/**
+ * Synapse Connect schema (SC1.1, docs/synapse-connect/R0_DESIGN_NOTE.md). Additive raw SQL, idempotent, lazy-created at
+ * boot whether or not ENABLE_SYNAPSE_CONNECT is on (as lifecycleEnforcement does). No existing table is altered.
+ *
+ * - field_lead_sources: where Ali met someone (event, walk, meeting, or the standing printed card). `code` is the short
+ *   code a source's QR carries. `brand_event_id` (nullable, no foreign key yet) links an event to the Brand Events
+ *   Machine's brand_events row once that table exists (SC7.5); unique where set, so a second "go" reuses the source.
+ * - connect_sessions: one anonymous visitor on the public card: their answer, the opportunities shown, the selection and
+ *   calculator inputs, the saved-blueprint token and the demo-pilot hand-off reference. lead_id is set only when they
+ *   give a way to reach them.
+ * - connect_contacts: one person Ali captured. `capture_id` (client generated) makes a capture idempotent; a contact is
+ *   unique per source and lower(email). The prepare claim columns serve the background worker (SC6.2a).
+ * - connect_cards: one personalized card per contact. A send is allowed only when approved_revision = revision; the
+ *   send_claim column is the atomic claim (kit ground rule 12).
+ *
+ * Columns that later releases need are created now: these tables have never existed in production, so carrying them
+ * in the CREATE avoids an ALTER later.
+ *
+ * Foreign keys stay inside these four tables. lead_id, visitor_id, lead_source_id, entry_point_id and created_by point
+ * at existing tables by value only, so boot order cannot break the ensure and the existing lead deletion practice is
+ * untouched (the delete path, SC7.7a, clears these rows itself).
+ *
+ * Failure modes: a statement that fails is logged and skipped, as in the other ensure files, and the postcondition check
+ * reports missing columns or indexes as a structured SchemaInvariantViolation. Not handled: a table that exists with a
+ * different shape (CREATE IF NOT EXISTS leaves it alone); the postcondition check is what surfaces that.
+ * Rollback: the tables are new; turning the flag off makes them unreachable; they are never dropped in a rollback.
+ */
+
+export const FIELD_SOURCE_KINDS = ['event', 'walk', 'meeting', 'standing'] as const;
+export const CAPTURE_METHODS = ['card_photo', 'voice', 'manual', 'exchange', 'exchange_photo'] as const;
+export const CONTACT_STATUSES = ['captured', 'confirmed', 'preparing', 'ready', 'prepare_failed', 'sent', 'opened'] as const;
+export const ANALYZERS = ['model', 'matcher'] as const;
+
+const list = (xs: readonly string[]): string => xs.map((x) => `'${x}'`).join(', ');
+
+export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS field_lead_sources (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     slug VARCHAR(160) NOT NULL,
+     code VARCHAR(16) NOT NULL,
+     name VARCHAR(200) NOT NULL,
+     kind VARCHAR(16) NOT NULL CONSTRAINT field_lead_sources_kind_check CHECK (kind IN (${list(FIELD_SOURCE_KINDS)})),
+     city VARCHAR(120),
+     area VARCHAR(160),
+     starts_on DATE,
+     ends_on DATE,
+     audience VARCHAR(160),
+     primary_objective VARCHAR(40),
+     secondary_objective VARCHAR(40),
+     follow_up_preference VARCHAR(40),
+     lead_source_id UUID,
+     brand_event_id UUID,
+     is_default BOOLEAN NOT NULL DEFAULT false,
+     is_active BOOLEAN NOT NULL DEFAULT false,
+     created_by UUID,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     CONSTRAINT field_lead_sources_dates_check CHECK (ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on)
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_field_lead_sources_slug ON field_lead_sources (slug)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_field_lead_sources_code ON field_lead_sources (code)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_field_lead_sources_one_default ON field_lead_sources (is_default) WHERE is_default`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_field_lead_sources_one_active ON field_lead_sources (created_by) WHERE is_active AND created_by IS NOT NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_field_lead_sources_brand_event ON field_lead_sources (brand_event_id) WHERE brand_event_id IS NOT NULL`,
+
+  `CREATE TABLE IF NOT EXISTS connect_sessions (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     field_lead_source_id UUID NOT NULL REFERENCES field_lead_sources(id),
+     visitor_id UUID,
+     correlation_id UUID NOT NULL,
+     answer_text TEXT,
+     profile JSONB,
+     opportunities JSONB,
+     selected_key VARCHAR(120),
+     inputs JSONB,
+     analyzer VARCHAR(16) CONSTRAINT connect_sessions_analyzer_check CHECK (analyzer IS NULL OR analyzer IN (${list(ANALYZERS)})),
+     model_calls SMALLINT NOT NULL DEFAULT 0,
+     lead_id INTEGER,
+     blueprint_token VARCHAR(64),
+     blueprint_expires_at TIMESTAMPTZ,
+     handoff_ref VARCHAR(64),
+     handoff_expires_at TIMESTAMPTZ,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_sessions_blueprint_token ON connect_sessions (blueprint_token) WHERE blueprint_token IS NOT NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_sessions_handoff_ref ON connect_sessions (handoff_ref) WHERE handoff_ref IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS ix_connect_sessions_source ON connect_sessions (field_lead_source_id, created_at)`,
+
+  `CREATE TABLE IF NOT EXISTS connect_contacts (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     capture_id VARCHAR(64) NOT NULL,
+     field_lead_source_id UUID NOT NULL REFERENCES field_lead_sources(id),
+     session_id UUID REFERENCES connect_sessions(id) ON DELETE SET NULL,
+     capture_method VARCHAR(24) NOT NULL CONSTRAINT connect_contacts_method_check CHECK (capture_method IN (${list(CAPTURE_METHODS)})),
+     correlation_id UUID NOT NULL,
+     name VARCHAR(200),
+     title VARCHAR(200),
+     company VARCHAR(200),
+     email VARCHAR(320),
+     phone VARCHAR(50),
+     website VARCHAR(500),
+     linkedin_url VARCHAR(500),
+     industry_id VARCHAR(60),
+     city VARCHAR(120),
+     extraction JSONB,
+     private_note TEXT,
+     status VARCHAR(16) NOT NULL DEFAULT 'captured' CONSTRAINT connect_contacts_status_check CHECK (status IN (${list(CONTACT_STATUSES)})),
+     lead_id INTEGER,
+     lead_refused_reason VARCHAR(200),
+     duplicate_of UUID,
+     interests JSONB NOT NULL DEFAULT '[]'::jsonb,
+     fit JSONB,
+     priority_score SMALLINT CONSTRAINT connect_contacts_priority_check CHECK (priority_score IS NULL OR priority_score BETWEEN 0 AND 100),
+     priority_reasons JSONB,
+     photo_path TEXT,
+     audio_path TEXT,
+     transcript_confirmed_at TIMESTAMPTZ,
+     prepare_claimed_at TIMESTAMPTZ,
+     prepare_attempts SMALLINT NOT NULL DEFAULT 0,
+     prepare_error VARCHAR(64),
+     created_by UUID,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_contacts_capture_id ON connect_contacts (capture_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_contacts_source_email ON connect_contacts (field_lead_source_id, lower(email)) WHERE email IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS ix_connect_contacts_status ON connect_contacts (status, prepare_claimed_at)`,
+
+  `CREATE TABLE IF NOT EXISTS connect_cards (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     contact_id UUID NOT NULL REFERENCES connect_contacts(id) ON DELETE CASCADE,
+     token VARCHAR(64) NOT NULL,
+     greeting TEXT,
+     met_at TEXT,
+     opportunities JSONB NOT NULL DEFAULT '[]'::jsonb,
+     more_ways JSONB NOT NULL DEFAULT '[]'::jsonb,
+     research JSONB,
+     followup_subject TEXT,
+     followup_body TEXT,
+     revision INTEGER NOT NULL DEFAULT 1,
+     approved_revision INTEGER,
+     approved_by UUID,
+     approved_at TIMESTAMPTZ,
+     send_claim VARCHAR(64),
+     sent_at TIMESTAMPTZ,
+     send_error VARCHAR(64),
+     expires_at TIMESTAMPTZ NOT NULL,
+     share_engagement BOOLEAN NOT NULL DEFAULT true,
+     first_opened_at TIMESTAMPTZ,
+     last_opened_at TIMESTAMPTZ,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     CONSTRAINT connect_cards_revision_check CHECK (approved_revision IS NULL OR approved_revision <= revision)
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_cards_token ON connect_cards (token)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_cards_contact ON connect_cards (contact_id)`,
+];
+
+/** Columns every boot checks are present (the postcondition). */
+export const REQUIRED_COLUMNS: Record<string, string[]> = {
+  field_lead_sources: ['id', 'slug', 'code', 'kind', 'brand_event_id', 'is_default', 'is_active', 'created_by'],
+  connect_sessions: ['id', 'field_lead_source_id', 'correlation_id', 'lead_id', 'blueprint_token', 'handoff_ref'],
+  connect_contacts: ['id', 'capture_id', 'field_lead_source_id', 'email', 'status', 'lead_id', 'prepare_claimed_at'],
+  connect_cards: ['id', 'contact_id', 'token', 'revision', 'approved_revision', 'send_claim', 'expires_at', 'share_engagement'],
+};
+
+/** Every unique index, read from the statements, so a new idempotency key is checked at boot automatically. */
+export const REQUIRED_INDEXES: readonly string[] = SYNAPSE_CONNECT_SCHEMA_STATEMENTS
+  .flatMap((sql) => /^CREATE UNIQUE INDEX IF NOT EXISTS (\w+)/.exec(sql)?.[1] ?? []);
+
+export interface SynapseConnectSchemaResult {
+  ok: boolean;
+  missing: Array<{ table: string; columns: string[] }>;
+  missingIndexes: string[];
+}
+
+type Query = (sql: string, opts?: { replacements?: Record<string, unknown> }) => Promise<unknown>;
+
+const log = (level: 'warn' | 'error', event: string, context: Record<string, unknown>, errorClass?: string): void => {
+  const line = JSON.stringify({
+    timestamp: new Date().toISOString(), level, service: 'synapse-connect', event,
+    outcome: 'failure', ...(errorClass ? { error_class: errorClass } : {}), context,
+  });
+  if (level === 'error') console.error(line); else console.warn(line);
+};
+
+/** Create the tables (idempotent), then check the postcondition. `query` is injectable for tests. */
+export async function ensureSynapseConnectSchema(
+  query: Query = (sql, opts) => sequelize.query(sql, opts),
+): Promise<SynapseConnectSchemaResult> {
+  for (const sql of SYNAPSE_CONNECT_SCHEMA_STATEMENTS) {
+    try {
+      await query(sql);
+    } catch (err: unknown) {
+      log('warn', 'synapse_connect_schema_stmt_skipped', { statement: sql.split('\n')[0].slice(0, 120), message: (err as Error)?.message?.split('\n')[0] }, 'SchemaStatementFailed');
+    }
+  }
+
+  const missing: Array<{ table: string; columns: string[] }> = [];
+  let missingIndexes: string[] = [];
+  try {
+    for (const [table, required] of Object.entries(REQUIRED_COLUMNS)) {
+      const res = (await query(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = :table`,
+        { replacements: { table } },
+      )) as [Array<{ column_name: string }>, unknown];
+      const present = new Set((res?.[0] || []).map((r) => r.column_name));
+      const absent = required.filter((c) => !present.has(c));
+      if (absent.length > 0) {
+        missing.push({ table, columns: absent });
+        log('error', 'SchemaInvariantViolation', { table, missing_columns: absent }, 'SchemaInvariantViolation');
+      }
+    }
+    const idx = (await query(
+      `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname IN (:names)`,
+      { replacements: { names: REQUIRED_INDEXES } },
+    )) as [Array<{ indexname: string }>, unknown];
+    const presentIdx = new Set((idx?.[0] || []).map((r) => r.indexname));
+    missingIndexes = REQUIRED_INDEXES.filter((i) => !presentIdx.has(i));
+    if (missingIndexes.length > 0) {
+      log('error', 'SchemaInvariantViolation', { missing_indexes: missingIndexes, impact: 'a capture, send or source could be written twice' }, 'SchemaInvariantViolation');
+    }
+  } catch (err: unknown) {
+    log('warn', 'synapse_connect_schema_verify_failed', { message: (err as Error)?.message }, 'SchemaVerificationFailed');
+  }
+
+  console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: 'info', service: 'synapse-connect', event: 'synapse_connect_schema_ensured', outcome: missing.length === 0 && missingIndexes.length === 0 ? 'success' : 'partial' }));
+  return { ok: missing.length === 0 && missingIndexes.length === 0, missing, missingIndexes };
+}
