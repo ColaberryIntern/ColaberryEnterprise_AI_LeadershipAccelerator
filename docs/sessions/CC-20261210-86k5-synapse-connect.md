@@ -53,3 +53,10 @@ Every ticket from here on: loop-task-verifier PASS (11/12, no zero), a commit wi
   - What changed: services/synapseConnect/leadSourceService.ts (Zod create; slug = name + Central date; walk naming; 6-char unambiguous codes with capped redraw; one active per admin, creator-only activate; default fallback; resolveCode; QR SVG of /ali?s=<code> only) and leadSourceStore.ts (Sequelize layer, conflict classification, one-transaction activate); types/qrcode.d.ts declares create() (979050190, 3a35819c7). Also 30b56a194: regenerated timerScan.ts, whose server.ts line pins SC1.1's two boot lines had shifted.
   - Verification: jest leadSourceService + leadSourceStore 43/43 (105/105 with kitSpec); tsc clean in touched files; BREAK pass 9 of 9 killed; loop-task-verifier attempt 1 PASS 11/12 on 3a35819c7 (point off: this entry was not yet written). scanTimers + buildFleet 47/47 after the regen.
   - Notes: known limit (grader): slugs are global, so a second admin creating the same name on the same day gets the first admin's row and cannot activate it; harmless while Ali is the only operator; revisit before adding operators.
+
+- [x] Full backend regression after SC1.1 to SC1.2
+  - Date: 2026-12-25
+  - Session: CC-20261210-86k5
+  - What changed: two regressions fixed: timerScan.ts regenerated (30b56a194) and a banned word removed from leadSourceService.ts (see git log).
+  - Verification: full jest: 4177 suites pass, 59 fail. 44 of the 59 are modules absent in this worktree's linked node_modules (exceljs, jsdom, axios, playwright); 14 fail identically on base ddb954ab4 in a clean worktree; 1 was ours (bannedWordOutboundCopy) and now passes.
+  - Notes: from here, run the full backend jest before each checkpoint, not only the ticket's own suites.
