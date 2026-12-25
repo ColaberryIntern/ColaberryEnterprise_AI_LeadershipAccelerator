@@ -1,0 +1,80 @@
+/*
+ * Ali's public card (SC2.1). One dark theme, "a Colaberry blueprint at night" (docs/synapse-connect/docs/06_EXPERIENCE_SPEC.md),
+ * built from the Colaberry palette as the approved reference page uses it. EVERY selector starts with .ali-card, and the
+ * tokens are declared on that root, so nothing here can reach another page (aliCardCss.test.ts enforces both).
+ * Display type: Roboto Serif when the visitor has it, else Georgia. It is not self-hosted, and loading it from Google
+ * Fonts would send the visitor's IP before consent (frontend/public/index.html).
+ */
+.ali-card {
+  --ac-ink: #071620; --ac-deep: #0b202d; --ac-panel: #10303f; --ac-line: #1d4a60; --ac-paper: #edf4f7; --ac-muted: #8fb0c0;
+  --ac-berry: #5db4d8; --ac-cherry: #e5121d; --ac-leaf: #8ac759; --ac-amber: #f0a63a;
+  --ac-display: 'Roboto Serif', Georgia, serif; --ac-body: 'Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  min-height: 100vh; background:
+    linear-gradient(#ffffff05 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, #ffffff05 1px, transparent 1px) 0 0 / 28px 28px,
+    var(--ac-ink);
+  color: var(--ac-paper); font: 400 15px/1.5 var(--ac-body); -webkit-font-smoothing: antialiased;
+}
+.ali-card *, .ali-card *::before, .ali-card *::after { box-sizing: border-box; }
+.ali-card h1, .ali-card h2, .ali-card h3, .ali-card p { margin: 0; }
+.ali-card button { font: inherit; color: inherit; cursor: pointer; }
+.ali-card a { color: inherit; }
+
+.ali-card .ac-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid #ffffff12; background: var(--ac-deep); }
+.ali-card .ac-bar img { height: 22px; width: auto; }
+.ali-card .ac-status { margin-left: auto; font-size: 12px; color: var(--ac-muted); display: flex; align-items: center; gap: 7px; }
+.ali-card .ac-status i { width: 7px; height: 7px; border-radius: 50%; background: var(--ac-leaf); animation: ac-ping 2.4s infinite; }
+@keyframes ac-ping { 0% { box-shadow: 0 0 0 0 #8ac75988; } 70% { box-shadow: 0 0 0 7px #8ac75900; } 100% { box-shadow: 0 0 0 0 #8ac75900; } }
+
+.ali-card .ac-main { max-width: 480px; margin: 0 auto; padding: 16px 18px 28px; display: flex; flex-direction: column; gap: 14px; }
+.ali-card .ac-id { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; }
+.ali-card .ac-portrait { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: linear-gradient(160deg, #1c4a60, #0e2a38); font: 500 24px var(--ac-display); outline: 1px dashed var(--ac-berry); outline-offset: 5px; }
+.ali-card .ac-portrait img { width: 100%; height: 100%; object-fit: cover; }
+.ali-card .ac-id h1 { font: 500 25px/1.08 var(--ac-display); letter-spacing: -.01em; }
+.ali-card .ac-role { color: var(--ac-muted); font-size: 13.5px; margin-top: 4px; }
+.ali-card .ac-pitch { font: 400 16px/1.42 var(--ac-display); }
+.ali-card .ac-acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ali-card .ac-btn { border: 1px solid var(--ac-line); background: #ffffff08; border-radius: 8px; padding: 10px 12px; font-weight: 500; font-size: 14px; display: inline-flex; gap: 7px; align-items: center; justify-content: center; text-decoration: none; color: var(--ac-paper); }
+.ali-card .ac-btn:hover, .ali-card .ac-btn:focus-visible { border-color: var(--ac-berry); outline: none; }
+.ali-card .ac-primary { display: block; text-align: center; text-decoration: none; background: var(--ac-cherry); border: 1px solid var(--ac-cherry); color: #fff; padding: 13px 16px; font-size: 16px; font-weight: 700; border-radius: 10px; width: 100%; }
+.ali-card .ac-primary:hover, .ali-card .ac-primary:focus-visible { background: #fb2832; border-color: #fb2832; outline: 2px solid #fff3; }
+.ali-card .ac-h { font: 500 19px/1.2 var(--ac-display); }
+
+.ali-card .ac-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ali-card .ac-tile { text-align: center; border: 1px solid var(--ac-line); background: #ffffff06; border-radius: 10px; padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 72px; }
+.ali-card .ac-tile:hover, .ali-card .ac-tile:focus-visible { border-color: var(--ac-berry); outline: none; }
+.ali-card .ac-tile i { font-size: 21px; color: var(--ac-berry); line-height: 1.1; }
+.ali-card .ac-tile b { font-weight: 500; font-size: 12.5px; line-height: 1.25; }
+.ali-card .ac-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.ali-card .ac-ask { border: 1px solid var(--ac-berry); border-radius: 14px; padding: 16px; background: linear-gradient(180deg, #5db4d81f, #5db4d808); display: flex; flex-direction: column; gap: 12px; }
+.ali-card .ac-ask h2 { font: 500 22px/1.15 var(--ac-display); letter-spacing: -.01em; }
+.ali-card .ac-ask p { color: var(--ac-muted); font-size: 14px; margin-top: -6px; }
+.ali-card .ac-ask textarea { width: 100%; min-height: 84px; resize: none; border-radius: 10px; border: 1px solid var(--ac-line); background: var(--ac-ink); color: var(--ac-paper); padding: 12px; font: inherit; line-height: 1.4; }
+.ali-card .ac-ask textarea::placeholder { color: #6f93a5; }
+.ali-card .ac-ask textarea:focus { outline: none; border-color: var(--ac-berry); }
+.ali-card .ac-powered { text-align: center; font-size: 12px; color: var(--ac-muted); }
+
+.ali-card .ac-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ali-card .ac-chip { border: 1px solid var(--ac-line); background: transparent; border-radius: 99px; padding: 5px 10px; font-size: 12.5px; color: var(--ac-paper); }
+.ali-card .ac-chip[aria-pressed="true"], .ali-card button.ac-chip:hover { border-color: var(--ac-berry); color: var(--ac-berry); }
+
+.ali-card .ac-sheet { position: fixed; inset: 0; z-index: 10; }
+.ali-card .ac-scrim { position: absolute; inset: 0; width: 100%; border: 0; background: #030b10cc; }
+.ali-card .ac-panel { position: absolute; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto; max-height: 88vh; overflow-y: auto; background: var(--ac-deep); border-top: 1px solid var(--ac-berry); border-radius: 20px 20px 0 0; padding: 20px 18px 24px; display: flex; flex-direction: column; gap: 14px; animation: ac-up .28s ease; }
+@keyframes ac-up { from { transform: translateY(40px); opacity: 0; } }
+.ali-card .ac-panel h2 { font: 500 23px/1.15 var(--ac-display); letter-spacing: -.01em; padding-right: 40px; }
+.ali-card .ac-sub { color: #c2d5de; font: 400 15px/1.45 var(--ac-display); }
+.ali-card .ac-close { position: absolute; right: 12px; top: 12px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--ac-line); background: transparent; font-size: 18px; }
+.ali-card .ac-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ac-line); }
+.ali-card .ac-rows li { padding: 10px 0; border-bottom: 1px solid var(--ac-line); display: flex; justify-content: space-between; gap: 12px; font-size: 14px; line-height: 1.35; }
+.ali-card .ac-rows li span + span { color: var(--ac-muted); font-size: 12.5px; text-align: right; white-space: nowrap; }
+.ali-card .ac-path { list-style: none; margin: 0; padding: 0; counter-reset: ac-step; }
+.ali-card .ac-path li { counter-increment: ac-step; display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 6px 0; font-size: 14.5px; align-items: baseline; }
+.ali-card .ac-path li::before { content: counter(ac-step); font: 500 12px 'Roboto Mono', ui-monospace, monospace; color: var(--ac-berry); border: 1px solid var(--ac-line); border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; }
+.ali-card .ac-about { font-size: 12.5px; color: var(--ac-muted); border-left: 2px solid var(--ac-berry); padding-left: 10px; }
+.ali-card .ac-state { min-height: 70vh; display: grid; place-content: center; gap: 12px; text-align: center; padding: 24px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ali-card *, .ali-card *::before, .ali-card *::after { animation: none !important; transition: none !important; }
+}

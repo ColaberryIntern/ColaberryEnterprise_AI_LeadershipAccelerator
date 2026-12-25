@@ -1,0 +1,205 @@
+/**
+ * SC2.1: /ali as a visitor sees it on a phone (390 px). The API is mocked; the content is the backend's own
+ * (backend/src/services/synapseConnect/cardContent.ts), copied in shape below. Pixel fit at 390 x 760 is measured in a
+ * real browser by the ticket's screenshot check; jsdom has no layout, so these tests pin structure and behavior.
+ */
+const mockFetchCard = jest.fn();
+jest.mock('../../../services/aliCardApi', () => ({
+  fetchCard: (...a: unknown[]) => mockFetchCard(...a),
+  statusOf: (e: { response?: { status?: number } }) => e?.response?.status ?? 0,
+}));
+
+import React from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { act } from 'react-dom/test-utils';
+import { MemoryRouter } from 'react-router-dom';
+import AliCardPage from '../AliCardPage';
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const action = (label: string, extra: Record<string, unknown>) => ({ label, primary: true, ...extra });
+const CARD = {
+  identity: { name: 'Ali Muwwakkil', initials: 'AM', role: 'Managing Director and Forward Deployed Engineer', statement: 'I build AI systems.', linkedin_url: 'https://www.linkedin.com/in/ali-muwwakkil-6278992b/', portrait_url: null },
+  status: 'AI systems online',
+  tiles_heading: 'How can I help you?',
+  tiles: [
+    { key: 'business', icon: 'ri-building-line', label: 'AI for your business', hint: 'h' },
+    { key: 'fde', icon: 'ri-graduation-cap-line', label: 'Become an FDE', hint: 'h' },
+    { key: 'speak', icon: 'ri-mic-2-line', label: 'Book me to speak', hint: 'h' },
+    { key: 'train', icon: 'ri-team-line', label: 'Train your team', hint: 'h' },
+    { key: 'built', icon: 'ri-stack-line', label: "See what we've built", hint: 'h' },
+    { key: 'partner', icon: 'ri-shake-hands-line', label: 'Partner with me', hint: 'h' },
+  ],
+  panels: {
+    fde: { title: 'Become a Forward Deployed Engineer', sub: 's', path: ['Open House', 'Live AI build'], actions: [action('Reserve my seat', { href: '/open-house?utm_source=business_card' }), { label: 'Explore FDE training', primary: false, href: 'https://training.colaberry.com/' }] },
+    speak: { title: 'Book Ali to speak', sub: 's', formats: ['Keynotes', 'Panels', 'Workshops'], talks: [{ title: 'Get Your Mondays Back', audience: 'Professionals' }], actions: [action('Invite Ali to speak', { interest: 'speaking' })] },
+    train: { title: 'Train your team', sub: 's', programs: ['Executive AI strategy'], actions: [action('Design training for my team', { interest: 'training' })] },
+    built: { title: "See what we've built", sub: 's', actions: [{ label: 'Browse all stories', primary: false, href: '/proof' }] },
+    partner: { title: 'Partner with me', sub: 's', kinds: ['Joint ventures', 'Government contracting'], actions: [action('Start the conversation', { interest: 'partnership' })] },
+    exchange: { title: "Let's stay connected", sub: 's' },
+  },
+  question: { title: 'What could AI do for your business?', sub: 's', placeholder: 'p', samples_label: 'Or try one:', button: 'Show my opportunities' },
+  powered_by: 'Powered by Synapse',
+};
+
+let container: HTMLDivElement;
+let root: Root | null = null;
+const scrollTo = jest.fn();
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockFetchCard.mockResolvedValue({ session_id: '5e550000-0000-4000-8000-000000000001', card: CARD });
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  window.innerWidth = 390;
+  window.innerHeight = 760;
+  window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
+  window.requestAnimationFrame = ((cb: FrameRequestCallback) => { cb(0); return 0; }) as typeof window.requestAnimationFrame;
+  Element.prototype.scrollIntoView = jest.fn();
+  Object.defineProperty(window, 'scrollY', { configurable: true, value: 0, writable: true });
+});
+afterEach(() => { act(() => { root?.unmount(); }); root = null; container.remove(); });
+
+async function render(url = '/ali?s=sum777'): Promise<void> {
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<MemoryRouter initialEntries={[url]}><AliCardPage /></MemoryRouter>);
+  });
+}
+async function click(el: Element | null | undefined): Promise<void> {
+  if (!el) throw new Error('element not found');
+  await act(async () => { (el as HTMLElement).click(); });
+}
+const byText = (sel: string, text: string) => Array.from(container.querySelectorAll(sel)).find((e) => e.textContent?.includes(text));
+const tile = (key: string) => container.querySelector(`[data-offering="${key}"]`);
+const sheet = () => container.querySelector('[role="dialog"]');
+
+describe('first screen', () => {
+  it('passes the QR code to the card route and shows identity, the three buttons and six tiles in order', async () => {
+    await render();
+    expect(mockFetchCard).toHaveBeenCalledWith('sum777');
+    expect(container.querySelector('h1')?.textContent).toBe('Ali Muwwakkil');
+    expect(container.querySelector('.ac-portrait')?.textContent).toBe('AM');
+    const acts = Array.from(container.querySelectorAll('.ac-acts > *'));
+    expect(acts.map((a) => a.textContent)).toEqual(['Save', 'LinkedIn', 'Exchange']);
+    expect(acts[0].getAttribute('href')).toBe('/api/ali/vcard');
+    expect(acts[1].getAttribute('target')).toBe('_blank');
+    expect(acts[1].getAttribute('rel')).toBe('noopener noreferrer');
+    expect(Array.from(container.querySelectorAll('.ac-tile b')).map((b) => b.textContent)).toEqual(CARD.tiles.map((t) => t.label));
+    expect(container.querySelector('.ac-powered')?.textContent).toBe('Powered by Synapse');
+  });
+
+  it('no code in the link: the card still loads (the server attributes it to the printed card)', async () => {
+    await render('/ali');
+    expect(mockFetchCard).toHaveBeenCalledWith(null);
+    expect(container.querySelectorAll('.ac-tile')).toHaveLength(6);
+  });
+
+  it('flag off (404) shows "Page not found" and no card', async () => {
+    mockFetchCard.mockReset().mockRejectedValue({ response: { status: 404 } });
+    await render();
+    expect(container.querySelector('h1')?.textContent).toBe('Page not found');
+    expect(container.querySelector('.ac-tile')).toBeNull();
+  });
+
+  it('a failed load offers a retry that loads the card', async () => {
+    mockFetchCard.mockReset().mockRejectedValueOnce({ response: { status: 500 } }).mockResolvedValueOnce({ session_id: 'x', card: CARD });
+    await render();
+    await click(byText('button', 'Try again'));
+    expect(container.querySelectorAll('.ac-tile')).toHaveLength(6);
+  });
+});
+
+describe('panels', () => {
+  it.each([
+    ['fde', 'Become a Forward Deployed Engineer'],
+    ['speak', 'Book Ali to speak'],
+    ['train', 'Train your team'],
+    ['built', "See what we've built"],
+    ['partner', 'Partner with me'],
+  ])('%s opens its panel over the card, which asks for no contact details', async (key, title) => {
+    await render();
+    await click(tile(key));
+    expect(sheet()?.getAttribute('aria-modal')).toBe('true');
+    expect(sheet()?.querySelector('h2')?.textContent).toBe(title);
+    expect(sheet()?.querySelectorAll('input, textarea, select')).toHaveLength(0);
+    expect(container.querySelector('main')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('Exchange asks for nothing either: it offers Ali\'s contact', async () => {
+    await render();
+    await click(byText('.ac-acts button', 'Exchange'));
+    expect(sheet()?.querySelector('h2')?.textContent).toBe("Let's stay connected");
+    expect(sheet()?.querySelectorAll('input, textarea, select')).toHaveLength(0);
+    expect(byText('[role="dialog"] a', 'Save my contact')?.getAttribute('href')).toBe('/api/ali/vcard');
+  });
+
+  it('"AI for your business" moves focus to the question instead of opening a panel', async () => {
+    await render();
+    await click(tile('business'));
+    expect(sheet()).toBeNull();
+    expect(document.activeElement).toBe(container.querySelector('.ac-ask textarea'));
+  });
+
+  it('an inquiry action opens Exchange about that interest', async () => {
+    await render();
+    await click(tile('speak'));
+    await click(byText('[role="dialog"] button', 'Invite Ali to speak'));
+    expect(sheet()?.getAttribute('data-sheet')).toBe('exchange');
+    expect(sheet()?.querySelector('.ac-about')?.textContent).toBe('About: Booking Ali to speak');
+  });
+
+  it('"Show my opportunities" opens Exchange about AI for your business (the engine arrives in Release 2)', async () => {
+    await render();
+    await click(byText('.ac-ask button', 'Show my opportunities'));
+    expect(sheet()?.querySelector('.ac-about')?.textContent).toBe('About: AI for your business');
+  });
+
+  it('link actions keep visitors on known pages; the external one opens a new tab', async () => {
+    await render();
+    await click(tile('fde'));
+    expect(byText('[role="dialog"] a', 'Reserve my seat')?.getAttribute('href')).toMatch(/^\/open-house/);
+    const ext = byText('[role="dialog"] a', 'Explore FDE training');
+    expect(ext?.getAttribute('target')).toBe('_blank');
+    expect(ext?.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('partnership kinds are chips that toggle', async () => {
+    await render();
+    await click(tile('partner'));
+    const chip = byText('[role="dialog"] .ac-chip', 'Joint ventures');
+    expect(chip?.getAttribute('aria-pressed')).toBe('false');
+    await click(chip);
+    expect(chip?.getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe('closing a panel', () => {
+  it('returns to the scroll position it was opened from and gives focus back to the tile', async () => {
+    await render();
+    (window as unknown as { scrollY: number }).scrollY = 640;
+    await click(tile('train'));
+    (window as unknown as { scrollY: number }).scrollY = 0;
+    await click(container.querySelector('.ac-close'));
+    expect(sheet()).toBeNull();
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 640);
+    expect(document.activeElement).toBe(tile('train'));
+  });
+
+  it('Escape and the scrim close it too, and moving from a panel to Exchange keeps the first position', async () => {
+    await render();
+    (window as unknown as { scrollY: number }).scrollY = 300;
+    await click(tile('speak'));
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(sheet()).toBeNull();
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 300);
+
+    (window as unknown as { scrollY: number }).scrollY = 120;
+    await click(tile('partner'));
+    await click(byText('[role="dialog"] button', 'Start the conversation'));
+    (window as unknown as { scrollY: number }).scrollY = 999;
+    await click(container.querySelector('.ac-scrim'));
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 120);
+    expect(document.activeElement).toBe(tile('partner'));
+  });
+});

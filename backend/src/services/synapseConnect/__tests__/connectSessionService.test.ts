@@ -1,0 +1,86 @@
+import { createSession, getSession, startOrResume, type SessionDeps } from '../connectSessionService';
+import type { FieldSourceRow } from '../leadSourceStore';
+import { DEFAULT_ID, REGISTRY, memoryStore } from './memoryLeadSourceStore';
+import { memorySessionStore } from './memorySessionStore';
+
+/** SC2.1: a card visit opens one session on the QR code's source, or resumes the visitor's own session. */
+const CID = '0c0c0c0c-0000-4000-8000-000000000001';
+const EVENT_ID = '00000000-0000-4000-8000-0000000e0e01';
+const OFF_ID = '00000000-0000-4000-8000-0000000e0e02';
+
+function deps(seedDefault = true) {
+  const sources = memoryStore(seedDefault);
+  const base = { slug: 'x', name: 'x', kind: 'event' as const, city: null, area: null, starts_on: null, ends_on: null, lead_source_id: REGISTRY, created_by: '11111111-1111-4111-8111-111111111111', created_at: new Date(5), brand_event_id: null } as unknown as FieldSourceRow;
+  sources.rows.push({ ...base, id: EVENT_ID, slug: 'summit', code: 'sum777', is_default: false, is_active: true });
+  sources.rows.push({ ...base, id: OFF_ID, slug: 'old-walk', code: 'old222', is_default: false, is_active: false });
+  const sessions = memorySessionStore();
+  const d: SessionDeps = { sessions, sources: { store: sources, now: () => new Date('2026-12-28T18:00:00Z'), code: () => 'unused' } };
+  return { d, sessions };
+}
+
+describe('startOrResume', () => {
+  it("opens a session on the code's active source", async () => {
+    const { d } = deps();
+    const r = await startOrResume({ code: 'sum777', correlationId: CID }, d);
+    expect(r).toMatchObject({ resumed: false, matched: true });
+    expect(r.session).toMatchObject({ field_lead_source_id: EVENT_ID, correlation_id: CID, visitor_id: null });
+  });
+
+  it.each([
+    ['no code', undefined],
+    ['an unknown code', 'zzz999'],
+    ['a switched-off source', 'old222'],
+    ['a malformed code', 'DROP TABLE;'],
+    ['an empty code', ''],
+  ])('attributes %s to the printed-card default', async (_label, code) => {
+    const { d } = deps();
+    const r = await startOrResume({ code, correlationId: CID }, d);
+    expect(r.session.field_lead_source_id).toBe(DEFAULT_ID);
+    expect(r.matched).toBe(false);
+  });
+
+  it('the printed-card code itself counts as matched', async () => {
+    const { d } = deps();
+    expect((await startOrResume({ code: 'card', correlationId: CID }, d)).matched).toBe(true);
+  });
+
+  it('a returning visitor resumes the same session, keeps its first source and writes nothing', async () => {
+    const { d, sessions } = deps();
+    const first = await startOrResume({ code: 'sum777', correlationId: CID }, d);
+    const again = await startOrResume({ code: 'card', sessionId: first.session.id, correlationId: 'other' }, d);
+    expect(again).toMatchObject({ resumed: true });
+    expect(again.session.id).toBe(first.session.id);
+    expect(again.session.field_lead_source_id).toBe(EVENT_ID);
+    expect(sessions.inserts).toBe(1);
+  });
+
+  it('an unknown or malformed session id opens a new session', async () => {
+    const { d, sessions } = deps();
+    await startOrResume({ sessionId: '5e550000-0000-4000-8000-999999999999', correlationId: CID }, d);
+    await startOrResume({ sessionId: 'not-a-uuid', correlationId: CID }, d);
+    await startOrResume({ sessionId: "' OR 1=1 --", correlationId: CID }, d);
+    expect(sessions.inserts).toBe(3);
+  });
+
+  it('without the seeded default it fails loudly (NoDefaultSource), never inventing a source', async () => {
+    const { d } = deps(false);
+    await expect(startOrResume({ code: 'zzz999', correlationId: CID }, d)).rejects.toMatchObject({ errorClass: 'NoDefaultSource' });
+  });
+});
+
+describe('createSession and getSession', () => {
+  it('create then get returns the same row; an uppercase id finds it too', async () => {
+    const { d } = deps();
+    const s = await createSession(DEFAULT_ID, CID, d);
+    expect(await getSession(s.id, d)).toEqual(s);
+    expect(await getSession(s.id.toUpperCase(), d)).toEqual(s);
+  });
+  it('get returns null for empty, malformed and unknown ids without reading the store', async () => {
+    const { d } = deps();
+    const spy = jest.spyOn(d.sessions, 'findById');
+    expect(await getSession(undefined, d)).toBeNull();
+    expect(await getSession('', d)).toBeNull();
+    expect(await getSession('nope', d)).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+  });
+});

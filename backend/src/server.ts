@@ -233,7 +233,7 @@ import { ensureMarketingAttributionSchema } from './db/ensureMarketingAttributio
 import { ensureBrandGovernanceSchema } from './db/ensureBrandGovernanceSchema';
 import { ensureBrandContentSchema } from './db/ensureBrandContentSchema';
 import { ensureSynapseConnectSchema } from './db/ensureSynapseConnectSchema';
-import { mountSynapseConnect } from './services/synapseConnect/mount'; import { createConnectAdminRouter } from './routes/admin/connectRoutes';
+import { mountSynapseConnect } from './services/synapseConnect/mount'; import { createConnectAdminRouter } from './routes/admin/connectRoutes'; import { createAliPublicRouter } from './routes/aliPublicRoutes';
 import { ensureChannelAccountSchema } from './db/ensureChannelAccountSchema';
 import { ensureCommsHubSchema } from './db/ensureCommsHubSchema';
 import { startAdmissionsOps } from './boot/admissionsOpsBoot';
@@ -437,8 +437,8 @@ app.use(weeklyLiveSurveyRoutes);
 // Tab Board API (/api/board/*): its own board-token guard, so it MUST stay above adminRoutes (below, it would inherit
 // adminRoutes' stray requireAdmin guards and 401 every board call).
 app.use(boardRoutes);
-// Synapse Connect (SC1.3): flag-gated (404 when off) and self-guarded; above adminRoutes, whose stray guards would 401 it.
-mountSynapseConnect(app, { adminRouter: createConnectAdminRouter() });
+// Synapse Connect (SC1.3 admin, SC2.1 public /api/ali): flag-gated (404 when off), self-guarded; above adminRoutes (stray guards).
+mountSynapseConnect(app, { publicRouter: createAliPublicRouter(), adminRouter: createConnectAdminRouter() });
 
 app.use(adminRoutes);
 
