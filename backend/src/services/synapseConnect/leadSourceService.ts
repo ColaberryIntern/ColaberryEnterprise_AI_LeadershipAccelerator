@@ -158,6 +158,12 @@ export async function resolveCode(code: string | undefined | null, deps: Deps = 
   return { source: fallback, matched: false };
 }
 
+export async function getSource(id: string, deps: Deps = defaults): Promise<FieldSourceRow> {
+  const source = await deps.store.findById(id);
+  if (!source) throw new LeadSourceError('NotFound', `no source ${id}`);
+  return source;
+}
+
 export function listSources(deps: Deps = defaults, limit = 100): Promise<FieldSourceRow[]> {
   return deps.store.list(Math.min(Math.max(limit, 1), 500));
 }

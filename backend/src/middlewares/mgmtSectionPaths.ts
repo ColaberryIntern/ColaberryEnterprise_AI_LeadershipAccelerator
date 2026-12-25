@@ -21,6 +21,9 @@ export const PATH_SECTION: Array<[string, SectionKey]> = [
   // Change request 6f942dff: the read-only pending lead queue. Its own prefix, so it never carries
   // the approve and reject routes under /api/admin/lead-recommendations.
   ['/api/admin/lead-queue', 'lead_queue'],
+  // SC1.3: Synapse Connect. Its router mounts outside adminRoutes (flag-gated in server.ts) and guards itself; the row
+  // keeps the table complete, so a later move under adminRoutes is still classified.
+  ['/api/admin/connect', 'synapse_connect'],
   ['/api/admin/campaigns', 'campaigns'], ['/api/admin/communications', 'campaigns'],
   // CH1.1: the Communications Hub. A distinct prefix: matchesPrefix is '/'-boundary, so neither '/api/admin/communications'
   // nor '/api/admin/community' can capture it, and it cannot capture them.

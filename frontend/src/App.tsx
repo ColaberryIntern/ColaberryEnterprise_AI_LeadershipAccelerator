@@ -46,6 +46,9 @@ import MondayBuildPage from './pages/MondayBuildPage';
 import OpenHouseLeadPage from './pages/OpenHouseLeadPage';
 import RedirectKeepingQuery from './components/publicV2/RedirectKeepingQuery';
 
+// SC1.3: Ali's private Synapse Connect page, split out so the public bundle never carries it.
+const ConnectCapturePage = React.lazy(() => import('./pages/synapseConnect/ConnectCapturePage'));
+
 function App() {
   return (
     <AuthProvider>
@@ -84,6 +87,9 @@ function App() {
               rather than counting everyone who opened the form. Reached by navigation
               from the sign-up; a direct visit shows a note and fires no Lead. */}
           <Route path="/open-house/lead" element={<OpenHouseLeadPage />} />
+          {/* SC1.3: Synapse Connect, Ali's private side of the card. Standalone (no site chrome, no tracker):
+              it is a phone tool for one operator. With the flag off the API answers 404 and the page shows not found. */}
+          <Route path="/ali/connect" element={<ConnectCapturePage />} />
           {adminRoutes}
           {/* W48: the Enterprise Client site, outside the portal (training) tree. */}
           {clientRoutes}

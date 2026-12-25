@@ -21,6 +21,7 @@ export const SECTION_LABEL: Record<string, string> = {
   // where somebody grants it to a named person and "Registrants" alone would not warn them.
   comms_hub_registrants: 'Event registrants (names, emails, phone numbers)',
   lead_queue: 'Lead Queue (read-only, prospect names)',
+  synapse_connect: 'Synapse Connect (also needs the operator allowlist)',
 };
 
 export interface ExtraSectionsEditorProps {

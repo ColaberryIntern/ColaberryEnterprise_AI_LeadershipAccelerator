@@ -127,6 +127,11 @@ export const SECTION_KEYS = [
   // role should gain prospect names as a side effect: owner and admin derive it from ALL_SECTIONS,
   // and everyone else gets it per member through extra sections.
   'lead_queue',
+  // Synapse Connect (docs/synapse-connect, SC1.3): Ali's two-way business card, private notes and contacts. owner and
+  // admin derive it from ALL_SECTIONS like every other section, so admin stays a full admin (requireFullAdmin's BROAD
+  // set and AF2.3 "admin lacks exactly inbox_content" both depend on that), and no scoped role gets it. What keeps the
+  // routes private is the operator email allowlist in services/synapseConnect/connectAccess.ts, not this key.
+  'synapse_connect',
 ] as const;
 export type SectionKey = typeof SECTION_KEYS[number];
 

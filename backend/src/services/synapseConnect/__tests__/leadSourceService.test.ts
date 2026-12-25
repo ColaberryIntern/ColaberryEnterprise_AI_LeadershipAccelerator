@@ -19,7 +19,8 @@ import {
   startWalk,
   walkName,
 } from '../leadSourceService';
-import { FieldSourceRow, InsertResult, LeadSourceStore, NewFieldSource } from '../leadSourceStore';
+import { FieldSourceRow } from '../leadSourceStore';
+import { DEFAULT_ID, REGISTRY, memoryStore } from './memoryLeadSourceStore';
 
 /**
  * SC1.2: leadSourceService rules against an in-memory store that enforces the same unique keys as the DDL
@@ -27,45 +28,7 @@ import { FieldSourceRow, InsertResult, LeadSourceStore, NewFieldSource } from '.
  */
 const ALI = '11111111-1111-4111-8111-111111111111';
 const RAM = '22222222-2222-4222-8222-222222222222';
-const REGISTRY = '99999999-9999-4999-8999-999999999999';
 const BASE = 'https://enterprise.colaberry.ai';
-
-function memoryStore(seedDefault = true) {
-  const rows: FieldSourceRow[] = [];
-  let n = 0;
-  const blank = { city: null, area: null, starts_on: null, ends_on: null, audience: null, primary_objective: null, secondary_objective: null, follow_up_preference: null, brand_event_id: null };
-  if (seedDefault) rows.push({ ...blank, id: 'default', slug: 'printed-card', code: 'card', name: 'Printed business card', kind: 'standing', lead_source_id: REGISTRY, is_default: true, is_active: false, created_by: null, created_at: new Date(0) });
-  const checkOneActive = (): void => {
-    const by = rows.filter((r) => r.is_active).map((r) => r.created_by);
-    if (new Set(by).size !== by.length) throw new Error('uq_field_lead_sources_one_active violated');
-  };
-  const store: LeadSourceStore & { rows: FieldSourceRow[]; inserts: number } = {
-    rows,
-    inserts: 0,
-    async findBySlug(slug) { return rows.find((r) => r.slug === slug) || null; },
-    async findByCode(code) { return rows.find((r) => r.code === code) || null; },
-    async findById(id) { return rows.find((r) => r.id === id) || null; },
-    async findDefault() { return rows.find((r) => r.is_default) || null; },
-    async findActive(adminId) { return rows.find((r) => r.created_by === adminId && r.is_active) || null; },
-    async list(limit) { return [...rows].sort((a, b) => Number(b.is_default) - Number(a.is_default) || +b.created_at - +a.created_at).slice(0, limit); },
-    async insert(row: NewFieldSource): Promise<InsertResult> {
-      store.inserts++;
-      if (rows.some((r) => r.slug === row.slug)) return { conflict: 'slug' };
-      if (rows.some((r) => r.code === row.code)) return { conflict: 'code' };
-      const full: FieldSourceRow = { ...row, id: `s${++n}`, is_default: false, is_active: false, created_at: new Date(1000 + n) };
-      rows.push(full);
-      return { row: full };
-    },
-    async activate(adminId, id) {
-      for (const r of rows) if (r.created_by === adminId && r.id !== id) r.is_active = false;
-      const t = rows.find((r) => r.id === id && r.created_by === adminId);
-      if (t) t.is_active = true;
-      checkOneActive();
-    },
-    async deactivateAll(adminId) { for (const r of rows) if (r.created_by === adminId) r.is_active = false; },
-  };
-  return store;
-}
 
 const at = (iso: string) => new Date(iso);
 function deps(store = memoryStore(), now = at('2026-12-28T18:00:00Z'), codes?: string[]): Deps {
@@ -211,7 +174,7 @@ describe('one active source per admin, with the default as fallback', () => {
     const d = deps();
     const a = (await createSource({ name: 'A', kind: 'event' }, ALI, d)).source;
     await expect(activateSource(a.id, RAM, d)).rejects.toMatchObject({ errorClass: 'NotOwner' });
-    await expect(activateSource('default', ALI, d)).rejects.toMatchObject({ errorClass: 'NotOwner' });
+    await expect(activateSource(DEFAULT_ID, ALI, d)).rejects.toMatchObject({ errorClass: 'NotOwner' });
     await expect(activateSource('nope', ALI, d)).rejects.toMatchObject({ errorClass: 'NotFound' });
   });
 
