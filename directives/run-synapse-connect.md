@@ -14,7 +14,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
   - Operator routes: `backend/src/routes/admin/connectRoutes.ts`.
   - Admin leads: `backend/src/controllers/adminLeadFieldSourceController.ts`.
 - The only path to a lead: `backend/src/services/synapseConnect/connectLeadBridge.ts`, called by `backend/src/services/synapseConnect/cardExchange.ts`.
-- Schema: `backend/src/db/ensureSynapseConnectSchema.ts` runs at boot, adds only, and is idempotent. Seeds are in `backend/src/db/synapseConnectSeeds.ts`: one registry lead source `synapse-connect`, five entry points and the default "Printed business card" source. Models are in `backend/src/models/synapseConnectModels.ts`.
+- Schema: `backend/src/db/ensureSynapseConnectSchema.ts` runs at boot, adds only, and is idempotent. Seeds are in `backend/src/db/synapseConnectSeeds.ts`: one registry lead source `synapse-connect` and five entry points, both seeded inactive (they are provenance ids for the bridge only, so the public `/api/leads/ingest?source=synapse-connect` keeps answering 400), and the default "Printed business card" source. Models are in `backend/src/models/synapseConnectModels.ts`.
 - Pages:
   - `frontend/src/pages/ali/AliCardPage.tsx` (public card)
   - `frontend/src/components/ali/ExchangeSheet.tsx`
@@ -84,7 +84,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
 - **Copy:** no em dashes, no emojis, nothing offered as no-cost or a giveaway, American spelling, Central times with the zone written out, no client names or deal terms (the repo is public).
 - **Idempotency:** a contact on lowercased email, a source on slug, the activity on correlation id, and the session's lead set once.
 - **Retention (kit NF-7).** Release 1 stores no card photos, voice audio or transcripts. Sessions hold no identity until Exchange, and a lead follows the normal lead retention. The retention period and delete path for photos, audio and transcripts are written here when they ship (the SC7.7a retention job).
-- **Rollback.** Set the line to `ENABLE_SYNAPSE_CONNECT=false` (never delete it), then run `DEPLOY_MODE=restart EXPECT_ENV=ENABLE_SYNAPSE_CONNECT=false bash scripts/deploy-prod.sh backend`. Every Synapse Connect route then answers 404 (the card, the capture page and the two Admin leads lookups), Admin leads drops the filter, card and card form types, and rows stay untouched. The schema adds only, so a code revert needs no database step.
+- **Rollback.** Set the line to `ENABLE_SYNAPSE_CONNECT=false` (never delete it), then run `DEPLOY_MODE=restart EXPECT_ENV=ENABLE_SYNAPSE_CONNECT=false bash scripts/deploy-prod.sh backend`. Every Synapse Connect route then answers 404 (the card, the capture page and the two Admin leads lookups), Admin leads drops the filter, card, row badge, card form types and the "Synapse Connect" Website group (also out of the sales default and saved views), and rows stay untouched. The schema adds only, so a code revert needs no database step.
 
 ## 8. Log line names
 - Boot and sources:

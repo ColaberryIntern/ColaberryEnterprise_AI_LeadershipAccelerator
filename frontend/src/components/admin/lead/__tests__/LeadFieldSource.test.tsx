@@ -27,8 +27,12 @@ describe('FieldSourceBadge', () => {
     expect(badge?.getAttribute('title')).toBe("Met through Ali's card: AI Summit Dallas, exchanged");
   });
   it('falls back to the slug when the name is not known', async () => {
-    await draw(<FieldSourceBadge lead={{ source: 'synapse_connect', utm_campaign: 'legacy-west-walk', form_type: 'captured_card' }} options={[]} />);
+    await draw(<FieldSourceBadge lead={{ source: 'synapse_connect', utm_campaign: 'legacy-west-walk', form_type: 'captured_card' }} options={[SUMMIT]} />);
     expect(container.querySelector('.badge')?.textContent).toBe('legacy-west-walk');
+  });
+  it('switch off (no options: the lookups answered 404): a card lead left after a rollback shows no badge', async () => {
+    await draw(<FieldSourceBadge lead={{ source: 'synapse_connect', utm_campaign: SUMMIT.slug, form_type: 'card_exchange' }} options={[]} />);
+    expect(container.querySelector('.badge')).toBeNull();
   });
   it('a lead from any other source gets no badge (unchanged)', async () => {
     await draw(<FieldSourceBadge lead={{ source: 'open_house', utm_campaign: SUMMIT.slug, form_type: 'card_exchange' }} options={[SUMMIT]} />);

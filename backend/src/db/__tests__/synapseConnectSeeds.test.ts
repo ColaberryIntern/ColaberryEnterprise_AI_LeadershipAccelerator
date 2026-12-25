@@ -25,10 +25,12 @@ describe('seedSynapseConnect', () => {
     const db = fakeDb();
     expect(await seedSynapseConnect(db.query)).toEqual([]);
     expect(db.leadSources).toEqual([expect.objectContaining({
-      slug: 'synapse-connect', name: "Synapse Connect (Ali's card)", domain: 'enterprise.colaberry.ai', source_type: 'field', is_active: true,
+      slug: 'synapse-connect', name: "Synapse Connect (Ali's card)", domain: 'enterprise.colaberry.ai', source_type: 'field', is_active: false,
     })]);
     expect(db.entryPoints.map((e) => e.slug).sort()).toEqual(['captured_card', 'captured_voice', 'card_blueprint', 'card_exchange', 'card_handoff']);
     expect(db.entryPoints.every((e) => e.source_id === db.leadSources[0].id)).toBe(true);
+    // Inactive: the public registry ingest must keep refusing source=synapse-connect (SC2.5 audit); the bridge never needs it active.
+    expect(db.entryPoints.map((e) => e.is_active)).toEqual([false, false, false, false, false]);
     expect(db.fieldSources).toEqual([expect.objectContaining({
       slug: 'printed-card', code: 'card', name: 'Printed business card', kind: 'standing', is_default: true, is_active: false,
       lead_source_id: db.leadSources[0].id,

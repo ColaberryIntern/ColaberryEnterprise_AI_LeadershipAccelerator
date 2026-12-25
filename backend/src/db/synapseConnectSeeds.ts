@@ -4,6 +4,10 @@
  *
  * - one registry lead_sources row, slug `synapse-connect` (domain enterprise.colaberry.ai, no API key, source_type field);
  * - five entry_points under it, one per arrival method;
+ *   both seeded INACTIVE (SC2.5 audit): they exist only as provenance ids for connectLeadBridge, which never checks
+ *   is_active. Active, they would open the public registry ingest (POST /api/leads/ingest?source=synapse-connect)
+ *   around the bridge, with the hyphenated source outside EXTERNAL_SOURCES, so a lead posted there could reach warm
+ *   nurture. Inactive, that route keeps answering 400 "Unknown or inactive source" whatever the flag says;
  * - the standing field_lead_sources row "Printed business card" (slug printed-card, is_default), linked to the registry
  *   row. The printed QR opens /ali with no code, so this row is the fallback attribution (kit 06_EXPERIENCE_SPEC.md:211).
  *
@@ -47,11 +51,11 @@ export const DEFAULT_FIELD_SOURCE = {
 
 export const SEED_SQL = {
   registry: `INSERT INTO lead_sources (id, slug, name, domain, source_type, is_active, created_at, updated_at)
-VALUES (gen_random_uuid(), :slug, :name, :domain, :source_type, true, NOW(), NOW())
+VALUES (gen_random_uuid(), :slug, :name, :domain, :source_type, false, NOW(), NOW())
 ON CONFLICT (slug) DO NOTHING`,
   registryId: `SELECT id FROM lead_sources WHERE slug = :slug`,
   entryPoint: `INSERT INTO entry_points (id, source_id, slug, name, entry_type, is_active, created_at, updated_at)
-VALUES (gen_random_uuid(), :source_id, :slug, :name, :entry_type, true, NOW(), NOW())
+VALUES (gen_random_uuid(), :source_id, :slug, :name, :entry_type, false, NOW(), NOW())
 ON CONFLICT (source_id, slug) DO NOTHING`,
   defaultSource: `INSERT INTO field_lead_sources (slug, code, name, kind, lead_source_id, is_default, is_active)
 VALUES (:slug, :code, :name, :kind, :lead_source_id, true, false)

@@ -69,7 +69,7 @@ export function fakeDb(opts: FakeDbOptions = {}) {
     if (sql.startsWith('SELECT id FROM lead_sources')) return [leadSources.filter((x) => x.slug === r.slug).map((x) => ({ id: x.id })), 0];
     if (sql.startsWith('INSERT INTO entry_points')) {
       if (opts.failSeed === 'entry_points') throw new Error('relation "entry_points" does not exist');
-      insert(entryPoints, { id: uuid(), source_id: r.source_id, slug: r.slug, name: r.name, entry_type: r.entry_type },
+      insert(entryPoints, { id: uuid(), source_id: r.source_id, slug: r.slug, name: r.name, entry_type: r.entry_type, is_active: bools(sql)[0] },
         [['source_id', 'slug']], sql, /ON CONFLICT \(source_id, slug\) DO NOTHING/);
       return [[], 0];
     }

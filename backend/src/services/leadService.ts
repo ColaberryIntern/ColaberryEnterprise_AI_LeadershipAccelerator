@@ -6,7 +6,7 @@ import { AdminUser, AutomationLog, Campaign, FollowUpSequence } from '../models'
 import { Parser } from 'json2csv';
 import { enrollLeadInSequence } from './sequenceService';
 import {
-  LEAD_SOURCE_GROUPS,
+  liveLeadSourceGroups,
   UNGROUPED_KEY,
   allKnownSources,
   sourcePriorityPairs,
@@ -326,7 +326,7 @@ export async function getLeadSourceGroups(): Promise<LeadSourceGroupSummary[]> {
     countBySource.set((r.source ?? '').toLowerCase(), Number(r.count) || 0);
   }
 
-  const groups: LeadSourceGroupSummary[] = LEAD_SOURCE_GROUPS.map((g) => ({
+  const groups: LeadSourceGroupSummary[] = liveLeadSourceGroups().map((g) => ({
     key: g.key,
     label: g.label,
     domain: g.domain,

@@ -6,7 +6,8 @@ import { SectionCard } from '../shell';
  * Where Ali met a lead (SC2.3, kit LS-4). Three small pieces for the Admin leads pages, kept out of those pages
  * because both are over the size ceiling:
  * - useFieldSourceOptions + FieldSourceFilter: the "Where Ali met them" filter (GET /api/admin/leads/field-sources).
- * - FieldSourceBadge: a badge on a Synapse Connect row, named from those options (the slug when the name is unknown).
+ * - FieldSourceBadge: a badge on a Synapse Connect row, named from those options (the slug when the name is unknown);
+ *   nothing while the options are empty (switch off).
  * - LeadFieldSourceSection: the lead page card with source name, kind, date and arrival
  *   (GET /api/admin/leads/:id/field-source). Renders nothing for a lead from any other source.
  * All quiet on failure: a missing list hides the filter, a failed lookup hides the card; the rest of the page works.
@@ -60,7 +61,9 @@ export function FieldSourceFilter({ value, options, onChange }: { value: string;
 }
 
 export function FieldSourceBadge({ lead, options }: { lead: { source?: string; utm_campaign?: string; form_type?: string }; options: FieldSourceOption[] }): React.ReactElement | null {
-  if (lead.source !== CONNECT_SOURCE) return null;
+  // No options means the lookups answered 404: ENABLE_SYNAPSE_CONNECT is off (the default printed-card source always
+  // exists when it is on), so a card lead left over after a rollback shows no badge either.
+  if (lead.source !== CONNECT_SOURCE || options.length === 0) return null;
   const slug = lead.utm_campaign || '';
   const name = options.find((o) => o.slug === slug)?.name || slug || 'Synapse Connect';
   const how = ARRIVAL_SHORT[lead.form_type || ''];

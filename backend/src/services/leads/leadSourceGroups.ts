@@ -17,6 +17,8 @@
  * exists precisely so nothing is ever silently dropped from a filtered view.
  */
 
+import { FLAGS } from '../../config/featureFlags';
+
 export type LeadSourceGroupKind = 'website' | 'event' | 'list' | 'internal' | 'test';
 
 /**
@@ -181,6 +183,27 @@ const SOURCE_TO_GROUP: ReadonlyMap<string, string> = new Map(
  * from rows written before `source` was populated) lands in 'other' rather
  * than disappearing.
  */
+/**
+ * Groups that exist only while their release flag is on. Ali (2026-12-25): with ENABLE_SYNAPSE_CONNECT off, Admin
+ * leads must look exactly as it did before Synapse Connect, so its Website group, its place in the sales default and
+ * its saved-preference key all disappear. The group stays in LEAD_SOURCE_GROUPS (and in allKnownSources) so a card
+ * lead left over after a flag-off rollback is still recognised and never counted under "Other".
+ */
+const FLAG_GATED_GROUPS: Record<string, () => boolean> = {
+  synapse_connect: () => FLAGS.synapseConnect,
+};
+
+/** True unless the group belongs to a release whose flag is off. Read per call, never cached. */
+export function isGroupLive(key: string): boolean {
+  const gate = FLAG_GATED_GROUPS[key];
+  return gate ? gate() : true;
+}
+
+/** The groups a person can see and pick right now (LEAD_SOURCE_GROUPS minus flag-off releases), in dropdown order. */
+export function liveLeadSourceGroups(): LeadSourceGroup[] {
+  return LEAD_SOURCE_GROUPS.filter((g) => isGroupLive(g.key));
+}
+
 export function groupForSource(source: string | null | undefined): string {
   if (!source) return UNGROUPED_KEY;
   return SOURCE_TO_GROUP.get(source.trim().toLowerCase()) ?? UNGROUPED_KEY;
@@ -203,7 +226,7 @@ export function sourcesForGroup(key: string): string[] | null {
  * login gets when it has expressed no preference of its own.
  */
 export function groupKeysForAudience(audience: LeadAudience): string[] {
-  return LEAD_SOURCE_GROUPS.filter((g) => g.audience === audience).map((g) => g.key);
+  return liveLeadSourceGroups().filter((g) => g.audience === audience).map((g) => g.key);
 }
 
 /**

@@ -53,8 +53,8 @@ describeIfDb('ensureSynapseConnectSchema against real Postgres', () => {
         `SELECT table_name, column_name, data_type, is_nullable, column_default FROM information_schema.columns
          WHERE table_schema = 'public' AND table_name IN (:t) ORDER BY table_name, column_name`, { t: ALL_TABLES }),
       indexes: await q(`SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename IN (:t) ORDER BY indexname`, { t: ALL_TABLES }),
-      registry: await q(`SELECT id, slug, source_type FROM lead_sources ORDER BY slug`),
-      entries: await q(`SELECT id, source_id, slug, entry_type FROM entry_points ORDER BY slug`),
+      registry: await q(`SELECT id, slug, source_type, is_active FROM lead_sources ORDER BY slug`),
+      entries: await q(`SELECT id, source_id, slug, entry_type, is_active FROM entry_points ORDER BY slug`),
       fieldSources: await q(`SELECT id, slug, code, kind, is_default, is_active, lead_source_id FROM field_lead_sources ORDER BY slug`),
       sessions: await q(`SELECT COUNT(*)::int AS n FROM connect_sessions`),
     };
@@ -79,8 +79,9 @@ describeIfDb('ensureSynapseConnectSchema against real Postgres', () => {
     const result = await ensure();
     expect(result).toEqual({ ok: true, missing: [], missingIndexes: [], missingSeeds: [] });
     const snap = await snapshot();
-    expect(snap.registry).toEqual([expect.objectContaining({ slug: 'synapse-connect', source_type: 'field' })]);
-    expect((snap.entries as unknown[]).length).toBe(5);
+    // Inactive (SC2.5 audit): the public registry ingest keeps refusing source=synapse-connect; only the bridge writes card leads.
+    expect(snap.registry).toEqual([expect.objectContaining({ slug: 'synapse-connect', source_type: 'field', is_active: false })]);
+    expect((snap.entries as Array<{ is_active: boolean }>).map((e) => e.is_active)).toEqual([false, false, false, false, false]);
     expect(snap.fieldSources).toEqual([expect.objectContaining({ slug: 'printed-card', code: 'card', is_default: true })]);
     expect(snap.sessions).toEqual([{ n: 0 }]);
   });
