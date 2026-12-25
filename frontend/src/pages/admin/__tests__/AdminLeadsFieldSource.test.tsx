@@ -52,6 +52,23 @@ async function render(): Promise<void> {
 const listCalls = () => mockGet.mock.calls.filter((c) => c[0] === '/api/admin/leads');
 
 describe('Admin leads: where Ali met them', () => {
+  it('Synapse Connect off (field-sources answers 404): no filter, no card form types, as before Synapse Connect', async () => {
+    mockGet.mockImplementation(async (url: string) => {
+      if (url === '/api/admin/leads/field-sources') throw Object.assign(new Error('Not found'), { response: { status: 404 } });
+      return { data: answer(url) };
+    });
+    await render();
+    expect(container.querySelector('#lead-field-source')).toBeNull();
+    for (const t of ['card_exchange', 'card_blueprint', 'captured_card', 'captured_voice']) expect(container.querySelector(`option[value="${t}"]`)).toBeNull();
+    expect(container.querySelector('option[value="open_house"]')).not.toBeNull();
+    expect(listCalls().every((c) => !(c[1] as { params?: Record<string, unknown> })?.params?.field_source)).toBe(true);
+  });
+
+  it('Synapse Connect on: the card form types are in the Form filter', async () => {
+    await render();
+    for (const t of ['card_exchange', 'card_blueprint', 'captured_card', 'captured_voice']) expect(container.querySelector(`option[value="${t}"]`)).not.toBeNull();
+  });
+
   it('the filter sends field_source on the list request', async () => {
     await render();
     const select = container.querySelector('#lead-field-source') as HTMLSelectElement;

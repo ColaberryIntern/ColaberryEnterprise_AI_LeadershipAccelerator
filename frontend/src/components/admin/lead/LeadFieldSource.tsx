@@ -10,11 +10,15 @@ import { SectionCard } from '../shell';
  * - LeadFieldSourceSection: the lead page card with source name, kind, date and arrival
  *   (GET /api/admin/leads/:id/field-source). Renders nothing for a lead from any other source.
  * All quiet on failure: a missing list hides the filter, a failed lookup hides the card; the rest of the page works.
+ * With ENABLE_SYNAPSE_CONNECT off both lookups answer 404 (SC2.5), so the filter, the card and the card form types in
+ * the Form dropdown all stay hidden and Admin leads looks as it did before Synapse Connect.
  */
 export interface FieldSourceOption { slug: string; name: string; kind: string; starts_on: string | null }
 interface LeadFieldSource extends FieldSourceOption { arrival: string; known: boolean }
 
 export const CONNECT_SOURCE = 'synapse_connect';
+/** The card's arrival methods (form_type). The leads page lists them in its Form filter only while Synapse Connect is on. */
+export const CARD_FORM_TYPES: ReadonlySet<string> = new Set(['card_exchange', 'card_blueprint', 'captured_card', 'captured_voice']);
 
 const ARRIVAL_SHORT: Record<string, string> = {
   card_exchange: 'exchanged', card_blueprint: 'blueprint', captured_card: 'captured by Ali', captured_voice: 'captured by Ali',

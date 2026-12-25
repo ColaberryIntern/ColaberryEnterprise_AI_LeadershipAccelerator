@@ -15,8 +15,9 @@ import request from 'supertest';
 import { Op } from 'sequelize';
 import * as leadService from '../../leadService';
 import { leadFilterSchema } from '../../../schemas/leadAdminSchema';
-import { handleAdminListLeads } from '../../../controllers/adminLeadController';
-import { fieldSourceHandlers } from '../../../controllers/adminLeadFieldSourceController';
+import { handleAdminExportLeads, handleAdminListLeads } from '../../../controllers/adminLeadController';
+import { fieldSourceHandlers, withoutFieldSourceWhenOff } from '../../../controllers/adminLeadFieldSourceController';
+import { FLAGS } from '../../../config/featureFlags';
 import { LEAD_SOURCE_GROUPS } from '../../leads/leadSourceGroups';
 import { ARRIVAL_LABEL, MET_AGAIN_LABEL, fieldSourceForLead, type FieldSourceOption, type FieldSourceReader } from '../leadFieldSource';
 import { leadIdsMetThroughVisitsSql } from '../fieldSourceSlug';
@@ -96,11 +97,13 @@ describe('leadFilterSchema: field_source', () => {
 });
 
 describe('GET /api/admin/leads?field_source=', () => {
+  const flagWas = FLAGS.synapseConnect;
   beforeEach(() => {
+    FLAGS.synapseConnect = true;
     mockListLeads.mockReset().mockResolvedValue({ leads: [], total: 0, page: 1, totalPages: 0 });
     jest.spyOn(leadService, 'listLeads').mockImplementation(mockListLeads);
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => { FLAGS.synapseConnect = flagWas; jest.restoreAllMocks(); });
   const app = () => {
     const a = express();
     a.get('/api/admin/leads', (req: Request, res: Response, next: NextFunction) => handleAdminListLeads(req, res, next));
@@ -119,6 +122,14 @@ describe('GET /api/admin/leads?field_source=', () => {
     expect(res.status).toBe(200);
     expect(res.body.leads).toEqual([]);
     expect(mockListLeads.mock.calls[0][0].field_source).toBe('no-such-event');
+  });
+
+  it('Synapse Connect off: field_source is ignored, so the list is exactly what it was before', async () => {
+    FLAGS.synapseConnect = false;
+    const res = await request(app()).get(`/api/admin/leads?field_source=${SUMMIT.slug}&status=new`);
+    expect(res.status).toBe(200);
+    expect(mockListLeads.mock.calls[0][0]).not.toHaveProperty('field_source');
+    expect(mockListLeads.mock.calls[0][0]).toMatchObject({ status: 'new' });
   });
 
   it('a malformed value answers 400 and lists nothing', async () => {
@@ -170,15 +181,70 @@ describe('fieldSourceForLead', () => {
   });
 });
 
+describe('GET /api/admin/leads/export?field_source= (the CSV follows the same switch)', () => {
+  const flagWas = FLAGS.synapseConnect;
+  let csvSpy: jest.SpyInstance;
+  beforeEach(() => { csvSpy = jest.spyOn(leadService, 'generateLeadCsv').mockResolvedValue({ csv: 'id\n', rowCount: 0, truncated: false } as never); });
+  afterEach(() => { FLAGS.synapseConnect = flagWas; jest.restoreAllMocks(); });
+  const app = () => {
+    const a = express();
+    a.get('/api/admin/leads/export', (req: Request, res: Response, next: NextFunction) => handleAdminExportLeads(req, res, next));
+    a.use((err: Error, _req: Request, res: Response, _next: NextFunction) => { res.status(500).json({ error: err.message }); });
+    return a;
+  };
+
+  it('on: the export is filtered to the field source', async () => {
+    FLAGS.synapseConnect = true;
+    expect((await request(app()).get(`/api/admin/leads/export?field_source=${SUMMIT.slug}`)).status).toBe(200);
+    expect(csvSpy.mock.calls[0][0]).toMatchObject({ field_source: SUMMIT.slug });
+  });
+
+  it('off: field_source is dropped from the export, every other filter kept', async () => {
+    FLAGS.synapseConnect = false;
+    expect((await request(app()).get(`/api/admin/leads/export?field_source=${SUMMIT.slug}&status=new`)).status).toBe(200);
+    expect(csvSpy.mock.calls[0][0]).not.toHaveProperty('field_source');
+    expect(csvSpy.mock.calls[0][0]).toMatchObject({ status: 'new' });
+  });
+});
+
 describe('field-source routes', () => {
-  const app = (findLead: (id: number) => Promise<unknown>) => {
-    const h = fieldSourceHandlers(reader(), findLead as never);
+  const app = (findLead: (id: number) => Promise<unknown>, on = true) => {
+    const h = fieldSourceHandlers(reader(), findLead as never, () => on);
     const a = express();
     a.get('/api/admin/leads/field-sources', h.list);
     a.get('/api/admin/leads/:id/field-source', h.one);
     a.use((err: Error, _req: Request, res: Response, _next: NextFunction) => { res.status(500).json({ error: err.message }); });
     return a;
   };
+
+  it('Synapse Connect off: both answer 404 and never read', async () => {
+    const r = reader(); const listSpy = jest.spyOn(r, 'list'); const find = jest.fn(async () => ({ source: 'synapse_connect' }));
+    const h = fieldSourceHandlers(r, find as never, () => false);
+    const a = express();
+    a.get('/api/admin/leads/field-sources', h.list);
+    a.get('/api/admin/leads/:id/field-source', h.one);
+    expect((await request(a).get('/api/admin/leads/field-sources')).status).toBe(404);
+    expect((await request(a).get('/api/admin/leads/7/field-source')).status).toBe(404);
+    expect(listSpy).not.toHaveBeenCalled();
+    expect(find).not.toHaveBeenCalled();
+  });
+
+  it('the default follows FLAGS.synapseConnect on every request', async () => {
+    const flagWas = FLAGS.synapseConnect;
+    const h = fieldSourceHandlers(reader(), (async () => null) as never);
+    const a = express(); a.get('/x', h.list);
+    try {
+      FLAGS.synapseConnect = false; expect((await request(a).get('/x')).status).toBe(404);
+      FLAGS.synapseConnect = true; expect((await request(a).get('/x')).status).toBe(200);
+    } finally { FLAGS.synapseConnect = flagWas; }
+  });
+
+  it('withoutFieldSourceWhenOff keeps every other filter and drops only field_source', () => {
+    expect(withoutFieldSourceWhenOff({ field_source: 'x', status: 'new' }, false)).toEqual({ status: 'new' });
+    expect(withoutFieldSourceWhenOff({ field_source: 'x', status: 'new' }, true)).toEqual({ field_source: 'x', status: 'new' });
+    const none = { status: 'new' } as { status: string; field_source?: string };
+    expect(withoutFieldSourceWhenOff(none, false)).toBe(none);
+  });
 
   it('lists the options', async () => {
     const res = await request(app(async () => null)).get('/api/admin/leads/field-sources');

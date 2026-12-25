@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../../utils/api';
-import { FieldSourceBadge, FieldSourceFilter, useFieldSourceOptions } from '../../components/admin/lead/LeadFieldSource';
+import { CARD_FORM_TYPES, FieldSourceBadge, FieldSourceFilter, useFieldSourceOptions } from '../../components/admin/lead/LeadFieldSource';
 import QuickAddLeadModal from '../../components/admin/QuickAddLeadModal';
 import ApolloImportModal from '../../components/admin/ApolloImportModal';
 import BatchActionBar from '../../components/admin/BatchActionBar';
@@ -96,7 +96,7 @@ const SOURCE_OPTIONS = [
   { value: 'interest', label: 'Interest Form' },
   { value: 'sponsorship_inquiry', label: 'Sponsorship' },
   { value: 'sponsorship_pipeline', label: 'Sponsorship Pipeline' },
-  // SC2.3: how a Synapse Connect lead arrived (form_type).
+  // SC2.3: how a Synapse Connect lead arrived (form_type). Listed only while Synapse Connect is on: the field-source options load only then (CARD_FORM_TYPES).
   { value: 'card_exchange', label: 'Card: exchange' },
   { value: 'card_blueprint', label: 'Card: blueprint' },
   { value: 'captured_card', label: 'Card: captured by Ali' },
@@ -547,7 +547,7 @@ function AdminLeadsPage() {
                 value={sourceFilter}
                 onChange={(e) => { setSourceFilter(e.target.value); setPage(1); }}
               >
-                {SOURCE_OPTIONS.map((opt) => (
+                {SOURCE_OPTIONS.filter((opt) => !CARD_FORM_TYPES.has(opt.value) || fieldSourceOptions.length > 0).map((opt) => (
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
                 ))}
               </select>

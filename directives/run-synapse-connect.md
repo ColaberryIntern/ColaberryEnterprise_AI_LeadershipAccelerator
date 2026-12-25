@@ -5,7 +5,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
 
 ## 2. Inputs
 - Env (prod `/opt/colaberry-accelerator/.env`; template `backend/.env.example`):
-  - `ENABLE_SYNAPSE_CONNECT`: `true` turns everything on. Off means every `/api/ali/*` and `/api/admin/connect/*` path answers 404 (read once at boot, so a change needs a restart).
+  - `ENABLE_SYNAPSE_CONNECT`: `true` turns everything on. Off means every `/api/ali/*` and `/api/admin/connect/*` path answers 404, the Admin leads lookups `/api/admin/leads/field-sources` and `/api/admin/leads/:id/field-source` answer 404, and the leads list and CSV export ignore `?field_source`, so Admin leads shows no "Where Ali met them" filter, card, or card form types (read once at boot, so a change needs a restart).
   - `SYNAPSE_CONNECT_OPERATORS`: comma-separated admin emails allowed on `/ali/connect`. The default is Ali only.
   - `SYNAPSE_CONNECT_VCARD_EMAIL`, `SYNAPSE_CONNECT_VCARD_PHONE`: optional lines in the "Save" vCard. Each is left out while unset or malformed.
 - Code:
@@ -84,7 +84,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
 - **Copy:** no em dashes, no emojis, nothing offered as no-cost or a giveaway, American spelling, Central times with the zone written out, no client names or deal terms (the repo is public).
 - **Idempotency:** a contact on lowercased email, a source on slug, the activity on correlation id, and the session's lead set once.
 - **Retention (kit NF-7).** Release 1 stores no card photos, voice audio or transcripts. Sessions hold no identity until Exchange, and a lead follows the normal lead retention. The retention period and delete path for photos, audio and transcripts are written here when they ship (the SC7.7a retention job).
-- **Rollback.** Set the line to `ENABLE_SYNAPSE_CONNECT=false` (never delete it), then run `DEPLOY_MODE=restart EXPECT_ENV=ENABLE_SYNAPSE_CONNECT=false bash scripts/deploy-prod.sh backend`. Every route then answers 404, and rows stay untouched. The schema adds only, so a code revert needs no database step.
+- **Rollback.** Set the line to `ENABLE_SYNAPSE_CONNECT=false` (never delete it), then run `DEPLOY_MODE=restart EXPECT_ENV=ENABLE_SYNAPSE_CONNECT=false bash scripts/deploy-prod.sh backend`. Every Synapse Connect route then answers 404 (the card, the capture page and the two Admin leads lookups), Admin leads drops the filter, card and card form types, and rows stay untouched. The schema adds only, so a code revert needs no database step.
 
 ## 8. Log line names
 - Boot and sources:
