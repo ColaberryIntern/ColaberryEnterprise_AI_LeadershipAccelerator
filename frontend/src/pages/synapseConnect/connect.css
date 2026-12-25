@@ -37,8 +37,10 @@
 .sc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .sc-list li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--sc-line); border-radius: 10px; padding: 10px 12px; }
 .sc-list li span { flex: 1; min-width: 0; }
+/* The tag is a span too: out-specify the rule above (0,2,1 beats 0,1,2) so it keeps its own width. */
+.sc-list li .sc-tag { flex: none; }
 .sc-list li small { display: block; color: var(--sc-muted); font-family: 'Roboto Mono', ui-monospace, Menlo, monospace; }
-.sc-tag { flex: none; font-size: 11px; color: var(--sc-leaf); border: 1px solid var(--sc-leaf); border-radius: 10px; padding: 1px 7px; }
+.sc-tag { font-size: 11px; color: var(--sc-leaf); border: 1px solid var(--sc-leaf); border-radius: 10px; padding: 1px 7px; }
 .sc-qr { position: fixed; inset: 0; background: var(--sc-ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; z-index: 50; }
 .sc-qr img { width: min(80vw, 360px); height: auto; background: #fff; border-radius: 12px; padding: 12px; }
 .sc-qr p { margin: 0; color: var(--sc-muted); font-family: 'Roboto Mono', ui-monospace, Menlo, monospace; word-break: break-all; text-align: center; }

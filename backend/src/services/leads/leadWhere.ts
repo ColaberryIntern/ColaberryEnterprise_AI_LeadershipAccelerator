@@ -1,4 +1,4 @@
-import { Op, literal } from 'sequelize';
+import { Op, literal, type WhereOptions } from 'sequelize';
 import { UNGROUPED_KEY, sourcesForGroup, allKnownSources } from './leadSourceGroups';
 import { leadIdsMetThroughVisitsSql } from '../synapseConnect/fieldSourceSlug';
 
@@ -147,7 +147,7 @@ export function buildLeadWhere(params: LeadFilterParams): any {
  * Where Ali met them (Synapse Connect): created by the card under this field source, or linked to a card visit under
  * it. The second arm is what shows a person who was already a lead under the event where Ali met them.
  */
-function fieldSourceClause(slug: string): any {
+function fieldSourceClause(slug: string): WhereOptions {
   const visits = leadIdsMetThroughVisitsSql(slug);
   if (!visits) return { id: { [Op.is]: null } };
   return {
