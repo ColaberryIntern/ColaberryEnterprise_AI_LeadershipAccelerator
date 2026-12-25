@@ -25,7 +25,8 @@ export function normalizePhone(phone: string | null | undefined): string | null 
   return digits;
 }
 
-async function findLeadByNormalizedPhone(phone: string | undefined, excludeId?: number): Promise<any | null> {
+// Exported for services/synapseConnect/connectLeadBridge.ts (look up a person before createLead). No behavior change.
+export async function findLeadByNormalizedPhone(phone: string | undefined, excludeId?: number): Promise<any | null> {
   if (!phone) return null;
   const normalized = normalizePhone(phone);
   if (!normalized) return null;
@@ -55,7 +56,8 @@ export function getTestBypassPhones(): string[] {
 // Sources that should NOT auto-enroll in campaigns — external sites
 // with their own marketing flows. Only enterprise.colaberry.ai leads
 // get auto-enrolled. Add source slugs here to exclude.
-const EXTERNAL_SOURCES = ['colaberry', 'trustbeforeintelligence'];
+// synapse_connect: people Ali meets in person via his card are followed up by him, never by the warm-nurture sequence.
+const EXTERNAL_SOURCES = ['colaberry', 'trustbeforeintelligence', 'synapse_connect'];
 
 async function tryEnrollInWarmCampaign(lead: any) {
   if (!lead.phone || !lead.phone.trim()) return;
