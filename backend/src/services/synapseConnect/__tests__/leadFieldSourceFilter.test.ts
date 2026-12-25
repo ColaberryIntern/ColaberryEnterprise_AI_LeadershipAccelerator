@@ -70,6 +70,13 @@ describe('buildLeadWhere: field_source', () => {
     expect(where[Op.and]).toEqual([clauseFor(SUMMIT.slug)]);
   });
 
+  it('a multi-site website filter and field_source both survive in the AND list', () => {
+    const where = leadService.buildLeadWhere({ field_source: SUMMIT.slug, website: 'open_house,other' });
+    expect(where[Op.and]).toHaveLength(2);
+    expect((where[Op.and][0] as Record<symbol, unknown[]>)[Op.or]).toHaveLength(2);
+    expect(where[Op.and][1]).toEqual(clauseFor(SUMMIT.slug));
+  });
+
   it('leads from other sources are unchanged: without field_source there is no new clause', () => {
     expect(leadService.buildLeadWhere({})).toEqual({});
     const where = leadService.buildLeadWhere({ source: 'contact', website: 'open_house' });
