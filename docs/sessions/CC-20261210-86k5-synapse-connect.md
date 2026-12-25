@@ -1,0 +1,34 @@
+# Session CC-20261210-86k5: Synapse Connect build log
+
+Standing log for the Synapse Connect build (Ali's two-way business card). It is kept apart from `CC-20261210-86k5.md` because that file is also being appended on another unmerged branch (the brand engine work); one file per stream avoids merge conflicts. PROGRESS.md is sealed; this log is the record.
+
+- Basecamp list: https://app.basecamp.com/3945211/buckets/7463955/todolists/10636746475
+- Build Contract: https://app.basecamp.com/3945211/buckets/7463955/documents/10636746470
+- Docs and files: https://app.basecamp.com/3945211/buckets/7463955/vaults/10636746437
+- Worktree and branch: `C:/dev/wt-sc`, `workstream/synapse-connect-r1` (from origin/main ddb954ab4)
+- Run directory (git-ignored): `.loop-architect/runs/20261225-synapse-connect/`
+- Plan and contract (committed copies): `docs/synapse-connect/plan/`
+- Ladder spec: `.claude/skills/kit-to-ladder/examples/synapse-connect.js` (on branch workstream/brand-engine-r5 until it lands)
+
+Every ticket from here on: loop-task-verifier PASS (11/12, no zero), a commit with the ticket id, an entry below, a TAKEAWAY-first comment and two PDFs through closeout.js.
+
+## Entries
+
+- [x] SC0.1 Stage the kit and re-verify every path and symbol
+  - Date: 2026-12-25
+  - Session: CC-20261210-86k5
+  - What changed: kit copied to docs/synapse-connect/ (12 files, byte-identical to the zip) plus repo-facts.md; 4 corrections that change the build (card reading, the untrusted fence, voice transcription, route mount point) written into the Build Contract and tickets SC2.1, SC5.2, SC5.3. Ali's M0 answer (all defaults, C1 to C7 = A) recorded.
+  - Verification: loop-task-verifier PASS 11/12 on 88843acb0; its gap fixed in 818fafa03. Ticket closed with two PDFs.
+
+- [x] SC0.2 R0 design note, execution contract and plan (independently audited)
+  - Date: 2026-12-25
+  - Session: CC-20261210-86k5
+  - What changed: docs/synapse-connect/R0_DESIGN_NOTE.md (sections 1 to 13, file:line evidence; 6816426cf, 6f53a8f3e); docs/synapse-connect/plan/ (execution contract and a 50-task plan generated from the ladder; 9c2025eff). Ladder republished: 7 tickets added, 47 updated (splits, PC-9, PR-1, NF-7 tasks, live journeys in every ship task).
+  - Verification: loop-plan-auditor cycle 1 FAIL 11/20, cycle 2 PASS 18/20, cycle 3 on the final text PASS 19/20 (report saved with the plan sha256). loop-task-verifier attempt 1 FAIL 10/12 (no saved audit for the final text), attempt 2 PASS 12/12 on 6f53a8f3e. Ticket closed with two PDFs.
+  - Notes: two non-blocking audit follow-ups carried to execution: rollback lines for SC2.2, SC6.2a, SC7.1; the IP-wide ceiling in SC2.2a's acceptance.
+
+- [x] SC0.3 Standing session log and ticket comments
+  - Date: 2026-12-25
+  - Session: CC-20261210-86k5
+  - What changed: this file.
+  - Verification: committed on the branch (see `git log -1 -- docs/sessions/`).
