@@ -79,24 +79,24 @@ export default function ExchangeSheet({ card, sessionId, interest, message, vcar
     const first = fields.name.trim().split(/\s+/)[0];
     return (<>
       {contact}
-      <p className="ac-done" role="status"><i className="ri-check-line" aria-hidden="true" />Thanks, {first}. Ali has your details and will follow up.</p>
+      <p className="ac-done" role="status"><i className="ri-check-line" aria-hidden="true" />Thanks, {first}. I have your details and will follow up.</p>
     </>);
   }
 
   return (<>
     {contact}
     <form className="ac-form" onSubmit={onSubmit}>
-      <label>Name<input value={fields.name} onChange={set('name')} required maxLength={120} autoComplete="name" /></label>
-      <label>Email<input type="email" value={fields.email} onChange={set('email')} required maxLength={255} autoComplete="email" /></label>
-      <label>Company <span>(optional)</span><input value={fields.company} onChange={set('company')} maxLength={160} autoComplete="organization" /></label>
-      <label>LinkedIn profile URL <span>(optional)</span><input type="url" value={fields.linkedin_url} onChange={set('linkedin_url')} maxLength={300} placeholder="https://www.linkedin.com/in/..." /></label>
+      <label><span className="ac-lbl">Name</span><input value={fields.name} onChange={set('name')} required maxLength={120} autoComplete="name" /></label>
+      <label><span className="ac-lbl">Email</span><input type="email" value={fields.email} onChange={set('email')} required maxLength={255} autoComplete="email" /></label>
+      <label><span className="ac-lbl">Company <em>(optional)</em></span><input value={fields.company} onChange={set('company')} maxLength={160} autoComplete="organization" /></label>
+      <label><span className="ac-lbl">LinkedIn profile URL <em>(optional)</em></span><input type="url" value={fields.linkedin_url} onChange={set('linkedin_url')} maxLength={300} placeholder="https://www.linkedin.com/in/..." /></label>
       <p className="ac-lead" id="ac-interests">Tell me what you&apos;re interested in.</p>
       <div className="ac-chips" role="group" aria-labelledby="ac-interests">
         {INTEREST_CHIPS.map((c) => (
           <button key={c.key} type="button" className="ac-chip" aria-pressed={picked.includes(c.key)} onClick={() => toggle(c.key)}>{c.label}</button>
         ))}
       </div>
-      <label>Anything I should know? <span>(optional)</span><textarea value={fields.message} onChange={set('message')} maxLength={1000} /></label>
+      <label><span className="ac-lbl">Anything I should know? <em>(optional)</em></span><textarea value={fields.message} onChange={set('message')} maxLength={1000} /></label>
       <label className="ac-check">
         <input type="checkbox" checked={updates} onChange={(e) => setUpdates(e.target.checked)} />
         <span>Send me occasional updates. Follow-up about my request does not depend on this.</span>

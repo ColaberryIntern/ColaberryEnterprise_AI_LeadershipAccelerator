@@ -87,7 +87,7 @@
 .ali-card .ac-mine { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ali-card .ac-form { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--ac-line); padding-top: 14px; }
 .ali-card .ac-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500; color: var(--ac-paper); }
-.ali-card .ac-form label span { font-weight: 400; color: var(--ac-muted); }
+.ali-card .ac-form .ac-lbl em { font-style: normal; font-weight: 400; color: var(--ac-muted); }
 .ali-card .ac-form input:not([type="checkbox"]), .ali-card .ac-form textarea { width: 100%; border-radius: 8px; border: 1px solid var(--ac-line); background: var(--ac-ink); color: var(--ac-paper); padding: 10px 11px; font: 400 15px/1.35 var(--ac-body); }
 .ali-card .ac-form textarea { min-height: 70px; resize: none; }
 .ali-card .ac-form input:focus, .ali-card .ac-form textarea:focus { outline: none; border-color: var(--ac-berry); }
