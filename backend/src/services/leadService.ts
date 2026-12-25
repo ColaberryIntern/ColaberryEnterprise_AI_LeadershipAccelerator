@@ -299,6 +299,12 @@ export interface LeadFilterParams {
    */
   website?: string;
   /**
+   * SC2.3: one Synapse Connect field source by slug (where Ali met them). Matches
+   * `source = 'synapse_connect' AND utm_campaign = slug` (connectLeadBridge writes both),
+   * ANDed with every other filter. An unknown slug matches nothing.
+   */
+  field_source?: string;
+  /**
    * Declared rather than read through `as any`, which is how it used to be
    * accessed here. An undeclared field silently disappears the moment another
    * caller spreads a typed object into this one.
@@ -435,6 +441,10 @@ export function buildLeadWhere(params: LeadFilterParams): any {
     } else {
       where[Op.and] = [...(where[Op.and] || []), { [Op.or]: clauses }];
     }
+  }
+
+  if (params.field_source) {
+    where[Op.and] = [...(where[Op.and] || []), { source: 'synapse_connect' }, { utm_campaign: params.field_source }];
   }
 
   if (params.scoreMin !== undefined || params.scoreMax !== undefined) {

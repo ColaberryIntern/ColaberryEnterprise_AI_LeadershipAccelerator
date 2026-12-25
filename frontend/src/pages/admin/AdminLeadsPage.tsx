@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../../utils/api';
+import { FieldSourceBadge, FieldSourceFilter, useFieldSourceOptions } from '../../components/admin/lead/LeadFieldSource';
 import QuickAddLeadModal from '../../components/admin/QuickAddLeadModal';
 import ApolloImportModal from '../../components/admin/ApolloImportModal';
 import BatchActionBar from '../../components/admin/BatchActionBar';
@@ -33,6 +34,8 @@ interface Lead {
   lead_temperature?: string;
   source: string;
   form_type: string;
+  /** For a Synapse Connect lead, the field source slug (SC2.3). */
+  utm_campaign?: string;
   executive_briefing_score?: number;
   executive_briefing_requested?: boolean;
   sponsorship_kit_requested?: boolean;
@@ -93,6 +96,11 @@ const SOURCE_OPTIONS = [
   { value: 'interest', label: 'Interest Form' },
   { value: 'sponsorship_inquiry', label: 'Sponsorship' },
   { value: 'sponsorship_pipeline', label: 'Sponsorship Pipeline' },
+  // SC2.3: how a Synapse Connect lead arrived (form_type).
+  { value: 'card_exchange', label: 'Card: exchange' },
+  { value: 'card_blueprint', label: 'Card: blueprint' },
+  { value: 'captured_card', label: 'Card: captured by Ali' },
+  { value: 'captured_voice', label: 'Voice: captured by Ali' },
 ];
 
 const TEMP_OPTIONS = [
@@ -116,6 +124,8 @@ function AdminLeadsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
+  const [fieldSourceFilter, setFieldSourceFilter] = useState('');
+  const fieldSourceOptions = useFieldSourceOptions();
   const [websiteFilter, setWebsiteFilter] = useState<string[]>(() => {
     const raw = new URLSearchParams(window.location.search).get('website') || '';
     return raw ? raw.split(',').filter(Boolean) : [];
@@ -148,6 +158,7 @@ function AdminLeadsPage() {
     if (statusFilter) params.status = statusFilter;
     if (sourceFilter) params.source = sourceFilter;
     if (websiteFilter.length) params.website = websiteFilter.join(',');
+    if (fieldSourceFilter) params.field_source = fieldSourceFilter;
     if (tempFilter) params.temperature = tempFilter;
     if (scoreMin) params.scoreMin = scoreMin;
     if (scoreMax) params.scoreMax = scoreMax;
@@ -155,7 +166,7 @@ function AdminLeadsPage() {
     if (dateTo) params.dateTo = dateTo;
     if (search) params.search = search;
     return params;
-  }, [statusFilter, sourceFilter, websiteFilter, tempFilter, scoreMin, scoreMax, dateFrom, dateTo, search]);
+  }, [statusFilter, sourceFilter, websiteFilter, fieldSourceFilter, tempFilter, scoreMin, scoreMax, dateFrom, dateTo, search]);
 
   const fetchLeads = useCallback(async () => {
     try {
@@ -305,6 +316,7 @@ function AdminLeadsPage() {
     // the table filtered while the controls read as cleared.
     setTempFilter('');
     setWebsiteFilter([]);
+    setFieldSourceFilter('');
     setPage(1);
   };
 
@@ -327,7 +339,7 @@ function AdminLeadsPage() {
     fetchStats();
   };
 
-  const hasFilters = search || statusFilter || sourceFilter || websiteFilter.length || scoreMin || scoreMax || dateFrom || dateTo;
+  const hasFilters = search || statusFilter || sourceFilter || fieldSourceFilter || websiteFilter.length || scoreMin || scoreMax || dateFrom || dateTo;
 
   // Per-page trust signal (Basecamp todo 10027085963) derived from live lead pipeline health.
   const trust: TrustSignal = useMemo(() => {
@@ -540,6 +552,7 @@ function AdminLeadsPage() {
                 ))}
               </select>
             </div>
+            <FieldSourceFilter value={fieldSourceFilter} options={fieldSourceOptions} onChange={(v) => { setFieldSourceFilter(v); setPage(1); }} />
             <div className="col-md-2">
               <label className="form-label small text-muted">Temperature</label>
               <select
@@ -673,6 +686,7 @@ function AdminLeadsPage() {
                             into a lead was the View button at the far right of a
                             very wide row. */}
                         <PersonLink name={lead.name} email={lead.email} leadId={lead.id} />
+                        <FieldSourceBadge lead={lead} options={fieldSourceOptions} />
                         {lead.executive_briefing_score != null && lead.executive_briefing_score > 7 && (
                           <span className="badge bg-danger ms-2" style={{ fontSize: '0.65rem', verticalAlign: 'middle' }}>High Intent Exec</span>
                         )}

@@ -126,6 +126,16 @@ export const LEAD_SOURCE_GROUPS: LeadSourceGroup[] = [
     sources: ['monday_build'],
   },
   {
+    // SC2.3: people Ali meets in person through his card (R0_DESIGN_NOTE.md section 3). Business contacts, so the
+    // sales default includes them; tier 2 with the other events.
+    key: 'synapse_connect',
+    label: 'Synapse Connect',
+    domain: "Ali's card and events",
+    kind: 'event',
+    audience: 'enterprise',
+    sources: ['synapse_connect'],
+  },
+  {
     key: 'ai_pilot',
     label: 'AI Pilot campaign',
     kind: 'list',
