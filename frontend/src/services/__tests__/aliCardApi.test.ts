@@ -5,7 +5,7 @@
 const mockGet = jest.fn();
 jest.mock('../../utils/api', () => ({ __esModule: true, default: { get: (...a: unknown[]) => mockGet(...a) } }));
 
-import { fetchCard, storedSession, storeSession, statusOf } from '../aliCardApi';
+import { fetchCard, fetchOpenHouse, fetchStories, storedSession, storeSession, statusOf } from '../aliCardApi';
 
 const ID = '5e550000-0000-4000-8000-000000000001';
 const reply = (session_id: string) => ({ data: { session_id, card: {} } });
@@ -49,5 +49,19 @@ describe('aliCardApi', () => {
     expect(statusOf(err)).toBe(404);
     expect(storedSession()).toBeNull();
     expect(statusOf(new Error('network'))).toBe(0);
+  });
+
+  it('stories: quiet read, industry only when given, returns the list', async () => {
+    mockGet.mockResolvedValue({ data: { stories: [{ slug: 'a' }] } });
+    await expect(fetchStories()).resolves.toEqual([{ slug: 'a' }]);
+    expect(mockGet).toHaveBeenLastCalledWith('/api/ali/stories', { params: {}, quiet: true });
+    await fetchStories('construction');
+    expect(mockGet).toHaveBeenLastCalledWith('/api/ali/stories', { params: { industry: 'construction' }, quiet: true });
+  });
+
+  it('open house: quiet read, returns the event or null', async () => {
+    mockGet.mockResolvedValue({ data: { open_house: null } });
+    await expect(fetchOpenHouse()).resolves.toBeNull();
+    expect(mockGet).toHaveBeenLastCalledWith('/api/ali/open-house', { quiet: true });
   });
 });

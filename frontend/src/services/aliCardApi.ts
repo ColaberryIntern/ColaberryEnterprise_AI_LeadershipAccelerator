@@ -48,6 +48,20 @@ export async function fetchCard(code: string | null): Promise<CardResponse> {
   return res.data;
 }
 
+/** SC2.1a: published Enterprise stories for the "See what we've built" panel; [] hides the list. */
+export interface CardStory { slug: string; title: string; standfirst: string | null; organization_label: string | null; industry: string | null; url: string }
+export async function fetchStories(industry: string | null = null): Promise<CardStory[]> {
+  const res = await api.get<{ stories: CardStory[] }>('/api/ali/stories', { params: industry ? { industry } : {}, quiet: true });
+  return res.data.stories;
+}
+
+/** SC2.1a: the next Open House for the FDE panel's date line, or null (none scheduled, or the event source is down). */
+export interface CardOpenHouse { date_label: string; time_label: string; format_label: string | null }
+export async function fetchOpenHouse(): Promise<CardOpenHouse | null> {
+  const res = await api.get<{ open_house: CardOpenHouse | null }>('/api/ali/open-house', { quiet: true });
+  return res.data.open_house;
+}
+
 export function statusOf(err: unknown): number {
   return (err as { response?: { status?: number } })?.response?.status ?? 0;
 }

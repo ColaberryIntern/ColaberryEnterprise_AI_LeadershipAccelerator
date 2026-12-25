@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { CARD_CONTENT, type CardContent } from '../services/synapseConnect/cardContent';
 import { correlationIdOf, logConnect, withCorrelationId } from '../services/synapseConnect/connectLog';
 import { startOrResume, type SessionDeps } from '../services/synapseConnect/connectSessionService';
+import { nextOpenHouse, type OpenHouseDeps } from '../services/synapseConnect/cardOpenHouse';
+import { listCardStories, type StoryDeps } from '../services/synapseConnect/cardStories';
+import { buildVCard, vcardConfigFromEnv, VCARD_CONTENT_TYPE, VCARD_FILENAME, type VCardConfig } from '../services/synapseConnect/cardVCard';
 import { sendValidated } from './campusRoutes';
 
 /**
@@ -14,6 +17,12 @@ import { sendValidated } from './campusRoutes';
  * GET /api/ali/card?s=<code>&session=<id>: the card's content plus the visitor's session. A known session id resumes;
  * otherwise a session opens on the code's source (unknown, switched off or missing: the printed-card default).
  * The response carries no source name or internal ids beyond the visitor's own session id.
+ *
+ * SC2.1a, the card's live content (each panel reads its own so the first screen never waits on them):
+ * GET /api/ali/vcard: "Save", a vCard 3.0 built from the card identity plus config.
+ * GET /api/ali/stories?industry=<slug>: published, approved Enterprise stories through the public case-study path,
+ *   outside imports removed, consent-resolved, newest first; [] hides the panel's list.
+ * GET /api/ali/open-house: the next Open House's date, time and format, or null. Never 500: CCPP trouble hides the line.
  */
 export const ALI_PUBLIC_BASE = '/api/ali';
 
@@ -58,7 +67,24 @@ const CardResponse = z.object({
 }).strict();
 export type CardResponseBody = { session_id: string; card: CardContent };
 
-export interface AliPublicDeps { sessions?: SessionDeps; content?: CardContent }
+const storiesQuery = z.object({
+  industry: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_-]{0,59}$/).optional(),
+}).strict();
+const StoriesResponse = z.object({
+  stories: z.array(z.object({
+    slug: z.string(), title: z.string().min(1), standfirst: z.string().nullable(), organization_label: z.string().nullable(),
+    industry: z.string().nullable(), url: z.string().url(),
+  }).strict()).max(6),
+}).strict();
+const OpenHouseResponse = z.object({
+  open_house: z.object({ date_label: z.string(), time_label: z.string(), format_label: z.string().nullable() }).strict().nullable(),
+}).strict();
+
+const failClass = (err: unknown): string => (err as { errorClass?: string })?.errorClass || (err as Error)?.name || 'UnknownError';
+
+export interface AliPublicDeps {
+  sessions?: SessionDeps; content?: CardContent; stories?: StoryDeps; openHouse?: OpenHouseDeps; vcard?: VCardConfig;
+}
 
 export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
   const router = Router();
@@ -88,6 +114,38 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
       });
       res.status(500).json({ error: 'The card could not load. Try again.' });
     }
+  });
+
+  router.get(`${ALI_PUBLIC_BASE}/vcard`, cardReadLimiter(), withCorrelationId, (_req: Request, res: Response) => {
+    const correlationId = correlationIdOf(res);
+    res.setHeader('Content-Type', VCARD_CONTENT_TYPE);
+    res.setHeader('Content-Disposition', `attachment; filename="${VCARD_FILENAME}"`);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.status(200).send(buildVCard(deps.vcard ?? vcardConfigFromEnv(), content));
+    logConnect({ level: 'info', event: 'synapse_connect_vcard_served', correlationId, outcome: 'success' });
+  });
+
+  router.get(`${ALI_PUBLIC_BASE}/stories`, cardReadLimiter(), withCorrelationId, async (req: Request, res: Response) => {
+    const started = Date.now();
+    const correlationId = correlationIdOf(res);
+    const q = storiesQuery.safeParse(req.query);
+    if (!q.success) { res.status(400).json({ error: 'Invalid industry.' }); return; }
+    try {
+      const stories = await listCardStories(q.data.industry ?? null, deps.stories);
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      sendValidated(res, StoriesResponse, { stories }, 'synapse_connect_stories');
+      logConnect({ level: 'info', event: 'synapse_connect_stories_served', correlationId, outcome: 'success', durationMs: Date.now() - started, context: { count: stories.length, industry: q.data.industry ?? null } });
+    } catch (err) {
+      logConnect({ level: 'error', event: 'synapse_connect_stories_failed', correlationId, outcome: 'failure', durationMs: Date.now() - started, errorClass: failClass(err), context: { message: (err as Error)?.message?.slice(0, 200) } });
+      res.status(500).json({ error: 'Stories could not load. Try again.' });
+    }
+  });
+
+  router.get(`${ALI_PUBLIC_BASE}/open-house`, cardReadLimiter(), withCorrelationId, async (_req: Request, res: Response) => {
+    const correlationId = correlationIdOf(res);
+    const open_house = await nextOpenHouse(correlationId, deps.openHouse);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    sendValidated(res, OpenHouseResponse, { open_house }, 'synapse_connect_open_house');
   });
 
   return router;

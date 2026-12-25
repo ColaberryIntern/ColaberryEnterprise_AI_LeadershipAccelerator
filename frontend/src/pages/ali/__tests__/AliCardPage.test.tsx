@@ -4,8 +4,12 @@
  * real browser by the ticket's screenshot check; jsdom has no layout, so these tests pin structure and behavior.
  */
 const mockFetchCard = jest.fn();
+const mockFetchStories = jest.fn();
+const mockFetchOpenHouse = jest.fn();
 jest.mock('../../../services/aliCardApi', () => ({
   fetchCard: (...a: unknown[]) => mockFetchCard(...a),
+  fetchStories: (...a: unknown[]) => mockFetchStories(...a),
+  fetchOpenHouse: (...a: unknown[]) => mockFetchOpenHouse(...a),
   statusOf: (e: { response?: { status?: number } }) => e?.response?.status ?? 0,
 }));
 
@@ -49,6 +53,8 @@ const scrollTo = jest.fn();
 beforeEach(() => {
   jest.clearAllMocks();
   mockFetchCard.mockResolvedValue({ session_id: '5e550000-0000-4000-8000-000000000001', card: CARD });
+  mockFetchStories.mockResolvedValue([]);
+  mockFetchOpenHouse.mockResolvedValue(null);
   container = document.createElement('div');
   document.body.appendChild(container);
   window.innerWidth = 390;
@@ -201,5 +207,70 @@ describe('closing a panel', () => {
     await click(container.querySelector('.ac-scrim'));
     expect(scrollTo).toHaveBeenLastCalledWith(0, 120);
     expect(document.activeElement).toBe(tile('partner'));
+  });
+});
+
+describe('live panel content (SC2.1a)', () => {
+  const EVENT = { date_label: 'Mon, Jan 11, 2027', time_label: '6:00 PM CT', format_label: 'Live online event' };
+  const STORY = { slug: 'estimates', title: 'Estimates in an hour', standfirst: 'A builder cut estimating time.', organization_label: 'A regional builder', industry: 'construction', url: 'https://enterprise.colaberry.ai/stories/estimates' };
+
+  it('the FDE panel shows the next Open House date line, read when the panel opens', async () => {
+    mockFetchOpenHouse.mockResolvedValue(EVENT);
+    await render();
+    expect(mockFetchOpenHouse).not.toHaveBeenCalled();
+    await click(tile('fde'));
+    expect(mockFetchOpenHouse).toHaveBeenCalledTimes(1);
+    expect(sheet()?.querySelector('.ac-date')?.textContent).toBe('Next Open House: Mon, Jan 11, 2027 · 6:00 PM CT · Live online event');
+    expect(sheet()?.textContent).not.toMatch(/\bfree\b/i);
+  });
+
+  it.each([
+    ['none scheduled', () => mockFetchOpenHouse.mockResolvedValue(null)],
+    ['the event source failing', () => mockFetchOpenHouse.mockRejectedValue({ response: { status: 500 } })],
+  ])('with %s the FDE panel renders without a date line', async (_name, arrange) => {
+    arrange();
+    await render();
+    await click(tile('fde'));
+    expect(sheet()?.querySelector('.ac-date')).toBeNull();
+    expect(sheet()?.querySelector('.ac-path')).not.toBeNull();
+    expect(byText('[role="dialog"] a', 'Reserve my seat')).toBeTruthy();
+  });
+
+  it('the built panel lists published stories, each opening its story page in a new tab', async () => {
+    mockFetchStories.mockResolvedValue([STORY]);
+    await render();
+    await click(tile('built'));
+    expect(mockFetchStories).toHaveBeenCalledWith();
+    const link = sheet()?.querySelector('.ac-stories a');
+    expect(link?.getAttribute('href')).toBe(STORY.url);
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link?.textContent).toContain('Estimates in an hour');
+    expect(link?.textContent).toContain('A regional builder');
+    expect(byText('[role="dialog"] a', 'Browse all stories')).toBeTruthy();
+  });
+
+  it.each([
+    ['nothing published', () => mockFetchStories.mockResolvedValue([])],
+    ['the read failing', () => mockFetchStories.mockRejectedValue({ response: { status: 500 } })],
+  ])('with %s the list hides and "Browse all stories" remains', async (_name, arrange) => {
+    arrange();
+    await render();
+    await click(tile('built'));
+    expect(sheet()?.querySelector('.ac-stories')).toBeNull();
+    expect(byText('[role="dialog"] a', 'Browse all stories')).toBeTruthy();
+  });
+
+  it('a slow answer arriving after the panel closed does not write to an unmounted panel', async () => {
+    let resolve: (v: unknown) => void = () => undefined;
+    mockFetchStories.mockReturnValue(new Promise((r) => { resolve = r; }));
+    const err = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await render();
+    await click(tile('built'));
+    await click(container.querySelector('.ac-close'));
+    await act(async () => { resolve([STORY]); });
+    expect(sheet()).toBeNull();
+    expect(err.mock.calls.some((c) => String(c[0]).includes('unmounted'))).toBe(false);
+    err.mockRestore();
   });
 });

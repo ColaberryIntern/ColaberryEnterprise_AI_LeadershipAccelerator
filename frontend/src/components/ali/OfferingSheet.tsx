@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { CardContent, Interest, PanelAction, SheetKey } from '../../services/aliCardApi';
+import { OpenHouseLine, StoryList } from './CardLiveContent';
 
 /**
  * One offering panel over the card (SC2.1). No panel asks for the visitor's contact details: an inquiry action hands
  * its interest to `onInquire`, which opens the Exchange sheet, the only place a visitor shares anything (SC2.2a adds
- * the sharing; until then Exchange offers Ali's own contact). The FDE date line and the stories list arrive in SC2.1a.
+ * the sharing; until then Exchange offers Ali's own contact). The FDE date line and the stories list read live data
+ * (SC2.1a, CardLiveContent.tsx) and simply do not render when there is none.
  */
 interface Props {
   sheet: SheetKey;
@@ -41,6 +43,7 @@ function Body({ sheet, card, interest, vcardHref, onInquire }: Omit<Props, 'onCl
   switch (sheet) {
     case 'fde':
       return (<>
+        <OpenHouseLine />
         <ol className="ac-path">{p.fde.path.map((s) => <li key={s}>{s}</li>)}</ol>
         <Actions actions={p.fde.actions} onInquire={onInquire} />
       </>);
@@ -56,7 +59,10 @@ function Body({ sheet, card, interest, vcardHref, onInquire }: Omit<Props, 'onCl
         <Actions actions={p.train.actions} onInquire={onInquire} />
       </>);
     case 'built':
-      return <Actions actions={p.built.actions} onInquire={onInquire} />;
+      return (<>
+        <StoryList />
+        <Actions actions={p.built.actions} onInquire={onInquire} />
+      </>);
     case 'partner':
       return (<>
         <div className="ac-chips" role="group" aria-label="Kinds of partnership">
