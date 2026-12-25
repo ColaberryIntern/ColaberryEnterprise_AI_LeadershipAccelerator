@@ -1,0 +1,14 @@
+{
+  "note": "Example lead sources for the Synapse Connect build. These are samples to seed a preview database only. Do not seed them in production.",
+  "kinds": [
+    { "kind": "event", "label": "Event", "use": "A conference, trade show, chamber meeting or class where Ali meets many people in one place." },
+    { "kind": "walk", "label": "Business to business walk", "use": "Ali walking a street, office park or shopping center, going door to door." },
+    { "kind": "meeting", "label": "Meeting", "use": "A one to one or small group meeting that is not part of an event." },
+    { "kind": "standing", "label": "Always on", "use": "The default source when nothing else is active, for example the QR code printed on the card itself." }
+  ],
+  "examples": [
+    { "kind": "standing", "name": "Printed business card", "slug": "printed-card", "is_default": true },
+    { "kind": "event", "name": "DFW Business Leadership Summit", "slug": "dfw-business-leadership-summit-2027", "city": "Dallas, TX", "starts_on": "2027-02-18", "ends_on": "2027-02-18", "audience": "Business owners", "primary_objective": "enterprise", "secondary_objective": "speaking", "follow_up_preference": "review_after_event" },
+    { "kind": "walk", "name": "Legacy West walk", "slug": "walk-legacy-west-2027-01-12", "city": "Plano, TX", "area": "Legacy West", "starts_on": "2027-01-12", "primary_objective": "enterprise", "follow_up_preference": "review_same_day" }
+  ]
+}
