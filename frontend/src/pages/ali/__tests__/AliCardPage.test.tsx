@@ -144,6 +144,21 @@ describe('panels', () => {
     expect(mockSubmitExchange).not.toHaveBeenCalled();
   });
 
+  it('Exchange submits with the session the card loaded (SC2.2a)', async () => {
+    mockSubmitExchange.mockResolvedValue(undefined);
+    await render();
+    await click(byText('.ac-acts button', 'Exchange'));
+    const setValue = (label: string, value: string) => {
+      const input = Array.from(container.querySelectorAll('.ac-form label')).find((l) => l.textContent?.startsWith(label))?.querySelector('input') as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    await act(async () => { setValue('Name', 'Dana Reyes'); setValue('Email', 'dana@example.com'); });
+    await act(async () => { container.querySelector('.ac-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    expect(mockSubmitExchange).toHaveBeenCalledTimes(1);
+    expect(mockSubmitExchange.mock.calls[0][0]).toBe('5e550000-0000-4000-8000-000000000001');
+  });
+
   it('"AI for your business" moves focus to the question instead of opening a panel', async () => {
     await render();
     await click(tile('business'));

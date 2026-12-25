@@ -50,7 +50,7 @@ function appWith(opts: { enabled?: boolean; failCreate?: boolean } = {}) {
   app.use(express.json());
   mountSynapseConnect(app, { publicRouter: createAliPublicRouter({ sessions, exchange }) }, opts.enabled ?? true);
   app.use((_req, res) => { res.status(404).json({ error: 'Not found' }); });
-  const newSession = async () => (await sessionStore.insert({ field_lead_source_id: DEFAULT_ID, correlation_id: '7c0e0000-0000-4000-8000-000000000001' })).id;
+  const newSession = async (sourceId = DEFAULT_ID) => (await sessionStore.insert({ field_lead_source_id: sourceId, correlation_id: '7c0e0000-0000-4000-8000-000000000001' })).id;
   return { app, leads, activities, links, newSession };
 }
 
@@ -146,6 +146,19 @@ describe('POST /api/ali/session/:id/exchange', () => {
     await request(t.app).post(url(sid)).send(body({ name: 'x'.repeat(120), message: 'm'.repeat(1000), linkedin_url: '', company: '' })).expect(200);
     expect(t.leads[0].data).toMatchObject({ phone: '', company: '' });
     expect(t.leads[0].stamps).not.toHaveProperty('linkedin_url');
+  });
+
+  it('the limits are the ticket\'s numbers: 5 per IP plus session, 60 per IP an hour', () => {
+    expect(EXCHANGE_PER_SESSION).toBe(5);
+    expect(EXCHANGE_PER_IP_HOUR).toBe(60);
+  });
+
+  it('a session whose field source no longer exists answers 404, not 500, and creates nothing', async () => {
+    const t = appWith();
+    const sid = await t.newSession('0f1e0000-0000-4000-8000-00000000dead');
+    const res = await request(t.app).post(url(sid)).send(body());
+    expect(res.status).toBe(404);
+    expect(t.leads).toHaveLength(0);
   });
 
   it('an unknown or malformed session answers 404 and creates nothing', async () => {
