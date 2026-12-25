@@ -220,6 +220,13 @@ describe('DESIGN_SYSTEMS registry', () => {
     }
   });
 
+  it('never syncs Refactored over its hand-made design (PR #2342 broke 16 of 22 tokens)', () => {
+    // Re-enabling this is a decision for the design owner, not a drive-by registry edit.
+    const refactored = DESIGN_SYSTEMS.find((d) => d.brandSlug === 'refactored');
+    expect(refactored.target).toBeNull();
+    expect(refactored.note).toMatch(/hand-made/);
+  });
+
   it('keeps every write target inside apps/ or on the one named exception list', () => {
     for (const entry of DESIGN_SYSTEMS.filter((d) => d.target)) {
       const appShaped = /^apps\/[a-z0-9-]+\/src\/assets\/design$/.test(entry.target);
