@@ -101,7 +101,7 @@ describeIfDb('connectLeadBridge against real Postgres', () => {
   });
 
   const leads = async () => (await sequelize.query('SELECT * FROM leads ORDER BY id')) [0] as Array<Record<string, unknown>>;
-  const activities = async () => (await sequelize.query('SELECT * FROM activities ORDER BY id'))[0] as Array<Record<string, unknown>>;
+  const activities = async () => (await sequelize.query('SELECT * FROM activities ORDER BY created_at, id'))[0] as Array<Record<string, unknown>>;
 
   it('creates one lead with every source field, stamped with the registry entry point', async () => {
     const r = await bridge.bridgeToLead(input({ visitorId: null, industry: 'construction' }));
@@ -124,7 +124,8 @@ describeIfDb('connectLeadBridge against real Postgres', () => {
     const again = await bridge.bridgeToLead(input({ email: 'DANA@Example.com', phone: '', correlationId: '7c0e0000-0000-4000-8000-000000000002' }));
     expect(again).toMatchObject({ outcome: 'attached', matchedBy: 'email' });
     expect(await leads()).toHaveLength(1);
-    expect((await activities()).map((a) => (a.metadata as { outcome: string }).outcome)).toEqual(['created', 'attached']);
+    // One of each, in either order: activities.id is a random UUID and both rows can share a timestamp.
+    expect((await activities()).map((a) => (a.metadata as { outcome: string }).outcome).sort()).toEqual(['attached', 'created']);
   });
 
   it('a retried call (same correlation id) adds no second activity: real JSONB lookup', async () => {

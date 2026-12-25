@@ -121,7 +121,7 @@ describeIfDb('POST /api/ali/session/:id/exchange against real Postgres', () => {
   const url = (id: string) => `/api/ali/session/${id}/exchange`;
   const body = (o: Record<string, unknown> = {}) => ({ name: 'Dana Reyes', email: 'dana@example.com', interests: ['ai_for_business'], updates: false, ...o });
   const leads = async () => (await sequelize.query('SELECT * FROM leads ORDER BY id'))[0] as Array<Record<string, unknown>>;
-  const activities = async () => (await sequelize.query('SELECT * FROM activities ORDER BY id'))[0] as Array<Record<string, unknown>>;
+  const activities = async () => (await sequelize.query('SELECT * FROM activities ORDER BY created_at, id'))[0] as Array<Record<string, unknown>>;
 
   it('exchange once: one lead attributed to the event, the session linked, no enrollment, no intake', async () => {
     const app = await freshApp();
@@ -148,7 +148,8 @@ describeIfDb('POST /api/ali/session/:id/exchange against real Postgres', () => {
     await request(app).post(url(sid)).send(body()).expect(200);
     await request(app).post(url(sid)).send(body({ email: 'DANA@example.com' })).expect(200);
     expect(await leads()).toHaveLength(1);
-    expect((await activities()).map((a) => (a.metadata as { outcome: string }).outcome)).toEqual(['created', 'attached']);
+    // One of each, in either order: activities.id is a random UUID and both rows can share a timestamp.
+    expect((await activities()).map((a) => (a.metadata as { outcome: string }).outcome).sort()).toEqual(['attached', 'created']);
   });
 
   it('an offering inquiry carries its interest and every pick on the activity', async () => {
