@@ -22,7 +22,8 @@ import { sendValidated } from './campusRoutes';
  * GET /api/ali/vcard: "Save", a vCard 3.0 built from the card identity plus config.
  * GET /api/ali/stories?industry=<slug>: published, approved Enterprise stories through the public case-study path,
  *   outside imports removed, consent-resolved, newest first; [] hides the panel's list.
- * GET /api/ali/open-house: the next Open House's date, time and format, or null. Never 500: CCPP trouble hides the line.
+ * GET /api/ali/open-house: the next Open House's date, time and format, or null. CCPP trouble (error, hang, nothing
+ *   scheduled) answers 200 with null so the line hides; 500 only if this route's own response breaks its contract.
  */
 export const ALI_PUBLIC_BASE = '/api/ali';
 
