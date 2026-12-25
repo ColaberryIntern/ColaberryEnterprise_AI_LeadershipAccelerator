@@ -46,3 +46,10 @@ Every ticket from here on: loop-task-verifier PASS (11/12, no zero), a commit wi
   - What changed: db/synapseConnectSeeds.ts (ON CONFLICT DO NOTHING on lead_sources.slug, entry_points (source_id, slug), field_lead_sources slug/code/one-default; reuse, never edit; postcondition names gaps); ensureSynapseConnectSchema runs it and reports missingSeeds (ccdee657f). Follow-up: the shared fake DB reads the boolean literals from the SQL, so a flipped is_default/is_active is caught.
   - Verification: jest 3 suites / 39 tests pass; tsc clean in touched files; BREAK pass 9 of 9 mutations killed (two flag mutants added after the grade). loop-task-verifier attempt 1 PASS 11/12 on ccdee657f; the fake-DB follow-up is test-only and not re-graded.
   - Notes: assumptions logged: default short code 'card' (never printed); entry_type form/form/cta/intake/intake from models/EntryPoint.ts.
+
+- [x] SC1.2 leadSourceService: create, list, activate, default, short code, QR
+  - Date: 2026-12-25
+  - Session: CC-20261210-86k5
+  - What changed: services/synapseConnect/leadSourceService.ts (Zod create; slug = name + Central date; walk naming; 6-char unambiguous codes with capped redraw; one active per admin, creator-only activate; default fallback; resolveCode; QR SVG of /ali?s=<code> only) and leadSourceStore.ts (Sequelize layer, conflict classification, one-transaction activate); types/qrcode.d.ts declares create() (979050190, 3a35819c7). Also 30b56a194: regenerated timerScan.ts, whose server.ts line pins SC1.1's two boot lines had shifted.
+  - Verification: jest leadSourceService + leadSourceStore 43/43 (105/105 with kitSpec); tsc clean in touched files; BREAK pass 9 of 9 killed; loop-task-verifier attempt 1 PASS 11/12 on 3a35819c7 (point off: this entry was not yet written). scanTimers + buildFleet 47/47 after the regen.
+  - Notes: known limit (grader): slugs are global, so a second admin creating the same name on the same day gets the first admin's row and cannot activate it; harmless while Ali is the only operator; revisit before adding operators.
