@@ -32,3 +32,10 @@ Every ticket from here on: loop-task-verifier PASS (11/12, no zero), a commit wi
   - Session: CC-20261210-86k5
   - What changed: this file.
   - Verification: committed on the branch (see `git log -1 -- docs/sessions/`).
+
+- [x] SC1.1 Flag, ensureSynapseConnectSchema, migration and models
+  - Date: 2026-12-25
+  - Session: CC-20261210-86k5
+  - What changed: featureFlags synapseConnect (ENABLE_SYNAPSE_CONNECT === 'true'); db/ensureSynapseConnectSchema.ts (4 add-only tables, 11 unique idempotency indexes, postcondition with SchemaInvariantViolation); seeds/migrations/add_synapse_connect_tables.sql (generated from the same statements); models/synapseConnectModels.ts; server.ts boot ensure; services/synapseConnect/mount.ts guard (cbfe8f8e0). Follow-up: kit correction recorded in R0_DESIGN_NOTE.md (no entry_point_id on field_lead_sources; entry point is stamped per lead) and the header comment fixed.
+  - Verification: jest 2 suites / 26 tests pass; BREAK pass 7 of 7 mutations killed; tsc clean in touched files (37 pre-existing TS2307/TS7006 from modules absent in this worktree). loop-task-verifier attempt 1 PASS 11/12 on cbfe8f8e0. The entry_point_id follow-up is doc and comment only (no behavior change; tests rerun, 26 pass) and was not re-graded.
+  - Notes: "runs twice" proven against a fake database; no local Postgres. Real-DB proof comes with the R1 deploy (SC2.5).

@@ -18,7 +18,7 @@ import { sequelize } from '../config/database';
  * Columns that later releases need are created now: these tables have never existed in production, so carrying them
  * in the CREATE avoids an ALTER later.
  *
- * Foreign keys stay inside these four tables. lead_id, visitor_id, lead_source_id, entry_point_id and created_by point
+ * Foreign keys stay inside these four tables. lead_id, visitor_id, lead_source_id and created_by point
  * at existing tables by value only, so boot order cannot break the ensure and the existing lead deletion practice is
  * untouched (the delete path, SC7.7a, clears these rows itself).
  *

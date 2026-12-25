@@ -117,6 +117,7 @@ Written by the offer router from `scoreLeadForOffers` (`services/offerRouterServ
 ### Recommendation: `field_lead_sources` plus one registry row (kit option, decision 2)
 
 - One registry `LeadSource` row, slug `synapse-connect`, name "Synapse Connect (Ali's card)", domain `enterprise.colaberry.ai`, no API key, `source_type: 'field'`. Five `EntryPoint` rows under it, one per arrival method (`card_exchange`, `card_blueprint`, `captured_card`, `captured_voice`, `card_handoff`). Seeded idempotently by `ensureSynapseConnectSchema`.
+- Correction to the kit (SC1.1): `field_lead_sources` carries no `entry_point_id`. The kit's 03_ARCHITECTURE.md lists one, but the entry point is the arrival method, not the place: one event yields leads through all five methods, so the bridge stamps `entry_point_id` on each new lead (above) and the source keeps only `lead_source_id` and its own id.
 - `field_lead_sources` holds events, walks, meetings and the standing card (kind, name, city, date, settings, short code, `is_active`, nullable `brand_event_id`). An event is not a website: forcing it into `LeadSource` would need a fake domain (N5) and would show signing fields that mean nothing.
 - Leads link to the field source through `connect_contacts.lead_id` / `connect_sessions.lead_id`, plus `utm_campaign = <field source slug>` on the lead itself, so a field source is filterable without a new column on `leads`.
 
