@@ -143,9 +143,16 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
 
   router.get(`${ALI_PUBLIC_BASE}/open-house`, cardReadLimiter(), withCorrelationId, async (_req: Request, res: Response) => {
     const correlationId = correlationIdOf(res);
-    const open_house = await nextOpenHouse(correlationId, deps.openHouse);
-    res.setHeader('Cache-Control', 'public, max-age=300');
-    sendValidated(res, OpenHouseResponse, { open_house }, 'synapse_connect_open_house');
+    // nextOpenHouse never throws; the try is for sendValidated, which throws on a contract violation outside production.
+    // Without it that rejection would leave the request unanswered.
+    try {
+      const open_house = await nextOpenHouse(correlationId, deps.openHouse);
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      sendValidated(res, OpenHouseResponse, { open_house }, 'synapse_connect_open_house');
+    } catch (err) {
+      logConnect({ level: 'error', event: 'synapse_connect_open_house_failed', correlationId, outcome: 'failure', errorClass: failClass(err), context: { message: (err as Error)?.message?.slice(0, 200) } });
+      if (!res.headersSent) res.status(500).json({ error: 'The Open House date could not load.' });
+    }
   });
 
   return router;

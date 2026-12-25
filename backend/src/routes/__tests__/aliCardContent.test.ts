@@ -161,6 +161,14 @@ describe('GET /api/ali/open-house', () => {
     expect(lines().find((l) => l.event === 'synapse_connect_open_house_unavailable')).toMatchObject({ outcome: 'partial', error_class: 'ConnectionError' });
   });
 
+  it('a response that breaks its own contract is a generic 500, never a hung request', async () => {
+    const bad = { ...OPEN_HOUSE, date_label: 42 as unknown as string };
+    const res = await request(appWith({ openHouse: { load: async () => bad } })).get(`${ALI_PUBLIC_BASE}/open-house`).timeout(4000);
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: 'The Open House date could not load.' });
+    expect(lines().find((l) => l.event === 'synapse_connect_open_house_failed')).toMatchObject({ outcome: 'failure' });
+  });
+
   it('CCPP hanging: gives up at the timeout and returns null', async () => {
     const res = await request(appWith({ openHouse: { load: () => new Promise(() => undefined), timeoutMs: 20 } })).get(`${ALI_PUBLIC_BASE}/open-house`);
     expect(res.body).toEqual({ open_house: null });
