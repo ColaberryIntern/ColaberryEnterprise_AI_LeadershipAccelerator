@@ -57,6 +57,14 @@ describe('aliCard.css is scoped to the card', () => {
     expect(declaring).toEqual([ROOT]);
   });
 
+  it('headings set their own color, so the app-wide dark h1-h6 color cannot reach the dark card', () => {
+    const src = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+    const colored = [...src.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => /(^|[;\s])color\s*:\s*var\(--ac-paper\)/.test(m[2]))
+      .flatMap((m) => m[1].split(',').map((x) => x.trim()));
+    for (const h of ['h1', 'h2', 'h3']) expect(colored).toContain(`${ROOT} ${h}`);
+  });
+
   it('the parser catches an unscoped selector, including one inside @media', () => {
     expect(selectors('.ali-card .a{} .b{}')).toContain('.b');
     expect(selectors('@media (max-width:1px){ body{} }')).toEqual(['body']);

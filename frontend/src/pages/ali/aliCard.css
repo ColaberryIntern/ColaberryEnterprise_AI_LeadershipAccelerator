@@ -17,6 +17,8 @@
 }
 .ali-card *, .ali-card *::before, .ali-card *::after { box-sizing: border-box; }
 .ali-card h1, .ali-card h2, .ali-card h3, .ali-card p { margin: 0; }
+/* The app-wide h1-h6 rules (styles/global.css, styles/brand-bridge.css) set a dark heading color; on this dark card it must be ours. */
+.ali-card h1, .ali-card h2, .ali-card h3 { color: var(--ac-paper); }
 .ali-card button { font: inherit; color: inherit; cursor: pointer; }
 .ali-card a { color: inherit; }
 
