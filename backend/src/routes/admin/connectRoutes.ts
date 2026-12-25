@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { requireAdmin, requireSection } from '../../middlewares/authMiddleware';
 import { requireConnectOperator } from '../../services/synapseConnect/connectAccess';
+import { correlationIdOf, logConnect, withCorrelationId } from '../../services/synapseConnect/connectLog';
 import {
   LeadSourceError, activateSource, connectUrl, createSource, deactivateAll, getCurrentSource, getSource, listSources, qrSvg, startWalk,
   type Deps,
@@ -47,12 +48,8 @@ function view(s: FieldSourceRow): SourceView {
 /** The admin's id as stored in created_by (UUID), or null when the token carries none (activation then refuses). */
 const adminIdOf = (req: Request): string | null => (req.admin?.sub && UUID.test(req.admin.sub) ? req.admin.sub : null);
 
-function log(event: string, outcome: 'success' | 'failure', context: Record<string, unknown>, errorClass?: string): void {
-  const line = JSON.stringify({
-    timestamp: new Date().toISOString(), level: outcome === 'success' ? 'info' : 'error', service: 'synapse-connect', event, outcome,
-    ...(errorClass ? { error_class: errorClass } : {}), context,
-  });
-  if (outcome === 'success') console.log(line); else console.error(line);
+function log(res: Response, event: string, outcome: 'success' | 'failure', context: Record<string, unknown>, errorClass?: string): void {
+  logConnect({ level: outcome === 'success' ? 'info' : 'error', event, correlationId: correlationIdOf(res), outcome, errorClass, context });
 }
 
 const STATUS: Record<LeadSourceError['errorClass'], number> = {
@@ -62,17 +59,17 @@ const STATUS: Record<LeadSourceError['errorClass'], number> = {
 function fail(res: Response, event: string, err: unknown): void {
   if (err instanceof LeadSourceError) {
     const status = STATUS[err.errorClass];
-    if (status >= 500) log(event, 'failure', { message: err.message }, err.errorClass);
+    if (status >= 500) log(res, event, 'failure', { message: err.message }, err.errorClass);
     res.status(status).json({ error: status >= 500 ? 'Something went wrong. Try again.' : err.message, error_class: err.errorClass });
     return;
   }
-  log(event, 'failure', { message: (err as Error)?.message?.slice(0, 200) }, (err as Error)?.name || 'UnknownError');
+  log(res, event, 'failure', { message: (err as Error)?.message?.slice(0, 200) }, (err as Error)?.name || 'UnknownError');
   res.status(500).json({ error: 'Something went wrong. Try again.' });
 }
 
 export function createConnectAdminRouter(deps?: Deps): Router {
   const router = Router();
-  const guard = [requireAdmin, requireSection('synapse_connect'), requireConnectOperator];
+  const guard = [withCorrelationId, requireAdmin, requireSection('synapse_connect'), requireConnectOperator];
 
   router.get(`${CONNECT_ADMIN_BASE}/sources`, ...guard, async (req: Request, res: Response) => {
     try {
@@ -84,7 +81,7 @@ export function createConnectAdminRouter(deps?: Deps): Router {
   router.post(`${CONNECT_ADMIN_BASE}/sources`, ...guard, async (req: Request, res: Response) => {
     try {
       const { source, created } = await createSource(req.body, adminIdOf(req), deps);
-      if (created) log('synapse_connect_source_created', 'success', { source_id: source.id, kind: source.kind });
+      if (created) log(res, 'synapse_connect_source_created', 'success', { source_id: source.id, kind: source.kind });
       res.status(created ? 201 : 200);
       sendValidated(res, OneResponse, { source: view(source), created }, 'synapse_connect_source_create');
     } catch (err) { fail(res, 'synapse_connect_source_create_failed', err); }
@@ -93,7 +90,7 @@ export function createConnectAdminRouter(deps?: Deps): Router {
   router.post(`${CONNECT_ADMIN_BASE}/sources/walk`, ...guard, async (req: Request, res: Response) => {
     try {
       const { source, created } = await startWalk(req.body, adminIdOf(req), deps);
-      if (created) log('synapse_connect_source_created', 'success', { source_id: source.id, kind: 'walk' });
+      if (created) log(res, 'synapse_connect_source_created', 'success', { source_id: source.id, kind: 'walk' });
       res.status(created ? 201 : 200);
       sendValidated(res, OneResponse, { source: view(source), created }, 'synapse_connect_walk_start');
     } catch (err) { fail(res, 'synapse_connect_walk_start_failed', err); }
@@ -115,7 +112,7 @@ export function createConnectAdminRouter(deps?: Deps): Router {
     if (!adminId) { res.status(403).json({ error: 'This sign-in has no admin id.' }); return; }
     try {
       const source = await activateSource(params.data.id, adminId, deps);
-      log('synapse_connect_source_activated', 'success', { source_id: source.id });
+      log(res, 'synapse_connect_source_activated', 'success', { source_id: source.id });
       sendValidated(res, ActivateResponse, { source: view(source) }, 'synapse_connect_source_activate');
     } catch (err) { fail(res, 'synapse_connect_source_activate_failed', err); }
   });

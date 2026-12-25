@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { correlationIdOf, logConnect } from './connectLog';
 
 /**
  * Who may operate Synapse Connect (SC1.3, R0_DESIGN_NOTE.md section 7). The section key alone cannot make /ali/connect
@@ -27,10 +28,10 @@ export function requireConnectOperator(req: Request, res: Response, next: NextFu
     return;
   }
   if (!isConnectOperator(req.admin.email)) {
-    console.warn(JSON.stringify({
-      timestamp: new Date().toISOString(), level: 'warn', service: 'synapse-connect', event: 'synapse_connect_operator_refused',
-      outcome: 'failure', error_class: 'AuthError', context: { role: req.admin.role, has_mgmt_role: Boolean(req.admin.mgmt_role) },
-    }));
+    logConnect({
+      level: 'warn', event: 'synapse_connect_operator_refused', correlationId: correlationIdOf(res), outcome: 'failure',
+      errorClass: 'AuthError', context: { role: req.admin.role, has_mgmt_role: Boolean(req.admin.mgmt_role) },
+    });
     res.status(403).json({ error: 'Synapse Connect is private to its operator.' });
     return;
   }

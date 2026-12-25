@@ -17,6 +17,8 @@
  * reports what is missing (SchemaInvariantViolation). Not handled: a reused registry row that was deactivated by hand;
  * it stays inactive on purpose. Rollback: seeded rows are left in place; with the flag off nothing reads them.
  */
+import { randomUUID } from 'crypto';
+import { logConnect } from '../services/synapseConnect/connectLog';
 
 type Query = (sql: string, opts?: { replacements?: Record<string, unknown> }) => Promise<unknown>;
 
@@ -58,16 +60,13 @@ ON CONFLICT DO NOTHING`,
   defaultCount: `SELECT COUNT(*)::int AS n FROM field_lead_sources WHERE is_default`,
 } as const;
 
-const log = (level: 'warn' | 'error', event: string, context: Record<string, unknown>, errorClass: string): void => {
-  const line = JSON.stringify({
-    timestamp: new Date().toISOString(), level, service: 'synapse-connect', event, outcome: 'failure', error_class: errorClass, context,
-  });
-  if (level === 'error') console.error(line); else console.warn(line);
-};
+type Log = (level: 'warn' | 'error', event: string, context: Record<string, unknown>, errorClass: string) => void;
+const logFor = (correlationId: string): Log => (level, event, context, errorClass) =>
+  logConnect({ level, event, correlationId, outcome: 'failure', errorClass, context });
 
 const rows = <T>(res: unknown): T[] => ((res as [T[], unknown])?.[0]) || [];
 
-async function attempt(query: Query, step: string, sql: string, replacements: Record<string, unknown>): Promise<unknown> {
+async function attempt(query: Query, log: Log, step: string, sql: string, replacements: Record<string, unknown>): Promise<unknown> {
   try {
     return await query(sql, { replacements });
   } catch (err: unknown) {
@@ -77,20 +76,21 @@ async function attempt(query: Query, step: string, sql: string, replacements: Re
 }
 
 /** Seed (idempotent), then check. Returns the names of anything still missing; empty means seeded. */
-export async function seedSynapseConnect(query: Query): Promise<string[]> {
-  await attempt(query, 'registry', SEED_SQL.registry, { ...REGISTRY_SOURCE });
-  const sourceId = rows<{ id: string }>(await attempt(query, 'registry_id', SEED_SQL.registryId, { slug: REGISTRY_SOURCE.slug }))[0]?.id;
+export async function seedSynapseConnect(query: Query, correlationId: string = randomUUID()): Promise<string[]> {
+  const log = logFor(correlationId);
+  await attempt(query, log, 'registry', SEED_SQL.registry, { ...REGISTRY_SOURCE });
+  const sourceId = rows<{ id: string }>(await attempt(query, log, 'registry_id', SEED_SQL.registryId, { slug: REGISTRY_SOURCE.slug }))[0]?.id;
   if (!sourceId) {
     const missing = [`lead_sources:${REGISTRY_SOURCE.slug}`, ...ENTRY_POINTS.map((e) => `entry_points:${e.slug}`), `field_lead_sources:${DEFAULT_FIELD_SOURCE.slug}`];
     log('error', 'SchemaInvariantViolation', { missing_seeds: missing }, 'SchemaInvariantViolation');
     return missing;
   }
-  for (const ep of ENTRY_POINTS) await attempt(query, `entry_point:${ep.slug}`, SEED_SQL.entryPoint, { source_id: sourceId, ...ep });
-  await attempt(query, 'default_source', SEED_SQL.defaultSource, { ...DEFAULT_FIELD_SOURCE, lead_source_id: sourceId });
+  for (const ep of ENTRY_POINTS) await attempt(query, log, `entry_point:${ep.slug}`, SEED_SQL.entryPoint, { source_id: sourceId, ...ep });
+  await attempt(query, log, 'default_source', SEED_SQL.defaultSource, { ...DEFAULT_FIELD_SOURCE, lead_source_id: sourceId });
 
-  const present = new Set(rows<{ slug: string }>(await attempt(query, 'verify_entry_points', SEED_SQL.entrySlugs, { source_id: sourceId })).map((r) => r.slug));
+  const present = new Set(rows<{ slug: string }>(await attempt(query, log, 'verify_entry_points', SEED_SQL.entrySlugs, { source_id: sourceId })).map((r) => r.slug));
   const missing = ENTRY_POINTS.filter((e) => !present.has(e.slug)).map((e) => `entry_points:${e.slug}`);
-  const defaults = rows<{ n: number }>(await attempt(query, 'verify_default', SEED_SQL.defaultCount, {}))[0]?.n ?? 0;
+  const defaults = rows<{ n: number }>(await attempt(query, log, 'verify_default', SEED_SQL.defaultCount, {}))[0]?.n ?? 0;
   if (defaults !== 1) missing.push(`field_lead_sources:${DEFAULT_FIELD_SOURCE.slug}`);
   if (missing.length > 0) log('error', 'SchemaInvariantViolation', { missing_seeds: missing }, 'SchemaInvariantViolation');
   return missing;

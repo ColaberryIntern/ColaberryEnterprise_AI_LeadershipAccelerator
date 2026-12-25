@@ -1,5 +1,7 @@
 import { sequelize } from '../config/database';
 import { seedSynapseConnect } from './synapseConnectSeeds';
+import { randomUUID } from 'crypto';
+import { logConnect } from '../services/synapseConnect/connectLog';
 
 /**
  * Synapse Connect schema (SC1.1, docs/synapse-connect/R0_DESIGN_NOTE.md). Additive raw SQL, idempotent, lazy-created at
@@ -182,19 +184,16 @@ export interface SynapseConnectSchemaResult {
 
 type Query = (sql: string, opts?: { replacements?: Record<string, unknown> }) => Promise<unknown>;
 
-const log = (level: 'warn' | 'error', event: string, context: Record<string, unknown>, errorClass?: string): void => {
-  const line = JSON.stringify({
-    timestamp: new Date().toISOString(), level, service: 'synapse-connect', event,
-    outcome: 'failure', ...(errorClass ? { error_class: errorClass } : {}), context,
-  });
-  if (level === 'error') console.error(line); else console.warn(line);
-};
 
 /** Create the tables (idempotent), seed them (idempotent), then check the postcondition. Injectable for tests. */
 export async function ensureSynapseConnectSchema(
   query: Query = (sql, opts) => sequelize.query(sql, opts),
-  seed: (q: Query) => Promise<string[]> = seedSynapseConnect,
+  seed: (q: Query, correlationId: string) => Promise<string[]> = seedSynapseConnect,
 ): Promise<SynapseConnectSchemaResult> {
+  const correlationId = randomUUID();
+  const started = Date.now();
+  const log = (level: 'warn' | 'error', event: string, context: Record<string, unknown>, errorClass: string): void =>
+    logConnect({ level, event, correlationId, outcome: 'failure', errorClass, context });
   for (const sql of SYNAPSE_CONNECT_SCHEMA_STATEMENTS) {
     try {
       await query(sql);
@@ -205,7 +204,7 @@ export async function ensureSynapseConnectSchema(
 
   let missingSeeds: string[] = [];
   try {
-    missingSeeds = await seed(query);
+    missingSeeds = await seed(query, correlationId);
   } catch (err: unknown) {
     missingSeeds = ['seed_run'];
     log('error', 'synapse_connect_seed_run_failed', { message: (err as Error)?.message }, 'SeedRunFailed');
@@ -240,6 +239,6 @@ export async function ensureSynapseConnectSchema(
   }
 
   const ok = missing.length === 0 && missingIndexes.length === 0 && missingSeeds.length === 0;
-  console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: 'info', service: 'synapse-connect', event: 'synapse_connect_schema_ensured', outcome: ok ? 'success' : 'partial' }));
+  logConnect({ level: 'info', event: 'synapse_connect_schema_ensured', correlationId, outcome: ok ? 'success' : 'partial', durationMs: Date.now() - started });
   return { ok, missing, missingIndexes, missingSeeds };
 }
