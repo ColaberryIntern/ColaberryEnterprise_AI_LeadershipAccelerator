@@ -33,7 +33,16 @@ Checked 2026-12-25 against `origin/main` at `ddb954ab4`. The kit was written fro
 | `mintTrackedLink(input, store)` | `services/brandContent/trackedLinks.ts:80` |
 | `ALI_IDENTITY`, `ALI_TAGLINE_LINES` | `backend/src/config/aliSignature.ts:40, 54` |
 | Email senders (`sendPreRenderedEmail` and others) | `backend/src/services/emailService.ts:395`; the exact approved-as-Ali path is chosen in SC0.2 |
-| `leadRateLimiter` | `backend/src/routes/leadRoutes.ts:29` |
+| `leadRateLimiter` on `POST /api/leads` | `backend/src/routes/leadRoutes.ts:29`, route at 107 |
+| `POST /api/leads/ingest` | OK, with detail: uses `ingestRateLimiter` (`leadRoutes.ts:40`), not `leadRateLimiter`; route at 113. The public `/api/ali/*` routes pick the limiter that fits in SC0.2 |
+| Lead scoring | `calculateLeadScore(lead: LeadInput)` at `leadService.ts:154`; also `services/leadScoringEngine.ts` |
+| Upload configs | `backend/src/config/upload.ts` plus `caseStudyExternalUpload.ts`, `clientPortalUpload.ts`, `enterpriseIntakeUpload.ts`, `hireVideoUpload.ts`, `prepAttemptUpload.ts` (the pattern for `connectUpload.ts`, SC5.1) |
+| Public Stories pages | `frontend/src/pages/publicV2/StoriesV2.tsx` with `storiesV2Model.ts`, `storiesFilterModel.ts` and the `Stories*` parts |
+| Tracking SDK | `packages/tracking-sdk` (present) |
+| Cory | `backend/src/services/cory/` and `docs/CORY_PERSONA_SPEC.md` (present) |
+| Split the Work brand | `docs/brand-content-engine/` (present) |
+| Admin routes, brand tokens | `frontend/src/routes/adminRoutes.tsx`, `frontend/src/colaberry/tokens/` (present) |
+| Stack | react ^18.3.1, react-router-dom ^6.28.1, bootstrap ^5.3.3 (`frontend/package.json`) |
 | `EnterpriseIntake.lead_id` | `backend/src/models/EnterpriseIntake.ts:29` |
 | `Activity.metadata` | `backend/src/models/Activity.ts:11` |
 | `CaseStudy.visibility` (`public` / `anonymized` / `private`, default `private`) and `status` | `backend/src/models/CaseStudy.ts:44, 101`; outside documents are `CaseStudyExternalImport` (`models/CaseStudyExternalImport.ts`), a separate table |
