@@ -88,6 +88,7 @@ describe('create', () => {
     const b = await createSource({ name: 'Chamber  breakfast ', kind: 'meeting' }, ALI, d);
     expect(b).toEqual({ source: a.source, created: false });
     expect((d.store as ReturnType<typeof memoryStore>).rows.filter((r) => !r.is_default)).toHaveLength(1);
+    expect((d.store as ReturnType<typeof memoryStore>).inserts).toBe(1); // the second create finds the row; no insert, no code drawn
   });
 
   it('the same name on a different Central date is a new source', async () => {
