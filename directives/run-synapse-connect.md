@@ -73,6 +73,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
 - **The session's source is gone, or the session is unknown:** 404, "This visit has ended. Reload the card and try again."
 - **The Open House schedule is down or slow** (5 s timeout): the date line hides and the card still loads.
 - **A missing registry entry point:** the lead is still made, its stamps are skipped, and `synapse_connect_entry_point_missing` warns. Re-run boot to reseed.
+- **The schema or a seed fails at boot:** the server still starts, and the failed step is logged (`synapse_connect_schema_stmt_skipped`, `synapse_connect_seed_failed`, `synapse_connect_seed_run_failed`, `synapse_connect_schema_verify_failed`, or `SchemaInvariantViolation` naming the missing columns or indexes). `synapse_connect_schema_ensured` then reports `outcome` `partial`. Fix the cause, then restart the backend: every step is create-if-missing, so a re-run is safe.
 - **A database error on Exchange:** a plain 500 and `synapse_connect_exchange_failed` with its error class. The visitor taps again, which is safe.
 
 ## 7. Safety constraints
@@ -80,14 +81,16 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
 - **Private stays private.** A visitor's details are stored only when they tap Exchange. The updates box is separate and starts unticked, and it alone sets `consent_contact`. Panels never ask for details. Log lines carry field names, never emails, phones or notes.
 - **No phone on Exchange** until the shared phone-consent checkbox is wired: `backend/src/services/consent/__tests__/everyPhoneFormAsksPermission.test.ts` blocks a public phone field without it, and the server refuses a phone.
 - **The return figure (M0 C2, the stated exception).** The return figure is shown on the card only, as staff time recovered, computed from inputs on the same screen. It never appears in email, and it is never shown as cash savings or revenue. It arrives with Release 2.
-- **Copy:** no em dashes, no emojis, no-cost or giveaway wording, American spelling, Central times with the zone written out, no client names or deal terms (the repo is public).
+- **Copy:** no em dashes, no emojis, nothing offered as no-cost or a giveaway, American spelling, Central times with the zone written out, no client names or deal terms (the repo is public).
 - **Idempotency:** a contact on lowercased email, a source on slug, the activity on correlation id, and the session's lead set once.
 - **Retention (kit NF-7).** Release 1 stores no card photos, voice audio or transcripts. Sessions hold no identity until Exchange, and a lead follows the normal lead retention. The retention period and delete path for photos, audio and transcripts are written here when they ship (the SC7.7a retention job).
-- **Rollback.** Set `ENABLE_SYNAPSE_CONNECT=false`, then run `DEPLOY_MODE=restart bash scripts/deploy-prod.sh backend`. Every route then answers 404, and rows stay untouched. The schema adds only, so a code revert needs no database step.
+- **Rollback.** Set the line to `ENABLE_SYNAPSE_CONNECT=false` (never delete it), then run `DEPLOY_MODE=restart EXPECT_ENV=ENABLE_SYNAPSE_CONNECT=false bash scripts/deploy-prod.sh backend`. Every route then answers 404, and rows stay untouched. The schema adds only, so a code revert needs no database step.
 
 ## 8. Log line names
 - Boot and sources:
   - `synapse_connect_schema_ensured`
+  - `synapse_connect_schema_stmt_skipped`, `synapse_connect_schema_verify_failed`, `SchemaInvariantViolation`
+  - `synapse_connect_seed_failed`, `synapse_connect_seed_run_failed`
   - `synapse_connect_source_created`, `synapse_connect_source_create_failed`
   - `synapse_connect_source_activated`, `synapse_connect_source_activate_failed`
   - `synapse_connect_walk_start_failed`
