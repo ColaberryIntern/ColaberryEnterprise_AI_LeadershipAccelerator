@@ -179,15 +179,11 @@ const SOURCE_TO_GROUP: ReadonlyMap<string, string> = new Map(
 );
 
 /**
- * The group a raw source belongs to. Anything unrecognised (including null,
- * from rows written before `source` was populated) lands in 'other' rather
- * than disappearing.
- */
-/**
  * Groups that exist only while their release flag is on. Ali (2026-12-25): with ENABLE_SYNAPSE_CONNECT off, Admin
  * leads must look exactly as it did before Synapse Connect, so its Website group, its place in the sales default and
- * its saved-preference key all disappear. The group stays in LEAD_SOURCE_GROUPS (and in allKnownSources) so a card
- * lead left over after a flag-off rollback is still recognised and never counted under "Other".
+ * its saved-preference key all disappear, and buildLeadWhere treats its key like an unknown one. The group stays in
+ * LEAD_SOURCE_GROUPS (and in allKnownSources) so a card lead left over after a flag-off rollback is still recognised
+ * and never counted under "Other".
  */
 const FLAG_GATED_GROUPS: Record<string, () => boolean> = {
   synapse_connect: () => FLAGS.synapseConnect,
@@ -204,6 +200,11 @@ export function liveLeadSourceGroups(): LeadSourceGroup[] {
   return LEAD_SOURCE_GROUPS.filter((g) => isGroupLive(g.key));
 }
 
+/**
+ * The group a raw source belongs to. Anything unrecognised (including null,
+ * from rows written before `source` was populated) lands in 'other' rather
+ * than disappearing.
+ */
 export function groupForSource(source: string | null | undefined): string {
   if (!source) return UNGROUPED_KEY;
   return SOURCE_TO_GROUP.get(source.trim().toLowerCase()) ?? UNGROUPED_KEY;

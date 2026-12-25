@@ -3,9 +3,10 @@
  * did before Synapse Connect. This file covers the Website-filter side: the `synapse_connect` lead group, the sales
  * default and saved preferences. Each case runs with the flag off and on; the flag is read per call.
  */
+import { inspect } from 'util';
 import Lead from '../../../models/Lead';
 import { FLAGS } from '../../../config/featureFlags';
-import { getLeadSourceGroups } from '../../leadService';
+import { buildLeadWhere, getLeadSourceGroups } from '../../leadService';
 import {
   LEAD_SOURCE_GROUPS, allKnownSources, defaultWebsiteKeysForRole, groupKeysForAudience, isGroupLive, liveLeadSourceGroups,
 } from '../../leads/leadSourceGroups';
@@ -50,6 +51,23 @@ describe('the synapse_connect lead group follows ENABLE_SYNAPSE_CONNECT', () => 
   it('the raw source stays known either way, so a leftover card lead is never counted under "Other"', () => {
     FLAGS.synapseConnect = false;
     expect(allKnownSources()).toContain('synapse_connect');
+  });
+});
+
+describe('a typed-in ?website=synapse_connect (buildLeadWhere)', () => {
+  const shape = (website: string): string => inspect(buildLeadWhere({ website } as never), { depth: null });
+
+  it('off: filters exactly like an unknown key, and leaves other keys in a list working', () => {
+    FLAGS.synapseConnect = false;
+    expect(shape('synapse_connect')).toBe(shape('not-a-group'));
+    expect(shape('synapse_connect')).not.toContain("'synapse_connect'");
+    expect(shape('synapse_connect,colaberry_ai')).toBe(shape('colaberry_ai'));
+  });
+
+  it('on: filters to the card source', () => {
+    FLAGS.synapseConnect = true;
+    expect(shape('synapse_connect')).toContain("'synapse_connect'");
+    expect(shape('synapse_connect')).not.toBe(shape('not-a-group'));
   });
 });
 

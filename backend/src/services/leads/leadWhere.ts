@@ -1,5 +1,5 @@
 import { Op, literal, type WhereOptions } from 'sequelize';
-import { UNGROUPED_KEY, sourcesForGroup, allKnownSources } from './leadSourceGroups';
+import { UNGROUPED_KEY, sourcesForGroup, allKnownSources, isGroupLive } from './leadSourceGroups';
 import { leadIdsMetThroughVisitsSql } from '../synapseConnect/fieldSourceSlug';
 
 /**
@@ -72,7 +72,9 @@ export function buildLeadWhere(params: LeadFilterParams): any {
   // Website filter. Each key expands to the raw `source` values it covers;
   // 'other' is the complement of everything we know about, so it cannot be an
   // IN list. An unknown key yields an empty list and therefore matches nothing,
-  // which is the safe direction for a bad query string.
+  // which is the safe direction for a bad query string. A group whose release
+  // flag is off (Synapse Connect with ENABLE_SYNAPSE_CONNECT off) is treated the
+  // same way, so a typed-in ?website=synapse_connect filters nothing in.
   if (params.website) {
     const keys = params.website.split(',').map((k) => k.trim()).filter(Boolean);
     const inList: string[] = [];
@@ -80,6 +82,7 @@ export function buildLeadWhere(params: LeadFilterParams): any {
 
     for (const key of keys) {
       if (key === UNGROUPED_KEY) { includeUngrouped = true; continue; }
+      if (!isGroupLive(key)) continue;
       inList.push(...(sourcesForGroup(key) ?? []));
     }
 
