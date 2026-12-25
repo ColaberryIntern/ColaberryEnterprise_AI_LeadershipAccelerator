@@ -110,3 +110,10 @@ Every ticket from here on: loop-task-verifier PASS (11/12, no zero), a commit wi
   - Verification: loop-task-verifier attempt 1 PASS 11/12 at 2e51c4783 (re-ran backend 6 suites 97/97, frontend 14/14, both tsc, route-auth lint). Backend leadFieldSourceFilter 26/26; frontend LeadFieldSource 11/11 + AdminLeadsFieldSource 3/3. Full backend jest: 14 base failures plus watcherRetirement (full-run only; passes alone 27/27). BREAK in copy worktree 23/23.
   - Notes: point off: services/leadService.ts (792 lines) gained 10 lines without a split. FOLLOW-UP: move buildLeadWhere + LeadFilterParams to services/leads/leadWhere.ts on the next change to that file. Assumptions: the filter shows whenever field sources exist (not only with the Synapse Connect group selected); options from a sales-visible route rather than the operator-only connect list; "unknown slug lists none" proven at the where-clause level (no DB here).
 
+- [x] SC2.4 directives/run-synapse-connect.md, first version
+  - Date: 2026-12-25
+  - Session: CC-20261210-86k5
+  - What changed: new run-book directives/run-synapse-connect.md (the seven required sections plus log line names): env, code paths, six steps with log signals, outputs, curl / read-only DB / test verification, edge cases, safety (no intake side effects without approval, private stays private, no phone until consent, M0 C2 return-figure exception, NF-7 retention deferred to SC7.7a, flag-off rollback) (13d58ee2d); copy-rule line reworded without the banned word (3f0b0e5a7).
+  - Verification: ticket path check exit 0 (19 paths at HEAD); 7 of 7 sections; 0 em dashes, 0 banned words; claims checked against code. loop-task-verifier attempt 1 PASS 11/12 at 3f0b0e5a7.
+  - Notes: point off: four boot failure log events (schema_stmt_skipped, seed_run_failed, schema_verify_failed, seed_failed) are missing from section 8, and there is no edge case for schema or seed failure at boot. FOLLOW-UP in SC2.5 before the PR.
+
