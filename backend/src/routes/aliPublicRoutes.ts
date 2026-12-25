@@ -8,6 +8,8 @@ import { nextOpenHouse, type OpenHouseDeps } from '../services/synapseConnect/ca
 import { listCardStories, type StoryDeps } from '../services/synapseConnect/cardStories';
 import { buildVCard, vcardConfigFromEnv, VCARD_CONTENT_TYPE, VCARD_FILENAME, type VCardConfig } from '../services/synapseConnect/cardVCard';
 import { sendValidated } from './campusRoutes';
+import { createAliExchangeRouter } from './aliExchangeRoutes';
+import type { ExchangeDeps } from '../services/synapseConnect/cardExchange';
 
 /**
  * Public Synapse Connect routes under /api/ali (SC2.1, R0_DESIGN_NOTE.md section 12). Mounted through
@@ -24,6 +26,8 @@ import { sendValidated } from './campusRoutes';
  *   outside imports removed, consent-resolved, newest first; [] hides the panel's list.
  * GET /api/ali/open-house: the next Open House's date, time and format, or null. CCPP trouble (error, hang, nothing
  *   scheduled) answers 200 with null so the line hides; 500 only if this route's own response breaks its contract.
+ *
+ * SC2.2a: POST /api/ali/session/:id/exchange (routes/aliExchangeRoutes.ts), the visitor's details to one Lead.
  */
 export const ALI_PUBLIC_BASE = '/api/ali';
 
@@ -85,6 +89,7 @@ const failClass = (err: unknown): string => (err as { errorClass?: string })?.er
 
 export interface AliPublicDeps {
   sessions?: SessionDeps; content?: CardContent; stories?: StoryDeps; openHouse?: OpenHouseDeps; vcard?: VCardConfig;
+  exchange?: ExchangeDeps;
 }
 
 export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
@@ -155,6 +160,9 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
       if (!res.headersSent) res.status(500).json({ error: 'The Open House date could not load.' });
     }
   });
+
+  // Path-scoped routes only (no bare middleware), so this cannot touch any other path.
+  router.use(createAliExchangeRouter(ALI_PUBLIC_BASE, deps.exchange));
 
   return router;
 }

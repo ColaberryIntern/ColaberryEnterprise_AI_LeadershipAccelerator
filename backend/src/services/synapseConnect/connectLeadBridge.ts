@@ -13,7 +13,7 @@ import { logConnect } from './connectLog';
  *    campaign by this call (gap N2). One activity records the Connect touch on that lead.
  * 3. No match: createLead with source `synapse_connect` (in EXTERNAL_SOURCES, so no auto-enrollment), then, on a NEW
  *    lead only, the ingest-precedent stamps (leadIngestionService): source_id, entry_point_id, visitor_id, industry
- *    when stated. A race where createLead itself finds a duplicate is treated as attached and stamps nothing.
+ *    and linkedin_url when stated. A race where createLead itself finds a duplicate is treated as attached and stamps nothing.
  * Interests are never written to recommended_offer / secondary_offers (the offer router owns those); the primary one
  * rides in interest_area, the full list stays on connect_contacts.
  *
@@ -43,6 +43,10 @@ export interface BridgeInput {
   industry?: string;
   /** The primary offering, e.g. `enterprise`. */
   interest_area: string;
+  /** Every interest the visitor picked (SC2.2a); recorded on the activity, never on recommended_offer. */
+  interests?: string[];
+  /** A validated LinkedIn profile URL (SC2.2a); stamped on a NEW lead only, never over an existing value. */
+  linkedin_url?: string;
   /** The visitor's own words; '' for anything Ali captured (never his private note). */
   message?: string;
   /** Only from the visitor's updates box; always false for a capture. */
@@ -125,7 +129,7 @@ function activity(leadId: number, input: BridgeInput, outcome: 'created' | 'atta
     metadata: {
       subtype: 'synapse_connect', method: input.method, outcome, matched_by: matchedBy ?? null,
       field_lead_source_id: input.fieldSource.id, field_lead_source_slug: input.fieldSource.slug,
-      interest_area: input.interest_area, correlation_id: input.correlationId,
+      interest_area: input.interest_area, interests: input.interests ?? [input.interest_area], correlation_id: input.correlationId,
     },
   };
 }
@@ -172,6 +176,7 @@ export async function bridgeToLead(input: BridgeInput, deps?: BridgeDeps): Promi
   else logConnect({ level: 'warn', event: 'synapse_connect_entry_point_missing', correlationId: input.correlationId, outcome: 'partial', context: { method: input.method } });
   if (input.visitorId) stamps.visitor_id = input.visitorId;
   if (input.industry?.trim()) stamps.industry = input.industry.trim().slice(0, 100);
+  if (input.linkedin_url?.trim()) stamps.linkedin_url = input.linkedin_url.trim();
   if (Object.keys(stamps).length > 0 && lead.update) await lead.update(stamps);
 
   await record(d, lead.id, input, 'created');

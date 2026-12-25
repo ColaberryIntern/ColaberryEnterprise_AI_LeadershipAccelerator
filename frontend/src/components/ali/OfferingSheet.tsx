@@ -1,26 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { CardContent, Interest, PanelAction, SheetKey } from '../../services/aliCardApi';
 import { OpenHouseLine, StoryList } from './CardLiveContent';
+import ExchangeSheet from './ExchangeSheet';
 
 /**
  * One offering panel over the card (SC2.1). No panel asks for the visitor's contact details: an inquiry action hands
- * its interest to `onInquire`, which opens the Exchange sheet, the only place a visitor shares anything (SC2.2a adds
- * the sharing; until then Exchange offers Ali's own contact). The FDE date line and the stories list read live data
+ * its interest to `onInquire`, which opens the Exchange sheet, the only place a visitor shares anything, and only on
+ * tap (ExchangeSheet.tsx, SC2.2a). The FDE date line and the stories list read live data
  * (SC2.1a, CardLiveContent.tsx) and simply do not render when there is none.
  */
 interface Props {
   sheet: SheetKey;
   card: CardContent;
   interest: Interest | null;
+  /** The visitor's session, for Exchange; null before the card loaded one. */
+  sessionId: string | null;
+  /** The business question's words, carried into Exchange as the message. */
+  message: string;
   vcardHref: string;
   onInquire: (interest: Interest) => void;
   onClose: () => void;
 }
-
-const INTEREST_LABEL: Record<Interest, string> = {
-  ai_for_business: 'AI for your business', fde: 'Becoming an FDE', speaking: 'Booking Ali to speak',
-  training: 'Training your team', partnership: 'Partnering with Ali', staying_connected: 'Staying connected',
-};
 
 function Actions({ actions, onInquire }: { actions: PanelAction[]; onInquire: (i: Interest) => void }): React.ReactElement {
   return (
@@ -37,7 +37,7 @@ function Actions({ actions, onInquire }: { actions: PanelAction[]; onInquire: (i
   );
 }
 
-function Body({ sheet, card, interest, vcardHref, onInquire }: Omit<Props, 'onClose'>): React.ReactElement {
+function Body({ sheet, card, interest, sessionId, message, vcardHref, onInquire }: Omit<Props, 'onClose'>): React.ReactElement {
   const [kinds, setKinds] = useState<string[]>([]);
   const p = card.panels;
   switch (sheet) {
@@ -75,11 +75,7 @@ function Body({ sheet, card, interest, vcardHref, onInquire }: Omit<Props, 'onCl
       </>);
     case 'exchange':
     default:
-      return (<>
-        {interest && <p className="ac-about">About: {INTEREST_LABEL[interest]}</p>}
-        <a className="ac-primary" href={vcardHref}>Save my contact</a>
-        <a className="ac-btn" href={card.identity.linkedin_url} target="_blank" rel="noopener noreferrer"><i className="ri-linkedin-box-line" aria-hidden="true" />Connect on LinkedIn</a>
-      </>);
+      return <ExchangeSheet card={card} sessionId={sessionId} interest={interest} message={message} vcardHref={vcardHref} />;
   }
 }
 

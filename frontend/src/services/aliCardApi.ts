@@ -62,6 +62,24 @@ export async function fetchOpenHouse(): Promise<CardOpenHouse | null> {
   return res.data.open_house;
 }
 
+/**
+ * SC2.2a: the visitor's details, sent only when they tap Exchange. `correlationId` is one id per submit attempt, reused
+ * on a retry, so a retried request the server already handled adds nothing twice.
+ */
+export interface ExchangeRequest {
+  name: string; email: string; phone?: string; company?: string; linkedin_url?: string;
+  interests: Interest[]; updates: boolean; message?: string;
+}
+export async function submitExchange(sessionId: string, body: ExchangeRequest, correlationId: string): Promise<void> {
+  await api.post(`/api/ali/session/${encodeURIComponent(sessionId)}/exchange`, body, { headers: { 'X-Correlation-ID': correlationId }, quiet: true });
+}
+
+/** The server's own message for a failed request (400, 404, 429, 500), or null when it sent none. */
+export function errorMessageOf(err: unknown): string | null {
+  const msg = (err as { response?: { data?: { error?: unknown } } })?.response?.data?.error;
+  return typeof msg === 'string' && msg.length > 0 ? msg : null;
+}
+
 export function statusOf(err: unknown): number {
   return (err as { response?: { status?: number } })?.response?.status ?? 0;
 }

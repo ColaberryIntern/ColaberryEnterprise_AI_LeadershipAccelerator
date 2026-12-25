@@ -6,7 +6,10 @@
 const mockFetchCard = jest.fn();
 const mockFetchStories = jest.fn();
 const mockFetchOpenHouse = jest.fn();
+const mockSubmitExchange = jest.fn();
 jest.mock('../../../services/aliCardApi', () => ({
+  submitExchange: (...a: unknown[]) => mockSubmitExchange(...a),
+  errorMessageOf: () => null,
   fetchCard: (...a: unknown[]) => mockFetchCard(...a),
   fetchStories: (...a: unknown[]) => mockFetchStories(...a),
   fetchOpenHouse: (...a: unknown[]) => mockFetchOpenHouse(...a),
@@ -132,12 +135,13 @@ describe('panels', () => {
     expect(container.querySelector('main')?.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('Exchange asks for nothing either: it offers Ali\'s contact', async () => {
+  it('Exchange offers Ali\'s contact first and sends nothing until the visitor taps Exchange (SC2.2a)', async () => {
     await render();
     await click(byText('.ac-acts button', 'Exchange'));
     expect(sheet()?.querySelector('h2')?.textContent).toBe("Let's stay connected");
-    expect(sheet()?.querySelectorAll('input, textarea, select')).toHaveLength(0);
     expect(byText('[role="dialog"] a', 'Save my contact')?.getAttribute('href')).toBe('/api/ali/vcard');
+    expect(sheet()?.querySelector('form.ac-form')).not.toBeNull();
+    expect(mockSubmitExchange).not.toHaveBeenCalled();
   });
 
   it('"AI for your business" moves focus to the question instead of opening a panel', async () => {
@@ -152,13 +156,21 @@ describe('panels', () => {
     await click(tile('speak'));
     await click(byText('[role="dialog"] button', 'Invite Ali to speak'));
     expect(sheet()?.getAttribute('data-sheet')).toBe('exchange');
-    expect(sheet()?.querySelector('.ac-about')?.textContent).toBe('About: Booking Ali to speak');
+    const pressed = Array.from(sheet()?.querySelectorAll('.ac-chip[aria-pressed="true"]') ?? []).map((b) => b.textContent);
+    expect(pressed).toEqual(['Public speaking']);
   });
 
   it('"Show my opportunities" opens Exchange about AI for your business (the engine arrives in Release 2)', async () => {
     await render();
+    await act(async () => {
+      const ta = container.querySelector('.ac-ask textarea') as HTMLTextAreaElement;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(ta, 'We run 50 trucks.');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     await click(byText('.ac-ask button', 'Show my opportunities'));
-    expect(sheet()?.querySelector('.ac-about')?.textContent).toBe('About: AI for your business');
+    const pressed = Array.from(sheet()?.querySelectorAll('.ac-chip[aria-pressed="true"]') ?? []).map((b) => b.textContent);
+    expect(pressed).toEqual(['AI for my business']);
+    expect((sheet()?.querySelector('.ac-form textarea') as HTMLTextAreaElement).value).toBe('We run 50 trucks.');
   });
 
   it('link actions keep visitors on known pages; the external one opens a new tab', async () => {

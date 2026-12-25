@@ -155,6 +155,25 @@ describe('bridgeToLead', () => {
     expect((two.update.mock.calls as unknown as Array<[Record<string, unknown>]>)[0][0]).not.toHaveProperty('industry');
   });
 
+  it('SC2.2a: a LinkedIn URL is stamped on a NEW lead only; an attach never writes it', async () => {
+    const one = deps();
+    await bridgeToLead(base({ linkedin_url: ' https://www.linkedin.com/in/dana-reyes ' }), one.d);
+    expect((one.update.mock.calls as unknown as Array<[Record<string, unknown>]>)[0][0].linkedin_url).toBe('https://www.linkedin.com/in/dana-reyes');
+    const update = jest.fn();
+    const two = deps({ findByEmail: jest.fn(async () => ({ id: 9, update })) });
+    await bridgeToLead(base({ linkedin_url: 'https://www.linkedin.com/in/dana-reyes' }), two.d);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('SC2.2a: every picked interest rides on the activity; without a list it is the primary alone', async () => {
+    const one = deps();
+    await bridgeToLead(base({ interest_area: 'speaking', interests: ['speaking', 'training'] }), one.d);
+    expect(one.d.logActivity.mock.calls[0][0].metadata).toMatchObject({ interest_area: 'speaking', interests: ['speaking', 'training'] });
+    const two = deps();
+    await bridgeToLead(base(), two.d);
+    expect(two.d.logActivity.mock.calls[0][0].metadata.interests).toEqual(['enterprise']);
+  });
+
   it('idempotent: the second run attaches to the lead the first run made', async () => {
     const made: { id: number } [] = [];
     const { d } = deps({

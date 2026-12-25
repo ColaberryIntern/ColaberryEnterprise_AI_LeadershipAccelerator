@@ -10,7 +10,7 @@ import './aliCard.css';
  * attributes the visit; the server opens or resumes the visitor's session. Standalone: no site chrome, no tracker.
  *
  * Release 1 scope: the business question box shows, and its engine arrives in Release 2. Until then "Show my
- * opportunities" opens Exchange carrying the visitor's words as an "AI for your business" inquiry (sent by SC2.2a),
+ * opportunities" opens Exchange carrying the visitor's words as an "AI for your business" inquiry (ExchangeSheet),
  * so the button is never dead. Closing a panel returns the page to the scroll position it was opened from.
  */
 type Load = 'loading' | 'ready' | 'notfound' | 'error';
@@ -21,6 +21,7 @@ export default function AliCardPage(): React.ReactElement {
   const code = params.get('s');
   const [load, setLoad] = useState<Load>('loading');
   const [card, setCard] = useState<CardContent | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetKey | null>(null);
   const [interest, setInterest] = useState<Interest | null>(null);
   const [answer, setAnswer] = useState('');
@@ -32,6 +33,7 @@ export default function AliCardPage(): React.ReactElement {
     try {
       const res = await fetchCard(code);
       setCard(res.card);
+      setSessionId(res.session_id);
       setLoad('ready');
     } catch (err) {
       setLoad(statusOf(err) === 404 ? 'notfound' : 'error');
@@ -102,7 +104,8 @@ export default function AliCardPage(): React.ReactElement {
         <p className="ac-powered">{card.powered_by}</p>
       </main>
       {sheet && (
-        <OfferingSheet sheet={sheet} card={card} interest={interest} vcardHref={VCARD_HREF}
+        <OfferingSheet sheet={sheet} card={card} interest={interest} sessionId={sessionId}
+          message={interest === 'ai_for_business' ? answer.trim() : ''} vcardHref={VCARD_HREF}
           onInquire={(i) => open('exchange', null, i)} onClose={close} />
       )}
     </div>
