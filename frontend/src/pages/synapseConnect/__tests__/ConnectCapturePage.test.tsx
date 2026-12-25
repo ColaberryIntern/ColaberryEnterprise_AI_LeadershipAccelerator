@@ -194,6 +194,16 @@ describe('the page at 390 px', () => {
     expect(container.querySelector('.sc-active b')?.textContent).toBe('DFW Summit');
   });
 
+  it('the printed-card default never offers Use, even when another source is active', async () => {
+    mockFetchSources.mockReset().mockResolvedValue({ current: SUMMIT, sources: [CARD, SUMMIT, WALK] });
+    await render();
+    const rows = Array.from(container.querySelectorAll('.sc-list li'));
+    expect(rows[0].textContent).toContain('Printed business card');
+    expect(rows[0].querySelector('button')).toBeNull();
+    expect(rows[1].querySelector('.sc-tag')?.textContent).toBe('In use');
+    expect(rows[2].querySelector('button')?.textContent).toBe('Use');
+  });
+
   it('a failed activate says so', async () => {
     mockActivate.mockRejectedValueOnce(httpError(403));
     await render();
