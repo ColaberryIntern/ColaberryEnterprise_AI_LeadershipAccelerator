@@ -497,6 +497,19 @@ describe('SC4.2: opening an opportunity', () => {
     expect(container.querySelector('.ac-blueprint .ac-crumb')?.textContent).toBe('Logistics / Dispatch');
   });
 
+  it('a late failure for the first pick never shows an error on the second', async () => {
+    const settle: Array<{ ok: (v: unknown) => void; fail: (e: unknown) => void }> = [];
+    mockSelect.mockImplementation(() => new Promise((ok, fail) => { settle.push({ ok, fail }); }));
+    await toList();
+    await click(container.querySelectorAll('.ac-opp')[1]);
+    await click(byText('section[aria-label="Your AI Blueprint"] button', 'Back'));
+    await click(container.querySelectorAll('.ac-opp')[0]);
+    await act(async () => { settle[0].fail({ response: { status: 500 } }); });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await act(async () => { settle[1].ok({ ...SELECTED, key: 'logistics.k1', title: 'Dispatch' }); });
+    expect(container.querySelector('.ac-blueprint .ac-crumb')?.textContent).toBe('Logistics / Dispatch');
+  });
+
   it('until the saved link lands, "Get my AI Blueprint" and "Build this with Ali" reach Ali with the words, the pick and the numbers', async () => {
     mockSelect.mockResolvedValue(SELECTED);
     await toList();
