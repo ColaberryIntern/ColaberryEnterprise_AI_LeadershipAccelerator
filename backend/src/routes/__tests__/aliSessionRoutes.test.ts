@@ -1,7 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import { mountSynapseConnect } from '../../services/synapseConnect/mount';
-import { MODEL_CALLS_PER_SESSION, type AnswerDeps, type AnswerState, type AnswerStore } from '../../services/synapseConnect/connectAnswerService';
+import { answerSession, MODEL_CALLS_PER_SESSION, selectOpportunity, type AnswerDeps, type AnswerState, type AnswerStore } from '../../services/synapseConnect/connectAnswerService';
 import { matchAnswer } from '../../services/synapseConnect/expressMatcher';
 import type { AnalysisOutcome } from '../../services/synapseConnect/expressAnalyzer';
 import { ALI_PUBLIC_BASE, createAliPublicRouter } from '../aliPublicRoutes';
@@ -194,6 +194,26 @@ describe('POST /api/ali/session/:id/select', () => {
   it('404 for an unknown session', async () => {
     const { app } = appWith();
     expect((await request(app).post(selectUrl('5e550000-0000-4000-8000-0000000000ff')).send({ key: 'construction.faster_estimates' })).status).toBe(404);
+  });
+});
+
+describe('connectAnswerService called directly (defenses the router hides)', () => {
+  it('trims the answer itself, so a direct caller replays too', async () => {
+    const store = memoryAnswerStore([SID]);
+    const analyze = jest.fn(async (answer: string): Promise<AnalysisOutcome> => ({ result: matchAnswer(answer), analyzer: 'model', reason: null }));
+    await answerSession(SID, ANSWER, 'c1', { store, analyze });
+    const again = await answerSession(SID, `\n  ${ANSWER}\t `, 'c2', { store, analyze });
+    expect(again).toMatchObject({ status: 'ok', replay: true });
+    expect(analyze).toHaveBeenCalledTimes(1);
+  });
+
+  it('never sends a malformed id to the store (Postgres would throw on a non-UUID and turn a 404 into a 500)', async () => {
+    const store = memoryAnswerStore([SID]);
+    store.find = jest.fn(async (id: string) => { if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('invalid input syntax for type uuid'); return null; });
+    const analyze = jest.fn();
+    expect(await answerSession('not-a-session', ANSWER, 'c3', { store, analyze })).toEqual({ status: 'no_session' });
+    expect(await selectOpportunity("1' OR '1'='1", { key: 'construction.faster_estimates' }, { store, analyze })).toEqual({ status: 'no_session' });
+    expect(store.find).not.toHaveBeenCalled();
   });
 });
 
