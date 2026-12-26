@@ -94,6 +94,22 @@ export async function submitAnswer(sessionId: string, answer: string, correlatio
   return res.data;
 }
 
+/**
+ * SC4.2: opening an opportunity. POST /api/ali/session/:id/select takes one of the session's three library keys and
+ * returns its workflow (roles, verbs, outputs, the two human gates) and the library's starting numbers with their
+ * figures (backend aliSessionRoutes.ts SelectResponse). Figures on screen are recomputed locally as sliders move.
+ */
+export interface BlueprintInputs { perWeek: number; minutesEach: number; hourlyRate: number; recovery: number }
+export interface SelectedOpportunity {
+  key: string; title: string; unit: string; blurb: string; incoming: string;
+  ai_roles: string[]; ai_verbs: string[]; outputs: string[]; human_gates: string[];
+  inputs: BlueprintInputs;
+}
+export async function selectOpportunity(sessionId: string, key: string, correlationId: string): Promise<SelectedOpportunity> {
+  const res = await api.post<{ selected: SelectedOpportunity }>(`/api/ali/session/${encodeURIComponent(sessionId)}/select`, { key }, { headers: { 'X-Correlation-ID': correlationId }, quiet: true });
+  return res.data.selected;
+}
+
 /** The server's own message for a failed request (400, 404, 429, 500), or null when it sent none. */
 export function errorMessageOf(err: unknown): string | null {
   const msg = (err as { response?: { data?: { error?: unknown } } })?.response?.data?.error;

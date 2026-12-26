@@ -8,9 +8,11 @@ const mockFetchStories = jest.fn();
 const mockFetchOpenHouse = jest.fn();
 const mockSubmitExchange = jest.fn();
 const mockSubmitAnswer = jest.fn();
+const mockSelect = jest.fn();
 jest.mock('../../../services/aliCardApi', () => ({
   submitExchange: (...a: unknown[]) => mockSubmitExchange(...a),
   submitAnswer: (...a: unknown[]) => mockSubmitAnswer(...a),
+  selectOpportunity: (...a: unknown[]) => mockSelect(...a),
   MAX_ANSWER_CHARS: 2000,
   errorMessageOf: () => null,
   fetchCard: (...a: unknown[]) => mockFetchCard(...a),
@@ -365,15 +367,6 @@ describe('SC4.1: the business question and "Your opportunities"', () => {
     expect(container.querySelectorAll('.ac-opp')).toHaveLength(3);
   });
 
-  it('until the blueprint lands, a pick goes to Ali through Exchange with the words and the opportunity', async () => {
-    mockSubmitAnswer.mockResolvedValue(RESULT);
-    await render();
-    await askWith('We run 50 trucks.');
-    await click(container.querySelectorAll('.ac-opp')[1]);
-    expect(sheet()?.getAttribute('data-sheet')).toBe('exchange');
-    expect((sheet()?.querySelector('.ac-form textarea') as HTMLTextAreaElement).value).toBe('We run 50 trucks.\n\nThe one I picked: Proof of delivery');
-  });
-
   it('a late reply to the first question never shows under the second', async () => {
     const resolvers: Array<(v: unknown) => void> = [];
     mockSubmitAnswer.mockImplementation(() => new Promise((r) => { resolvers.push(r); }));
@@ -407,5 +400,108 @@ describe('SC4.1: the business question and "Your opportunities"', () => {
     await render();
     await click(byText('.ac-samples .ac-chip', 'Logistics'));
     expect((container.querySelector('.ac-ask textarea') as HTMLTextAreaElement).value).toBe('We run 50 trucks.');
+  });
+});
+
+describe('SC4.2: opening an opportunity', () => {
+  const SID = '5e550000-0000-4000-8000-000000000001';
+  const card = (rank: number, title: string) => ({
+    rank, key: `logistics.k${rank}`, title, blurb: 'b', tag: 'common', tag_label: 'Common in your industry', quote: null, range: { low: 27000, high: 53000 }, unit: 'loads',
+  });
+  const RESULT = { profile: { industry_id: 'logistics', industry_name: 'Logistics', size: null, place: null }, opportunities: [card(1, 'Dispatch'), card(2, 'Proof of delivery'), card(3, 'Driver logs')] };
+  const SELECTED = {
+    key: 'logistics.k2', title: 'Proof of delivery', unit: 'loads', blurb: 'b', incoming: 'A load is delivered',
+    ai_roles: ['R1', 'R2', 'R3', 'R4'], ai_verbs: ['Collect the photo', 'Match the order', 'File the record', 'Tell the customer'],
+    outputs: ['o1', 'o2', 'o3', 'o4'], human_gates: ['Approve the exception', 'Approve the invoice'],
+    inputs: { perWeek: 60, minutesEach: 45, hourlyRate: 30, recovery: 0.6 },
+  };
+  beforeEach(() => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q })) as unknown as typeof window.matchMedia;
+    mockSubmitAnswer.mockResolvedValue(RESULT);
+  });
+  async function toList(): Promise<void> {
+    await render();
+    await act(async () => {
+      const ta = container.querySelector('.ac-ask textarea') as HTMLTextAreaElement;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(ta, 'We run 50 trucks.');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(byText('.ac-ask button', 'Show my opportunities'));
+  }
+  const listShown = () => !(container.querySelector('.ac-opps-view')?.parentElement as HTMLElement).hidden;
+
+  it('a library pick asks the select route with this visit\'s session and opens the blueprint at the check case', async () => {
+    mockSelect.mockResolvedValue(SELECTED);
+    await toList();
+    await click(container.querySelectorAll('.ac-opp')[1]);
+    expect(mockSelect).toHaveBeenCalledTimes(1);
+    expect(mockSelect.mock.calls[0].slice(0, 2)).toEqual([SID, 'logistics.k2']);
+    expect(typeof mockSelect.mock.calls[0][2]).toBe('string');
+    expect(container.querySelector('.ac-blueprint .ac-crumb')?.textContent).toBe('Logistics / Proof of delivery');
+    expect(container.querySelector('.ac-big')?.textContent).toBe('$42,120');
+    expect(listShown()).toBe(false);
+  });
+
+  it('"See the other opportunities" goes back to the same three without asking again', async () => {
+    mockSelect.mockResolvedValue(SELECTED);
+    await toList();
+    await click(container.querySelectorAll('.ac-opp')[1]);
+    await click(byText('button', 'See the other opportunities'));
+    expect(container.querySelector('.ac-blueprint')).toBeNull();
+    expect(listShown()).toBe(true);
+    expect(Array.from(container.querySelectorAll('.ac-opp b')).map((b) => b.textContent)).toEqual(['Dispatch', 'Proof of delivery', 'Driver logs']);
+    expect(mockSubmitAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it('the visitor\'s own problem opens a blueprint from the template with no request', async () => {
+    await toList();
+    await click(byText('button', 'I have a different problem'));
+    await act(async () => {
+      const el = container.querySelector('input[aria-label="Describe your problem"]') as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, 'late invoices');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { container.querySelector('.ac-otherbox')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    await click(container.querySelectorAll('.ac-opp')[0]);
+    expect(mockSelect).not.toHaveBeenCalled();
+    expect(container.querySelector('.ac-blueprint .ac-crumb')?.textContent).toBe('Logistics / Late invoices');
+    expect(container.querySelector('.ac-bigsub')?.textContent).toBe('30 requests a week, 30 minutes each, at $30 an hour');
+  });
+
+  it('while it loads it says so; a failed select offers Try again, which opens it', async () => {
+    let fail: (e: unknown) => void = () => undefined;
+    mockSelect.mockImplementationOnce(() => new Promise((_ok, f) => { fail = f; })).mockResolvedValueOnce(SELECTED);
+    await toList();
+    await click(container.querySelectorAll('.ac-opp')[1]);
+    expect(container.querySelector('section[aria-label="Your AI Blueprint"] h2')?.textContent).toBe('Building your blueprint');
+    await act(async () => { fail({ response: { status: 500 } }); });
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('That did not go through. Try again.');
+    await click(byText('section[aria-label="Your AI Blueprint"] button', 'Try again'));
+    expect(mockSelect).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('.ac-big')?.textContent).toBe('$42,120');
+  });
+
+  it('a late select reply for an opportunity the visitor left never opens', async () => {
+    let ok: (v: unknown) => void = () => undefined;
+    mockSelect.mockImplementationOnce(() => new Promise((r) => { ok = r; }));
+    await toList();
+    await click(container.querySelectorAll('.ac-opp')[1]);
+    await click(byText('section[aria-label="Your AI Blueprint"] button', 'Back'));
+    await act(async () => { ok(SELECTED); });
+    expect(container.querySelector('.ac-blueprint')).toBeNull();
+    expect(listShown()).toBe(true);
+  });
+
+  it('until the saved link lands, "Get my AI Blueprint" and "Build this with Ali" reach Ali with the words, the pick and the numbers', async () => {
+    mockSelect.mockResolvedValue(SELECTED);
+    await toList();
+    await click(container.querySelectorAll('.ac-opp')[1]);
+    await click(byText('button', 'Get my AI Blueprint'));
+    expect((sheet()?.querySelector('.ac-form textarea') as HTMLTextAreaElement).value)
+      .toBe('We run 50 trucks.\n\nPlease send me my AI Blueprint for: Proof of delivery (60 loads a week, 45 minutes each, at $30 an hour)');
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await click(byText('button', 'Build this with Ali'));
+    expect((sheet()?.querySelector('.ac-form textarea') as HTMLTextAreaElement).value)
+      .toBe('We run 50 trucks.\n\nI would like to build this with Ali: Proof of delivery (60 loads a week, 45 minutes each, at $30 an hour)');
   });
 });

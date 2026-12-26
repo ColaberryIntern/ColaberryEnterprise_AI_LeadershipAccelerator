@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import AiBlueprint from '../../components/ali/AiBlueprint';
 import BusinessQuestion from '../../components/ali/BusinessQuestion';
 import OfferingSheet from '../../components/ali/OfferingSheet';
 import OfferingTiles from '../../components/ali/OfferingTiles';
 import OpportunityList from '../../components/ali/OpportunityList';
 import {
-  errorMessageOf, fetchCard, statusOf, submitAnswer,
-  type AnswerResponse, type CardContent, type Interest, type OfferingKey, type SheetKey,
+  errorMessageOf, fetchCard, selectOpportunity, statusOf, submitAnswer,
+  type AnswerResponse, type BlueprintInputs, type CardContent, type Interest, type OfferingKey, type SelectedOpportunity, type SheetKey,
 } from '../../services/aliCardApi';
+import { inputsLine, ownBlueprint } from './blueprintView';
 import type { ViewCard } from './opportunityView';
 import './aliCard.css';
 
@@ -17,11 +19,14 @@ import './aliCard.css';
  *
  * SC4.1: "Show my opportunities" sends the visitor's words to the answer route and shows "Your opportunities". If that
  * fails, the visitor can try again or send the words to Ali through Exchange (the Release 1 path), so the button is
- * never dead. Picking an opportunity opens the blueprint (SC4.2); until it lands, the pick goes to Ali through Exchange.
+ * never dead. SC4.2: picking a library opportunity asks the select route for its workflow and starting numbers and
+ * opens "Your AI Blueprint"; the visitor's own problem opens a blueprint built from the reference template, with no
+ * request. Until SC4.4, "Get my AI Blueprint" and "Build this with Ali" go to Ali through Exchange.
  * Closing a panel returns the page to the scroll position it was opened from.
  */
 type Load = 'loading' | 'ready' | 'notfound' | 'error';
-type Stage = 'card' | 'opportunities';
+type Stage = 'card' | 'opportunities' | 'blueprint';
+interface Picked { card: ViewCard; opportunity: SelectedOpportunity | null; error: string | null }
 const ANSWER_FAILED = 'That did not go through. Try again.';
 const newId = (): string => {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
@@ -44,6 +49,8 @@ export default function AliCardPage(): React.ReactElement {
   const [askError, setAskError] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const asking = useRef(0);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const picking = useRef(0);
   const askRef = useRef<HTMLTextAreaElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const savedY = useRef(0);
@@ -95,7 +102,24 @@ export default function AliCardPage(): React.ReactElement {
 
   const back = (): void => { setStage('card'); window.requestAnimationFrame(() => askRef.current?.focus({ preventScroll: false })); };
   const toAli = (text: string): void => { setMessage(text); open('exchange', null, 'ai_for_business'); };
-  const onPick = (c: ViewCard): void => toAli(`${asked}\n\nThe one I picked: ${c.title}`);
+  /** One select per tap; a late reply for an opportunity the visitor already left is dropped. */
+  const onPick = useCallback(async (c: ViewCard) => {
+    const mine = ++picking.current;
+    window.scrollTo(0, 0);
+    setStage('blueprint');
+    if (!c.key) { setPicked({ card: c, opportunity: ownBlueprint(c.title), error: null }); return; }
+    setPicked({ card: c, opportunity: null, error: null });
+    try {
+      if (!sessionId) throw new Error('no session');
+      const o = await selectOpportunity(sessionId, c.key, newId());
+      if (mine === picking.current) setPicked({ card: c, opportunity: o, error: null });
+    } catch (err) {
+      if (mine === picking.current) setPicked({ card: c, opportunity: null, error: errorMessageOf(err) ?? ANSWER_FAILED });
+    }
+  }, [sessionId]);
+  const toOthers = (): void => { picking.current++; setStage('opportunities'); window.scrollTo(0, 0); };
+  const aboutPick = (o: SelectedOpportunity, i: BlueprintInputs, ask: string): string => `${asked}\n\n${ask}: ${o.title} (${inputsLine(i, o.unit)})`;
+  const crumb = (o: SelectedOpportunity): string => `${result?.profile.industry_name ?? 'Your business'} / ${o.title}`;
 
   const onTile = (key: OfferingKey, from: HTMLButtonElement): void => {
     if (key === 'business') { askRef.current?.focus(); askRef.current?.scrollIntoView({ block: 'center' }); return; }
@@ -114,16 +138,38 @@ export default function AliCardPage(): React.ReactElement {
   }
 
   const id = card.identity;
+  const bp = picked?.opportunity ?? null;
   return (
     <div className="ali-card">
       <header className="ac-bar">
         <img src="/colaberry-logo-transparent.png" alt="Colaberry" />
         <span className="ac-status"><i aria-hidden="true" />{card.status}</span>
       </header>
-      {stage === 'opportunities' && (
-        <div aria-hidden={sheet ? true : undefined}>
-          <OpportunityList answer={asked} result={result} error={askError} onPick={onPick} onBack={back}
+      {stage !== 'card' && (
+        <div hidden={stage !== 'opportunities'} aria-hidden={sheet ? true : undefined}>
+          <OpportunityList answer={asked} result={result} error={askError} onPick={(c) => { void onPick(c); }} onBack={back}
             onRetry={() => { void ask(asked); }} onSendInstead={() => toAli(asked)} />
+        </div>
+      )}
+      {stage === 'blueprint' && picked && (
+        <div aria-hidden={sheet ? true : undefined}>
+          {bp ? (
+            <AiBlueprint key={`${picked.card.tag}:${picked.card.key ?? picked.card.title}`} opportunity={bp} crumb={crumb(bp)}
+              onGetBlueprint={(i) => toAli(aboutPick(bp, i, 'Please send me my AI Blueprint for'))}
+              onBuild={(i) => toAli(aboutPick(bp, i, 'I would like to build this with Ali'))}
+              onOthers={toOthers} />
+          ) : (
+            <section className="ac-main" aria-label="Your AI Blueprint" aria-busy={!picked.error}>
+              <button type="button" className="ac-back" onClick={toOthers}><i className="ri-arrow-left-line" aria-hidden="true" />Back</button>
+              <p className="ac-crumb"><i className="ri-building-2-line" aria-hidden="true" />{picked.card.title}</p>
+              {picked.error ? (
+                <>
+                  <p className="ac-error" role="alert">{picked.error}</p>
+                  <button type="button" className="ac-btn" onClick={() => { void onPick(picked.card); }}>Try again</button>
+                </>
+              ) : <div className="ac-found"><h2>Building your blueprint</h2><p>Laying out who does what and what it gives back.</p></div>}
+            </section>
+          )}
         </div>
       )}
       <main className="ac-main" hidden={stage !== 'card'} aria-hidden={sheet ? true : undefined}>
