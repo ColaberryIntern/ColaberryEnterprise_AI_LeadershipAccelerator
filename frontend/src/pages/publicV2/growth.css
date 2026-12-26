@@ -124,8 +124,10 @@
   overflow: hidden;
 }
 .cbv2-shell .cbv2-jar__fill { height: 100%; background: linear-gradient(90deg, #86C06A, #4B9B2F); transition: width 0.35s; }
-.cbv2-shell .cbv2-story { list-style: none; padding: 0; margin: 14px 0 0; max-height: 250px; overflow: auto; }
-.cbv2-shell .cbv2-story li {
+/* The funding log is "cbv2-fundlog", not "cbv2-story": that name is the case study page's article, and this
+   250px scroll cap once squeezed every case study into a small box above "Keep reading" (fixed 2026-12-26). */
+.cbv2-shell .cbv2-fundlog { list-style: none; padding: 0; margin: 14px 0 0; max-height: 250px; overflow: auto; }
+.cbv2-shell .cbv2-fundlog li {
   display: grid;
   grid-template-columns: 44px 1fr;
   gap: 8px;
@@ -133,8 +135,8 @@
   border-top: 1px solid #E5E7EB;
   font-size: 14px;
 }
-.cbv2-shell .cbv2-story li b { font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: #6B7280; padding-top: 2px; }
-.cbv2-shell .cbv2-story li.cbv2-story__big { background: #EEF7EA; border-radius: 8px; padding: 8px; border-top: 0; margin-top: 4px; }
+.cbv2-shell .cbv2-fundlog li b { font-family: var(--font-mono); font-size: 11px; font-weight: 500; color: #6B7280; padding-top: 2px; }
+.cbv2-shell .cbv2-fundlog li.cbv2-fundlog__big { background: #EEF7EA; border-radius: 8px; padding: 8px; border-top: 0; margin-top: 4px; }
 
 /* ---------- FundItself (How it works, dark band) ---------- */
 .cbv2-shell .cbv2-fund4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 32px; }
