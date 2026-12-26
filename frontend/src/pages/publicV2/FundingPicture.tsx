@@ -201,11 +201,11 @@ function FundingPicture(): React.ReactElement {
                       : `Month ${Math.min(upTo, MONTHS)}: ${pct}% of the next build saved up.`}
                 </p>
               </div>
-              <ol className="cbv2-story">
+              <ol className="cbv2-fundlog">
                 {run.events
                   .filter((e) => e.m <= upTo)
                   .map((e) => (
-                    <li key={`${e.m}-${e.text}`} className={e.big ? 'cbv2-story__big' : undefined}>
+                    <li key={`${e.m}-${e.text}`} className={e.big ? 'cbv2-fundlog__big' : undefined}>
                       <b>M{e.m}</b>
                       <span>{e.text}</span>
                     </li>

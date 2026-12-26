@@ -7,7 +7,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
 - Env (prod `/opt/colaberry-accelerator/.env`; template `backend/.env.example`):
   - `ENABLE_SYNAPSE_CONNECT`: `true` turns everything on. Off means every `/api/ali/*` and `/api/admin/connect/*` path answers 404, the Admin leads lookups `/api/admin/leads/field-sources` and `/api/admin/leads/:id/field-source` answer 404, and the leads list and CSV export ignore `?field_source`, so Admin leads shows no "Where Ali met them" filter, card, or card form types (read once at boot, so a change needs a restart).
   - `SYNAPSE_CONNECT_OPERATORS`: comma-separated admin emails allowed on `/ali/connect`. The default is Ali only.
-  - `SYNAPSE_CONNECT_VCARD_EMAIL`, `SYNAPSE_CONNECT_VCARD_PHONE`: optional lines in the "Save" vCard. Each is left out while unset or malformed.
+  - `SYNAPSE_CONNECT_VCARD_EMAIL`, `SYNAPSE_CONNECT_VCARD_PHONE`, `SYNAPSE_CONNECT_VCARD_ADDRESS`: optional lines in the "Save" vCard. Each is left out while unset or malformed. The address is `street|city|region|postal code`, with an optional fifth `|country` (default USA). Production sets the phone (2026-12-26) and, after this change deploys, the address.
 - Code:
   - Services: `backend/src/services/synapseConnect/mount.ts` (the flag guard).
   - Public routes: `backend/src/routes/aliPublicRoutes.ts` and `backend/src/routes/aliExchangeRoutes.ts`.
