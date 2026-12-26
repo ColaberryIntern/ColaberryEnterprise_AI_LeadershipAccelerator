@@ -11,6 +11,8 @@ import { qrSvg } from '../services/synapseConnect/leadSourceService';
 import { sendValidated } from './campusRoutes';
 import { createAliExchangeRouter } from './aliExchangeRoutes';
 import type { ExchangeDeps } from '../services/synapseConnect/cardExchange';
+import { createAliSessionRouter } from './aliSessionRoutes';
+import type { AnswerDeps } from '../services/synapseConnect/connectAnswerService';
 
 /**
  * Public Synapse Connect routes under /api/ali (SC2.1, R0_DESIGN_NOTE.md section 12). Mounted through
@@ -29,6 +31,7 @@ import type { ExchangeDeps } from '../services/synapseConnect/cardExchange';
  *   scheduled) answers 200 with null so the line hides; 500 only if this route's own response breaks its contract.
  *
  * SC2.2a: POST /api/ali/session/:id/exchange (routes/aliExchangeRoutes.ts), the visitor's details to one Lead.
+ * SC3.5: POST /api/ali/session/:id/answer and /select (routes/aliSessionRoutes.ts), three opportunities and the figures.
  */
 export const ALI_PUBLIC_BASE = '/api/ali';
 
@@ -97,7 +100,7 @@ export const PHONE_QR_CODE = 'phone';
 
 export interface AliPublicDeps {
   sessions?: SessionDeps; content?: CardContent; stories?: StoryDeps; openHouse?: OpenHouseDeps; vcard?: VCardConfig;
-  exchange?: ExchangeDeps;
+  exchange?: ExchangeDeps; answers?: AnswerDeps;
 }
 
 export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
@@ -185,6 +188,7 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
 
   // Path-scoped routes only (no bare middleware), so this cannot touch any other path.
   router.use(createAliExchangeRouter(ALI_PUBLIC_BASE, deps.exchange));
+  router.use(createAliSessionRouter(ALI_PUBLIC_BASE, deps.answers));
 
   return router;
 }
