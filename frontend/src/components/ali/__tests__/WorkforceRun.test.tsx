@@ -63,6 +63,7 @@ describe('before the first tap', () => {
     ]);
     expect(states()).toEqual(Array(8).fill('idle'));
     expect(statusTexts()[3]).toBe('Work pauses here until a person says yes');
+    expect(statusTexts()[5]).toBe('Nothing leaves without a person');
     expect(watch().textContent).toBe('Watch them work');
     expect(approve()).toBeNull();
     await advance(60000);
@@ -116,6 +117,10 @@ describe('a run', () => {
     expect(container.querySelector('.ac-runres')?.textContent?.replace(/\s+/g, ' ').trim())
       .toBe('That was one of 60 this week. Today each takes 45 min of staff time. With this team it takes about 18 min, spent on the two decisions that matter.');
     expect(onDone).toHaveBeenCalledTimes(1);
+    // Later renders (a slider moved after the run) must not tell the hero again.
+    await act(async () => { root?.render(<WorkforceRun opportunity={OPP} inputs={{ ...OPP.inputs, perWeek: 80 }} onDone={onDone} />); });
+    await advance(2000);
+    expect(onDone).toHaveBeenCalledTimes(1);
     expect(watch().disabled).toBe(false);
     expect(watch().textContent).toBe('Watch again');
   });
@@ -163,14 +168,6 @@ describe('reduced motion and the hero', () => {
       root.render(<AiBlueprint opportunity={OPP} crumb="Construction / Faster estimates" onGetBlueprint={jest.fn()} onBuild={jest.fn()} onOthers={jest.fn()} />);
     });
   }
-  async function fullRun(): Promise<void> {
-    await click(watch());
-    await advance(10000);
-    await click(approve());
-    await advance(10000);
-    await click(approve());
-    await advance(10000);
-  }
   const big = () => container.querySelector('.ac-big') as HTMLElement;
 
   it('with motion, a finished run counts the hero up from zero, pulses, and lands on the figure', async () => {
@@ -192,7 +189,13 @@ describe('reduced motion and the hero', () => {
   it('reduced motion: the same steps run to the end, and the hero never counts or pulses', async () => {
     reduced = true;
     await renderBlueprint();
-    await fullRun();
+    await click(watch());
+    await advance(10000);
+    await click(approve());
+    await advance(10000);
+    await click(approve());
+    // Checked right as the run ends, inside the window where a count-up would still be running.
+    await advance(AI_MS + GAP_MS + RESULT_MS + GAP_MS + 150);
     expect(states()).toEqual(Array(8).fill('done'));
     expect(container.querySelector('.ac-runres')).not.toBeNull();
     expect(big().className).not.toContain('ac-pulse');
