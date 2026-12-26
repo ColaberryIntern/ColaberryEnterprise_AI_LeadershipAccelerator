@@ -5,7 +5,7 @@ import { mountSynapseConnect } from '../../services/synapseConnect/mount';
 import type { PublishedCaseStudyRecord } from '../../services/caseStudy/caseStudyPublicStore';
 import type { OpenHouseEventInfo } from '../../services/openHouseEventService';
 import { listCardStories, MAX_CARD_STORIES } from '../../services/synapseConnect/cardStories';
-import { buildVCard, escapeVCard, vcardConfigFromEnv } from '../../services/synapseConnect/cardVCard';
+import { buildVCard, escapeVCard, parseVCardAddress, vcardConfigFromEnv } from '../../services/synapseConnect/cardVCard';
 import { ALI_PUBLIC_BASE, createAliPublicRouter, type AliPublicDeps } from '../aliPublicRoutes';
 
 /**
@@ -197,6 +197,7 @@ describe('GET /api/ali/vcard', () => {
     expect(body).not.toMatch(/[^\r]\n/);
     expect(body).not.toContain('EMAIL');
     expect(body).not.toContain('TEL');
+    expect(body).not.toContain('ADR');
   });
 
   it('adds email and phone from config, escapes values, and is the same bytes every time', () => {
@@ -213,6 +214,24 @@ describe('GET /api/ali/vcard', () => {
   it('a malformed email or phone in config is left out rather than written into the card', () => {
     const cfg = vcardConfigFromEnv({ SYNAPSE_CONNECT_VCARD_EMAIL: 'not an email', SYNAPSE_CONNECT_VCARD_PHONE: 'call me;X-EVIL:1' });
     expect(cfg).toEqual({ cardUrl: 'https://enterprise.colaberry.ai/ali' });
+  });
+
+  it('adds a work address from config, defaulting the country to USA', () => {
+    const cfg = vcardConfigFromEnv({ SYNAPSE_CONNECT_VCARD_ADDRESS: ' 100 Example St #2 | Springfield | TX | 75000 ' });
+    expect(cfg.address).toEqual({ street: '100 Example St #2', city: 'Springfield', region: 'TX', postal: '75000', country: 'USA' });
+    expect(buildVCard(cfg)).toContain('\r\nADR;TYPE=WORK:;;100 Example St #2;Springfield;TX;75000;USA\r\n');
+    expect(parseVCardAddress('1 Main St|Toronto|ON|M5V 2T6|Canada')?.country).toBe('Canada');
+  });
+
+  it.each([
+    ['too few parts', '100 Example St|Springfield|TX'],
+    ['too many parts', 'a|b|c|d|e|f'],
+    ['an empty part', '100 Example St||TX|75000'],
+    ['a line-injection attempt', '100 Example St|Springfield|TX|75000\nX-EVIL:1'],
+    ['a vCard separator', '100 Example St;X|Springfield|TX|75000'],
+  ])('an address with %s is left out', (_label, raw) => {
+    expect(vcardConfigFromEnv({ SYNAPSE_CONNECT_VCARD_ADDRESS: raw }).address).toBeUndefined();
+    expect(buildVCard(vcardConfigFromEnv({ SYNAPSE_CONNECT_VCARD_ADDRESS: raw }))).not.toContain('ADR');
   });
 });
 
