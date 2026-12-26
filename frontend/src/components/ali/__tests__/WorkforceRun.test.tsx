@@ -118,7 +118,9 @@ describe('a run', () => {
       .toBe('That was one of 60 this week. Today each takes 45 min of staff time. With this team it takes about 18 min, spent on the two decisions that matter.');
     expect(onDone).toHaveBeenCalledTimes(1);
     // Later renders (a slider moved after the run) must not tell the hero again.
-    await act(async () => { root?.render(<WorkforceRun opportunity={OPP} inputs={{ ...OPP.inputs, perWeek: 80 }} onDone={onDone} />); });
+    // A parent may pass a fresh callback on every render; a finished run still reports once.
+    await act(async () => { root?.render(<WorkforceRun opportunity={OPP} inputs={{ ...OPP.inputs, perWeek: 80 }} onDone={() => onDone()} />); });
+    await act(async () => { root?.render(<WorkforceRun opportunity={OPP} inputs={{ ...OPP.inputs, perWeek: 90 }} onDone={() => onDone()} />); });
     await advance(2000);
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(watch().disabled).toBe(false);
