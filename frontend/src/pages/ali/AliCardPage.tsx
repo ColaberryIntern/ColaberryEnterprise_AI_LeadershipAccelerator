@@ -6,8 +6,8 @@ import OfferingSheet from '../../components/ali/OfferingSheet';
 import OfferingTiles from '../../components/ali/OfferingTiles';
 import OpportunityList from '../../components/ali/OpportunityList';
 import {
-  errorMessageOf, fetchCard, selectOpportunity, statusOf, submitAnswer,
-  type AnswerResponse, type BlueprintInputs, type CardContent, type Interest, type OfferingKey, type SelectedOpportunity, type SheetKey,
+  errorMessageOf, fetchCard, saveBlueprint, selectOpportunity, statusOf, submitAnswer,
+  type AnswerResponse, type BlueprintDetails, type BlueprintInputs, type CardContent, type Interest, type OfferingKey, type SelectedOpportunity, type SheetKey,
 } from '../../services/aliCardApi';
 import { inputsLine, ownBlueprint } from './blueprintView';
 import type { ViewCard } from './opportunityView';
@@ -21,7 +21,8 @@ import './aliCard.css';
  * fails, the visitor can try again or send the words to Ali through Exchange (the Release 1 path), so the button is
  * never dead. SC4.2: picking a library opportunity asks the select route for its workflow and starting numbers and
  * opens "Your AI Blueprint"; the visitor's own problem opens a blueprint built from the reference template, with no
- * request. Until SC4.4, "Get my AI Blueprint" and "Build this with Ali" go to Ali through Exchange.
+ * request. SC4.4: on a library pick "Get my AI Blueprint" saves a private link (optionally emailed); the visitor's own
+ * problem has no library key, so its Get, and every "Build this with Ali" (until the handoff), go to Ali through Exchange.
  * Closing a panel returns the page to the scroll position it was opened from.
  */
 type Load = 'loading' | 'ready' | 'notfound' | 'error';
@@ -119,6 +120,7 @@ export default function AliCardPage(): React.ReactElement {
   }, [sessionId]);
   const toOthers = (): void => { setStage('opportunities'); window.scrollTo(0, 0); };
   const aboutPick = (o: SelectedOpportunity, i: BlueprintInputs, ask: string): string => `${asked}\n\n${ask}: ${o.title} (${inputsLine(i, o.unit)})`;
+  const saveFor = (sid: string, key: string) => (i: BlueprintInputs, d: BlueprintDetails) => saveBlueprint(sid, key, i, d, newId());
   const crumb = (o: SelectedOpportunity): string => `${result?.profile.industry_name ?? 'Your business'} / ${o.title}`;
 
   const onTile = (key: OfferingKey, from: HTMLButtonElement): void => {
@@ -155,6 +157,7 @@ export default function AliCardPage(): React.ReactElement {
         <div aria-hidden={sheet ? true : undefined}>
           {bp ? (
             <AiBlueprint key={`${picked.card.tag}:${picked.card.key ?? picked.card.title}`} opportunity={bp} crumb={crumb(bp)}
+              onSave={picked.card.key && sessionId ? saveFor(sessionId, picked.card.key) : undefined}
               onGetBlueprint={(i) => toAli(aboutPick(bp, i, 'Please send me my AI Blueprint for'))}
               onBuild={(i) => toAli(aboutPick(bp, i, 'I would like to build this with Ali'))}
               onOthers={toOthers} />

@@ -1,7 +1,8 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import type { BlueprintInputs, SelectedOpportunity } from '../../services/aliCardApi';
+import type { BlueprintDetails, BlueprintInputs, SavedLink, SelectedOpportunity } from '../../services/aliCardApi';
 import { figuresOf, peopleKeep, type ReturnUnit } from '../../pages/ali/blueprintView';
 import BlueprintHero from './BlueprintHero';
+import GetBlueprint from './GetBlueprint';
 import ReturnCalculator from './ReturnCalculator';
 import SplitTheWork from './SplitTheWork';
 import WorkforceRun from './WorkforceRun';
@@ -11,34 +12,44 @@ import WorkforceRun from './WorkforceRun';
  * the table all read the same figures, so moving any slider moves every number on the screen together. It starts from
  * the library's numbers (the select route's inputs). The parent remounts it (key) for a different opportunity.
  * SC4.3: "Watch them work" sits between the facts and Split the Work; a finished run makes the hero recount.
- * The saved blueprint link (SC4.4) plugs in here later.
+ * SC4.4: with onSave (a library pick), "Get my AI Blueprint" opens the save panel (GetBlueprint) under the actions;
+ * without it (the visitor's own problem) it calls onGetBlueprint. The saved page (/ali/b/:token) passes neither and no
+ * onOthers, so it shows no Back, no Get and no "See the other opportunities", and puts its own line in `note`.
  */
 interface Props {
   opportunity: SelectedOpportunity;
   crumb: string;
-  onGetBlueprint: (inputs: BlueprintInputs) => void;
   onBuild: (inputs: BlueprintInputs) => void;
-  onOthers: () => void;
+  onSave?: (inputs: BlueprintInputs, details: BlueprintDetails) => Promise<SavedLink>;
+  onGetBlueprint?: (inputs: BlueprintInputs) => void;
+  onOthers?: () => void;
+  note?: React.ReactNode;
 }
 
-export default function AiBlueprint({ opportunity, crumb, onGetBlueprint, onBuild, onOthers }: Props): React.ReactElement {
+export default function AiBlueprint({ opportunity, crumb, onBuild, onSave, onGetBlueprint, onOthers, note }: Props): React.ReactElement {
   const [inputs, setInputs] = useState<BlueprintInputs>(opportunity.inputs);
   const [unit, setUnit] = useState<ReturnUnit>('usd');
   const figures = useMemo(() => figuresOf(inputs), [inputs]);
   const [recount, setRecount] = useState(0);
   const onRunDone = useCallback(() => setRecount((n) => n + 1), []);
+  const [saving, setSaving] = useState(false);
+  const onGet = (): void => { if (onSave) setSaving(true); else onGetBlueprint?.(inputs); };
   return (
     <section className="ac-main ac-blueprint" aria-label="Your AI Blueprint">
-      <button type="button" className="ac-back" onClick={onOthers}><i className="ri-arrow-left-line" aria-hidden="true" />Back</button>
+      {onOthers && <button type="button" className="ac-back" onClick={onOthers}><i className="ri-arrow-left-line" aria-hidden="true" />Back</button>}
+      {note}
       <BlueprintHero crumb={crumb} inputs={inputs} unitWord={opportunity.unit} figures={figures} unit={unit} onUnit={setUnit} recount={recount} />
       <WorkforceRun opportunity={opportunity} inputs={inputs} onDone={onRunDone} />
       <SplitTheWork aiDo={opportunity.ai_verbs} peopleKeep={peopleKeep(opportunity)} />
       <ReturnCalculator inputs={inputs} unitWord={opportunity.unit} figures={figures} onChange={setInputs} />
       <div className="ac-ctas">
-        <button type="button" className="ac-primary" onClick={() => onGetBlueprint(inputs)}>Get my AI Blueprint</button>
+        {(onSave || onGetBlueprint) && (
+          <button type="button" className="ac-primary" aria-expanded={onSave ? saving : undefined} onClick={onGet}>Get my AI Blueprint</button>
+        )}
         <button type="button" className="ac-btn" onClick={() => onBuild(inputs)}><i className="ri-calendar-check-line" aria-hidden="true" />Build this with Ali</button>
-        <button type="button" className="ac-btn ac-quiet" onClick={onOthers}>See the other opportunities</button>
+        {onOthers && <button type="button" className="ac-btn ac-quiet" onClick={onOthers}>See the other opportunities</button>}
       </div>
+      {onSave && saving && <GetBlueprint inputs={inputs} onSave={onSave} />}
       <p className="ac-powered">Split the Work, powered by Synapse</p>
     </section>
   );

@@ -214,3 +214,9 @@
 .ali-card .ac-qrbox img { width: 100%; height: 100%; image-rendering: pixelated; }
 .ali-card .ac-qrline { font: 400 19px var(--ac-display); margin-top: 8px; }
 .ali-card .ac-qrurl { color: var(--ac-muted); font-size: 13px; }
+/* SC4.4 Get my AI Blueprint: the save panel under the actions, and the saved page's note. */
+.ali-card .ac-getbp { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.ali-card .ac-getbp .ac-done > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ali-card .ac-bplink { color: var(--ac-berry); font-weight: 600; overflow-wrap: anywhere; }
+.ali-card .ac-savednote { display: flex; gap: 6px; align-items: center; margin: 0 0 6px; }
+.ali-card .ac-savednote i { color: var(--ac-leaf); }

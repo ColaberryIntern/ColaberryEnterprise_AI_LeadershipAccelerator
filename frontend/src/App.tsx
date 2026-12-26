@@ -51,6 +51,8 @@ const ConnectCapturePage = React.lazy(() => import('./pages/synapseConnect/Conne
 // SC2.1: Ali's public card, the page his business-card QR opens. Lazy for the same reason.
 const AliCardPage = React.lazy(() => import('./pages/ali/AliCardPage'));
 const AliQrPage = React.lazy(() => import('./pages/ali/AliQrPage'));
+// SC4.4: a visitor's saved AI Blueprint (private link, noindex at nginx and the API).
+const AliBlueprintPage = React.lazy(() => import('./pages/ali/AliBlueprintPage'));
 
 function App() {
   return (
@@ -96,6 +98,8 @@ function App() {
           <Route path="/ali/qr" element={<AliQrPage />} />
           {/* SC2.1: Ali's public card (?s=<code> attributes the visit). Standalone: no site chrome and no tracker. */}
           <Route path="/ali" element={<AliCardPage />} />
+          {/* SC4.4: a saved blueprint; an unknown or lapsed link shows the standard card. Standalone, like /ali. */}
+          <Route path="/ali/b/:token" element={<AliBlueprintPage />} />
           {adminRoutes}
           {/* W48: the Enterprise Client site, outside the portal (training) tree. */}
           {clientRoutes}

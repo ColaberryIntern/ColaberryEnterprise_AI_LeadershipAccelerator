@@ -9,10 +9,12 @@ const mockFetchOpenHouse = jest.fn();
 const mockSubmitExchange = jest.fn();
 const mockSubmitAnswer = jest.fn();
 const mockSelect = jest.fn();
+const mockSave = jest.fn();
 jest.mock('../../../services/aliCardApi', () => ({
   submitExchange: (...a: unknown[]) => mockSubmitExchange(...a),
   submitAnswer: (...a: unknown[]) => mockSubmitAnswer(...a),
   selectOpportunity: (...a: unknown[]) => mockSelect(...a),
+  saveBlueprint: (...a: unknown[]) => mockSave(...a),
   MAX_ANSWER_CHARS: 2000,
   errorMessageOf: () => null,
   fetchCard: (...a: unknown[]) => mockFetchCard(...a),
@@ -510,14 +512,51 @@ describe('SC4.2: opening an opportunity', () => {
     expect(container.querySelector('.ac-blueprint .ac-crumb')?.textContent).toBe('Logistics / Dispatch');
   });
 
-  it('until the saved link lands, "Get my AI Blueprint" and "Build this with Ali" reach Ali with the words, the pick and the numbers', async () => {
+  const typeInto = async (label: string, value: string): Promise<void> => {
+    await act(async () => {
+      const el = Array.from(container.querySelectorAll('.ac-getbp label')).find((l) => l.textContent?.startsWith(label))?.querySelector('input') as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+
+  it('SC4.4: on a library pick "Get my AI Blueprint" saves a private link with this visit\'s session, the pick and the numbers', async () => {
     mockSelect.mockResolvedValue(SELECTED);
+    mockSave.mockResolvedValue({ path: '/ali/b/tok00000000000000000000000000001', expires_at: '2027-04-12T15:00:00.000Z', email: 'sent' });
     await toList();
     await click(container.querySelectorAll('.ac-opp')[1]);
     await click(byText('button', 'Get my AI Blueprint'));
+    expect(sheet()).toBeNull();
+    await typeInto('Name', 'Dana Reyes');
+    await typeInto('Email', 'dana@example.com');
+    await act(async () => { container.querySelector('form.ac-getbp')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    expect(mockSave).toHaveBeenCalledTimes(1);
+    expect(mockSave.mock.calls[0].slice(0, 4)).toEqual([SID, 'logistics.k2', SELECTED.inputs, { name: 'Dana Reyes', email: 'dana@example.com' }]);
+    expect(typeof mockSave.mock.calls[0][4]).toBe('string');
+    expect(container.querySelector('.ac-bplink')?.getAttribute('href')).toBe(`${window.location.origin}/ali/b/tok00000000000000000000000000001`);
+    expect(container.querySelector('.ac-getbp')?.textContent).toContain('We sent the link to your email.');
+  });
+
+  it('the visitor\'s own problem has no library key, so its "Get my AI Blueprint" still reaches Ali through Exchange', async () => {
+    await toList();
+    await click(byText('button', 'I have a different problem'));
+    await act(async () => {
+      const el = container.querySelector('input[aria-label="Describe your problem"]') as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, 'late invoices');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { container.querySelector('.ac-otherbox')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    await click(container.querySelectorAll('.ac-opp')[0]);
+    await click(byText('button', 'Get my AI Blueprint'));
+    expect(mockSave).not.toHaveBeenCalled();
     expect((sheet()?.querySelector('.ac-form textarea') as HTMLTextAreaElement).value)
-      .toBe('We run 50 trucks.\n\nPlease send me my AI Blueprint for: Proof of delivery (60 loads a week, 45 minutes each, at $30 an hour)');
-    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+      .toBe('We run 50 trucks.\n\nPlease send me my AI Blueprint for: Late invoices (30 requests a week, 30 minutes each, at $30 an hour)');
+  });
+
+  it('"Build this with Ali" reaches Ali with the words, the pick and the numbers (the handoff is a later release)', async () => {
+    mockSelect.mockResolvedValue(SELECTED);
+    await toList();
+    await click(container.querySelectorAll('.ac-opp')[1]);
     await click(byText('button', 'Build this with Ali'));
     expect((sheet()?.querySelector('.ac-form textarea') as HTMLTextAreaElement).value)
       .toBe('We run 50 trucks.\n\nI would like to build this with Ali: Proof of delivery (60 loads a week, 45 minutes each, at $30 an hour)');

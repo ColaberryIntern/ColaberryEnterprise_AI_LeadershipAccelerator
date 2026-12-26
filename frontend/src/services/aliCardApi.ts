@@ -110,6 +110,22 @@ export async function selectOpportunity(sessionId: string, key: string, correlat
   return res.data.selected;
 }
 
+/** SC4.4 Get my AI Blueprint. Email is optional for the link and required for the email; a name goes with an email. */
+export interface BlueprintDetails { name?: string; email?: string }
+export type BlueprintEmailState = 'none' | 'sent' | 'not_sent';
+export interface SavedLink { path: string; expires_at: string; email: BlueprintEmailState }
+export async function saveBlueprint(sessionId: string, key: string, inputs: BlueprintInputs, details: BlueprintDetails, correlationId: string): Promise<SavedLink> {
+  const res = await api.post<SavedLink>(`/api/ali/session/${encodeURIComponent(sessionId)}/blueprint`, { key, inputs, ...details }, { headers: { 'X-Correlation-ID': correlationId }, quiet: true });
+  return res.data;
+}
+
+/** A saved blueprint behind /ali/b/:token. A 404 (unknown or lapsed) rejects; the page then shows the standard card. */
+export interface SavedBlueprint { industry_name: string | null; expires_at: string; selected: SelectedOpportunity }
+export async function fetchSavedBlueprint(token: string): Promise<SavedBlueprint> {
+  const res = await api.get<{ blueprint: SavedBlueprint }>(`/api/ali/b/${encodeURIComponent(token)}`, { quiet: true });
+  return res.data.blueprint;
+}
+
 /** The server's own message for a failed request (400, 404, 429, 500), or null when it sent none. */
 export function errorMessageOf(err: unknown): string | null {
   const msg = (err as { response?: { data?: { error?: unknown } } })?.response?.data?.error;
