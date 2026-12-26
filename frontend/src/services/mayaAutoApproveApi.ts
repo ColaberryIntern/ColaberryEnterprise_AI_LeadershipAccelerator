@@ -20,9 +20,13 @@ export interface AutoApproveSettings {
   dailyCap: number;
   copyToReviewer: boolean;
   copyTo: string;
+  /** 'each' = a copy per send, 'digest' = one daily summary with a sample of 10. Absent from older backends. */
+  copyMode?: 'each' | 'digest';
+  /** Tripwire: percent of the last 7 days' sends, never fewer than 1. Absent from older backends. */
+  tripPercent?: number;
   maxAgeHours: number;
   minScore: number;
-  /** Stricter-only pacing dials: never below 5 minutes, 3 days, or outside 8:00-19:00 Central. */
+  /** Stricter-only pacing dials: never below 1 minute, 3 days, or outside 8:00-19:00 Central. */
   minGapMinutes: number;
   perPersonDays: number;
   windowStartHour: number;
@@ -65,6 +69,7 @@ export interface AutoApproveStatus {
     minGapMinutes?: AutoApproveRange; perPersonDays?: AutoApproveRange;
     windowStartHour?: AutoApproveRange; windowEndHour?: AutoApproveRange;
     checkEveryMinutes?: AutoApproveRange;
+    tripPercent?: AutoApproveRange;
   };
   defaults: AutoApproveSettings;
   standing: AutoApproveStanding;
@@ -78,7 +83,7 @@ export interface AutoApproveStatus {
 export type AutoApproveUpdate = Partial<Pick<AutoApproveSettings,
   'enabled' | 'dailyCap' | 'copyToReviewer' | 'copyTo' | 'maxAgeHours' | 'minScore'
   | 'minGapMinutes' | 'perPersonDays' | 'windowStartHour' | 'windowEndHour'
-  | 'activeDays' | 'checkEveryMinutes' | 'spreadEvenly'>>;
+  | 'activeDays' | 'checkEveryMinutes' | 'spreadEvenly' | 'copyMode' | 'tripPercent'>>;
 
 export async function getAutoApprove(): Promise<AutoApproveStatus> {
   return (await api.get<AutoApproveStatus>('/api/admin/maya/auto-approve')).data;

@@ -14,6 +14,8 @@
  *   within_24h           any outbound touch to them in the last 24 hours, or a countdown touch
  *                        within 24 hours either side (Ali: "we can't contact the same person within 24 hours")
  *   cadence              another Explorer email was SENT to them within the brain cadence (72 h default)
+ *   replied              they wrote to us since joining Explorer: a person answers, the cadence stops
+ *                        (Ali, 2026-12-26: "until they opt out and reach out"; explorerReplyPause.ts)
  *
  * Any unreadable answer blocks: an unknown is not permission to send. A blocked approval is recorded
  * on the queue row as failed with the reason, and nothing is sent.
@@ -23,13 +25,14 @@
  */
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../../config/database';
+import { REPLIED_SINCE_JOINING_SQL } from './explorerReplyPause';
 
 export const EXPLORER_COMPOSER_PREFIX = 'explorer_growth:';
 export const EXPLORER_SEND_SETTING = 'explorer_growth_send_enabled';
 
 export type ExplorerSendBlock =
   | 'send_disabled' | 'kill_switch' | 'not_sendable' | 'open_house_hold' | 'within_24h' | 'cadence' | 'bad_row'
-  | 'not_current_draft';
+  | 'not_current_draft' | 'replied';
 
 export interface ExplorerRowRef {
   composed_by: string;
@@ -58,6 +61,8 @@ export interface ExplorerSendGuardDeps {
   minHours: () => Promise<number>;
   /** The draft row is still the current, passing version (not regenerated, rejected or already sent). */
   draftCurrent: (scheduledEmailId: string) => Promise<boolean>;
+  /** They wrote to us since joining Explorer (explorerReplyPause.ts). */
+  repliedSinceJoining: (leadId: number) => Promise<boolean>;
 }
 
 const truthy = (v: unknown) => v === true || v === 'true';
@@ -103,6 +108,13 @@ function defaultDeps(): ExplorerSendGuardDeps {
       );
       return r?.status === 'explorer_draft';
     },
+    repliedSinceJoining: async (leadId) => {
+      const [r] = await sequelize.query<{ replied: boolean }>(
+        `SELECT ${REPLIED_SINCE_JOINING_SQL} AS replied`,
+        { type: QueryTypes.SELECT, replacements: { leadId } },
+      );
+      return r?.replied === true;
+    },
   };
 }
 
@@ -119,6 +131,7 @@ export async function explorerSendBlock(
     if (!(await deps.draftCurrent(row.correlation_id))) return 'not_current_draft';
     const s = await deps.sendable(leadId);
     if (!s.sendable) return 'not_sendable';
+    if (await deps.repliedSinceJoining(leadId)) return 'replied';
     if (await deps.inCountdown(leadId)) return 'open_house_hold';
     const t = await deps.recentTouches(leadId);
     if (t.outbound24h > 0 || t.countdownNear > 0) return 'within_24h';

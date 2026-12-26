@@ -12,6 +12,12 @@ import type { AutoApproveRange, AutoApproveUpdate } from '../../../services/maya
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+/** A plan of hundreds of times is unreadable as a list: the first few, a count, and the last. */
+export function compactPlan(plan: string[]): string {
+  if (plan.length <= 12) return plan.join(', ');
+  return `${plan.slice(0, 4).join(', ')} ... ${plan[plan.length - 1]} (${plan.length} sends)`;
+}
+
 export interface ScheduleProps {
   activeDays: number[];
   checkEveryMinutes: number;
@@ -47,9 +53,9 @@ export default function MayaAutoApproveSchedule(p: ScheduleProps): React.ReactEl
         </div>
         <div className="col-md-3">
           <label className="form-label small fw-medium" htmlFor="maya-auto-check">Looks for a message every {p.checkEveryMinutes} min</label>
-          <input id="maya-auto-check" type="range" className="form-range" min={p.range.min} max={p.range.max} step={5}
+          <input id="maya-auto-check" type="range" className="form-range" min={p.range.min} max={p.range.max} step={p.range.min}
             value={p.checkEveryMinutes} disabled={p.busy} onChange={(e) => p.onChange({ checkEveryMinutes: Number(e.target.value) })} />
-          <div className="form-text">Counted from the window opening. Never more often than 5 minutes.</div>
+          <div className="form-text">Counted from the window opening. Never more often than every {p.range.min} min.</div>
         </div>
         <div className="col-md-4">
           <div className="form-check form-switch">
@@ -60,7 +66,7 @@ export default function MayaAutoApproveSchedule(p: ScheduleProps): React.ReactEl
           <div className="form-text">Off: they go one gap apart from the opening.</div>
           {p.plan && p.plan.length > 0 && (
             <div className="small mt-2" data-testid="maya-auto-plan">
-              <span className="fw-medium">Each day's sends, earliest: </span>{p.plan.join(', ')}
+              <span className="fw-medium">Each day's sends, earliest: </span>{compactPlan(p.plan)}
               {p.dirty && <span className="text-muted"> (saved dials; save to update)</span>}
             </div>
           )}

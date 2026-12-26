@@ -18,6 +18,7 @@ function deps(over: Partial<ExplorerSendGuardDeps> = {}): ExplorerSendGuardDeps 
     hoursSinceLastExplorerSend: async () => null,
     minHours: async () => 72,
     draftCurrent: async () => true,
+    repliedSinceJoining: async () => false,
     ...over,
   };
 }
@@ -35,6 +36,8 @@ describe('explorerSendBlock', () => {
     ['within_24h', { recentTouches: async () => ({ outbound24h: 1, countdownNear: 0 }) }],
     ['within_24h', { recentTouches: async () => ({ outbound24h: 0, countdownNear: 1 }) }],
     ['cadence', { hoursSinceLastExplorerSend: async () => 50 }],
+    // 2026-12-26: "until they opt out and reach out".
+    ['replied', { repliedSinceJoining: async () => true }],
   ] as Array<[string, Partial<ExplorerSendGuardDeps>]>)('blocks: %s', async (block, over) => {
     expect(await explorerSendBlock(row, deps(over))).toBe(block);
   });

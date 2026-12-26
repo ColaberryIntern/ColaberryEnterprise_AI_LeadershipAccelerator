@@ -67,6 +67,29 @@ export const SEND_WINDOW_START_HOUR = 8;
 export const SEND_WINDOW_END_HOUR = 19;
 
 /**
+ * THE EXPLORER AUTO-SEND LANE (Ali, 2026-12-26).
+ *
+ * Emailing every Explorer every 3 days is ~555 sends a day (1,661 contactable, measured 2026-12-26);
+ * the 5-minute gap allows 132 in the window. Asked how Explorer auto-sends should be paced, Ali chose
+ * "1 minute apart": one at a time, never bunched, up to 660 a day. The 5-minute gap and the 25-a-day
+ * ceiling stay exactly as they were for a person's click and every other Maya message.
+ *
+ * The lane is set ONLY inside `autoApproveExplorerOutbound`, which only the auto-approve tick may
+ * call (mayaOutboundContainment T13). A click cannot reach it.
+ *
+ * The two lanes are measured apart (an assumption, logged): an Explorer auto-send is spaced 1 minute
+ * from every delivery, while a click is spaced 5 minutes from the last delivery that was NOT an
+ * auto-send, and its 25 counts only those. Otherwise a steady 1-a-minute stream would refuse every
+ * click all day. The per-person 3-day cadence counts every delivery in both lanes.
+ */
+export type PacingLane = 'standard' | 'explorer_auto';
+export const EXPLORER_AUTO_MIN_GAP_MINUTES = 1;
+/** One a minute across the 8:00-19:00 window. */
+export const EXPLORER_AUTO_DAILY_CEILING = (SEND_WINDOW_END_HOUR - SEND_WINDOW_START_HOUR) * 60;
+/** `decided_by` on every auto-approved row (re-exported as AUTO_APPROVE_DECIDER). */
+export const EXPLORER_AUTO_DECIDER = 'setting:maya_explorer_auto_approve';
+
+/**
  * Stricter-only overrides of the four rules above (Ali, 2026-12-22, option A: "dials that can only
  * be set stricter than today's limits"). Used by the auto-approval tick; a person's click passes
  * none and gets the rules exactly as above.
@@ -76,9 +99,14 @@ export interface StricterPacing {
   perPersonDays?: number;
   windowStartHour?: number;
   windowEndHour?: number;
+  /** Set only by `autoApproveExplorerOutbound`. Absent = the standard rules. */
+  lane?: PacingLane;
 }
 
-export interface EffectivePacing { gapMinutes: number; cooldownDays: number; startHour: number; endHour: number }
+export interface EffectivePacing {
+  gapMinutes: number; cooldownDays: number; startHour: number; endHour: number;
+  lane: PacingLane; dailyCeiling: number;
+}
 
 /**
  * The rules after the overrides, clamped so nothing can loosen them: a gap or cadence below the
@@ -88,8 +116,12 @@ export interface EffectivePacing { gapMinutes: number; cooldownDays: number; sta
  */
 export function effectivePacing(s: StricterPacing = {}): EffectivePacing {
   const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : d);
+  const lane: PacingLane = s.lane === 'explorer_auto' ? 'explorer_auto' : 'standard';
+  const gapFloor = lane === 'explorer_auto' ? EXPLORER_AUTO_MIN_GAP_MINUTES : MIN_GAP_MINUTES;
   return {
-    gapMinutes: Math.max(MIN_GAP_MINUTES, n(s.minGapMinutes, MIN_GAP_MINUTES)),
+    lane,
+    dailyCeiling: lane === 'explorer_auto' ? EXPLORER_AUTO_DAILY_CEILING : DAILY_CEILING,
+    gapMinutes: Math.max(gapFloor, n(s.minGapMinutes, gapFloor)),
     cooldownDays: Math.max(PER_PERSON_COOLDOWN_DAYS, n(s.perPersonDays, PER_PERSON_COOLDOWN_DAYS)),
     startHour: Math.max(SEND_WINDOW_START_HOUR, n(s.windowStartHour, SEND_WINDOW_START_HOUR)),
     endHour: Math.min(SEND_WINDOW_END_HOUR, n(s.windowEndHour, SEND_WINDOW_END_HOUR)),
@@ -189,9 +221,15 @@ function humanGap(minutes: number): string {
  * what the outside world receives, and a decision that failed at the provider sent nothing and
  * must not push the next legitimate send five minutes into the future.
  */
-async function lastDeliveredAt(): Promise<Date | null> {
+/** The standard lane looks past auto-sends; the auto lane sees every delivery. */
+function laneFilter(lane: PacingLane, side: 'gap' | 'ceiling'): Record<string, unknown> {
+  if (lane === 'standard') return { [Op.or]: [{ decided_by: null }, { decided_by: { [Op.ne]: EXPLORER_AUTO_DECIDER } }] };
+  return side === 'ceiling' ? { decided_by: EXPLORER_AUTO_DECIDER } : {};
+}
+
+async function lastDeliveredAt(lane: PacingLane): Promise<Date | null> {
   const row = await MayaOutboundApproval.findOne({
-    where: { status: 'sent', delivered_at: { [Op.ne]: null } },
+    where: { status: 'sent', delivered_at: { [Op.ne]: null }, ...laneFilter(lane, 'gap') },
     order: [['delivered_at', 'DESC']],
     attributes: ['delivered_at'],
   });
@@ -220,10 +258,10 @@ async function lastDeliveredToPerson(address: string): Promise<Date | null> {
 }
 
 /** How many messages have been delivered so far in the Central day containing `at`. */
-async function deliveredTodayCount(at: Date): Promise<number> {
+async function deliveredTodayCount(at: Date, lane: PacingLane): Promise<number> {
   const { start, end } = centralDayBounds(at);
   return MayaOutboundApproval.count({
-    where: { status: 'sent', delivered_at: { [Op.gte]: start, [Op.lt]: end } },
+    where: { status: 'sent', delivered_at: { [Op.gte]: start, [Op.lt]: end }, ...laneFilter(lane, 'ceiling') },
   });
 }
 
@@ -242,13 +280,13 @@ export async function evaluatePacing(
   stricter: StricterPacing = {},
 ): Promise<PacingVerdict> {
   const now = deps.now();
-  const { gapMinutes: GAP, cooldownDays: DAYS, startHour: START, endHour: END } = effectivePacing(stricter);
+  const { gapMinutes: GAP, cooldownDays: DAYS, startHour: START, endHour: END, lane, dailyCeiling: CEILING } = effectivePacing(stricter);
   const reply = isReplyToThem(row);
 
   const [lastAny, lastToThem, todayCount] = await Promise.all([
-    lastDeliveredAt(),
+    lastDeliveredAt(lane),
     reply ? Promise.resolve(null) : lastDeliveredToPerson(row.recipient_address),
-    deliveredTodayCount(now),
+    deliveredTodayCount(now, lane),
   ]);
 
   const checks: PacingCheck[] = [];
@@ -279,11 +317,11 @@ export async function evaluatePacing(
   });
 
   // 3. The day's ceiling.
-  const ceilingOk = todayCount < DAILY_CEILING;
+  const ceilingOk = todayCount < CEILING;
   checks.push({
     rule: 'daily_ceiling_reached',
     passed: ceilingOk,
-    detail: `${todayCount} sent today, ceiling is ${DAILY_CEILING}`,
+    detail: `${todayCount} sent today, ceiling is ${CEILING}`,
   });
 
   // 4. The hours.
@@ -320,7 +358,7 @@ export async function evaluatePacing(
     return {
       allowed: false,
       refusal: 'daily_ceiling_reached',
-      message: `Not sent: ${todayCount} messages have already gone out today and the ceiling is ${DAILY_CEILING}. `
+      message: `Not sent: ${todayCount} messages have already gone out today and the ceiling is ${CEILING}. `
         + 'Nothing changed. This can be sent tomorrow.',
       checks,
     };
@@ -345,6 +383,7 @@ export function pacingRules(): Record<string, unknown> {
     per_person_cooldown_days: PER_PERSON_COOLDOWN_DAYS,
     daily_ceiling: DAILY_CEILING,
     send_window_central: `${SEND_WINDOW_START_HOUR}:00 to ${SEND_WINDOW_END_HOUR}:00`,
+    explorer_auto_lane: { min_gap_minutes: EXPLORER_AUTO_MIN_GAP_MINUTES, daily_ceiling: EXPLORER_AUTO_DAILY_CEILING },
     reply_exempt_from: ['person_contacted_too_recently'],
   };
 }
