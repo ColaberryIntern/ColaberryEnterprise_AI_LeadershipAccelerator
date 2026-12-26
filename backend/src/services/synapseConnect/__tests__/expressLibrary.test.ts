@@ -4,6 +4,7 @@ import {
   opportunityKeys, parseLibrary,
 } from '../expressLibrary';
 
+// `any` is deliberate in this file: the rejection tests build invalid documents the library types forbid.
 const clone = (): any => JSON.parse(JSON.stringify(raw));
 
 describe('expressLibrary: schema', () => {
