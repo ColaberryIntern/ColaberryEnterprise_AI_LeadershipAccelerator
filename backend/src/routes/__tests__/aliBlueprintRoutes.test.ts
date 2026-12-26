@@ -95,7 +95,8 @@ describe('POST /api/ali/session/:id/blueprint', () => {
     expect((await request(appWith(w)).post(url(sid)).send(body({ key }))).status).toBe(status);
   });
 
-  it(`the call after ${BLUEPRINT_PER_SESSION} in 15 minutes on one session answers 429`, async () => {
+  it('the sixth call in 15 minutes on one session answers 429 (the leadRateLimiter strictness)', async () => {
+    expect(BLUEPRINT_PER_SESSION).toBe(5);
     const w = world();
     await answered(w);
     const app = appWith(w);

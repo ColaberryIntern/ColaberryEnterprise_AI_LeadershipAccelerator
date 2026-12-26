@@ -18,11 +18,15 @@ const logs = () => spies.flatMap((s) => s.mock.calls.map((c) => String(c[0]))).f
 const body = (o: Record<string, unknown> = {}) => BLUEPRINT_BODY.parse({ key: KEY, inputs: CHECK, ...o });
 
 describe('saveBlueprint: the link', () => {
+  it('the link lives 90 days (kit PZ-1 default), pinned as a number rather than read back from the code', () => {
+    expect(BLUEPRINT_DAYS).toBe(90);
+  });
+
   it('link only: a 32-character token, live for 90 days, no lead and no email', async () => {
     const w = world();
     await answered(w);
     const r = await saveBlueprint(SID, body(), 'c', w.deps);
-    expect(r).toEqual({ status: 'saved', token: 'tok00000000000000000000000000001', expiresAt: new Date(NOW.getTime() + BLUEPRINT_DAYS * 86_400_000), email: 'none' });
+    expect(r).toEqual({ status: 'saved', token: 'tok00000000000000000000000000001', expiresAt: new Date('2027-04-12T15:00:00Z'), email: 'none' });
     expect(w.rows.get(SID)).toMatchObject({ selected_key: KEY, inputs: CHECK, lead_id: null });
     expect(w.bridge.createLead).not.toHaveBeenCalled();
     expect(w.send).not.toHaveBeenCalled();
@@ -189,6 +193,14 @@ describe('readBlueprint', () => {
     expect(await readBlueprint(token, w.deps)).toBeNull();
   });
 
+  it('a malformed token never reaches the store', async () => {
+    const w = world();
+    await saved(w);
+    const findByToken = jest.spyOn(w.deps.store, 'findByToken');
+    for (const t of ['tok1', 'tok000000000000000000000000/0001', `${'a'.repeat(31)}=`]) expect(await readBlueprint(t, w.deps)).toBeNull();
+    expect(findByToken).not.toHaveBeenCalled();
+  });
+
   it('stored inputs that no longer parse are not trusted', async () => {
     const w = world();
     const token = await saved(w);
@@ -213,7 +225,7 @@ describe('buildBlueprintEmail', () => {
 
   it('digits in the link itself are not a figure', () => {
     // A token can spell a figure ("/40hours" matches the hours rule once the link is not removed first).
-    expect(statesFigure(`Open ${BASE}/ali/b/40hours5`, `${BASE}/ali/b/40hours5`)).toBe(false);
-    expect(statesFigure(`Open ${BASE}/ali/b/40hours5 or save 40 hours`, `${BASE}/ali/b/40hours5`)).toBe(true);
+    expect(statesFigure(`Open ${BASE}/ali/b/40hours`, `${BASE}/ali/b/40hours`)).toBe(false);
+    expect(statesFigure(`Open ${BASE}/ali/b/40hours or save 40 hours`, `${BASE}/ali/b/40hours`)).toBe(true);
   });
 });
