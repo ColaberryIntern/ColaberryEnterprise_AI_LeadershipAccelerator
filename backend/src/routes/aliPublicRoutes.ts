@@ -7,6 +7,7 @@ import { startOrResume, type SessionDeps } from '../services/synapseConnect/conn
 import { nextOpenHouse, type OpenHouseDeps } from '../services/synapseConnect/cardOpenHouse';
 import { listCardStories, type StoryDeps } from '../services/synapseConnect/cardStories';
 import { buildVCard, vcardConfigFromEnv, VCARD_CONTENT_TYPE, VCARD_FILENAME, type VCardConfig } from '../services/synapseConnect/cardVCard';
+import { qrSvg } from '../services/synapseConnect/leadSourceService';
 import { sendValidated } from './campusRoutes';
 import { createAliExchangeRouter } from './aliExchangeRoutes';
 import type { ExchangeDeps } from '../services/synapseConnect/cardExchange';
@@ -87,6 +88,13 @@ const OpenHouseResponse = z.object({
 
 const failClass = (err: unknown): string => (err as { errorClass?: string })?.errorClass || (err as Error)?.name || 'UnknownError';
 
+/**
+ * The code on the QR Ali shows from his phone (/ali/qr). There is no field source with this code yet, so those visits
+ * fall back to the default source (the printed card) with code_matched false in the session log; a standing
+ * "Shown from my phone" source can claim the code later without changing the QR.
+ */
+export const PHONE_QR_CODE = 'phone';
+
 export interface AliPublicDeps {
   sessions?: SessionDeps; content?: CardContent; stories?: StoryDeps; openHouse?: OpenHouseDeps; vcard?: VCardConfig;
   exchange?: ExchangeDeps;
@@ -129,6 +137,20 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.status(200).send(buildVCard(deps.vcard ?? vcardConfigFromEnv(), content));
     logConnect({ level: 'info', event: 'synapse_connect_vcard_served', correlationId, outcome: 'success' });
+  });
+
+  /** The QR for /ali/qr: an SVG that encodes only <site>/ali?s=phone (no name, no session, nothing private). */
+  router.get(`${ALI_PUBLIC_BASE}/qr`, cardReadLimiter(), withCorrelationId, async (_req: Request, res: Response) => {
+    const correlationId = correlationIdOf(res);
+    try {
+      const svg = await qrSvg(PHONE_QR_CODE);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.type('image/svg+xml').status(200).send(svg);
+      logConnect({ level: 'info', event: 'synapse_connect_qr_served', correlationId, outcome: 'success' });
+    } catch (err) {
+      logConnect({ level: 'error', event: 'synapse_connect_qr_failed', correlationId, outcome: 'failure', errorClass: failClass(err), context: { message: (err as Error)?.message?.slice(0, 200) } });
+      res.status(500).json({ error: 'The QR code could not load. Try again.' });
+    }
   });
 
   router.get(`${ALI_PUBLIC_BASE}/stories`, cardReadLimiter(), withCorrelationId, async (req: Request, res: Response) => {
