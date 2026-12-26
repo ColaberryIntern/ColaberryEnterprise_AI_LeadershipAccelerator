@@ -180,20 +180,20 @@
 .ali-card .ac-pl { list-style: none; margin: 10px 0 0; padding: 0; }
 .ali-card .ac-node { display: grid; grid-template-columns: 40px 1fr; gap: 12px; position: relative; padding-bottom: 16px; min-height: 58px; }
 .ali-card .ac-node::before { content: ""; position: absolute; left: 19px; top: 40px; bottom: 0; width: 2px; background: var(--ac-line); }
-.ali-card .ac-node.ac-done::before { background: var(--ac-leaf); }
+.ali-card .ac-node.ac-run-done::before { background: var(--ac-leaf); }
 .ali-card .ac-node:last-child::before { display: none; }
 .ali-card .ac-nd { width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--ac-line); display: grid; place-items: center; font-size: 18px; background: var(--ac-deep); color: var(--ac-muted); z-index: 1; transition: background .3s, border-color .3s; }
 .ali-card .ac-node-ai .ac-nd { border-color: #5db4d877; color: var(--ac-berry); }
 .ali-card .ac-node-hu .ac-nd { border: 1.5px dashed var(--ac-amber); color: var(--ac-amber); border-radius: 10px; }
-.ali-card .ac-node.ac-active .ac-nd { background: var(--ac-berry); color: var(--ac-ink); border-color: var(--ac-berry); box-shadow: 0 0 0 6px #5db4d82b; }
-.ali-card .ac-node-hu.ac-active .ac-nd { background: var(--ac-amber); border-color: var(--ac-amber); box-shadow: 0 0 0 6px #f0a63a2b; }
-.ali-card .ac-node.ac-done .ac-nd { background: var(--ac-leaf); border-color: var(--ac-leaf); color: var(--ac-ink); }
-.ali-card .ac-node-hu.ac-done .ac-nd { background: var(--ac-amber); border-color: var(--ac-amber); border-style: dashed; }
+.ali-card .ac-node.ac-run-active .ac-nd { background: var(--ac-berry); color: var(--ac-ink); border-color: var(--ac-berry); box-shadow: 0 0 0 6px #5db4d82b; }
+.ali-card .ac-node-hu.ac-run-active .ac-nd { background: var(--ac-amber); border-color: var(--ac-amber); box-shadow: 0 0 0 6px #f0a63a2b; }
+.ali-card .ac-node.ac-run-done .ac-nd { background: var(--ac-leaf); border-color: var(--ac-leaf); color: var(--ac-ink); }
+.ali-card .ac-node-hu.ac-run-done .ac-nd { background: var(--ac-amber); border-color: var(--ac-amber); border-style: dashed; }
 .ali-card .ac-node b { font-weight: 500; font-size: 15px; display: block; line-height: 1.3; padding-top: 2px; }
 .ali-card .ac-who { font-size: 11.5px; font-weight: 500; color: var(--ac-berry); }
 .ali-card .ac-node-hu .ac-who { color: var(--ac-amber); }
 .ali-card .ac-st { font-size: 13.5px; color: var(--ac-muted); line-height: 1.35; display: block; }
-.ali-card .ac-node.ac-done .ac-st { color: var(--ac-paper); }
+.ali-card .ac-node.ac-run-done .ac-st { color: var(--ac-paper); }
 .ali-card .ac-approve { margin-top: 8px; background: var(--ac-amber); color: #1b1200; border: 0; border-radius: 8px; padding: 9px 16px; font-weight: 700; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; animation: ac-ping3 1.2s infinite; }
 .ali-card .ac-approve:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @keyframes ac-ping3 { 0% { box-shadow: 0 0 0 0 #f0a63aaa; } 100% { box-shadow: 0 0 0 10px #f0a63a00; } }

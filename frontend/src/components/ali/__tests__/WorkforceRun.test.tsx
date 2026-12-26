@@ -2,6 +2,8 @@
  * SC4.3: "Watch them work" with fake timers. Nothing moves past a decision until Approve; the run completes; the
  * reduced-motion path runs the same steps to the end and the hero still lands on the right figure.
  */
+import fs from 'fs';
+import path from 'path';
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
@@ -152,6 +154,27 @@ describe('a run', () => {
     await click(approve());
     expect(gate.querySelector('.ac-st')?.textContent).toBe('Approved by you');
     expect(gate.getAttribute('data-state')).toBe('done');
+  });
+});
+
+describe('styles', () => {
+  // Regression: a finished node once carried "ac-done", the Exchange thank-you box's class, and rendered as a green card
+  // with a green-on-green icon. No class on a node may have a rule of its own outside the run's ac-node rules.
+  it('no class a node carries is styled on its own elsewhere in the card stylesheet', async () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../../pages/ali/aliCard.css'), 'utf8');
+    await renderRun();
+    await click(watch());
+    await advance(10000);
+    await click(approve());
+    await advance(10000);
+    await click(approve());
+    await advance(10000);
+    const classes = new Set(Array.from(container.querySelectorAll('.ac-node')).flatMap((n) => Array.from(n.classList)));
+    expect([...classes].filter((c) => c.startsWith('ac-run-')).sort()).toEqual(['ac-run-done']);
+    for (const c of classes) {
+      if (c === 'ac-node' || c.startsWith('ac-node-')) continue;
+      expect(css).not.toMatch(new RegExp(`\\.ali-card \\.${c}[\\s{:,]`));
+    }
   });
 });
 

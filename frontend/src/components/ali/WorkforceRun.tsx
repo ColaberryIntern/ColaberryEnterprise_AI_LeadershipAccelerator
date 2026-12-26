@@ -8,6 +8,8 @@ import { DURATION, GAP_MS, nodeStatus, resultLine, runNodes } from '../../pages/
  * Enter). Finished AI nodes turn green; decisions stay amber with a dashed square until approved. Each state is also
  * written out ("Waiting for you", "Approved by you"), so color is never the only signal. Reduced motion: the CSS drops
  * every animation and the same steps still run to the end. When the run finishes, onDone lets the hero recount.
+ * State classes are ac-run-idle / ac-run-active / ac-run-done: a bare "ac-done" is the Exchange thank-you box's style
+ * and would paint every finished node as a green card with an invisible icon.
  */
 interface Props {
   opportunity: Pick<SelectedOpportunity, 'incoming' | 'ai_roles' | 'ai_verbs' | 'outputs' | 'human_gates' | 'unit'>;
@@ -52,7 +54,7 @@ export default function WorkforceRun({ opportunity, inputs, onDone }: Props): Re
         {nodes.map((n, i) => {
           const s = nodeStatus(n, i, step);
           return (
-            <li key={`${n.kind}:${i}`} className={`ac-node ac-node-${n.kind} ac-${s.state}`} data-state={s.state}>
+            <li key={`${n.kind}:${i}`} className={`ac-node ac-node-${n.kind} ac-run-${s.state}`} data-state={s.state}>
               <span className="ac-nd" aria-hidden="true"><i className={n.icon} /></span>
               <div>
                 <span className="ac-who">{n.who}</span>
