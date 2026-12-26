@@ -1,6 +1,6 @@
 import { listIndustries, opportunityByKey } from '../expressLibrary';
 import { EXPRESS_RESULT, type ExpressResult } from '../expressContract';
-import { defaultAnnual, MAX_ANSWER_CHARS, matchAnswer, rankOpportunities } from '../expressMatcher';
+import { defaultAnnual, MAX_ANSWER_CHARS, MAX_FACT_CHARS, matchAnswer, rankOpportunities } from '../expressMatcher';
 
 const keysOf = (picks: ReturnType<typeof rankOpportunities>) =>
   picks.map((p) => (p.kind === 'custom' ? `custom:${p.text}` : p.opportunity.key));
@@ -92,6 +92,21 @@ describe('unknown industry and edge answers', () => {
     const r = matchAnswer(long);
     expect(() => EXPRESS_RESULT.parse(r)).not.toThrow();
     expect(r.problems).toEqual([]);
+  });
+
+  it.each([
+    ['a 101-character place', `We are in A${'b'.repeat(100)} with 5 people`, 'place'],
+    ['a 128-character size', `1${',1'.repeat(60)} people`, 'size'],
+  ])('drops %s instead of breaking the contract', (_l, answer, field) => {
+    const r = matchAnswer(answer);
+    expect(() => EXPRESS_RESULT.parse(r)).not.toThrow();
+    expect(r[field as 'place' | 'size']).toBeNull();
+    expect(MAX_FACT_CHARS).toBe(80);
+  });
+
+  it('keeps a size or place right at the limit', () => {
+    const place = `A${'b'.repeat(MAX_FACT_CHARS - 1)}`;
+    expect(matchAnswer(`We are in ${place}.`).place).toBe(place);
   });
 
   it('is deterministic: the same answer gives the same result', () => {

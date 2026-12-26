@@ -1,4 +1,4 @@
-import { DEFAULT_HOURLY_RATE, GENERAL_ID, industryById, listIndustries, type LibraryEntry, type Opportunity } from './expressLibrary';
+import { DEFAULT_HOURLY_RATE, generalLibrary, industryById, listIndustries, type LibraryEntry, type Opportunity } from './expressLibrary';
 import type { ExpressResult } from './expressContract';
 
 /**
@@ -23,6 +23,9 @@ export const PICKS = 3;
 
 const SIZE = /(\d[\d,]*)\s*\+?\s*(?:full[- ]time\s+)?(employees|people|staff|agents|trucks|locations|person)/i;
 const PLACE = /\bin ([A-Z][a-zA-Z]+(?: [A-Z][a-zA-Z]+)?)/;
+/** The contract's limit for size and place; a longer match is not a real size or place, so it is dropped. */
+export const MAX_FACT_CHARS = 80;
+const fact = (value: string | undefined): string | null => (value && value.length <= MAX_FACT_CHARS ? value : null);
 
 /** Default annual staff-time value of an opportunity at the library's starting numbers (ranking only, never shown). */
 export function defaultAnnual(o: Opportunity, rate: number = DEFAULT_HOURLY_RATE): number {
@@ -49,15 +52,15 @@ function matchIndustry(lower: string): LibraryEntry {
     const s = industry.keywords.filter((k) => lower.includes(k.toLowerCase())).length;
     if (s > score) { score = s; best = industry; }
   }
-  return best ?? (industryById(GENERAL_ID) as LibraryEntry);
+  return best ?? generalLibrary();
 }
 
 export function matchAnswer(answer: string): ExpressResult {
   const text = (answer || '').replace(/\s+/g, ' ').trim().slice(0, MAX_ANSWER_CHARS);
   const lower = text.toLowerCase();
   const entry = matchIndustry(lower);
-  const size = text.match(SIZE)?.[0].replace(/person/i, 'people') ?? null;
-  const place = text.match(PLACE)?.[1] ?? null;
+  const size = fact(text.match(SIZE)?.[0].replace(/person/i, 'people'));
+  const place = fact(text.match(PLACE)?.[1]);
   const problems = entry.opportunities
     .map((o) => ({ o, at: firstAt(lower, o.keywords) }))
     .filter((x) => x.at >= 0)
@@ -72,7 +75,7 @@ type Pick =
 export type RankedPick = Pick & { rank: number };
 
 export function rankOpportunities(result: ExpressResult): RankedPick[] {
-  const entry = industryById(result.industry_id) ?? (industryById(GENERAL_ID) as LibraryEntry);
+  const entry: LibraryEntry = industryById(result.industry_id) ?? generalLibrary();
   const picks: Pick[] = [];
   if (result.custom_problem) picks.push({ kind: 'custom', text: result.custom_problem });
   const used = new Set<string>();
