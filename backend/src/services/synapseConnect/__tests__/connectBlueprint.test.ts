@@ -121,11 +121,12 @@ describe('saveBlueprint: the email', () => {
     expect(await saveBlueprint(SID, body({ name: 'Dana Reyes', email: 'dana@example.com' }), 'c', w.deps)).toMatchObject({ email: 'sent' });
   });
 
-  it('a field source that has gone missing: the link is saved, no lead, no email', async () => {
+  it('a field source that has gone missing: the link is saved, no lead, no email, and the reason is logged', async () => {
     const w = world();
     await answered(w);
     const r = await saveBlueprint(SID, body({ name: 'Dana Reyes', email: 'dana@example.com' }), 'c', { ...w.deps, sourceById: async () => null });
     expect(r).toMatchObject({ status: 'saved', email: 'not_sent' });
+    expect(logs().find((l) => l.event === 'synapse_connect_blueprint_email_failed')).toMatchObject({ outcome: 'failure', error_class: 'ContractViolation', context: { reason: 'field_source_missing' } });
     expect(w.bridge.createLead).not.toHaveBeenCalled();
     expect(w.send).not.toHaveBeenCalled();
   });

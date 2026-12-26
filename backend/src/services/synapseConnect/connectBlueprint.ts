@@ -134,7 +134,10 @@ async function emailTheLink(
   correlationId: string, deps: BlueprintDeps,
 ): Promise<BlueprintEmailState> {
   const source = await deps.sourceById(session.field_lead_source_id);
-  if (!source) return 'not_sent';
+  if (!source) {
+    logConnect({ level: 'error', event: 'synapse_connect_blueprint_email_failed', correlationId, outcome: 'failure', errorClass: 'ContractViolation', context: { session_id: session.id, reason: 'field_source_missing' } });
+    return 'not_sent';
+  }
   const lead = await bridgeToLead({
     method: 'card_blueprint', name: body.name, email: body.email, interest_area: 'ai_for_business', message: '', consent_contact: false,
     fieldSource: { id: source.id, slug: source.slug, lead_source_id: source.lead_source_id }, visitorId: null, correlationId,
