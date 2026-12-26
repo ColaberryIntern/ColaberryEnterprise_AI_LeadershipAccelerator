@@ -1,0 +1,13 @@
+{
+  "name": "Synapse Connect",
+  "short_name": "Connect",
+  "description": "Ali's private side of the Synapse Connect card.",
+  "start_url": "/ali/connect",
+  "scope": "/ali/connect",
+  "display": "standalone",
+  "background_color": "#071620",
+  "theme_color": "#071620",
+  "icons": [
+    { "src": "/colaberry-logo.png", "sizes": "any", "type": "image/png" }
+  ]
+}

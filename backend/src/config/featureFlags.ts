@@ -134,6 +134,10 @@ export const FLAGS = {
   // measurable at all, which is why the switch covers both prompt builders and not only the
   // one with a number against it.
   promptDelimiterNeutralisation: process.env.ENABLE_PROMPT_DELIMITER_NEUTRALISATION === 'true',
+  // Synapse Connect (docs/synapse-connect), Ali's two-way business card. Ships DARK: with this off,
+  // /api/ali/* and /api/admin/connect/* are not mounted (404) and the /ali pages render not-found.
+  // Its schema is ensured at boot either way. On in production from the Release 1 gate (Ali, C3, 2026-12-25).
+  synapseConnect: process.env.ENABLE_SYNAPSE_CONNECT === 'true',
 };
 
 export const isDev = process.env.APP_ENV === 'dev';

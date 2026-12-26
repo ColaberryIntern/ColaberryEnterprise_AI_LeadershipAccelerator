@@ -17,6 +17,8 @@
  * exists precisely so nothing is ever silently dropped from a filtered view.
  */
 
+import { FLAGS } from '../../config/featureFlags';
+
 export type LeadSourceGroupKind = 'website' | 'event' | 'list' | 'internal' | 'test';
 
 /**
@@ -126,6 +128,16 @@ export const LEAD_SOURCE_GROUPS: LeadSourceGroup[] = [
     sources: ['monday_build'],
   },
   {
+    // SC2.3: people Ali meets in person through his card (R0_DESIGN_NOTE.md section 3). Business contacts, so the
+    // sales default includes them; tier 2 with the other events.
+    key: 'synapse_connect',
+    label: 'Synapse Connect',
+    domain: "Ali's card and events",
+    kind: 'event',
+    audience: 'enterprise',
+    sources: ['synapse_connect'],
+  },
+  {
     key: 'ai_pilot',
     label: 'AI Pilot campaign',
     kind: 'list',
@@ -167,6 +179,28 @@ const SOURCE_TO_GROUP: ReadonlyMap<string, string> = new Map(
 );
 
 /**
+ * Groups that exist only while their release flag is on. Ali (2026-12-25): with ENABLE_SYNAPSE_CONNECT off, Admin
+ * leads must look exactly as it did before Synapse Connect, so its Website group, its place in the sales default and
+ * its saved-preference key all disappear, and buildLeadWhere treats its key like an unknown one. The group stays in
+ * LEAD_SOURCE_GROUPS (and in allKnownSources) so a card lead left over after a flag-off rollback is still recognised
+ * and never counted under "Other".
+ */
+const FLAG_GATED_GROUPS: Record<string, () => boolean> = {
+  synapse_connect: () => FLAGS.synapseConnect,
+};
+
+/** True unless the group belongs to a release whose flag is off. Read per call, never cached. */
+export function isGroupLive(key: string): boolean {
+  const gate = FLAG_GATED_GROUPS[key];
+  return gate ? gate() : true;
+}
+
+/** The groups a person can see and pick right now (LEAD_SOURCE_GROUPS minus flag-off releases), in dropdown order. */
+export function liveLeadSourceGroups(): LeadSourceGroup[] {
+  return LEAD_SOURCE_GROUPS.filter((g) => isGroupLive(g.key));
+}
+
+/**
  * The group a raw source belongs to. Anything unrecognised (including null,
  * from rows written before `source` was populated) lands in 'other' rather
  * than disappearing.
@@ -193,7 +227,7 @@ export function sourcesForGroup(key: string): string[] | null {
  * login gets when it has expressed no preference of its own.
  */
 export function groupKeysForAudience(audience: LeadAudience): string[] {
-  return LEAD_SOURCE_GROUPS.filter((g) => g.audience === audience).map((g) => g.key);
+  return liveLeadSourceGroups().filter((g) => g.audience === audience).map((g) => g.key);
 }
 
 /**

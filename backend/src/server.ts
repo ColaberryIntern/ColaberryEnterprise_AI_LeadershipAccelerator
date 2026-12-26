@@ -232,6 +232,8 @@ import { ensurePublishingSchema } from './db/ensurePublishingSchema';
 import { ensureMarketingAttributionSchema } from './db/ensureMarketingAttributionSchema';
 import { ensureBrandGovernanceSchema } from './db/ensureBrandGovernanceSchema';
 import { ensureBrandContentSchema } from './db/ensureBrandContentSchema';
+import { ensureSynapseConnectSchema } from './db/ensureSynapseConnectSchema';
+import { mountSynapseConnect } from './services/synapseConnect/mount'; import { createConnectAdminRouter } from './routes/admin/connectRoutes'; import { createAliPublicRouter } from './routes/aliPublicRoutes';
 import { ensureChannelAccountSchema } from './db/ensureChannelAccountSchema';
 import { ensureCommsHubSchema } from './db/ensureCommsHubSchema';
 import { startAdmissionsOps } from './boot/admissionsOpsBoot';
@@ -435,6 +437,8 @@ app.use(weeklyLiveSurveyRoutes);
 // Tab Board API (/api/board/*): its own board-token guard, so it MUST stay above adminRoutes (below, it would inherit
 // adminRoutes' stray requireAdmin guards and 401 every board call).
 app.use(boardRoutes);
+// Synapse Connect (SC1.3 admin, SC2.1 public /api/ali): flag-gated (404 when off), self-guarded; above adminRoutes (stray guards).
+mountSynapseConnect(app, { publicRouter: createAliPublicRouter(), adminRouter: createConnectAdminRouter() });
 
 app.use(adminRoutes);
 
@@ -2924,6 +2928,9 @@ async function start(): Promise<void> {
   // column carrying the brand's Meta Pixel ID, so tracking is configured per brand rather
   // than pasted per page.
   await ensureBrandPixelSchema();
+  // Synapse Connect (SC1.1): 4 additive tables for Ali's business card, created whether or not
+  // ENABLE_SYNAPSE_CONNECT is on (empty and unreachable when off). No foreign key to an existing table.
+  await ensureSynapseConnectSchema();
   // Snack bar columns on brands, landing_pages and leads. Additive, idempotent, post-checked.
   await ensureLandingPageSnackbarSchema();
   // Ad spend per campaign per day (manual, CSV, or the Meta Marketing API). New tables only;

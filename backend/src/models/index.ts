@@ -2277,3 +2277,6 @@ export * from './clientPortalModels';
 
 // Brand Content Engine models (BE1.1), matching db/ensureBrandContentSchema.ts.
 export * from './brandContentModels';
+
+// Synapse Connect models (SC1.1), matching db/ensureSynapseConnectSchema.ts.
+export * from './synapseConnectModels';

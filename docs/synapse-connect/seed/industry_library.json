@@ -1,0 +1,1326 @@
+{
+ "version": 1,
+ "note": "Starter library used by the reference demo. Every number is an illustrative default, not a measured result. perWeek, minutesEach and recovery are starting values the visitor can change. Verify and extend before launch.",
+ "defaultHourlyRate": 30,
+ "workflowPattern": [
+  "incoming",
+  "ai_role_1",
+  "ai_role_2",
+  "human_gate_1",
+  "ai_role_3",
+  "human_gate_2",
+  "ai_role_4",
+  "result"
+ ],
+ "industries": [
+  {
+   "id": "construction",
+   "name": "Construction",
+   "icon": "ri-building-2-line",
+   "keywords": [
+    "construct",
+    "contractor",
+    "roof",
+    "remodel",
+    "builder",
+    "plumb",
+    "hvac",
+    "electric"
+   ],
+   "sampleAnswer": "I own a construction company in Dallas. We have about 35 employees, and we struggle with getting estimates out fast enough and keeping up with customers.",
+   "opportunities": [
+    {
+     "key": "construction.faster_estimates",
+     "title": "Faster estimates",
+     "keywords": [
+      "estimat",
+      "bid",
+      "quote",
+      "takeoff"
+     ],
+     "blurb": "Turn a request into a priced estimate while the customer still remembers calling.",
+     "unit": "estimates",
+     "perWeek": 60,
+     "minutesEach": 45,
+     "recovery": 0.6,
+     "aiRoles": [
+      "Intake Specialist",
+      "Estimating Analyst",
+      "Proposal Specialist",
+      "Follow-Up Specialist"
+     ],
+     "aiVerbs": [
+      "Read requests",
+      "Build estimates",
+      "Draft proposals",
+      "Track follow-ups"
+     ],
+     "incoming": "Estimate request: kitchen remodel",
+     "outputs": [
+      "Scope, address and timeline captured",
+      "Labor and materials priced",
+      "Branded proposal drafted",
+      "Follow-up set for day 3"
+     ],
+     "humanGates": [
+      "Approve the pricing",
+      "Approve the send"
+     ]
+    },
+    {
+     "key": "construction.consistent_follow_up",
+     "title": "Consistent follow-up",
+     "keywords": [
+      "follow",
+      "keeping up",
+      "keep up",
+      "customer",
+      "respond",
+      "callback"
+     ],
+     "blurb": "Every open proposal gets a next step, so nothing goes quiet.",
+     "unit": "open proposals",
+     "perWeek": 40,
+     "minutesEach": 15,
+     "recovery": 0.7,
+     "aiRoles": [
+      "Pipeline Monitor",
+      "Outreach Writer",
+      "Scheduling Coordinator",
+      "CRM Recorder"
+     ],
+     "aiVerbs": [
+      "Watch open proposals",
+      "Draft follow-ups",
+      "Offer callbacks",
+      "Log every touch"
+     ],
+     "incoming": "Proposal open 6 days with no reply",
+     "outputs": [
+      "Stalled proposal flagged",
+      "Personal follow-up drafted",
+      "Callback offered Thursday at 2 pm",
+      "CRM updated"
+     ],
+     "humanGates": [
+      "Approve the message",
+      "Confirm the callback"
+     ]
+    },
+    {
+     "key": "construction.change_order_capture",
+     "title": "Change order capture",
+     "keywords": [
+      "change order",
+      "scope",
+      "extra work"
+     ],
+     "blurb": "Catch extra work on site before it becomes work you never billed.",
+     "unit": "change orders",
+     "perWeek": 12,
+     "minutesEach": 40,
+     "recovery": 0.55,
+     "aiRoles": [
+      "Field Notes Reader",
+      "Scope Comparer",
+      "Change Order Drafter",
+      "Billing Coordinator"
+     ],
+     "aiVerbs": [
+      "Read field notes",
+      "Compare against the contract",
+      "Draft change orders",
+      "Queue billing"
+     ],
+     "incoming": "Field note: owner asked to move a wall",
+     "outputs": [
+      "Request pulled from the daily log",
+      "Flagged as outside the signed scope",
+      "Change order drafted with price",
+      "Added to the next invoice"
+     ],
+     "humanGates": [
+      "Approve the price",
+      "Approve sending to the owner"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "healthcare",
+   "name": "Healthcare",
+   "icon": "ri-heart-pulse-line",
+   "keywords": [
+    "clinic",
+    "medical",
+    "dental",
+    "dentist",
+    "patient",
+    "healthcare",
+    "physician",
+    "chiro"
+   ],
+   "sampleAnswer": "We run a dental practice with 12 staff. Scheduling eats our front desk and patient intake forms are a mess.",
+   "opportunities": [
+    {
+     "key": "healthcare.scheduling",
+     "title": "Scheduling",
+     "keywords": [
+      "schedul",
+      "appointment",
+      "no-show",
+      "front desk"
+     ],
+     "blurb": "Fill the calendar and end the phone tag at the front desk.",
+     "unit": "appointment requests",
+     "perWeek": 150,
+     "minutesEach": 6,
+     "recovery": 0.6,
+     "aiRoles": [
+      "Request Reader",
+      "Schedule Matcher",
+      "Confirmation Writer",
+      "Reminder Coordinator"
+     ],
+     "aiVerbs": [
+      "Read requests",
+      "Match open slots",
+      "Send confirmations",
+      "Run reminders"
+     ],
+     "incoming": "Voicemail: needs a cleaning next week",
+     "outputs": [
+      "Patient and visit type identified",
+      "Three open slots matched",
+      "Confirmation drafted",
+      "Reminders set for 48 and 2 hours"
+     ],
+     "humanGates": [
+      "Approve the slot",
+      "Decide schedule exceptions"
+     ]
+    },
+    {
+     "key": "healthcare.patient_intake",
+     "title": "Patient intake",
+     "keywords": [
+      "intake",
+      "form",
+      "new patient"
+     ],
+     "blurb": "New patient details arrive complete before the visit.",
+     "unit": "new patients",
+     "perWeek": 40,
+     "minutesEach": 20,
+     "recovery": 0.6,
+     "aiRoles": [
+      "Forms Collector",
+      "Record Preparer",
+      "Coverage Checker",
+      "Visit Prep Coordinator"
+     ],
+     "aiVerbs": [
+      "Collect forms",
+      "Prepare records",
+      "Gather coverage details",
+      "Prep the visit"
+     ],
+     "incoming": "New patient booked for Tuesday",
+     "outputs": [
+      "Forms sent and returned",
+      "Record prepared for review",
+      "Coverage details gathered",
+      "Visit summary ready"
+     ],
+     "humanGates": [
+      "Review the record",
+      "Confirm coverage"
+     ]
+    },
+    {
+     "key": "healthcare.documentation",
+     "title": "Documentation",
+     "keywords": [
+      "document",
+      "notes",
+      "chart",
+      "paperwork"
+     ],
+     "blurb": "Routine paperwork gets drafted, so clinicians review instead of type.",
+     "unit": "visit summaries",
+     "perWeek": 120,
+     "minutesEach": 8,
+     "recovery": 0.5,
+     "aiRoles": [
+      "Notes Organizer",
+      "Summary Drafter",
+      "Letter Writer",
+      "Filing Coordinator"
+     ],
+     "aiVerbs": [
+      "Organize notes",
+      "Draft summaries",
+      "Write letters",
+      "File documents"
+     ],
+     "incoming": "Visit finished: routine follow-up",
+     "outputs": [
+      "Notes organized",
+      "Summary drafted for review",
+      "Referral letter drafted",
+      "Filed to the record"
+     ],
+     "humanGates": [
+      "Review the summary",
+      "Sign off the record"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "restaurant",
+   "name": "Restaurant",
+   "icon": "ri-restaurant-line",
+   "keywords": [
+    "restaurant",
+    "cafe",
+    "catering",
+    "kitchen",
+    "food truck",
+    "bakery",
+    "bar and"
+   ],
+   "sampleAnswer": "I own two restaurants with about 40 employees. Catering inquiries slip through and we over-order inventory every week.",
+   "opportunities": [
+    {
+     "key": "restaurant.catering_inquiries",
+     "title": "Catering inquiries",
+     "keywords": [
+      "cater",
+      "inquir",
+      "event"
+     ],
+     "blurb": "Answer every catering inquiry with a quote the same day.",
+     "unit": "catering inquiries",
+     "perWeek": 25,
+     "minutesEach": 30,
+     "recovery": 0.65,
+     "aiRoles": [
+      "Inquiry Reader",
+      "Menu Planner",
+      "Quote Writer",
+      "Follow-Up Specialist"
+     ],
+     "aiVerbs": [
+      "Read inquiries",
+      "Plan menus",
+      "Write quotes",
+      "Track follow-ups"
+     ],
+     "incoming": "Inquiry: lunch for 60 next Friday",
+     "outputs": [
+      "Date, headcount and budget captured",
+      "Menu and portions planned",
+      "Quote drafted",
+      "Follow-up set for tomorrow"
+     ],
+     "humanGates": [
+      "Approve the pricing",
+      "Approve the send"
+     ]
+    },
+    {
+     "key": "restaurant.inventory",
+     "title": "Inventory",
+     "keywords": [
+      "inventor",
+      "over-order",
+      "order",
+      "waste",
+      "stock",
+      "supplier"
+     ],
+     "blurb": "Order what the week needs, based on what actually sold.",
+     "unit": "supplier orders",
+     "perWeek": 14,
+     "minutesEach": 35,
+     "recovery": 0.6,
+     "aiRoles": [
+      "Sales Reader",
+      "Stock Counter",
+      "Order Builder",
+      "Supplier Coordinator"
+     ],
+     "aiVerbs": [
+      "Read sales",
+      "Track stock",
+      "Build orders",
+      "Send to suppliers"
+     ],
+     "incoming": "Sunday close: weekly order due",
+     "outputs": [
+      "Last week's sales read",
+      "Stock levels reconciled",
+      "Order drafted by supplier",
+      "Orders queued"
+     ],
+     "humanGates": [
+      "Approve the order",
+      "Approve substitutions"
+     ]
+    },
+    {
+     "key": "restaurant.customer_retention",
+     "title": "Customer retention",
+     "keywords": [
+      "repeat",
+      "loyal",
+      "review",
+      "retention",
+      "regular"
+     ],
+     "blurb": "Bring guests back with a personal note at the right moment.",
+     "unit": "guest follow-ups",
+     "perWeek": 60,
+     "minutesEach": 8,
+     "recovery": 0.7,
+     "aiRoles": [
+      "Visit Tracker",
+      "Review Reader",
+      "Message Writer",
+      "Offer Coordinator"
+     ],
+     "aiVerbs": [
+      "Track visits",
+      "Read reviews",
+      "Write replies",
+      "Prepare offers"
+     ],
+     "incoming": "Guest left a 3-star review",
+     "outputs": [
+      "Visit history matched",
+      "Review summarized",
+      "Reply drafted",
+      "Return offer prepared"
+     ],
+     "humanGates": [
+      "Approve the reply",
+      "Approve the offer"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "realestate",
+   "name": "Real estate",
+   "icon": "ri-home-4-line",
+   "keywords": [
+    "real estate",
+    "realtor",
+    "listing",
+    "property",
+    "brokerage"
+   ],
+   "sampleAnswer": "I lead a real estate team of 8 agents. Leads come in at all hours and we are slow to qualify and follow up.",
+   "opportunities": [
+    {
+     "key": "realestate.lead_qualification",
+     "title": "Lead qualification",
+     "keywords": [
+      "lead",
+      "qualif",
+      "inquir"
+     ],
+     "blurb": "Every new lead gets a reply and a qualification in minutes.",
+     "unit": "new leads",
+     "perWeek": 80,
+     "minutesEach": 12,
+     "recovery": 0.7,
+     "aiRoles": [
+      "Lead Reader",
+      "Qualification Analyst",
+      "Reply Writer",
+      "Showing Coordinator"
+     ],
+     "aiVerbs": [
+      "Read new leads",
+      "Qualify buyers",
+      "Draft replies",
+      "Offer showings"
+     ],
+     "incoming": "Web lead at 9:40 pm: 3 bed under $450K",
+     "outputs": [
+      "Budget, area and timing captured",
+      "Scored as ready to tour",
+      "Reply drafted with 3 listings",
+      "Showing times offered"
+     ],
+     "humanGates": [
+      "Approve the reply",
+      "Confirm the showing"
+     ]
+    },
+    {
+     "key": "realestate.client_follow_up",
+     "title": "Client follow-up",
+     "keywords": [
+      "follow",
+      "nurtur",
+      "touch",
+      "slow"
+     ],
+     "blurb": "Past and current clients hear from you on schedule.",
+     "unit": "client touches",
+     "perWeek": 100,
+     "minutesEach": 8,
+     "recovery": 0.7,
+     "aiRoles": [
+      "Pipeline Monitor",
+      "Outreach Writer",
+      "Scheduling Coordinator",
+      "CRM Recorder"
+     ],
+     "aiVerbs": [
+      "Watch every client",
+      "Draft check-ins",
+      "Offer meetings",
+      "Log every touch"
+     ],
+     "incoming": "Buyer toured 2 weeks ago, no contact since",
+     "outputs": [
+      "Quiet client flagged",
+      "Personal check-in drafted",
+      "Call offered Saturday morning",
+      "CRM updated"
+     ],
+     "humanGates": [
+      "Approve the message",
+      "Confirm the call"
+     ]
+    },
+    {
+     "key": "realestate.transaction_coordination",
+     "title": "Transaction coordination",
+     "keywords": [
+      "transaction",
+      "closing",
+      "contract",
+      "paperwork",
+      "deadline"
+     ],
+     "blurb": "Track every deadline from contract to close.",
+     "unit": "active transactions",
+     "perWeek": 10,
+     "minutesEach": 90,
+     "recovery": 0.5,
+     "aiRoles": [
+      "Contract Reader",
+      "Deadline Tracker",
+      "Document Chaser",
+      "Closing Coordinator"
+     ],
+     "aiVerbs": [
+      "Read contracts",
+      "Track deadlines",
+      "Chase documents",
+      "Prep closings"
+     ],
+     "incoming": "Contract signed: 30-day close",
+     "outputs": [
+      "Key dates pulled from the contract",
+      "Timeline built",
+      "Missing documents requested",
+      "Closing checklist ready"
+     ],
+     "humanGates": [
+      "Review the timeline",
+      "Approve messages to all parties"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "transport",
+   "name": "Transportation",
+   "icon": "ri-truck-line",
+   "keywords": [
+    "truck",
+    "freight",
+    "logistic",
+    "transport",
+    "dispatch",
+    "fleet",
+    "carrier"
+   ],
+   "sampleAnswer": "We run a freight company with 50 trucks. Dispatch is manual and customers keep calling for status updates.",
+   "opportunities": [
+    {
+     "key": "transport.dispatch",
+     "title": "Dispatch",
+     "keywords": [
+      "dispatch",
+      "route",
+      "assign",
+      "manual"
+     ],
+     "blurb": "Match loads to drivers without the morning scramble.",
+     "unit": "loads",
+     "perWeek": 200,
+     "minutesEach": 10,
+     "recovery": 0.5,
+     "aiRoles": [
+      "Load Reader",
+      "Driver Matcher",
+      "Dispatch Drafter",
+      "Route Coordinator"
+     ],
+     "aiVerbs": [
+      "Read loads",
+      "Match drivers",
+      "Draft dispatches",
+      "Sequence routes"
+     ],
+     "incoming": "New load: Dallas to Memphis, Thursday",
+     "outputs": [
+      "Load details captured",
+      "Best three drivers ranked",
+      "Dispatch drafted",
+      "Route and stops sequenced"
+     ],
+     "humanGates": [
+      "Approve the assignment",
+      "Decide the exceptions"
+     ]
+    },
+    {
+     "key": "transport.quoting",
+     "title": "Quoting",
+     "keywords": [
+      "quot",
+      "rate",
+      "bid",
+      "pricing"
+     ],
+     "blurb": "Send lane quotes while the shipper is still shopping.",
+     "unit": "quote requests",
+     "perWeek": 70,
+     "minutesEach": 15,
+     "recovery": 0.65,
+     "aiRoles": [
+      "Request Reader",
+      "Rate Analyst",
+      "Quote Writer",
+      "Follow-Up Specialist"
+     ],
+     "aiVerbs": [
+      "Read requests",
+      "Build rates",
+      "Write quotes",
+      "Track follow-ups"
+     ],
+     "incoming": "Quote request: 2 pallets, Dallas to Tulsa",
+     "outputs": [
+      "Lane and freight details captured",
+      "Rate built from recent lanes",
+      "Quote drafted",
+      "Follow-up set for tomorrow"
+     ],
+     "humanGates": [
+      "Approve the rate",
+      "Approve the send"
+     ]
+    },
+    {
+     "key": "transport.customer_updates",
+     "title": "Customer updates",
+     "keywords": [
+      "status",
+      "update",
+      "calling",
+      "track",
+      "where"
+     ],
+     "blurb": "Customers get the status before they have to ask.",
+     "unit": "status updates",
+     "perWeek": 300,
+     "minutesEach": 4,
+     "recovery": 0.8,
+     "aiRoles": [
+      "Shipment Tracker",
+      "Delay Detector",
+      "Update Writer",
+      "Exception Coordinator"
+     ],
+     "aiVerbs": [
+      "Track shipments",
+      "Spot delays",
+      "Write updates",
+      "Escalate exceptions"
+     ],
+     "incoming": "Load 4471 running 90 minutes late",
+     "outputs": [
+      "Position checked",
+      "Delay detected",
+      "Customer update drafted",
+      "Receiver rescheduled"
+     ],
+     "humanGates": [
+      "Approve the delay notice",
+      "Decide the exceptions"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "accounting",
+   "name": "Accounting",
+   "icon": "ri-calculator-line",
+   "keywords": [
+    "accounting",
+    "bookkeep",
+    "cpa",
+    "tax",
+    "audit"
+   ],
+   "sampleAnswer": "I run an accounting firm with 15 people. Chasing clients for documents and reconciliations take most of our month.",
+   "opportunities": [
+    {
+     "key": "accounting.document_collection",
+     "title": "Document collection",
+     "keywords": [
+      "document",
+      "chas",
+      "collect",
+      "missing"
+     ],
+     "blurb": "Clients get specific requests and reminders until the file is complete.",
+     "unit": "client files",
+     "perWeek": 50,
+     "minutesEach": 30,
+     "recovery": 0.65,
+     "aiRoles": [
+      "Checklist Builder",
+      "Request Writer",
+      "Document Checker",
+      "Reminder Coordinator"
+     ],
+     "aiVerbs": [
+      "Build checklists",
+      "Request documents",
+      "Check what arrives",
+      "Run reminders"
+     ],
+     "incoming": "Tax season: client file opened",
+     "outputs": [
+      "Checklist built from last year",
+      "Request sent with upload link",
+      "4 of 6 documents received and checked",
+      "Reminder set for missing items"
+     ],
+     "humanGates": [
+      "Review the checklist",
+      "Approve the client message"
+     ]
+    },
+    {
+     "key": "accounting.reconciliation",
+     "title": "Reconciliation",
+     "keywords": [
+      "reconcil",
+      "match",
+      "close",
+      "ledger"
+     ],
+     "blurb": "Match the routine transactions and surface only the exceptions.",
+     "unit": "reconciliations",
+     "perWeek": 40,
+     "minutesEach": 60,
+     "recovery": 0.55,
+     "aiRoles": [
+      "Statement Reader",
+      "Transaction Matcher",
+      "Exception Flagger",
+      "Close Preparer"
+     ],
+     "aiVerbs": [
+      "Read statements",
+      "Match transactions",
+      "Flag exceptions",
+      "Prepare the close"
+     ],
+     "incoming": "Month end: operating account",
+     "outputs": [
+      "Statement imported",
+      "Routine transactions matched",
+      "11 exceptions flagged",
+      "Close package drafted"
+     ],
+     "humanGates": [
+      "Resolve the exceptions",
+      "Sign off the close"
+     ]
+    },
+    {
+     "key": "accounting.client_onboarding",
+     "title": "Client onboarding",
+     "keywords": [
+      "onboard",
+      "new client",
+      "engagement"
+     ],
+     "blurb": "New clients are set up and welcomed the day they sign.",
+     "unit": "new clients",
+     "perWeek": 6,
+     "minutesEach": 120,
+     "recovery": 0.5,
+     "aiRoles": [
+      "Intake Specialist",
+      "Engagement Drafter",
+      "Setup Coordinator",
+      "Welcome Writer"
+     ],
+     "aiVerbs": [
+      "Collect client details",
+      "Draft engagement letters",
+      "Set up the file",
+      "Send the welcome"
+     ],
+     "incoming": "New client signed up",
+     "outputs": [
+      "Entity and service details captured",
+      "Engagement letter drafted",
+      "File and portal set up",
+      "Welcome and first requests sent"
+     ],
+     "humanGates": [
+      "Approve the engagement letter",
+      "Approve the welcome"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "manufacturing",
+   "name": "Manufacturing",
+   "icon": "ri-tools-line",
+   "keywords": [
+    "manufactur",
+    "factory",
+    "plant",
+    "fabricat",
+    "machin",
+    "production"
+   ],
+   "sampleAnswer": "We are a manufacturer with 120 employees. Quality reporting is slow and maintenance is always reactive.",
+   "opportunities": [
+    {
+     "key": "manufacturing.quality_reporting",
+     "title": "Quality reporting",
+     "keywords": [
+      "quality",
+      "defect",
+      "inspect",
+      "report"
+     ],
+     "blurb": "Inspection data becomes a report the same shift.",
+     "unit": "quality reports",
+     "perWeek": 30,
+     "minutesEach": 45,
+     "recovery": 0.6,
+     "aiRoles": [
+      "Inspection Reader",
+      "Defect Analyst",
+      "Report Writer",
+      "Corrective Action Tracker"
+     ],
+     "aiVerbs": [
+      "Read inspections",
+      "Find defect trends",
+      "Write reports",
+      "Track corrective actions"
+     ],
+     "incoming": "Shift ended: line 2 inspection data",
+     "outputs": [
+      "Inspection records read",
+      "Defect trend identified",
+      "Shift report drafted",
+      "Corrective action opened"
+     ],
+     "humanGates": [
+      "Review the findings",
+      "Approve the corrective action"
+     ]
+    },
+    {
+     "key": "manufacturing.maintenance_planning",
+     "title": "Maintenance planning",
+     "keywords": [
+      "mainten",
+      "downtime",
+      "reactive",
+      "repair",
+      "breakdown"
+     ],
+     "blurb": "Plan work orders from machine history instead of breakdowns.",
+     "unit": "work orders",
+     "perWeek": 40,
+     "minutesEach": 25,
+     "recovery": 0.55,
+     "aiRoles": [
+      "History Reader",
+      "Risk Ranker",
+      "Work Order Planner",
+      "Parts Coordinator"
+     ],
+     "aiVerbs": [
+      "Read machine history",
+      "Rank the risks",
+      "Plan work orders",
+      "Reserve parts"
+     ],
+     "incoming": "Press 4 vibration trending up",
+     "outputs": [
+      "Service history read",
+      "Ranked high risk this week",
+      "Work order drafted",
+      "Parts reserved"
+     ],
+     "humanGates": [
+      "Approve the schedule",
+      "Approve the parts spend"
+     ]
+    },
+    {
+     "key": "manufacturing.procurement",
+     "title": "Procurement",
+     "keywords": [
+      "procure",
+      "purchas",
+      "supplier",
+      "vendor"
+     ],
+     "blurb": "Requests turn into compared quotes and ready purchase orders.",
+     "unit": "purchase requests",
+     "perWeek": 35,
+     "minutesEach": 35,
+     "recovery": 0.55,
+     "aiRoles": [
+      "Request Reader",
+      "Supplier Comparer",
+      "PO Drafter",
+      "Delivery Tracker"
+     ],
+     "aiVerbs": [
+      "Read requests",
+      "Compare suppliers",
+      "Draft purchase orders",
+      "Track deliveries"
+     ],
+     "incoming": "Request: 500 units of bracket B-12",
+     "outputs": [
+      "Spec and quantity captured",
+      "Three suppliers compared",
+      "Purchase order drafted",
+      "Delivery tracked"
+     ],
+     "humanGates": [
+      "Choose the supplier",
+      "Approve the purchase order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "education",
+   "name": "Education",
+   "icon": "ri-graduation-cap-line",
+   "keywords": [
+    "school",
+    "college",
+    "universit",
+    "student",
+    "academy",
+    "education",
+    "tutor",
+    "bootcamp"
+   ],
+   "sampleAnswer": "We are a training academy with 20 staff. Admissions follow-up is slow and student questions pile up.",
+   "opportunities": [
+    {
+     "key": "education.admissions",
+     "title": "Admissions",
+     "keywords": [
+      "admission",
+      "applic",
+      "inquir",
+      "prospect"
+     ],
+     "blurb": "Every inquiry gets an answer and a next step the same day.",
+     "unit": "inquiries",
+     "perWeek": 90,
+     "minutesEach": 12,
+     "recovery": 0.65,
+     "aiRoles": [
+      "Inquiry Reader",
+      "Fit Analyst",
+      "Reply Writer",
+      "Appointment Coordinator"
+     ],
+     "aiVerbs": [
+      "Read inquiries",
+      "Assess fit",
+      "Draft replies",
+      "Offer advisor calls"
+     ],
+     "incoming": "Inquiry: asks about the fall cohort",
+     "outputs": [
+      "Program and goals captured",
+      "Fit and readiness assessed",
+      "Reply drafted",
+      "Advisor call offered"
+     ],
+     "humanGates": [
+      "Approve the reply",
+      "Confirm the call"
+     ]
+    },
+    {
+     "key": "education.student_support",
+     "title": "Student support",
+     "keywords": [
+      "support",
+      "question",
+      "help"
+     ],
+     "blurb": "Routine questions get answered. The hard ones reach a person fast.",
+     "unit": "student questions",
+     "perWeek": 200,
+     "minutesEach": 6,
+     "recovery": 0.7,
+     "aiRoles": [
+      "Question Reader",
+      "Answer Finder",
+      "Reply Writer",
+      "Escalation Coordinator"
+     ],
+     "aiVerbs": [
+      "Read questions",
+      "Find answers",
+      "Draft replies",
+      "Route escalations"
+     ],
+     "incoming": "Student: where is the week 3 assignment?",
+     "outputs": [
+      "Question classified",
+      "Answer found in the course guide",
+      "Reply drafted",
+      "Routed to an advisor if unresolved"
+     ],
+     "humanGates": [
+      "Approve sensitive replies",
+      "Take the escalations"
+     ]
+    },
+    {
+     "key": "education.enrollment",
+     "title": "Enrollment",
+     "keywords": [
+      "enroll",
+      "register",
+      "payment",
+      "onboard"
+     ],
+     "blurb": "Accepted students are registered and ready before day one.",
+     "unit": "enrollments",
+     "perWeek": 25,
+     "minutesEach": 40,
+     "recovery": 0.55,
+     "aiRoles": [
+      "Forms Collector",
+      "Record Preparer",
+      "Schedule Builder",
+      "Welcome Writer"
+     ],
+     "aiVerbs": [
+      "Collect forms",
+      "Prepare records",
+      "Build schedules",
+      "Send the welcome"
+     ],
+     "incoming": "Applicant accepted the offer",
+     "outputs": [
+      "Forms sent and returned",
+      "Student record prepared",
+      "Schedule built",
+      "Welcome packet sent"
+     ],
+     "humanGates": [
+      "Review the record",
+      "Approve the welcome"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "insurance",
+   "name": "Insurance",
+   "icon": "ri-shield-check-line",
+   "keywords": [
+    "insur",
+    "underwrit",
+    "policyholder"
+   ],
+   "sampleAnswer": "I own an insurance agency with 10 people. Intake for new quotes is slow and renewals slip past us.",
+   "opportunities": [
+    {
+     "key": "insurance.intake",
+     "title": "Intake",
+     "keywords": [
+      "intake",
+      "quote",
+      "applic"
+     ],
+     "blurb": "New quote requests arrive complete and ready to price.",
+     "unit": "quote requests",
+     "perWeek": 60,
+     "minutesEach": 20,
+     "recovery": 0.6,
+     "aiRoles": [
+      "Intake Specialist",
+      "Coverage Analyst",
+      "Quote Preparer",
+      "Follow-Up Specialist"
+     ],
+     "aiVerbs": [
+      "Collect the details",
+      "Outline coverage",
+      "Prepare comparisons",
+      "Track follow-ups"
+     ],
+     "incoming": "Request: home and auto bundle",
+     "outputs": [
+      "Household and property details captured",
+      "Coverage needs outlined",
+      "Quote comparison prepared",
+      "Follow-up set for day 2"
+     ],
+     "humanGates": [
+      "Approve the recommendation",
+      "Approve the send"
+     ]
+    },
+    {
+     "key": "insurance.renewal_outreach",
+     "title": "Renewal outreach",
+     "keywords": [
+      "renew",
+      "lapse",
+      "retention",
+      "slip"
+     ],
+     "blurb": "Every renewal gets a review and a call before it lapses.",
+     "unit": "renewals",
+     "perWeek": 80,
+     "minutesEach": 12,
+     "recovery": 0.7,
+     "aiRoles": [
+      "Renewal Monitor",
+      "Policy Reviewer",
+      "Outreach Writer",
+      "Scheduling Coordinator"
+     ],
+     "aiVerbs": [
+      "Watch renewal dates",
+      "Review coverage",
+      "Draft outreach",
+      "Offer review calls"
+     ],
+     "incoming": "Policy renews in 45 days",
+     "outputs": [
+      "Renewal flagged",
+      "Coverage gaps reviewed",
+      "Outreach drafted",
+      "Review call offered"
+     ],
+     "humanGates": [
+      "Approve the message",
+      "Confirm the call"
+     ]
+    },
+    {
+     "key": "insurance.document_review",
+     "title": "Document review",
+     "keywords": [
+      "document",
+      "review",
+      "paperwork",
+      "certificate"
+     ],
+     "blurb": "Documents are read and checked before a person opens them.",
+     "unit": "documents",
+     "perWeek": 100,
+     "minutesEach": 10,
+     "recovery": 0.6,
+     "aiRoles": [
+      "Document Reader",
+      "Detail Extractor",
+      "Discrepancy Flagger",
+      "Filing Coordinator"
+     ],
+     "aiVerbs": [
+      "Read documents",
+      "Extract details",
+      "Flag discrepancies",
+      "File to the account"
+     ],
+     "incoming": "Certificate request received",
+     "outputs": [
+      "Document read",
+      "Key details extracted",
+      "2 discrepancies flagged",
+      "Filed to the account"
+     ],
+     "humanGates": [
+      "Resolve the discrepancies",
+      "Approve the issue"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "services",
+   "name": "Professional services",
+   "icon": "ri-briefcase-4-line",
+   "keywords": [
+    "consult",
+    "law firm",
+    "legal",
+    "attorney",
+    "marketing",
+    "architect",
+    "engineering",
+    "staffing",
+    "agency"
+   ],
+   "sampleAnswer": "We are a consulting firm with 25 people. Proposals take days to write and project reporting is always late.",
+   "opportunities": [
+    {
+     "key": "services.proposal_creation",
+     "title": "Proposal creation",
+     "keywords": [
+      "proposal",
+      "rfp",
+      "pitch",
+      "scope"
+     ],
+     "blurb": "First drafts of proposals in minutes, built from your past wins.",
+     "unit": "proposals",
+     "perWeek": 8,
+     "minutesEach": 180,
+     "recovery": 0.55,
+     "aiRoles": [
+      "Brief Reader",
+      "Scope Analyst",
+      "Proposal Writer",
+      "Follow-Up Specialist"
+     ],
+     "aiVerbs": [
+      "Read briefs",
+      "Outline scope",
+      "Draft proposals",
+      "Track follow-ups"
+     ],
+     "incoming": "RFP received: due in 6 days",
+     "outputs": [
+      "Requirements pulled from the brief",
+      "Scope and effort outlined",
+      "Proposal drafted from past wins",
+      "Follow-up set after delivery"
+     ],
+     "humanGates": [
+      "Approve scope and pricing",
+      "Approve the send"
+     ]
+    },
+    {
+     "key": "services.business_development",
+     "title": "Business development",
+     "keywords": [
+      "lead",
+      "prospect",
+      "outreach",
+      "pipeline",
+      "new business",
+      "sales"
+     ],
+     "blurb": "Keep the pipeline moving while the team is on client work.",
+     "unit": "prospect touches",
+     "perWeek": 50,
+     "minutesEach": 15,
+     "recovery": 0.65,
+     "aiRoles": [
+      "Prospect Researcher",
+      "Outreach Writer",
+      "Scheduling Coordinator",
+      "CRM Recorder"
+     ],
+     "aiVerbs": [
+      "Research prospects",
+      "Draft outreach",
+      "Offer meetings",
+      "Log every touch"
+     ],
+     "incoming": "Prospect downloaded the case study",
+     "outputs": [
+      "Company and role researched",
+      "Personal outreach drafted",
+      "Meeting times offered",
+      "CRM updated"
+     ],
+     "humanGates": [
+      "Approve the message",
+      "Confirm the meeting"
+     ]
+    },
+    {
+     "key": "services.project_reporting",
+     "title": "Project reporting",
+     "keywords": [
+      "report",
+      "status",
+      "update",
+      "late"
+     ],
+     "blurb": "Status reports assemble themselves from the work already logged.",
+     "unit": "status reports",
+     "perWeek": 20,
+     "minutesEach": 60,
+     "recovery": 0.6,
+     "aiRoles": [
+      "Activity Reader",
+      "Progress Analyst",
+      "Report Writer",
+      "Distribution Coordinator"
+     ],
+     "aiVerbs": [
+      "Read logged work",
+      "Summarize progress",
+      "Write reports",
+      "Queue for clients"
+     ],
+     "incoming": "Friday: weekly client reports due",
+     "outputs": [
+      "Hours and tasks read",
+      "Progress and risks summarized",
+      "Report drafted",
+      "Queued for the client"
+     ],
+     "humanGates": [
+      "Review the risks",
+      "Approve the send"
+     ]
+    }
+   ]
+  }
+ ]
+}

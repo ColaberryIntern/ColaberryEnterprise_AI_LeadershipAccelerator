@@ -16,7 +16,7 @@
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database';
 import {
-  LEAD_SOURCE_GROUPS,
+  liveLeadSourceGroups,
   UNGROUPED_KEY,
   defaultWebsiteKeysForRole,
 } from './leadSourceGroups';
@@ -26,9 +26,9 @@ export interface LeadViewPreference {
   locked: boolean;
 }
 
-/** Group keys that actually exist, so a stale saved key cannot filter to nothing. */
+/** Group keys that actually exist right now (flag-off releases excluded), so a stale saved key cannot filter to nothing. */
 function validKeys(): Set<string> {
-  const keys = LEAD_SOURCE_GROUPS.map((g) => g.key);
+  const keys = liveLeadSourceGroups().map((g) => g.key);
   keys.push(UNGROUPED_KEY);
   return new Set(keys);
 }

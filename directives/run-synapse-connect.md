@@ -1,0 +1,113 @@
+# Run Synapse Connect (Ali's card: every person met becomes a lead under the event)
+
+## 1. Purpose
+Ali hands out his card in person. Each event, walk or meeting gets its own **field lead source** with a QR code. A visitor who scans it lands on `/ali`, reads what Ali does without giving anything, and taps **Exchange** only if they want to share their details. That one tap makes or matches exactly one lead, attributed to where Ali met them, with no intake, no Basecamp list, no calendar event, no campaign enrollment and no email. Ali then sees where he met every lead in Admin leads. This directive covers Release 1 (lead sources, the card's first screen and live content, Exchange to a lead, the Admin leads filter). Release 2 to 4 sections are added as they ship.
+
+## 2. Inputs
+- Env (prod `/opt/colaberry-accelerator/.env`; template `backend/.env.example`):
+  - `ENABLE_SYNAPSE_CONNECT`: `true` turns everything on. Off means every `/api/ali/*` and `/api/admin/connect/*` path answers 404, the Admin leads lookups `/api/admin/leads/field-sources` and `/api/admin/leads/:id/field-source` answer 404, and the leads list and CSV export ignore `?field_source`, so Admin leads shows no "Where Ali met them" filter, card, or card form types (read once at boot, so a change needs a restart).
+  - `SYNAPSE_CONNECT_OPERATORS`: comma-separated admin emails allowed on `/ali/connect`. The default is Ali only.
+  - `SYNAPSE_CONNECT_VCARD_EMAIL`, `SYNAPSE_CONNECT_VCARD_PHONE`: optional lines in the "Save" vCard. Each is left out while unset or malformed.
+- Code:
+  - Services: `backend/src/services/synapseConnect/mount.ts` (the flag guard).
+  - Public routes: `backend/src/routes/aliPublicRoutes.ts` and `backend/src/routes/aliExchangeRoutes.ts`.
+  - Operator routes: `backend/src/routes/admin/connectRoutes.ts`.
+  - Admin leads: `backend/src/controllers/adminLeadFieldSourceController.ts`.
+- The only path to a lead: `backend/src/services/synapseConnect/connectLeadBridge.ts`, called by `backend/src/services/synapseConnect/cardExchange.ts`.
+- Schema: `backend/src/db/ensureSynapseConnectSchema.ts` runs at boot, adds only, and is idempotent. Seeds are in `backend/src/db/synapseConnectSeeds.ts`: one registry lead source `synapse-connect` and five entry points, both seeded inactive (they are provenance ids for the bridge only, so the public `/api/leads/ingest?source=synapse-connect` keeps answering 400), and the default "Printed business card" source. Models are in `backend/src/models/synapseConnectModels.ts`.
+- Pages:
+  - `frontend/src/pages/ali/AliCardPage.tsx` (public card)
+  - `frontend/src/components/ali/ExchangeSheet.tsx`
+  - `frontend/src/pages/synapseConnect/ConnectCapturePage.tsx` (Ali's `/ali/connect`)
+  - `frontend/src/components/admin/lead/LeadFieldSource.tsx` (Admin leads)
+- Design source: `docs/synapse-connect/R0_DESIGN_NOTE.md` and the approved look in `docs/synapse-connect/reference/business-card-experience.html`.
+
+## 3. Steps (what happens; each has a signal)
+1. **Boot.** The schema is ensured and seeded. Signal: log `synapse_connect_schema_ensured`. A second boot changes nothing.
+2. **Ali sets up a source on his phone** at `/ali/connect`: a new event, or "Start a walk" with the area. It becomes his active source and its QR is one tap away. Signal: `synapse_connect_source_created` or `synapse_connect_source_activated`. A non-operator gets 403 and the log shows `synapse_connect_operator_refused`.
+3. **A visitor scans the QR** (`/ali?s=<code>`). A session opens on that source, or on the printed-card default when the code is missing, unknown or switched off. Signal: `synapse_connect_session_started`, then `synapse_connect_card_served`. A repeat visit from the same browser resumes the session.
+4. **Panels read live content** without asking for anything:
+   - the next Open House date line (`synapse_connect_open_house_unavailable` when the schedule cannot be read, and the line hides)
+   - published Enterprise stories (`synapse_connect_stories_served`)
+   - "Save" downloads the vCard (`synapse_connect_vcard_served`)
+5. **The visitor taps Exchange** (or an offering's inquiry, which opens Exchange with that interest picked) and submits. The bridge looks the person up by email, then phone, and attaches or creates. Signals:
+   - `synapse_connect_exchange_shared`
+   - `synapse_connect_lead_created` or `synapse_connect_lead_attached`
+   - a bad body logs `synapse_connect_exchange_invalid` with field names only
+6. **Ali reviews** in Admin leads. "Where Ali met them" filters to one source: the leads the card created there plus anyone who was already a lead and exchanged there (linked through `connect_sessions.lead_id`; their original source is kept). Leads the card created carry a badge. The lead page shows the source name, kind, date and how the person arrived ("Already a lead, met through the card" for the second kind).
+
+## 4. Outputs
+- Rows:
+  - `field_lead_sources` and `connect_sessions` (the session's `lead_id` is set once, to the first lead)
+  - `leads`, with `source` `synapse_connect`, `form_type` `card_exchange`, `utm_source` `business_card`, `utm_medium` `in_person` and `utm_campaign` = the source slug. A new lead also gets `source_id`, `entry_point_id` and `linkedin_url` when given.
+  - one `activities` row per request, with `metadata.subtype` `synapse_connect`, the interests and the `correlation_id`
+- Structured JSON log lines named in section 8, each with a `correlation_id`.
+- Nothing else: no email, no intake, no Basecamp, no calendar, no enrollment.
+
+## 5. Verification
+- Flag off: `curl -s -o /dev/null -w "%{http_code}" https://enterprise.colaberry.ai/api/ali/card` prints `404`.
+- Flag on: the same curl prints `200`, and the body has `session_id` and six `tiles`.
+- One Exchange with Ali's test address answers `{"shared":true}`:
+  ```
+  curl -s -X POST https://enterprise.colaberry.ai/api/ali/session/<session_id>/exchange -H "Content-Type: application/json" -d '{"name":"Connect Test","email":"ali+connecttest@colaberry.com","interests":["staying_connected"],"updates":false}'
+  ```
+- Read-only database checks for that address:
+  - exactly one `leads` row with `source = 'synapse_connect'` and `form_type = 'card_exchange'`
+  - zero `enterprise_intakes` rows for that lead
+  - zero campaign enrollments for that lead
+  - one `synapse_connect` activity per request
+- Admin leads with `?field_source=<slug>` lists only that source's leads. `?field_source=bad%20slug` answers 400.
+- Tests:
+  - `cd backend && npx jest synapseConnect aliCard aliExchange leadFieldSourceFilter everyPhoneFormAsksPermission`
+  - `cd frontend && npx react-scripts test --watchAll=false src/pages/ali src/components/ali LeadFieldSource`
+  - The Postgres suites (`*.integration.test.ts`) run in CI's integration tier.
+
+## 6. Edge cases / failure modes
+- **The same person exchanges twice.** One lead. The second request adds an "attached" activity.
+- **A retried request** with the same `X-Correlation-ID` adds nothing.
+- **Someone already in leads from another source** is attached, never re-sourced and never enrolled.
+- **Abuse:**
+  - 5 Exchange calls per 15 minutes per IP plus session, then 429.
+  - 60 per hour per IP across sessions.
+  - **Open:** behind Cloudflare and nginx, `req.ip` is probably the Cloudflare edge, so the per-IP ceiling may be shared by everyone on one edge. Ali decides before the Release 1 deploy.
+- **The session's source is gone, or the session is unknown:** 404, "This visit has ended. Reload the card and try again."
+- **The Open House schedule is down or slow** (5 s timeout): the date line hides and the card still loads.
+- **A missing registry entry point:** the lead is still made, its stamps are skipped, and `synapse_connect_entry_point_missing` warns. Re-run boot to reseed.
+- **The schema or a seed fails at boot:** the server still starts, and the failed step is logged (`synapse_connect_schema_stmt_skipped`, `synapse_connect_seed_failed`, `synapse_connect_seed_run_failed`, `synapse_connect_schema_verify_failed`, or `SchemaInvariantViolation` naming the missing columns or indexes). `synapse_connect_schema_ensured` then reports `outcome` `partial`. Fix the cause, then restart the backend: every step is create-if-missing, so a re-run is safe.
+- **A database error on Exchange:** a plain 500 and `synapse_connect_exchange_failed` with its error class. The visitor taps again, which is safe.
+
+## 7. Safety constraints
+- **Approval.** A card lead triggers no `enterprise_intakes` row, Basecamp list, calendar event, project, campaign enrollment or email without Ali's approval. `synapse_connect` is in the lead service's external sources, so warm nurture never enrolls these leads. A test proves this at every release.
+- **Private stays private.** A visitor's details are stored only when they tap Exchange. The updates box is separate and starts unticked, and it alone sets `consent_contact`. Panels never ask for details. Log lines carry field names, never emails, phones or notes.
+- **No phone on Exchange** until the shared phone-consent checkbox is wired: `backend/src/services/consent/__tests__/everyPhoneFormAsksPermission.test.ts` blocks a public phone field without it, and the server refuses a phone.
+- **The return figure (M0 C2, the stated exception).** The return figure is shown on the card only, as staff time recovered, computed from inputs on the same screen. It never appears in email, and it is never shown as cash savings or revenue. It arrives with Release 2.
+- **Copy:** no em dashes, no emojis, nothing offered as no-cost or a giveaway, American spelling, Central times with the zone written out, no client names or deal terms (the repo is public).
+- **Idempotency:** a contact on lowercased email, a source on slug, the activity on correlation id, and the session's lead set once.
+- **Retention (kit NF-7).** Release 1 stores no card photos, voice audio or transcripts. Sessions hold no identity until Exchange, and a lead follows the normal lead retention. The retention period and delete path for photos, audio and transcripts are written here when they ship (the SC7.7a retention job).
+- **Rollback.** Set the line to `ENABLE_SYNAPSE_CONNECT=false` (never delete it), then run `DEPLOY_MODE=restart EXPECT_ENV=ENABLE_SYNAPSE_CONNECT=false bash scripts/deploy-prod.sh backend`. Every Synapse Connect route then answers 404 (the card, the capture page and the two Admin leads lookups), Admin leads drops the filter, card, row badge, card form types and the "Synapse Connect" Website group (also out of the sales default and saved views), and rows stay untouched. The schema adds only, so a code revert needs no database step.
+
+## 8. Log line names
+- Boot and sources:
+  - `synapse_connect_schema_ensured`
+  - `synapse_connect_schema_stmt_skipped`, `synapse_connect_schema_verify_failed`, `SchemaInvariantViolation`
+  - `synapse_connect_seed_failed`, `synapse_connect_seed_run_failed`
+  - `synapse_connect_source_created`, `synapse_connect_source_create_failed`
+  - `synapse_connect_source_activated`, `synapse_connect_source_activate_failed`
+  - `synapse_connect_walk_start_failed`
+  - `synapse_connect_deactivate_all_failed`
+  - `synapse_connect_sources_list_failed`
+  - `synapse_connect_qr_failed`
+  - `synapse_connect_operator_refused`
+- Card:
+  - `synapse_connect_session_started`
+  - `synapse_connect_card_served`, `synapse_connect_card_failed`
+  - `synapse_connect_vcard_served`
+  - `synapse_connect_stories_served`, `synapse_connect_stories_failed`
+  - `synapse_connect_open_house_unavailable`, `synapse_connect_open_house_failed`
+- Exchange and leads:
+  - `synapse_connect_exchange_shared`
+  - `synapse_connect_exchange_invalid`
+  - `synapse_connect_exchange_no_session`
+  - `synapse_connect_exchange_failed`
+  - `synapse_connect_lead_created`, `synapse_connect_lead_attached`, `synapse_connect_lead_refused`
+  - `synapse_connect_entry_point_missing`

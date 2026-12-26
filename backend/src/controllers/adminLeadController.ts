@@ -39,6 +39,7 @@ import StrategyCallIntelligence from '../models/StrategyCallIntelligence';
 import Lead from '../models/Lead';
 import { CampaignLead, Activity } from '../models';
 import { syncNewLeadToGhl } from '../services/ghlService';
+import { withoutFieldSourceWhenOff } from './adminLeadFieldSourceController';
 
 export async function handleAdminListLeads(
   req: Request,
@@ -46,7 +47,7 @@ export async function handleAdminListLeads(
   next: NextFunction
 ): Promise<void> {
   try {
-    const filters = leadFilterSchema.parse(req.query);
+    const filters = withoutFieldSourceWhenOff(leadFilterSchema.parse(req.query));
     // A sales rep opens on business-account sources, or on whatever they locked
     // for themselves; an explicit ?website= always wins for this one request.
     const websites = await resolveWebsiteFilter(
@@ -380,7 +381,7 @@ export async function handleAdminExportLeads(
   next: NextFunction
 ): Promise<void> {
   try {
-    const filters = leadFilterSchema.parse(req.query);
+    const filters = withoutFieldSourceWhenOff(leadFilterSchema.parse(req.query));
     const websites = await resolveWebsiteFilter(
       req.admin?.sub,
       req.admin?.role,

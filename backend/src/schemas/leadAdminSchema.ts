@@ -14,6 +14,8 @@ export const leadFilterSchema = z.object({
   // Website/origin filter: comma-separated leadSourceGroups keys. Kept apart
   // from `source` above, which filters form_type despite its name.
   website: z.string().max(300).optional(),
+  // SC2.3: one Synapse Connect field source (an event, a walk) by slug. Malformed is a 400; an unknown slug lists none.
+  field_source: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{0,159}$/).optional(),
   temperature: z.enum(['cold', 'cool', 'warm', 'hot', 'qualified']).optional(),
   scoreMin: z.coerce.number().int().min(0).optional(),
   scoreMax: z.coerce.number().int().max(200).optional(),

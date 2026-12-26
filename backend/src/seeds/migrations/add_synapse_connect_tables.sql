@@ -1,0 +1,142 @@
+-- Synapse Connect tables (SC1.1). GENERATED from SYNAPSE_CONNECT_SCHEMA_STATEMENTS in
+-- backend/src/db/ensureSynapseConnectSchema.ts; db/__tests__/ensureSynapseConnectSchema.test.ts checks they match.
+-- The same statements run at boot (idempotent). Additive only: no existing table is altered.
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS field_lead_sources (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     slug VARCHAR(160) NOT NULL,
+     code VARCHAR(16) NOT NULL,
+     name VARCHAR(200) NOT NULL,
+     kind VARCHAR(16) NOT NULL CONSTRAINT field_lead_sources_kind_check CHECK (kind IN ('event', 'walk', 'meeting', 'standing')),
+     city VARCHAR(120),
+     area VARCHAR(160),
+     starts_on DATE,
+     ends_on DATE,
+     audience VARCHAR(160),
+     primary_objective VARCHAR(40),
+     secondary_objective VARCHAR(40),
+     follow_up_preference VARCHAR(40),
+     lead_source_id UUID,
+     brand_event_id UUID,
+     is_default BOOLEAN NOT NULL DEFAULT false,
+     is_active BOOLEAN NOT NULL DEFAULT false,
+     created_by UUID,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     CONSTRAINT field_lead_sources_dates_check CHECK (ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on)
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_field_lead_sources_slug ON field_lead_sources (slug);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_field_lead_sources_code ON field_lead_sources (code);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_field_lead_sources_one_default ON field_lead_sources (is_default) WHERE is_default;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_field_lead_sources_one_active ON field_lead_sources (created_by) WHERE is_active AND created_by IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_field_lead_sources_brand_event ON field_lead_sources (brand_event_id) WHERE brand_event_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS connect_sessions (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     field_lead_source_id UUID NOT NULL REFERENCES field_lead_sources(id),
+     visitor_id UUID,
+     correlation_id UUID NOT NULL,
+     answer_text TEXT,
+     profile JSONB,
+     opportunities JSONB,
+     selected_key VARCHAR(120),
+     inputs JSONB,
+     analyzer VARCHAR(16) CONSTRAINT connect_sessions_analyzer_check CHECK (analyzer IS NULL OR analyzer IN ('model', 'matcher')),
+     model_calls SMALLINT NOT NULL DEFAULT 0,
+     lead_id INTEGER,
+     blueprint_token VARCHAR(64),
+     blueprint_expires_at TIMESTAMPTZ,
+     handoff_ref VARCHAR(64),
+     handoff_expires_at TIMESTAMPTZ,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_sessions_blueprint_token ON connect_sessions (blueprint_token) WHERE blueprint_token IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_sessions_handoff_ref ON connect_sessions (handoff_ref) WHERE handoff_ref IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS ix_connect_sessions_source ON connect_sessions (field_lead_source_id, created_at);
+
+CREATE TABLE IF NOT EXISTS connect_contacts (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     capture_id VARCHAR(64) NOT NULL,
+     field_lead_source_id UUID NOT NULL REFERENCES field_lead_sources(id),
+     session_id UUID REFERENCES connect_sessions(id) ON DELETE SET NULL,
+     capture_method VARCHAR(24) NOT NULL CONSTRAINT connect_contacts_method_check CHECK (capture_method IN ('card_photo', 'voice', 'manual', 'exchange', 'exchange_photo')),
+     correlation_id UUID NOT NULL,
+     name VARCHAR(200),
+     title VARCHAR(200),
+     company VARCHAR(200),
+     email VARCHAR(320),
+     phone VARCHAR(50),
+     website VARCHAR(500),
+     linkedin_url VARCHAR(500),
+     industry_id VARCHAR(60),
+     city VARCHAR(120),
+     extraction JSONB,
+     private_note TEXT,
+     status VARCHAR(16) NOT NULL DEFAULT 'captured' CONSTRAINT connect_contacts_status_check CHECK (status IN ('captured', 'confirmed', 'preparing', 'ready', 'prepare_failed', 'sent', 'opened')),
+     lead_id INTEGER,
+     lead_refused_reason VARCHAR(200),
+     duplicate_of UUID,
+     interests JSONB NOT NULL DEFAULT '[]'::jsonb,
+     fit JSONB,
+     priority_score SMALLINT CONSTRAINT connect_contacts_priority_check CHECK (priority_score IS NULL OR priority_score BETWEEN 0 AND 100),
+     priority_reasons JSONB,
+     photo_path TEXT,
+     audio_path TEXT,
+     transcript_confirmed_at TIMESTAMPTZ,
+     prepare_claimed_at TIMESTAMPTZ,
+     prepare_attempts SMALLINT NOT NULL DEFAULT 0,
+     prepare_error VARCHAR(64),
+     created_by UUID,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_contacts_capture_id ON connect_contacts (capture_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_contacts_source_email ON connect_contacts (field_lead_source_id, lower(email)) WHERE email IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS ix_connect_contacts_status ON connect_contacts (status, prepare_claimed_at);
+
+CREATE TABLE IF NOT EXISTS connect_cards (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     contact_id UUID NOT NULL REFERENCES connect_contacts(id) ON DELETE CASCADE,
+     token VARCHAR(64) NOT NULL,
+     greeting TEXT,
+     met_at TEXT,
+     opportunities JSONB NOT NULL DEFAULT '[]'::jsonb,
+     more_ways JSONB NOT NULL DEFAULT '[]'::jsonb,
+     research JSONB,
+     followup_subject TEXT,
+     followup_body TEXT,
+     revision INTEGER NOT NULL DEFAULT 1,
+     approved_revision INTEGER,
+     approved_by UUID,
+     approved_at TIMESTAMPTZ,
+     send_claim VARCHAR(64),
+     sent_at TIMESTAMPTZ,
+     send_error VARCHAR(64),
+     expires_at TIMESTAMPTZ NOT NULL,
+     share_engagement BOOLEAN NOT NULL DEFAULT true,
+     first_opened_at TIMESTAMPTZ,
+     last_opened_at TIMESTAMPTZ,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     CONSTRAINT connect_cards_revision_check CHECK (approved_revision IS NULL OR approved_revision <= revision)
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_cards_token ON connect_cards (token);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_cards_contact ON connect_cards (contact_id);
+
+COMMIT;

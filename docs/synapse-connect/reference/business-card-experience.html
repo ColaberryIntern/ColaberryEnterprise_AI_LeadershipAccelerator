@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ali Muwwakkil business card experience</title>
+<meta name="claude:search" content="Interactive design prototype of Ali Muwwakkil's Colaberry business card and the mobile experience its QR code opens. A visitor describes their business, gets three ranked AI opportunities, then sees an AI Blueprint with an animated AI workforce, human approval points and an adjustable ROI calculator. A second path shows Ali's private capture assistant: photograph a contact's card, add a voice note, review the drafted follow-up, preview the personalized card the contact receives, and see after-event results. Dark blueprint look with a phone frame; a two-way digital business card and networking assistant.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@500&family=Roboto+Serif:opsz,wght@8..144,400;8..144,500;8..144,600&family=Quicksand:wght@600&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/remixicon@4.6.0/fonts/remixicon.css" rel="stylesheet">
+<style>
+:root{
+  /* One world: a Colaberry blueprint at night. Berry Blue deepened to ink, Cherry Red for the one action,
+     Leaf Green for finished AI work and money, amber for human decisions. Left: the printed card. Right: the phone it opens. */
+  --ink:#071620; --deep:#0B202D; --panel:#10303F; --line:#1D4A60; --paper:#EDF4F7; --muted:#8FB0C0;
+  --berry:#5DB4D8; --cherry:#E5121D; --leaf:#8AC759; --amber:#F0A63A;
+  --display:'Roboto Serif',Georgia,serif; --body:'Roboto',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'Roboto Mono',ui-monospace,Menlo,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--ink);color:var(--paper);font:400 15px/1.5 var(--body);-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--berry);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.stage{max-width:1000px;margin:0 auto;padding:36px 20px 56px;display:flex;flex-direction:column;gap:30px}
+.top h1{font:500 32px/1.12 var(--display);text-wrap:balance;letter-spacing:-.01em}
+.lede{color:var(--muted);max-width:62ch;margin-top:10px}
+.phones{display:flex;gap:28px;justify-content:center;align-items:flex-start}
+.pcol{flex:1 1 0;min-width:0;max-width:394px;display:flex;flex-direction:column;gap:10px}
+.cap b{font:500 21px/1.2 var(--display);display:flex;align-items:center;gap:8px}
+.cap b i{width:9px;height:9px;border-radius:50%;background:var(--leaf)}
+.pcol.mine .cap b i{background:var(--amber)}
+.cap span{color:var(--muted);font-size:13.5px;display:block;margin-top:3px;min-height:2.9em}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs button{border:1px solid var(--line);background:transparent;border-radius:99px;padding:6px 11px;font-size:13px;color:var(--muted)}
+.tabs button:hover{color:var(--paper)}
+.tabs button[aria-current]{background:var(--panel);color:var(--paper);border-color:var(--berry)}
+.mine .tabs button[aria-current]{border-color:var(--amber)}
+.printed{display:grid;grid-template-columns:repeat(2,minmax(0,394px));gap:28px;justify-content:center}
+.printed h2{grid-column:1/-1;font:500 21px/1.2 var(--display)}
+.printed h2 span{display:block;font:400 13.5px/1.5 var(--body);color:var(--muted);margin-top:3px}
+.printed div{display:flex;flex-direction:column;gap:8px}
+.side-label{font-size:13px;color:var(--muted)}
+.proto{font-size:13px;color:var(--muted);border-left:2px solid var(--amber);padding-left:12px;max-width:70ch}
+@media (max-width:680px){.phones{flex-direction:column;align-items:center;gap:36px}.pcol{flex:none;width:100%}.cap span{min-height:0}.printed{grid-template-columns:minmax(0,394px)}}
+.bc{margin:0;aspect-ratio:3.5/2;border-radius:10px;position:relative;overflow:hidden;box-shadow:0 18px 40px -18px #000}
+.bc figcaption{position:absolute;left:-9999px}
+.front{background:
+  linear-gradient(#ffffff0a 1px,transparent 1px) 0 0/100% 22px,
+  linear-gradient(90deg,#ffffff0a 1px,transparent 1px) 0 0/22px 100%, var(--deep);
+  border:1px solid var(--line);padding:7% 8%;display:flex;flex-direction:column;justify-content:space-between}
+.front .nm{font:500 clamp(22px,6.4vw,30px)/1.05 var(--display);letter-spacing:-.01em}
+.front .ttl{color:var(--muted);font-size:13px;margin-top:6px}
+.front .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.three{display:flex;font-size:11.5px;color:var(--paper)}
+.three span{white-space:nowrap;padding:0 8px;border-left:1px solid var(--line)}
+.three span:first-child{padding-left:0;border:0}
+.front img{height:22px;width:auto}
+.back{background:#F4F8FA;color:#0B1B26;padding:7% 8%;display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center}
+.back .q{font:500 clamp(19px,5.4vw,25px)/1.12 var(--display);text-wrap:balance;letter-spacing:-.01em}
+.back .s{font-size:13px;margin-top:8px;color:#2E6A86;font-weight:500}
+.back .p{font-size:11px;color:#4A4A4A;margin-top:14px}
+.scan{background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;color:#0B1B26;font-size:11px;font-weight:500}
+.scan svg{width:104px;height:104px;display:block}
+.scan:hover svg{outline:2px solid var(--cherry);outline-offset:4px}
+</style><style>
+.phone{width:100%;height:820px;border-radius:44px;border:9px solid #020a0f;outline:1px solid var(--line);background:
+  linear-gradient(#ffffff07 1px,transparent 1px) 0 0/100% 24px,
+  linear-gradient(90deg,#ffffff07 1px,transparent 1px) 0 0/24px 100%, var(--deep);
+  position:relative;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 40px 80px -30px #000}
+.phone.boot .screen{animation:boot .7s ease}
+@keyframes boot{0%{opacity:0;transform:scale(.97)}100%{opacity:1;transform:none}}
+.pbar{display:flex;align-items:center;gap:10px;padding:16px 18px 12px;border-bottom:1px solid #ffffff12;background:var(--deep);z-index:2}
+.pbar img{height:22px;width:auto}
+.pbar .back-btn{background:none;border:0;padding:4px 6px 4px 0;font-size:20px;line-height:1;display:none}
+.pbar.sub .back-btn{display:block}
+.status{margin-left:auto;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:7px}
+.status i{width:7px;height:7px;border-radius:50%;background:var(--leaf);box-shadow:0 0 0 0 #8AC75988;animation:ping 2.4s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 7px #8AC75900}100%{box-shadow:0 0 0 0 #8AC75900}}
+.phone.ali .pbar{border-bottom-color:var(--amber)}
+.phone.ali .status i{background:var(--amber);animation:none}
+.screen{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.screen::-webkit-scrollbar{display:none}
+.view{display:none;padding:18px 18px 28px;flex-direction:column;gap:18px}
+.view.on{display:flex}
+.btn{border:1px solid var(--line);background:#ffffff08;border-radius:8px;padding:10px 12px;font-weight:500;font-size:14px;display:inline-flex;gap:7px;align-items:center;justify-content:center;text-decoration:none;color:var(--paper)}
+.btn:hover{border-color:var(--berry)}
+.primary{background:var(--cherry);border-color:var(--cherry);color:#fff;padding:14px 16px;font-size:16px;font-weight:700;border-radius:10px;width:100%}
+.primary:hover{background:#FB2832;border-color:#FB2832}
+.hsm{font:500 19px/1.2 var(--display);letter-spacing:-.005em}
+@media (max-width:680px){.phone{height:min(88svh,820px);border-radius:26px;border-width:5px}}
+</style><style>
+.id{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}
+.portrait{width:84px;height:84px;border-radius:50%;position:relative;display:grid;place-items:center;background:linear-gradient(160deg,#1C4A60,#0E2A38);font:500 26px var(--display);color:var(--paper)}
+.portrait::after{content:"";position:absolute;inset:-7px;border-radius:50%;border:1px dashed var(--berry);opacity:.7;animation:orbit 28s linear infinite}
+.portrait small{position:absolute;bottom:-20px;font:400 10px var(--body);color:var(--muted);white-space:nowrap}
+@keyframes orbit{to{transform:rotate(360deg)}}
+.id h2{font:500 27px/1.08 var(--display);letter-spacing:-.01em}
+.role{color:var(--muted);font-size:13.5px;margin-top:5px}
+.pitch{font:400 16.5px/1.45 var(--display);margin-top:6px}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ask{border:1px solid var(--berry);border-radius:14px;padding:16px;background:linear-gradient(180deg,#5DB4D81f,#5DB4D808);display:flex;flex-direction:column;gap:12px}
+.ask h3{font:500 22px/1.15 var(--display);letter-spacing:-.01em;text-wrap:balance}
+.ask p{color:var(--muted);font-size:14px;margin-top:-6px}
+.askbox{position:relative}
+.askbox textarea{width:100%;min-height:84px;resize:none;border-radius:10px;border:1px solid var(--line);background:var(--ink);padding:12px 54px 12px 12px;font-size:15px;line-height:1.4}
+.askbox textarea::placeholder{color:#6F93A5}
+.mic{position:absolute;right:8px;top:8px;width:40px;height:40px;border-radius:50%;border:1px solid var(--berry);background:var(--deep);font-size:18px;color:var(--berry)}
+.mic.listening{background:var(--berry);color:var(--ink);animation:ping2 1s infinite}
+@keyframes ping2{0%{box-shadow:0 0 0 0 #5DB4D8aa}100%{box-shadow:0 0 0 12px #5DB4D800}}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#samples{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
+#samples>*{flex:none}
+.chips span{font-size:12.5px;color:var(--muted);margin-right:2px}
+.chip{border:1px solid var(--line);background:transparent;border-radius:99px;padding:5px 10px;font-size:12.5px}
+.chip:hover,.chip[aria-pressed="true"]{border-color:var(--berry);color:var(--berry)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{text-align:center;border:1px solid var(--line);background:#ffffff06;border-radius:10px;padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.tile:hover{border-color:var(--berry)}
+.tile i{font-size:21px;color:var(--berry);line-height:1.1}
+.tile b{font-weight:500;font-size:12.5px;line-height:1.25}
+.tile small{position:absolute;left:-9999px}
+.powered{text-align:center;font-size:12px;color:var(--muted)}
+</style><style>
+.heard{border-left:2px solid var(--berry);padding:2px 0 2px 12px;font:400 15px/1.5 var(--display);color:#C9DDE6}
+.heard mark{background:#5DB4D833;color:var(--paper);border-radius:3px;padding:0 2px}
+.facts{display:flex;flex-wrap:wrap;gap:6px;min-height:30px}
+.fact{border:1px solid var(--line);border-radius:6px;padding:4px 9px;font-size:13px;display:inline-flex;gap:6px;align-items:center;opacity:0;transform:translateY(4px);transition:opacity .3s,transform .3s}
+.fact.in{opacity:1;transform:none}
+.fact i{color:var(--berry)}
+.found h2{font:500 26px/1.12 var(--display);letter-spacing:-.01em}
+.found p{color:var(--muted);font-size:14px;margin-top:4px}
+.opps{display:flex;flex-direction:column;gap:10px}
+.opp{text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:14px;display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;opacity:0;transform:translateY(8px);transition:opacity .35s,transform .35s,border-color .2s}
+.opp.in{opacity:1;transform:none}
+.opp:hover{border-color:var(--berry)}
+.opp .rk{font:500 13px var(--mono);color:var(--muted);padding-top:3px}
+.opp b{font:500 18px/1.2 var(--display)}
+.opp .go{font-size:20px;color:var(--berry);align-self:center;grid-row:span 3}
+.opp .why{grid-column:2;font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.why::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.why.said{color:var(--leaf)} .why.ind{color:var(--berry)} .why.own{color:var(--amber)}
+.opp p{grid-column:2;color:#C2D5DE;font-size:14px;line-height:1.4}
+.opp .val{grid-column:2;margin-top:6px;font-size:12.5px;color:var(--muted)}
+.opp .val strong{font:500 17px var(--mono);color:var(--leaf);margin-right:6px;font-variant-numeric:tabular-nums}
+.otherbox{display:none;gap:8px}
+.otherbox.on{display:flex}
+.otherbox input{flex:1;min-width:0;border-radius:8px;border:1px solid var(--line);background:var(--ink);padding:10px 12px}
+.fine{font-size:12.5px;color:var(--muted)}
+</style><style>
+.crumb{font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.crumb i{color:var(--berry);font-size:16px}
+.hero{border-bottom:1px solid var(--line);padding-bottom:16px}
+.big{font:500 60px/1 var(--display);letter-spacing:-.03em;color:var(--leaf);font-variant-numeric:tabular-nums}
+.big.pulse{animation:pulse .9s ease}
+@keyframes pulse{30%{transform:scale(1.05);text-shadow:0 0 28px #8AC75988}}
+.biglab{margin-top:8px;font-size:15px}
+.bigsub{color:var(--muted);font-size:13px}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:14px}
+.seg button{background:transparent;border:0;border-left:1px solid var(--line);padding:8px 2px;font-size:12.5px;color:var(--muted)}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--paper);font-weight:500}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{border-left:2px solid var(--line);padding-left:10px}
+.stat b{font:500 24px/1.1 var(--mono);display:block;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted);line-height:1.3;display:block;margin-top:3px}
+.stat.ai{border-color:var(--berry)} .stat.hu{border-color:var(--amber)} .stat.ti{border-color:var(--leaf)}
+.wf-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.watch{background:var(--cherry);border:0;color:#fff;border-radius:99px;padding:10px 16px;font-weight:700;font-size:14px;display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.watch:disabled{opacity:.55;cursor:default}
+.pl{list-style:none;margin:0;padding:0}
+.pl li{display:grid;grid-template-columns:40px 1fr;gap:12px;position:relative;padding-bottom:16px;min-height:58px}
+.pl li::before{content:"";position:absolute;left:19px;top:40px;bottom:0;width:2px;background:var(--line)}
+.pl li::after{content:"";position:absolute;left:19px;top:40px;height:0;width:2px;background:var(--leaf);transition:height .5s}
+.pl li.done::after{height:calc(100% - 40px)}
+.pl li:last-child::before,.pl li:last-child::after{display:none}
+.nd{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font-size:18px;background:var(--deep);color:var(--muted);transition:all .3s;z-index:1}
+.pl .ai .nd{border-color:#5DB4D877;color:var(--berry)}
+.pl .hu .nd{border:1.5px dashed var(--amber);color:var(--amber);border-radius:10px}
+.pl li.act .nd{background:var(--berry);color:var(--ink);border-color:var(--berry);box-shadow:0 0 0 6px #5DB4D82b,0 0 24px #5DB4D8aa}
+.pl li.hu.act .nd{background:var(--amber);border-color:var(--amber);box-shadow:0 0 0 6px #F0A63A2b,0 0 24px #F0A63Aaa}
+.pl li.done .nd{background:var(--leaf);border-color:var(--leaf);color:var(--ink);border-style:solid}
+.pl li.hu.done .nd{background:var(--amber);border-color:var(--amber)}
+.pl b{font-weight:500;font-size:15px;display:block;line-height:1.3;padding-top:2px}
+.pl .who{font-size:11.5px;font-weight:500;color:var(--berry)}
+.pl .hu .who{color:var(--amber)}
+.pl .st{font-size:13.5px;color:var(--muted);line-height:1.35;display:block}
+.pl li.done .st{color:var(--paper)}
+.pl li.act .st::after{content:" ...";animation:blink 1s infinite}
+.pl li.hu.act .st::after{content:""}
+@keyframes blink{50%{opacity:.2}}
+.approve{margin-top:8px;background:var(--amber);color:#1b1200;border:0;border-radius:8px;padding:9px 16px;font-weight:700;font-size:14px;display:none;animation:ping3 1.2s infinite}
+.pl li.hu.act .approve{display:inline-flex;gap:6px;align-items:center}
+@keyframes ping3{0%{box-shadow:0 0 0 0 #F0A63Aaa}100%{box-shadow:0 0 0 12px #F0A63A00}}
+.runres{border:1px solid var(--leaf);border-radius:10px;padding:12px 14px;font-size:14px;display:none;background:#8AC75914}
+.runres.on{display:block}
+.runres strong{color:var(--leaf);font-family:var(--mono);font-weight:500}
+.split{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.split div{padding:12px}
+.split div+div{border-left:1px solid var(--line);background:#F0A63A0d}
+.split h4{margin:0 0 8px;font-size:13px;font-weight:500;display:flex;gap:6px;align-items:center}
+.split .a h4{color:var(--berry)} .split .h h4{color:var(--amber)}
+.split ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.3}
+.calc{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px;background:var(--panel)}
+.sl{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13.5px}
+.sl output{font:500 14px var(--mono);font-variant-numeric:tabular-nums}
+.sl input{grid-column:1/-1;width:100%;accent-color:var(--berry)}
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl td{padding:7px 0;border-top:1px solid var(--line)}
+.tbl td:last-child{text-align:right;font:500 14px var(--mono);font-variant-numeric:tabular-nums}
+.tbl tr.hi td{color:var(--leaf)}
+.ctas{display:flex;flex-direction:column;gap:8px}
+</style><style>
+.vh{font:500 26px/1.12 var(--display);letter-spacing:-.01em;text-wrap:balance}
+.evt{display:flex;align-items:center;gap:8px;font-size:13.5px;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.evt i{color:var(--amber)} .evt span:last-child{margin-left:auto;color:var(--amber);font-size:12px;font-weight:500}
+.tiles.two{grid-template-columns:1fr 1fr}
+.two .tile{text-align:left;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:12px;align-items:start}
+.two .tile i{grid-row:span 2}
+.two .tile b{font-size:14px}
+.two .tile small{position:static;color:var(--muted);font-size:12px;line-height:1.3}
+.two .tile.main{border-color:var(--cherry);background:#E5121D1c}
+.two .tile.main i{color:#FF6B73}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpis.four{grid-template-columns:repeat(4,1fr)}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 8px;background:var(--panel)}
+.kpi b{font:500 22px/1.1 var(--mono);display:block;font-variant-numeric:tabular-nums}
+.kpi span{font-size:11.5px;color:var(--muted);line-height:1.25;display:block;margin-top:3px}
+.shot{background:#F4F8FA;color:#0B1B26;border-radius:8px;aspect-ratio:3.5/2;padding:7% 8%;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden;transform:rotate(-1.5deg);margin:4px 14px;box-shadow:0 14px 30px -14px #000}
+.shot b{font:600 17px/1.15 var(--display)} .shot span{font-size:12px;color:#4A4A4A} .shot em{font-style:normal;font-size:12.5px;font-weight:700;color:#20485C;letter-spacing:.01em}
+.shot::after{content:"";position:absolute;left:0;right:0;height:3px;background:var(--berry);box-shadow:0 0 18px 4px #5DB4D8;top:-4px}
+.shot.go::after{animation:scanline 1.1s ease-in-out}
+@keyframes scanline{0%{top:0}100%{top:100%}}
+.got{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.got li{display:grid;grid-template-columns:22px 1fr;gap:10px;padding:9px 12px;border-top:1px solid var(--line);font-size:14.5px;opacity:0;transition:opacity .3s}
+.got li:first-child{border-top:0} .got li.in{opacity:1} .got i{color:var(--berry)}
+.got .who b{font:500 19px/1.2 var(--display);display:block} .got .who span{color:var(--muted);font-size:13.5px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.note-box{position:relative}
+.note-box textarea{width:100%;min-height:128px;resize:none;border-radius:10px;border:1px solid var(--line);background:var(--ink);padding:12px 54px 12px 12px;font-size:14.5px;line-height:1.45}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px;font-size:14px;color:var(--muted)}
+.steps li{display:flex;gap:9px;align-items:center}
+.steps i{color:var(--line);font-size:17px} .steps li.ok{color:var(--paper)} .steps li.ok i{color:var(--leaf)}
+#c3body{display:none;flex-direction:column;gap:18px} #c3body.on{display:flex}
+.know{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.35}
+.know li{display:grid;grid-template-columns:104px 1fr;gap:10px;align-items:baseline}
+.src{font-size:11.5px;font-weight:500;border-radius:5px;padding:2px 6px;justify-self:start;white-space:nowrap}
+.src.said{background:#8AC75926;color:var(--leaf)} .src.card{background:#5DB4D826;color:var(--berry)} .src.guess{background:#F0A63A26;color:var(--amber)}
+.fit{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.fit li{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.lvl{font-size:12px;font-weight:500;display:inline-flex;gap:6px;align-items:center}
+.lvl::before{content:"";width:30px;height:6px;border-radius:3px;background:linear-gradient(90deg,currentColor var(--w),var(--line) 0)}
+.lvl.hi{color:var(--leaf);--w:100%} .lvl.mid{color:var(--amber);--w:55%} .lvl.lo{color:var(--muted);--w:18%}
+.incl{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;font-size:13px}
+.incl li{display:flex;gap:6px} .incl i{color:var(--leaf)}
+.mail{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.mail div{padding:10px 12px;border-bottom:1px solid var(--line);font-size:13.5px} .mail div span{color:var(--muted)}
+.mail textarea{width:100%;border:0;background:transparent;padding:12px;font-size:14px;line-height:1.5;min-height:260px;resize:none;display:block}
+.greet{font:500 28px/1.1 var(--display);letter-spacing:-.015em}
+.prep{border:1px solid var(--berry);border-radius:14px;padding:16px;background:linear-gradient(180deg,#5DB4D81f,#5DB4D808);display:flex;flex-direction:column;gap:10px}
+.prep .for{font-size:12.5px;color:var(--muted)} .prep h3{font:500 21px/1.15 var(--display)}
+.prow{display:grid;grid-template-columns:20px 1fr auto;gap:2px 10px;text-align:left;background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:11px 12px;align-items:center}
+.prow:hover{border-color:var(--berry)}
+.prow .rk{font:500 13px var(--mono);color:var(--muted)} .prow b{font-weight:500;font-size:15.5px} .prow .why{grid-column:2;font-size:12px} .prow .go{grid-row:span 2;color:var(--berry);font-size:20px}
+.more{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.more button{width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:26px 1fr auto;gap:8px;text-align:left;align-items:center;font-size:14.5px}
+.more i{color:var(--berry);font-size:18px} .more small{color:var(--leaf);font-size:12px}
+.share{display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--muted);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.share button{margin-left:auto;flex:none;border:1px solid var(--line);background:transparent;border-radius:99px;padding:5px 10px;font-size:12px}
+.share button[aria-pressed="true"]{border-color:var(--leaf);color:var(--leaf)}
+.lead{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.lead li{display:grid;grid-template-columns:38px 1fr;gap:10px;padding:10px 12px;border-top:1px solid var(--line);align-items:center}
+.lead li:first-child{border-top:0}
+.sc{font:500 14px var(--mono);border-radius:8px;height:34px;display:grid;place-items:center;border:1.5px solid}
+.sc.h{color:#FF6B73;border-color:var(--cherry);background:#E5121D1c} .sc.m{color:var(--amber);border-color:var(--amber)}
+.lead b{font-weight:500;font-size:14.5px;display:block} .lead span{font-size:12.5px;color:var(--muted)} .lead em{font-style:normal;color:var(--paper)}
+.signal{border:1px solid var(--leaf);border-radius:12px;padding:14px;background:#8AC75912;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.signal b{font:500 17px/1.25 var(--display)} .signal ul{margin:0;padding-left:18px;color:#C9DDE6;line-height:1.5}
+.signal .rec{border-top:1px solid #8AC75955;padding-top:8px} .signal .by{font-size:12px;color:var(--leaf);font-weight:500}
+.sample{font-size:12px;color:var(--amber)}
+.opt{display:flex;flex-direction:column;gap:6px}
+.opt button{display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:transparent;border-radius:8px;padding:10px 12px;font-size:14.5px}
+.opt button[aria-pressed="true"]{border-color:var(--berry);background:#5DB4D81a} .opt i{color:var(--berry);font-size:18px}
+.qrbig{background:#F4F8FA;border-radius:14px;padding:22px;align-self:center} .qrbig svg{width:200px;height:200px;display:block}
+</style><style>
+.sheet{position:absolute;inset:0;z-index:5;display:none}
+.sheet.on{display:block}
+.scrim{position:absolute;inset:0;background:#030b10cc;border:0;width:100%}
+.panel{position:absolute;left:0;right:0;bottom:0;max-height:88%;overflow-y:auto;background:var(--deep);border-top:1px solid var(--berry);border-radius:20px 20px 0 0;padding:20px 18px 24px;display:flex;flex-direction:column;gap:14px;animation:up .28s ease}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.panel h3{font:500 23px/1.15 var(--display);letter-spacing:-.01em;padding-right:36px;text-wrap:balance}
+.panel .sub{color:#C2D5DE;font:400 15px/1.45 var(--display)}
+.close{position:absolute;right:12px;top:12px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:transparent;font-size:18px}
+.rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.rows li{padding:10px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;font-size:14px;line-height:1.35}
+.rows li span:last-child{color:var(--muted);font-size:12.5px;text-align:right;white-space:nowrap}
+.path{list-style:none;margin:0;padding:0;counter-reset:p}
+.path li{counter-increment:p;display:grid;grid-template-columns:26px 1fr;gap:10px;padding:7px 0;font-size:14.5px;align-items:baseline}
+.path li::before{content:counter(p);font:500 12px var(--mono);color:var(--berry);border:1px solid var(--line);border-radius:50%;width:24px;height:24px;display:grid;place-items:center}
+.note{font-size:12.5px;color:var(--muted);border-left:2px solid var(--amber);padding-left:10px}
+.field{width:100%;border-radius:8px;border:1px solid var(--line);background:var(--ink);padding:11px 12px}
+.story{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.story b{font-weight:500}
+.bar{display:grid;grid-template-columns:52px 1fr;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+.bar i{height:8px;border-radius:4px;background:var(--line);display:block}
+.bar.af i{background:var(--leaf)}
+.sum{border:1px solid var(--line);border-radius:10px;padding:12px;font-size:14px;display:flex;flex-direction:column;gap:4px}
+.sum strong{font:500 22px var(--mono);color:var(--leaf)}
+.toast{position:absolute;left:16px;right:16px;bottom:18px;z-index:9;background:var(--paper);color:#0B1B26;border-radius:10px;padding:11px 14px;font-size:13.5px;line-height:1.35;opacity:0;transform:translateY(10px);pointer-events:none;transition:opacity .25s,transform .25s}
+.toast.on{opacity:1;transform:none}
+</style>
+<main class="stage">
+  <header class="top">
+    <h1>Ali's two-way business card</h1>
+    <p class="lede">Their phone shows what the person you met sees. Your phone is the private side. Both are live. Approve James's card on your phone and it opens on theirs.</p>
+  </header>
+
+  <div class="phones">
+    <div class="pcol theirs">
+      <div class="cap"><b><i></i>Their phone</b><span>What someone sees when they scan your card, or open the card you sent them.</span></div>
+      <div class="tabs" id="tabsA"><button type="button" data-go="v1" aria-current="true">Ali's card</button><button type="button" data-go="v2">Opportunities</button><button type="button" data-go="v3">AI Blueprint</button><button type="button" data-go="vp">James's card</button></div>
+      <div class="phone " id="phoneA">
+        <header class="pbar">
+          <button class="back-btn" type="button" aria-label="Go back"><i class="ri-arrow-left-line"></i></button>
+          <img src="data:image/png;base64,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" alt="Colaberry" width="360" height="85">
+          <span class="status"><i></i>AI systems online</span>
+        </header>
+        <div class="screen">
+<section class="view on" id="v1" aria-label="Discover Ali">
+        <div class="id">
+          <div class="portrait" aria-label="Portrait placeholder">AM<small>Your portrait here</small></div>
+          <div>
+            <h2>Ali Muwwakkil</h2>
+            <p class="role">Managing Director and Forward Deployed Engineer</p>
+          </div>
+        </div>
+        <p class="pitch">I build AI systems. I teach people how to build them. I speak about how they are changing the way we work.</p>
+        <div class="acts">
+          <button class="btn" type="button" data-toast="Saves Ali's contact card to their phone."><i class="ri-contacts-book-line"></i>Save</button>
+          <button class="btn" type="button" data-toast="Opens Ali's LinkedIn profile."><i class="ri-linkedin-box-line"></i>LinkedIn</button>
+          <button class="btn" type="button" data-sheet="exchange"><i class="ri-arrow-left-right-line"></i>Exchange</button>
+        </div>
+
+        <h3 class="hsm">How can I help you?</h3>
+        <div class="tiles">
+          <button class="tile" type="button" data-focus="1"><i class="ri-building-line"></i><b>AI for your business</b><small>See your AI opportunities</small></button>
+          <button class="tile" type="button" data-sheet="fde"><i class="ri-graduation-cap-line"></i><b>Become an FDE</b><small>Come to an Open House</small></button>
+          <button class="tile" type="button" data-sheet="speak"><i class="ri-mic-2-line"></i><b>Book me to speak</b><small>Keynotes, panels, workshops</small></button>
+          <button class="tile" type="button" data-sheet="train"><i class="ri-team-line"></i><b>Train your team</b><small>Corporate AI training</small></button>
+          <button class="tile" type="button" data-sheet="built"><i class="ri-stack-line"></i><b>See what we've built</b><small>Solutions and case studies</small></button>
+          <button class="tile" type="button" data-sheet="partner"><i class="ri-shake-hands-line"></i><b>Partner with me</b><small>Explore working together</small></button>
+        </div>
+
+        <form class="ask" id="ask">
+          <h3>What could AI do for your business?</h3>
+          <p>Tell me what you do. I'll show you what's possible.</p>
+          <div class="askbox">
+            <textarea id="biz" aria-label="Describe your business" placeholder="We're a 35-person construction company and estimates take too long..."></textarea>
+            <button class="mic" id="mic" type="button" aria-label="Speak instead of typing"><i class="ri-mic-line"></i></button>
+          </div>
+          <div class="chips" id="samples"><span>Or try one:</span></div>
+          <button class="primary" type="submit">Show my opportunities</button>
+        </form>
+
+        <p class="powered">Powered by Synapse</p>
+      </section>
+<section class="view" id="v2" aria-label="Your opportunities">
+        <p class="heard" id="heard"></p>
+        <div class="facts" id="facts"></div>
+        <div class="found">
+          <h2 id="foundH">I found 3 opportunities</h2>
+          <p id="foundP"></p>
+        </div>
+        <div class="opps" id="opps"></div>
+        <button class="btn" type="button" id="other"><i class="ri-add-line"></i>I have a different problem</button>
+        <form class="otherbox" id="otherbox">
+          <input id="otherIn" aria-label="Describe your problem" placeholder="For example: invoices go out late">
+          <button class="btn" type="submit">Add</button>
+        </form>
+        <p class="fine">Illustrative estimates of staff time recovered. Open any one to see and change the assumptions.</p>
+      </section>
+<section class="view" id="v3" aria-label="Your AI Blueprint">
+        <div class="crumb"><i id="bpIcon" class="ri-building-2-line"></i><span id="bpCrumb">Your AI Blueprint</span></div>
+        <div class="hero">
+          <div class="big" id="big">$0</div>
+          <div class="biglab" id="bigLab">of staff time recovered each year</div>
+          <div class="bigsub" id="bigSub"></div>
+          <div class="seg" id="seg" role="group" aria-label="Show the return as">
+            <button type="button" data-u="usd" aria-pressed="true">Dollars</button>
+            <button type="button" data-u="hrs" aria-pressed="false">Hours</button>
+            <button type="button" data-u="day" aria-pressed="false">Workdays</button>
+            <button type="button" data-u="wk" aria-pressed="false">Per week</button>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat ti"><b id="sTime">60%</b><span>less time on each one</span></div>
+          <div class="stat ai"><b>4</b><span>AI employees on the job</span></div>
+          <div class="stat hu"><b>2</b><span>decisions stay with you</span></div>
+        </div>
+
+        <div class="wf-head">
+          <h3 class="hsm">Meet your AI workforce</h3>
+          <button class="watch" id="watch" type="button"><i class="ri-play-fill"></i><span>Watch them work</span></button>
+        </div>
+        <ol class="pl" id="pl"></ol>
+        <div class="runres" id="runres"></div>
+
+        <h3 class="hsm">Split the Work</h3>
+        <div class="split">
+          <div class="a"><h4><i class="ri-robot-2-line"></i>AI employees do</h4><ul id="spAi"></ul></div>
+          <div class="h"><h4><i class="ri-user-line"></i>Your people keep</h4><ul id="spHu"></ul></div>
+        </div>
+
+        <h3 class="hsm">Adjust your numbers</h3>
+        <div class="calc">
+          <label class="sl"><span id="lVol">Per week</span><output id="oVol"></output><input type="range" id="rVol" min="1" max="400" step="1"></label>
+          <label class="sl"><span>Minutes each, today</span><output id="oMin"></output><input type="range" id="rMin" min="2" max="240" step="1"></label>
+          <label class="sl"><span>Hourly labor cost</span><output id="oRate"></output><input type="range" id="rRate" min="15" max="150" step="1"></label>
+          <label class="sl"><span>Time AI takes off each one</span><output id="oRec"></output><input type="range" id="rRec" min="20" max="80" step="5"></label>
+          <table class="tbl">
+            <tr><td>Staff time spent on this today</td><td id="tCur"></td></tr>
+            <tr><td>Still done by your people</td><td id="tRem"></td></tr>
+            <tr class="hi"><td>Recovered each year</td><td id="tRec"></td></tr>
+            <tr><td>Hours recovered</td><td id="tHrs"></td></tr>
+            <tr><td>Equal to workdays</td><td id="tDay"></td></tr>
+          </table>
+          <p class="fine">This is staff capacity, not cash savings or new revenue. Those are sized together in a discovery call.</p>
+        </div>
+
+        <div class="ctas">
+          <button class="primary" type="button" data-sheet="blueprint">Get my AI Blueprint</button>
+          <button class="btn" type="button" data-sheet="build" style="padding:13px"><i class="ri-calendar-check-line"></i>Build this with Ali</button>
+          <button class="btn" type="button" id="again" style="border-color:transparent;color:var(--muted)">See the other opportunities</button>
+        </div>
+        <p class="powered">Split the Work, powered by Synapse</p>
+      </section>
+<section class="view" id="vp" aria-label="Personalized card">
+        <div class="id">
+          <div class="portrait" aria-label="Portrait placeholder">AM<small>Your portrait here</small></div>
+          <div><h2>Ali Muwwakkil</h2><p class="role">Managing Director and Forward Deployed Engineer</p></div>
+        </div>
+        <div><p class="greet">Great meeting you, James.</p>
+        <p class="pitch">I enjoyed our conversation at the DFW Business Leadership Summit. I put together a few ideas for how AI could help Richardson Construction Group.</p></div>
+        <div class="acts">
+          <button class="btn" type="button" data-toast="Saves Ali's contact card to their phone."><i class="ri-contacts-book-line"></i>Save</button>
+          <button class="btn" type="button" data-toast="Opens Ali's LinkedIn profile."><i class="ri-linkedin-box-line"></i>LinkedIn</button>
+          <button class="btn" type="button" data-sheet="connect"><i class="ri-chat-1-line"></i>Reply</button>
+        </div>
+        <div class="prep">
+          <div><p class="for">Prepared for</p><h3>Richardson Construction Group</h3></div>
+          <div id="pOpps" style="display:flex;flex-direction:column;gap:8px"></div>
+          <p class="fine">Pick one to watch how it could work.</p>
+          <button class="btn" type="button" id="pOther"><i class="ri-add-line"></i>I have a different challenge</button>
+          <form class="otherbox" id="pOtherBox"><input id="pOtherIn" aria-label="Describe your challenge" placeholder="For example: invoices go out late"><button class="btn" type="submit">Add</button></form>
+        </div>
+        <h3 class="hsm">More ways we can work together</h3>
+        <ul class="more">
+          <li><button type="button" data-sheet="speak"><i class="ri-mic-2-line"></i><span>Invite me to speak<br><small>For your business association</small></span><i class="ri-arrow-right-s-line"></i></button></li>
+          <li><button type="button" data-sheet="train"><i class="ri-team-line"></i><span>Train your leadership team</span><i class="ri-arrow-right-s-line"></i></button></li>
+          <li><button type="button" data-sheet="built"><i class="ri-stack-line"></i><span>See what we've built in construction</span><i class="ri-arrow-right-s-line"></i></button></li>
+          <li><button type="button" data-sheet="fde"><i class="ri-graduation-cap-line"></i><span>Come to an AI Open House</span><i class="ri-arrow-right-s-line"></i></button></li>
+        </ul>
+        <div class="share"><span>Ali can see which ideas you open, so his follow-up is useful to you.</span><button type="button" id="shareT" aria-pressed="true">Sharing on</button></div>
+        <p class="powered">Prepared by Ali Muwwakkil, Colaberry</p>
+      </section>
+        </div>
+        <div class="sheet" role="dialog" aria-modal="true" aria-label="Details">
+          <button class="scrim" type="button" aria-label="Close" data-close></button>
+          <div class="panel">
+            <button class="close" type="button" aria-label="Close" data-close><i class="ri-close-line"></i></button>
+            <div class="shBody" style="display:contents"></div>
+          </div>
+        </div>
+        <div class="toast" role="status"></div>
+      </div>
+    </div>
+    <div class="pcol mine">
+      <div class="cap"><b><i></i>Your phone</b><span>Synapse Connect, your private assistant for capturing who you met and what to send them.</span></div>
+      <div class="tabs" id="tabsB"><button type="button" data-go="c1" aria-current="true">Capture</button><button type="button" data-go="c3">Review and send</button><button type="button" data-go="c4">After the event</button></div>
+      <div class="phone ali" id="phoneB">
+        <header class="pbar">
+          <button class="back-btn" type="button" aria-label="Go back"><i class="ri-arrow-left-line"></i></button>
+          <img src="data:image/png;base64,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" alt="Colaberry" width="360" height="85">
+          <span class="status"><i></i>Synapse Connect, private</span>
+        </header>
+        <div class="screen">
+<section class="view on" id="c1" aria-label="Capture assistant">
+        <h2 class="vh">Who did you meet?</h2>
+        <div class="evt"><i class="ri-map-pin-line"></i><span>DFW Business Leadership Summit</span><span>Conference mode on</span></div>
+        <div class="tiles two">
+          <button class="tile main" type="button" id="doScan"><i class="ri-camera-line"></i><b>Scan business card</b><small>Extract contact details</small></button>
+          <button class="tile" type="button" data-toast="Voice only: say who you met and what they need. Synapse builds the contact from it."><i class="ri-mic-line"></i><b>Record meeting notes</b><small>Remember the conversation</small></button>
+          <button class="tile" type="button" data-toast="Opens a short manual contact form."><i class="ri-user-add-line"></i><b>Add contact</b><small>Enter details by hand</small></button>
+          <button class="tile" type="button" data-toast="Paste a LinkedIn URL to attach their profile."><i class="ri-linkedin-box-line"></i><b>Paste LinkedIn URL</b><small>Add a professional profile</small></button>
+          <button class="tile" type="button" data-sheet="myqr"><i class="ri-qr-code-line"></i><b>Show my QR code</b><small>Share my experience</small></button>
+          <button class="tile" type="button" data-toast="Scans their digital card or conference badge."><i class="ri-qr-scan-2-line"></i><b>Scan their QR code</b><small>Capture a badge or digital card</small></button>
+        </div>
+        <h3 class="hsm">Today's connections</h3>
+        <div class="kpis"><div class="kpi"><b>18</b><span>connections</span></div><div class="kpi"><b>12</b><span>experiences sent</span></div><div class="kpi"><b>7</b><span>interested</span></div></div>
+        <p class="sample">Sample numbers</p>
+        <button class="btn" type="button" data-go="c4" style="padding:13px"><i class="ri-bar-chart-box-line"></i>See today's results</button>
+      </section>
+<section class="view" id="c2" aria-label="Contact identified">
+        <div class="shot" id="shot"><div><b>James Richardson</b><br><span>President and CEO</span></div><em>Richardson Construction Group</em></div>
+        <ul class="got" id="got">
+          <li class="who"><i class="ri-user-line"></i><div><b>James Richardson</b><span>President and CEO, Richardson Construction Group</span></div></li>
+          <li><i class="ri-building-2-line"></i>Construction</li>
+          <li><i class="ri-map-pin-line"></i>Dallas, Texas</li>
+          <li><i class="ri-global-line"></i>Website, email and phone captured</li>
+          <li><i class="ri-file-copy-line"></i>No duplicate found in your contacts</li>
+        </ul>
+        <p class="sample">Sample contact. Review before saving.</p>
+        <div class="row2"><button class="btn" type="button" data-toast="Saved to your relationships."><i class="ri-check-line"></i>Confirm</button><button class="btn" type="button" data-toast="Opens each field for editing."><i class="ri-pencil-line"></i>Edit</button></div>
+        <h3 class="hsm">What did you discuss?</h3>
+        <div class="note-box">
+          <textarea id="cNote" aria-label="Private note about the conversation" placeholder="Tap the mic and say what you remember. Only you see this."></textarea>
+          <button class="mic" id="cMic" type="button" aria-label="Record a private voice note"><i class="ri-mic-line"></i></button>
+        </div>
+        <button class="primary" type="button" id="doPrep">Prepare his experience</button>
+        <p class="fine">That is all you do. Research, his card and your follow-up are drafted for you.</p>
+      </section>
+<section class="view" id="c3" aria-label="Review and send">
+        <ul class="steps" id="steps">
+          <li><i class="ri-checkbox-circle-fill"></i>Read your voice note</li>
+          <li><i class="ri-checkbox-circle-fill"></i>Read his company website</li>
+          <li><i class="ri-checkbox-circle-fill"></i>Matched construction workflows</li>
+          <li><i class="ri-checkbox-circle-fill"></i>Checked your services and case studies</li>
+          <li><i class="ri-checkbox-circle-fill"></i>Drafted his card and your follow-up</li>
+        </ul>
+        <div id="c3body">
+          <div><h2 class="vh">Ready to connect</h2><p class="role">James Richardson, Richardson Construction Group</p></div>
+          <ul class="know">
+            <li><span class="src said">He told you</span>Loses money on change orders</li>
+            <li><span class="src said">He told you</span>Estimating team is overwhelmed</li>
+            <li><span class="src said">He told you</span>About 40 employees, runs a local business association</li>
+            <li><span class="src card">From his card</span>President and CEO, Dallas</li>
+            <li><span class="src guess">Assumption</span>Open proposals go without follow-up, common in construction</li>
+          </ul>
+          <h3 class="hsm">Where you can help</h3>
+          <ul class="fit">
+            <li>Enterprise AI services<span class="lvl hi">High</span></li>
+            <li>Public speaking<span class="lvl hi">High</span></li>
+            <li>Corporate training<span class="lvl mid">Possible</span></li>
+            <li>FDE enrollment<span class="lvl lo">Low</span></li>
+          </ul>
+          <h3 class="hsm">His card includes</h3>
+          <ul class="incl"><li><i class="ri-check-line"></i>Personal introduction</li><li><i class="ri-check-line"></i>Three AI opportunities</li><li><i class="ri-check-line"></i>AI workforce in motion</li><li><i class="ri-check-line"></i>Adjustable ROI</li><li><i class="ri-check-line"></i>Relevant case studies</li><li><i class="ri-check-line"></i>Speaking invitation</li></ul>
+          <h3 class="hsm">Your follow-up</h3>
+          <div class="mail">
+            <div><span>To</span> James Richardson</div>
+            <div><span>Subject</span> James, three ideas for Richardson Construction</div>
+            <textarea id="cMail" aria-label="Follow-up email">James,
+
+Great meeting you today. I kept thinking about our conversation around change orders and estimating.
+
+I put together a short interactive page showing a few ways AI could help your team. You can watch the AI employees work together and adjust the numbers yourself.
+
+[His private link]
+
+My contact details are there too. Let's stay connected.
+
+Ali</textarea>
+          </div>
+          <div class="ctas">
+            <button class="btn" type="button" data-go="vp" style="padding:13px"><i class="ri-eye-line"></i>Preview his card</button>
+            <button class="primary" type="button" id="doSend">Approve and send</button>
+            <button class="btn" type="button" data-toast="Saved to drafts for after the event." style="border-color:transparent;color:var(--muted)">Save for later</button>
+          </div>
+          <p class="fine">Nothing reaches James until you approve it.</p>
+        </div>
+      </section>
+<section class="view" id="c4" aria-label="After the event">
+        <div><h2 class="vh">Today's networking results</h2><p class="role">DFW Business Leadership Summit</p></div>
+        <div class="kpis four"><div class="kpi"><b>47</b><span>contacts</span></div><div class="kpi"><b>18</b><span>enterprise</span></div><div class="kpi"><b>6</b><span>speaking</span></div><div class="kpi"><b>12</b><span>training</span></div>
+          <div class="kpi"><b>5</b><span>partners</span></div><div class="kpi"><b>96</b><span>AI ideas</span></div><div class="kpi"><b>39</b><span>drafts ready</span></div><div class="kpi"><b>8</b><span>priority</span></div></div>
+        <p class="sample">Sample results</p>
+        <div class="signal">
+          <span class="by">Cory's briefing, this morning</span>
+          <b>James Richardson opened his card last night.</b>
+          <ul><li>Explored change order capture</li><li>Ran the AI workforce</li><li>Adjusted the numbers</li><li>Asked for a copy of his blueprint</li></ul>
+          <div class="rec">Call him about his change order process.</div>
+        </div>
+        <h3 class="hsm">Who to follow up with first</h3>
+        <ol class="lead">
+          <li><span class="sc h">98</span><div><b>James Richardson</b><span>Enterprise and speaking. <em>Personal call</em></span></div></li>
+          <li><span class="sc h">94</span><div><b>Michelle Davis</b><span>Corporate training. <em>Send training overview</em></span></div></li>
+          <li><span class="sc h">91</span><div><b>Robert Thomas</b><span>Enterprise AI. <em>Send his blueprint</em></span></div></li>
+          <li><span class="sc m">84</span><div><b>Angela Williams</b><span>Conference keynote. <em>Send speaker page</em></span></div></li>
+          <li><span class="sc m">79</span><div><b>David Jackson</b><span>Partnership. <em>Schedule a discussion</em></span></div></li>
+        </ol>
+        <div class="ctas">
+          <button class="primary" type="button" data-go="c3">Review priority contacts</button>
+          <button class="btn" type="button" data-toast="Opens all 39 drafted follow-ups to approve one by one." style="padding:13px">Review the 39 drafts</button>
+        </div>
+      </section>
+        </div>
+        <div class="sheet" role="dialog" aria-modal="true" aria-label="Details">
+          <button class="scrim" type="button" aria-label="Close" data-close></button>
+          <div class="panel">
+            <button class="close" type="button" aria-label="Close" data-close><i class="ri-close-line"></i></button>
+            <div class="shBody" style="display:contents"></div>
+          </div>
+        </div>
+        <div class="toast" role="status"></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="printed">
+    <h2>The printed card<span>Tap the QR code to scan it. Their phone restarts at your card.</span></h2>
+    <div><p class="side-label">Front</p><figure class="bc front">
+      <figcaption>Business card front</figcaption>
+      <div>
+        <div class="nm">Ali Muwwakkil</div>
+        <div class="ttl">Managing Director and Forward Deployed Engineer</div>
+      </div>
+      <div class="foot">
+        <div class="three"><span>AI systems</span><span>Education</span><span>Public speaking</span></div>
+        <img src="data:image/png;base64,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" alt="Colaberry" width="360" height="85">
+      </div>
+    </figure></div>
+    <div><p class="side-label">Back</p><figure class="bc back">
+      <figcaption>Business card back</figcaption>
+      <div>
+        <div class="q">What could AI do for your business?</div>
+        <div class="s">Find out in 45 seconds.</div>
+        <div class="p">Powered by Synapse</div>
+      </div>
+      <button class="scan" id="scan" type="button" aria-label="Scan the QR code and restart the experience">
+        <svg viewBox="0 0 29 29" shape-rendering="crispEdges" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="29" height="29" class="segno"><path class="qrline" stroke="#0b1b26" d="M0 0.5h7m2 0h1m2 0h2m1 0h1m2 0h3m1 0h7m-29 1h1m5 0h1m3 0h2m1 0h3m2 0h1m3 0h1m5 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m2 0h1m1 0h1m1 0h1m4 0h1m1 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h2m2 0h2m1 0h1m1 0h1m2 0h1m1 0h3m1 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m2 0h1m3 0h1m2 0h3m1 0h1m1 0h3m1 0h1m-29 1h1m5 0h1m1 0h2m5 0h4m1 0h1m1 0h1m5 0h1m-29 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-21 1h2m2 0h1m1 0h2m2 0h3m-21 1h1m1 0h5m2 0h3m5 0h1m1 0h1m2 0h5m-27 1h2m1 0h3m2 0h1m1 0h1m2 0h2m1 0h1m1 0h3m1 0h3m3 0h1m-28 1h1m3 0h2m4 0h5m4 0h2m1 0h2m-24 1h1m1 0h1m1 0h1m1 0h2m1 0h1m2 0h1m1 0h2m2 0h1m1 0h5m1 0h1m-27 1h1m1 0h1m1 0h8m1 0h1m2 0h1m7 0h2m-25 1h1m1 0h2m2 0h2m6 0h1m2 0h2m1 0h3m3 0h1m-29 1h1m1 0h2m1 0h2m2 0h1m5 0h4m2 0h1m2 0h3m-27 1h2m2 0h1m2 0h4m1 0h1m1 0h2m2 0h4m1 0h2m2 0h1m-27 1h3m1 0h3m2 0h1m1 0h1m2 0h1m1 0h1m1 0h1m3 0h1m1 0h2m-27 1h2m2 0h1m2 0h4m1 0h3m1 0h1m2 0h1m2 0h3m1 0h1m1 0h1m-29 1h1m5 0h1m1 0h1m1 0h9m1 0h2m4 0h1m-27 1h1m3 0h1m2 0h1m3 0h3m2 0h1m1 0h1m1 0h4m3 0h1m-28 1h1m2 0h4m1 0h2m1 0h1m2 0h1m2 0h1m2 0h5m1 0h3m-21 1h2m2 0h1m4 0h1m2 0h1m3 0h5m-29 1h7m2 0h2m1 0h1m2 0h2m1 0h3m1 0h1m1 0h3m-27 1h1m5 0h1m1 0h1m2 0h2m1 0h2m3 0h2m3 0h1m3 0h1m-29 1h1m1 0h3m1 0h1m1 0h1m1 0h3m4 0h2m1 0h5m1 0h2m-28 1h1m1 0h3m1 0h1m1 0h2m1 0h1m2 0h1m1 0h5m4 0h4m-29 1h1m1 0h3m1 0h1m1 0h3m1 0h1m1 0h4m3 0h7m-28 1h1m5 0h1m2 0h1m2 0h1m1 0h2m2 0h8m1 0h1m-28 1h7m1 0h1m1 0h1m2 0h1m1 0h1m1 0h1m1 0h1m3 0h2m1 0h1"/></svg>
+        <span>Scan to experience it</span>
+      </button>
+    </figure></div>
+  </section>
+
+  <p class="proto">Design prototype. James Richardson and every other contact, count and score are invented samples. The analysis runs on a built-in library of ten industries; in production, Synapse Express does it live. Dollar figures come only from the adjustable inputs on the blueprint screen. Card scans, voice notes and sends are simulated.</p>
+</main>
+<script>
+/* ---------- Sample library (stands in for Synapse Express) ----------
+   o(title, keywords, blurb, unit, perWeek, minutesEach, recovery, roles[4], verbs[4], request, outputs[4], gates[2]) */
+const o=(t,kw,d,unit,vol,min,rec,roles,verbs,req,outs,gates)=>({t,kw,d,unit,vol,min,rec,roles,verbs,req,outs,gates});
+const FU=['Pipeline Monitor','Outreach Writer','Scheduling Coordinator','CRM Recorder'];
+const IND=[
+{id:'construction',name:'Construction',icon:'ri-building-2-line',kw:['construct','contractor','roof','remodel','builder','plumb','hvac','electric'],
+ sample:'I own a construction company in Dallas. We have about 35 employees, and we struggle with getting estimates out fast enough and keeping up with customers.',
+ opps:[
+ o('Faster estimates',['estimat','bid','quote','takeoff'],'Turn a request into a priced estimate while the customer still remembers calling.','estimates',60,45,.6,['Intake Specialist','Estimating Analyst','Proposal Specialist','Follow-Up Specialist'],['Read requests','Build estimates','Draft proposals','Track follow-ups'],'Estimate request: kitchen remodel',['Scope, address and timeline captured','Labor and materials priced','Branded proposal drafted','Follow-up set for day 3'],['Approve the pricing','Approve the send']),
+ o('Consistent follow-up',['follow','keeping up','keep up','customer','respond','callback'],'Every open proposal gets a next step, so nothing goes quiet.','open proposals',40,15,.7,FU,['Watch open proposals','Draft follow-ups','Offer callbacks','Log every touch'],'Proposal open 6 days with no reply',['Stalled proposal flagged','Personal follow-up drafted','Callback offered Thursday at 2 pm','CRM updated'],['Approve the message','Confirm the callback']),
+ o('Change order capture',['change order','scope','extra work'],'Catch extra work on site before it becomes work you never billed.','change orders',12,40,.55,['Field Notes Reader','Scope Comparer','Change Order Drafter','Billing Coordinator'],['Read field notes','Compare against the contract','Draft change orders','Queue billing'],'Field note: owner asked to move a wall',['Request pulled from the daily log','Flagged as outside the signed scope','Change order drafted with price','Added to the next invoice'],['Approve the price','Approve sending to the owner'])]},
+{id:'healthcare',name:'Healthcare',icon:'ri-heart-pulse-line',kw:['clinic','medical','dental','dentist','patient','healthcare','physician','chiro'],
+ sample:'We run a dental practice with 12 staff. Scheduling eats our front desk and patient intake forms are a mess.',
+ opps:[
+ o('Scheduling',['schedul','appointment','no-show','front desk'],'Fill the calendar and end the phone tag at the front desk.','appointment requests',150,6,.6,['Request Reader','Schedule Matcher','Confirmation Writer','Reminder Coordinator'],['Read requests','Match open slots','Send confirmations','Run reminders'],'Voicemail: needs a cleaning next week',['Patient and visit type identified','Three open slots matched','Confirmation drafted','Reminders set for 48 and 2 hours'],['Approve the slot','Decide schedule exceptions']),
+ o('Patient intake',['intake','form','new patient'],'New patient details arrive complete before the visit.','new patients',40,20,.6,['Forms Collector','Record Preparer','Coverage Checker','Visit Prep Coordinator'],['Collect forms','Prepare records','Gather coverage details','Prep the visit'],'New patient booked for Tuesday',['Forms sent and returned','Record prepared for review','Coverage details gathered','Visit summary ready'],['Review the record','Confirm coverage']),
+ o('Documentation',['document','notes','chart','paperwork'],'Routine paperwork gets drafted, so clinicians review instead of type.','visit summaries',120,8,.5,['Notes Organizer','Summary Drafter','Letter Writer','Filing Coordinator'],['Organize notes','Draft summaries','Write letters','File documents'],'Visit finished: routine follow-up',['Notes organized','Summary drafted for review','Referral letter drafted','Filed to the record'],['Review the summary','Sign off the record'])]},
+{id:'restaurant',name:'Restaurant',icon:'ri-restaurant-line',kw:['restaurant','cafe','catering','kitchen','food truck','bakery','bar and'],
+ sample:'I own two restaurants with about 40 employees. Catering inquiries slip through and we over-order inventory every week.',
+ opps:[
+ o('Catering inquiries',['cater','inquir','event'],'Answer every catering inquiry with a quote the same day.','catering inquiries',25,30,.65,['Inquiry Reader','Menu Planner','Quote Writer','Follow-Up Specialist'],['Read inquiries','Plan menus','Write quotes','Track follow-ups'],'Inquiry: lunch for 60 next Friday',['Date, headcount and budget captured','Menu and portions planned','Quote drafted','Follow-up set for tomorrow'],['Approve the pricing','Approve the send']),
+ o('Inventory',['inventor','over-order','order','waste','stock','supplier'],'Order what the week needs, based on what actually sold.','supplier orders',14,35,.6,['Sales Reader','Stock Counter','Order Builder','Supplier Coordinator'],['Read sales','Track stock','Build orders','Send to suppliers'],'Sunday close: weekly order due',['Last week\'s sales read','Stock levels reconciled','Order drafted by supplier','Orders queued'],['Approve the order','Approve substitutions']),
+ o('Customer retention',['repeat','loyal','review','retention','regular'],'Bring guests back with a personal note at the right moment.','guest follow-ups',60,8,.7,['Visit Tracker','Review Reader','Message Writer','Offer Coordinator'],['Track visits','Read reviews','Write replies','Prepare offers'],'Guest left a 3-star review',['Visit history matched','Review summarized','Reply drafted','Return offer prepared'],['Approve the reply','Approve the offer'])]},
+{id:'realestate',name:'Real estate',icon:'ri-home-4-line',kw:['real estate','realtor','listing','property','brokerage'],
+ sample:'I lead a real estate team of 8 agents. Leads come in at all hours and we are slow to qualify and follow up.',
+ opps:[
+ o('Lead qualification',['lead','qualif','inquir'],'Every new lead gets a reply and a qualification in minutes.','new leads',80,12,.7,['Lead Reader','Qualification Analyst','Reply Writer','Showing Coordinator'],['Read new leads','Qualify buyers','Draft replies','Offer showings'],'Web lead at 9:40 pm: 3 bed under $450K',['Budget, area and timing captured','Scored as ready to tour','Reply drafted with 3 listings','Showing times offered'],['Approve the reply','Confirm the showing']),
+ o('Client follow-up',['follow','nurtur','touch','slow'],'Past and current clients hear from you on schedule.','client touches',100,8,.7,FU,['Watch every client','Draft check-ins','Offer meetings','Log every touch'],'Buyer toured 2 weeks ago, no contact since',['Quiet client flagged','Personal check-in drafted','Call offered Saturday morning','CRM updated'],['Approve the message','Confirm the call']),
+ o('Transaction coordination',['transaction','closing','contract','paperwork','deadline'],'Track every deadline from contract to close.','active transactions',10,90,.5,['Contract Reader','Deadline Tracker','Document Chaser','Closing Coordinator'],['Read contracts','Track deadlines','Chase documents','Prep closings'],'Contract signed: 30-day close',['Key dates pulled from the contract','Timeline built','Missing documents requested','Closing checklist ready'],['Review the timeline','Approve messages to all parties'])]},
+{id:'transport',name:'Transportation',icon:'ri-truck-line',kw:['truck','freight','logistic','transport','dispatch','fleet','carrier'],
+ sample:'We run a freight company with 50 trucks. Dispatch is manual and customers keep calling for status updates.',
+ opps:[
+ o('Dispatch',['dispatch','route','assign','manual'],'Match loads to drivers without the morning scramble.','loads',200,10,.5,['Load Reader','Driver Matcher','Dispatch Drafter','Route Coordinator'],['Read loads','Match drivers','Draft dispatches','Sequence routes'],'New load: Dallas to Memphis, Thursday',['Load details captured','Best three drivers ranked','Dispatch drafted','Route and stops sequenced'],['Approve the assignment','Decide the exceptions']),
+ o('Quoting',['quot','rate','bid','pricing'],'Send lane quotes while the shipper is still shopping.','quote requests',70,15,.65,['Request Reader','Rate Analyst','Quote Writer','Follow-Up Specialist'],['Read requests','Build rates','Write quotes','Track follow-ups'],'Quote request: 2 pallets, Dallas to Tulsa',['Lane and freight details captured','Rate built from recent lanes','Quote drafted','Follow-up set for tomorrow'],['Approve the rate','Approve the send']),
+ o('Customer updates',['status','update','calling','track','where'],'Customers get the status before they have to ask.','status updates',300,4,.8,['Shipment Tracker','Delay Detector','Update Writer','Exception Coordinator'],['Track shipments','Spot delays','Write updates','Escalate exceptions'],'Load 4471 running 90 minutes late',['Position checked','Delay detected','Customer update drafted','Receiver rescheduled'],['Approve the delay notice','Decide the exceptions'])]},
+{id:'accounting',name:'Accounting',icon:'ri-calculator-line',kw:['accounting','bookkeep','cpa','tax ','audit'],
+ sample:'I run an accounting firm with 15 people. Chasing clients for documents and reconciliations take most of our month.',
+ opps:[
+ o('Document collection',['document','chas','collect','missing'],'Clients get specific requests and reminders until the file is complete.','client files',50,30,.65,['Checklist Builder','Request Writer','Document Checker','Reminder Coordinator'],['Build checklists','Request documents','Check what arrives','Run reminders'],'Tax season: client file opened',['Checklist built from last year','Request sent with upload link','4 of 6 documents received and checked','Reminder set for missing items'],['Review the checklist','Approve the client message']),
+ o('Reconciliation',['reconcil','match','close','ledger'],'Match the routine transactions and surface only the exceptions.','reconciliations',40,60,.55,['Statement Reader','Transaction Matcher','Exception Flagger','Close Preparer'],['Read statements','Match transactions','Flag exceptions','Prepare the close'],'Month end: operating account',['Statement imported','Routine transactions matched','11 exceptions flagged','Close package drafted'],['Resolve the exceptions','Sign off the close']),
+ o('Client onboarding',['onboard','new client','engagement'],'New clients are set up and welcomed the day they sign.','new clients',6,120,.5,['Intake Specialist','Engagement Drafter','Setup Coordinator','Welcome Writer'],['Collect client details','Draft engagement letters','Set up the file','Send the welcome'],'New client signed up',['Entity and service details captured','Engagement letter drafted','File and portal set up','Welcome and first requests sent'],['Approve the engagement letter','Approve the welcome'])]},
+{id:'manufacturing',name:'Manufacturing',icon:'ri-tools-line',kw:['manufactur','factory','plant','fabricat','machin','production'],
+ sample:'We are a manufacturer with 120 employees. Quality reporting is slow and maintenance is always reactive.',
+ opps:[
+ o('Quality reporting',['quality','defect','inspect','report'],'Inspection data becomes a report the same shift.','quality reports',30,45,.6,['Inspection Reader','Defect Analyst','Report Writer','Corrective Action Tracker'],['Read inspections','Find defect trends','Write reports','Track corrective actions'],'Shift ended: line 2 inspection data',['Inspection records read','Defect trend identified','Shift report drafted','Corrective action opened'],['Review the findings','Approve the corrective action']),
+ o('Maintenance planning',['mainten','downtime','reactive','repair','breakdown'],'Plan work orders from machine history instead of breakdowns.','work orders',40,25,.55,['History Reader','Risk Ranker','Work Order Planner','Parts Coordinator'],['Read machine history','Rank the risks','Plan work orders','Reserve parts'],'Press 4 vibration trending up',['Service history read','Ranked high risk this week','Work order drafted','Parts reserved'],['Approve the schedule','Approve the parts spend']),
+ o('Procurement',['procure','purchas','supplier','vendor'],'Requests turn into compared quotes and ready purchase orders.','purchase requests',35,35,.55,['Request Reader','Supplier Comparer','PO Drafter','Delivery Tracker'],['Read requests','Compare suppliers','Draft purchase orders','Track deliveries'],'Request: 500 units of bracket B-12',['Spec and quantity captured','Three suppliers compared','Purchase order drafted','Delivery tracked'],['Choose the supplier','Approve the purchase order'])]},
+{id:'education',name:'Education',icon:'ri-graduation-cap-line',kw:['school','college','universit','student','academy','education','tutor','bootcamp'],
+ sample:'We are a training academy with 20 staff. Admissions follow-up is slow and student questions pile up.',
+ opps:[
+ o('Admissions',['admission','applic','inquir','prospect'],'Every inquiry gets an answer and a next step the same day.','inquiries',90,12,.65,['Inquiry Reader','Fit Analyst','Reply Writer','Appointment Coordinator'],['Read inquiries','Assess fit','Draft replies','Offer advisor calls'],'Inquiry: asks about the fall cohort',['Program and goals captured','Fit and readiness assessed','Reply drafted','Advisor call offered'],['Approve the reply','Confirm the call']),
+ o('Student support',['support','question','help'],'Routine questions get answered. The hard ones reach a person fast.','student questions',200,6,.7,['Question Reader','Answer Finder','Reply Writer','Escalation Coordinator'],['Read questions','Find answers','Draft replies','Route escalations'],'Student: where is the week 3 assignment?',['Question classified','Answer found in the course guide','Reply drafted','Routed to an advisor if unresolved'],['Approve sensitive replies','Take the escalations']),
+ o('Enrollment',['enroll','register','payment','onboard'],'Accepted students are registered and ready before day one.','enrollments',25,40,.55,['Forms Collector','Record Preparer','Schedule Builder','Welcome Writer'],['Collect forms','Prepare records','Build schedules','Send the welcome'],'Applicant accepted the offer',['Forms sent and returned','Student record prepared','Schedule built','Welcome packet sent'],['Review the record','Approve the welcome'])]},
+{id:'insurance',name:'Insurance',icon:'ri-shield-check-line',kw:['insur','underwrit','policyholder'],
+ sample:'I own an insurance agency with 10 people. Intake for new quotes is slow and renewals slip past us.',
+ opps:[
+ o('Intake',['intake','quote','applic'],'New quote requests arrive complete and ready to price.','quote requests',60,20,.6,['Intake Specialist','Coverage Analyst','Quote Preparer','Follow-Up Specialist'],['Collect the details','Outline coverage','Prepare comparisons','Track follow-ups'],'Request: home and auto bundle',['Household and property details captured','Coverage needs outlined','Quote comparison prepared','Follow-up set for day 2'],['Approve the recommendation','Approve the send']),
+ o('Renewal outreach',['renew','lapse','retention','slip'],'Every renewal gets a review and a call before it lapses.','renewals',80,12,.7,['Renewal Monitor','Policy Reviewer','Outreach Writer','Scheduling Coordinator'],['Watch renewal dates','Review coverage','Draft outreach','Offer review calls'],'Policy renews in 45 days',['Renewal flagged','Coverage gaps reviewed','Outreach drafted','Review call offered'],['Approve the message','Confirm the call']),
+ o('Document review',['document','review','paperwork','certificate'],'Documents are read and checked before a person opens them.','documents',100,10,.6,['Document Reader','Detail Extractor','Discrepancy Flagger','Filing Coordinator'],['Read documents','Extract details','Flag discrepancies','File to the account'],'Certificate request received',['Document read','Key details extracted','2 discrepancies flagged','Filed to the account'],['Resolve the discrepancies','Approve the issue'])]},
+{id:'services',name:'Professional services',icon:'ri-briefcase-4-line',kw:['consult','law firm','legal','attorney','marketing','architect','engineering','staffing','agency'],
+ sample:'We are a consulting firm with 25 people. Proposals take days to write and project reporting is always late.',
+ opps:[
+ o('Proposal creation',['proposal','rfp','pitch','scope'],'First drafts of proposals in minutes, built from your past wins.','proposals',8,180,.55,['Brief Reader','Scope Analyst','Proposal Writer','Follow-Up Specialist'],['Read briefs','Outline scope','Draft proposals','Track follow-ups'],'RFP received: due in 6 days',['Requirements pulled from the brief','Scope and effort outlined','Proposal drafted from past wins','Follow-up set after delivery'],['Approve scope and pricing','Approve the send']),
+ o('Business development',['lead','prospect','outreach','pipeline','new business','sales'],'Keep the pipeline moving while the team is on client work.','prospect touches',50,15,.65,['Prospect Researcher','Outreach Writer','Scheduling Coordinator','CRM Recorder'],['Research prospects','Draft outreach','Offer meetings','Log every touch'],'Prospect downloaded the case study',['Company and role researched','Personal outreach drafted','Meeting times offered','CRM updated'],['Approve the message','Confirm the meeting']),
+ o('Project reporting',['report','status','update','late'],'Status reports assemble themselves from the work already logged.','status reports',20,60,.6,['Activity Reader','Progress Analyst','Report Writer','Distribution Coordinator'],['Read logged work','Summarize progress','Write reports','Queue for clients'],'Friday: weekly client reports due',['Hours and tasks read','Progress and risks summarized','Report drafted','Queued for the client'],['Review the risks','Approve the send'])]}
+];
+const RATE0=30;
+
+/* ---------- helpers ---------- */
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const usd=n=>'$'+Math.round(n).toLocaleString('en-US');
+const num=n=>Math.round(n).toLocaleString('en-US');
+const kfmt=n=>'$'+Math.max(1,Math.round(n/1000))+'K';
+const annual=x=>x.vol*x.min/60*52*x.rec*RATE0;
+const S={stage:'v1',cstage:'c1',prep:0,guest:null,q:'',prof:null,opps:[],sel:-1,m:null,unit:'usd',run:0};
+let toastT;
+let lastPhone=null;document.addEventListener('click',e=>{lastPhone=e.target.closest('.phone')||lastPhone},true);
+const PH=()=>lastPhone||$('phoneA');
+function toast(msg){document.querySelectorAll('.toast.on').forEach(x=>x.classList.remove('on'));const t=PH().querySelector('.toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2600)}
+
+/* ---------- screen 1 ---------- */
+IND.forEach(d=>{const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=d.name;b.onclick=()=>{$('biz').value=d.sample;$('biz').focus()};$('samples').appendChild(b)});
+$('mic').onclick=async()=>{const m=$('mic'),t=$('biz');if(m.classList.contains('listening'))return;m.classList.add('listening');t.value='';t.placeholder='Listening...';await sleep(1100);
+  const s=IND[0].sample;for(let i=0;i<=s.length;i+=3){t.value=s.slice(0,i);await sleep(16)}t.value=s;m.classList.remove('listening');toast('Voice sample for this prototype. Live speech to text runs in production.')};
+$('ask').addEventListener('submit',e=>{e.preventDefault();const q=$('biz').value.trim();if(!q){$('biz').focus();toast('Tell me a little about your business, or tap an industry.');return}analyze(q)});
+document.querySelectorAll('[data-focus]').forEach(b=>b.onclick=()=>{$('biz').focus();scrollTo($('ask'))});
+document.querySelectorAll('[data-toast]').forEach(b=>b.onclick=()=>toast(b.dataset.toast));
+
+/* ---------- analysis ---------- */
+function profile(q){const l=q.toLowerCase();let best=null,score=0;
+  IND.forEach(d=>{const s=d.kw.filter(k=>l.includes(k)).length;if(s>score){score=s;best=d}});
+  const ind=best||IND[IND.length-1];
+  const size=(q.match(/(\d[\d,]*)\s*\+?\s*(?:full[- ]time\s+)?(employees|people|staff|agents|trucks|locations|person)/i)||[])[0];
+  const city=(q.match(/\bin ([A-Z][a-zA-Z]+(?: [A-Z][a-zA-Z]+)?)/)||[])[1];
+  return {ind,known:!!best,size:size?size.replace(/person/i,'people'):'',city:city||''}}
+function rank(q,ind){const l=q.toLowerCase();
+  return ind.opps.map(x=>{const at=Math.min(...x.kw.map(k=>{const p=l.indexOf(k);return p<0?1e9:p}));return {...x,said:at<1e9,at}}).sort((a,b)=>(a.at-b.at)||(annual(b)-annual(a)))}
+function highlight(q,p){let h=esc(q);const ks=[...p.ind.kw.filter(k=>p.known),...p.ind.opps.flatMap(x=>x.kw)].map(k=>k.trim()).filter(k=>k.length>3&&q.toLowerCase().includes(k));
+  if(!ks.length)return h;const re=new RegExp('\\b[\\w-]*('+ks.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')[\\w-]*','gi');return h.replace(re,m=>'<mark>'+m+'</mark>')}
+async function analyze(q,instant){
+  S.guest=null;S.q=q;S.prof=profile(q);S.opps=rank(q,S.prof.ind);S.sel=-1;const p=S.prof;
+  $('heard').innerHTML=highlight(q,p);
+  const facts=[[p.ind.icon,p.known?p.ind.name:'General business']];if(p.size)facts.push(['ri-group-line',p.size]);if(p.city)facts.push(['ri-map-pin-line',p.city]);
+  S.opps.filter(x=>x.said).forEach(x=>facts.push(['ri-focus-3-line',x.t]));
+  $('facts').innerHTML=facts.map(f=>`<span class="fact"><i class="${f[0]}"></i>${esc(f[1])}</span>`).join('');
+  $('foundH').textContent='Reading your business';$('foundP').textContent='';$('opps').innerHTML='';
+  show('v2');snap();
+  for(const f of $('facts').children){if(!instant)await sleep(260);f.classList.add('in')}
+  if(!instant)await sleep(350);
+  renderOpps(instant)}
+async function renderOpps(instant){const p=S.prof,said=S.opps.filter(x=>x.said).length;
+  $('foundH').textContent='I found '+S.opps.length+' opportunities';
+  $('foundP').textContent=said?'Based on what you shared and common workflows in '+(p.known?p.ind.name.toLowerCase():'businesses like yours')+'.':'Based on common workflows in '+(p.known?p.ind.name.toLowerCase():'businesses like yours')+'. Add your own below.';
+  $('opps').innerHTML=S.opps.map((x,i)=>{const a=annual(x);return `<button class="opp" type="button" data-i="${i}"><span class="rk">${i+1}</span><b>${esc(x.t)}</b><i class="go ri-arrow-right-s-line"></i>
+    <span class="why ${x.own?'own':x.said?'said':'ind'}">${x.own?'You added this':x.said?'You mentioned this':'Common in your industry'}</span>
+    <p>${esc(x.d)}</p><span class="val"><strong>${kfmt(a*.65)} to ${kfmt(a*1.25)}</strong>of staff time a year</span></button>`}).join('');
+  for(const c of $('opps').children){c.onclick=()=>pick(+c.dataset.i);if(!instant)await sleep(170);c.classList.add('in')}}
+$('other').onclick=()=>{$('otherbox').classList.add('on');$('otherIn').focus()};
+const ownOpp=v=>{const t=v.length>34?v.slice(0,32).trim()+'...':v;return {t:t.charAt(0).toUpperCase()+t.slice(1),d:'A blueprint built around the problem you described.',unit:'requests',vol:30,min:30,rec:.5,own:true,said:true,kw:[],
+    roles:['Intake Specialist','Process Analyst','Drafting Specialist','Follow-Up Specialist'],verbs:['Read what comes in','Work out what is needed','Draft the output','Track what is open'],
+    req:'New request arrives',outs:['Details captured','Work prepared for review','Output drafted','Next step scheduled'],gates:['Approve the work','Approve what goes out']}};
+$('otherbox').addEventListener('submit',e=>{e.preventDefault();const v=$('otherIn').value.trim();if(!v)return;S.opps.unshift(ownOpp(v));$('otherIn').value='';$('otherbox').classList.remove('on');renderOpps();scrollTo($('foundH'))});
+
+/* ---------- screen 3 ---------- */
+function pick(i){S.sel=i;const x=S.opps[i];S.m={vol:x.vol,min:x.min,rate:RATE0,rec:Math.round(x.rec*100)};S.unit='usd';buildBlueprint();show('v3');snap();tween(0)}
+function buildBlueprint(){const x=S.opps[S.sel],p=S.prof;S.run++;
+  $('bpIcon').className=p.ind.icon;$('bpCrumb').textContent=(S.guest?S.guest.co:p.known?p.ind.name:'Your business')+' / '+x.t;
+  const row=(cls,ic,who,name,st)=>`<li class="${cls}"><span class="nd"><i class="${ic}"></i></span><div><span class="who">${who}</span><b>${esc(name)}</b><span class="st" data-idle="${esc(st)}">${esc(st)}</span>${cls==='hu'?'<br><button class="approve" type="button"><i class="ri-check-line"></i>Approve</button>':''}</div></li>`;
+  const ic=['ri-inbox-archive-line','ri-calculator-line','ri-file-text-line','ri-calendar-schedule-line'];
+  $('pl').innerHTML=row('in','ri-mail-line','Incoming',x.req,'Waiting to be picked up')
+   +row('ai',ic[0],'AI employee',x.roles[0],x.verbs[0])+row('ai',ic[1],'AI employee',x.roles[1],x.verbs[1])
+   +row('hu','ri-user-line','Your decision',x.gates[0],'Work pauses here until a person says yes')
+   +row('ai',ic[2],'AI employee',x.roles[2],x.verbs[2])
+   +row('hu','ri-user-line','Your decision',x.gates[1],'Nothing leaves without a person')
+   +row('ai',ic[3],'AI employee',x.roles[3],x.verbs[3])
+   +row('out','ri-flag-line','Result','Done, with your people in control','Time back on every one');
+  $('spAi').innerHTML=x.verbs.map(v=>'<li>'+esc(v)+'</li>').join('');
+  $('spHu').innerHTML=[...x.gates,'Handle the exceptions','Own the relationship'].map(v=>'<li>'+esc(v)+'</li>').join('');
+  $('lVol').textContent=x.unit.charAt(0).toUpperCase()+x.unit.slice(1)+' per week';
+  ['Vol','Min','Rate','Rec'].forEach(k=>$('r'+k).value=S.m[k.toLowerCase()]);
+  $('runres').classList.remove('on');$('watch').disabled=false;$('watch').querySelector('span').textContent='Watch them work';
+  document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.u===S.unit));
+  calc()}
+function model(){const m=S.m,hrsAll=m.vol*m.min/60*52,cur=hrsAll*m.rate,rec=cur*m.rec/100,hrs=hrsAll*m.rec/100;return {cur,rec,rem:cur-rec,hrs,day:hrs/8,wk:hrs/52}}
+let shown=0;
+function heroVal(){const r=model();return {usd:[r.rec,usd,'of staff time recovered each year'],hrs:[r.hrs,num,'hours recovered each year'],day:[r.day,n=>n.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1}),'workdays recovered each year'],wk:[r.wk,num,'hours of repetitive work off the team every week']}[S.unit]}
+function calc(){const m=S.m,r=model(),x=S.opps[S.sel];
+  $('oVol').textContent=m.vol;$('oMin').textContent=m.min+' min';$('oRate').textContent='$'+m.rate;$('oRec').textContent=m.rec+'%';
+  $('tCur').textContent=usd(r.cur);$('tRem').textContent=usd(r.rem);$('tRec').textContent=usd(r.rec);$('tHrs').textContent=num(r.hrs);$('tDay').textContent=r.day.toFixed(1);
+  $('sTime').textContent=m.rec+'%';
+  const h=heroVal();$('big').textContent=h[1](h[0]);shown=h[0];$('bigLab').textContent=h[2];
+  $('bigSub').textContent=m.vol+' '+x.unit+' a week, '+m.min+' minutes each, at $'+m.rate+' an hour'}
+function tween(from){const h=heroVal(),to=h[0],t0=performance.now(),el=$('big');
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches){el.textContent=h[1](to);return}
+  (function f(t){const k=Math.min(1,(t-t0)/900),e=1-Math.pow(1-k,3);el.textContent=h[1](from+(to-from)*e);if(k<1)requestAnimationFrame(f)})(t0)}
+['Vol','Min','Rate','Rec'].forEach(k=>$('r'+k).addEventListener('input',e=>{S.m[k.toLowerCase()]=+e.target.value;calc();snap()}));
+$('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.unit=b.dataset.u;document.querySelectorAll('#seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));calc();tween(0)});
+
+/* Watch them work: the signature moment */
+$('watch').onclick=async()=>{const my=++S.run,x=S.opps[S.sel],li=[...$('pl').children],w=$('watch');
+  w.disabled=true;w.querySelector('span').textContent='Working';$('runres').classList.remove('on');
+  li.forEach(n=>{n.classList.remove('act','done');const s=n.querySelector('.st');s.textContent=s.dataset.idle});
+  const outs=[null,x.outs[0],x.outs[1],null,x.outs[2],null,x.outs[3],null];
+  for(let i=0;i<li.length;i++){if(my!==S.run)return;const n=li[i],st=n.querySelector('.st');n.classList.add('act');scrollTo(n,true);
+    if(n.classList.contains('hu')){st.textContent='Waiting for you';const b=n.querySelector('.approve');await new Promise(r=>{b.onclick=r});if(my!==S.run)return;st.textContent='Approved by you'}
+    else if(i===0){st.textContent='Arrived';await sleep(900)}
+    else if(i===li.length-1){await sleep(500);st.textContent=Math.round(x.min*S.m.rec/100*(S.m.min/x.min))+' minutes back on this one'}
+    else{st.textContent=x.verbs[[1,2,4,6].indexOf(i)];await sleep(1500);if(my!==S.run)return;st.textContent=outs[i]}
+    n.classList.remove('act');n.classList.add('done');await sleep(220)}
+  const m=S.m,back=Math.round(m.min*m.rec/100);
+  $('runres').innerHTML='That was one of '+m.vol+' this week. Today each takes <strong>'+m.min+' min</strong> of staff time. With this team it takes about <strong>'+(m.min-back)+' min</strong>, spent on the two decisions that matter.';
+  $('runres').classList.add('on');scrollTo($('runres'),true);
+  w.disabled=false;w.querySelector('span').textContent='Watch again';
+  await sleep(700);if(my!==S.run)return;scrollTo($('v3'));const b=$('big');b.classList.remove('pulse');void b.offsetWidth;b.classList.add('pulse');tween(0)};
+$('again').onclick=()=>show(S.guest?'vp':'v2');
+
+/* ---------- navigation ---------- */
+function scrollTo(el,center){const sc=el.closest('.screen'),y=el.getBoundingClientRect().top-sc.getBoundingClientRect().top+sc.scrollTop;sc.scrollTo({top:Math.max(0,center?y-sc.clientHeight/2+40:y-14),behavior:'smooth'})}
+const BACK={v2:()=>'v1',v3:()=>S.guest?'vp':'v2',c2:()=>'c1',c3:()=>'c2',c4:()=>'c1'};
+function show(n){const mine=n[0]==='c',ph=$(mine?'phoneB':'phoneA');
+  if(mine)S.cstage=n;else{if(n!=='v3')S.run++;S.stage=n}
+  ph.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===n));ph.querySelector('.screen').scrollTop=0;
+  ph.querySelector('.pbar').classList.toggle('sub',!!BACK[n]);
+  const cur=n==='c2'?'c1':n;$(mine?'tabsB':'tabsA').querySelectorAll('button').forEach(b=>b.dataset.go===cur?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current'));closeSheet(ph)}
+document.querySelectorAll('.back-btn').forEach(b=>b.onclick=()=>{const mine=b.closest('.phone').id==='phoneB';show(BACK[mine?S.cstage:S.stage]())});
+function boot(ph){ph.classList.remove('boot');void ph.offsetWidth;ph.classList.add('boot');ph.scrollIntoView({behavior:'smooth',block:'nearest'})}
+async function go(n){
+  if(n==='v1'){if(S.guest){S.guest=null;S.prof=null;S.sel=-1}return show('v1')}
+  if(n==='v2'||n==='v3'){if(S.guest||!S.prof){$('biz').value=IND[0].sample;await analyze(IND[0].sample,true)}if(n==='v2')return show('v2');return S.sel<0?pick(0):show('v3')}
+  if(n==='c1')return show('c1');
+  if(n==='c3')return prepare(true);
+  if(n==='vp'){prepGuest();show('vp');return boot($('phoneA'))}
+  show(n)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
+$('scan').onclick=()=>{S.guest=null;S.prof=null;S.sel=-1;$('biz').value='';$('biz').placeholder="We're a 35-person construction company and estimates take too long...";show('v1');boot($('phoneA'));snap()};
+
+/* ---------- Ali's side: capture, review, send ---------- */
+const NOTE='Met James at the DFW conference. They have about 40 employees. He mentioned that they lose a lot of money on change orders and that his estimating team is overwhelmed. He also runs a local business association and may be interested in having me speak.';
+$('doScan').onclick=async()=>{show('c2');const g=[...$('got').children];g.forEach(x=>x.classList.remove('in'));const sh=$('shot');sh.classList.remove('go');void sh.offsetWidth;sh.classList.add('go');await sleep(900);for(const x of g){x.classList.add('in');await sleep(180)}};
+$('cMic').onclick=async()=>{const m=$('cMic'),t=$('cNote');if(m.classList.contains('listening'))return;m.classList.add('listening');t.value='';await sleep(900);for(let i=0;i<=NOTE.length;i+=4){t.value=NOTE.slice(0,i);await sleep(14)}t.value=NOTE;m.classList.remove('listening');toast('Voice sample for this prototype.')};
+function prepGuest(){const note=$('cNote').value.trim()||NOTE;S.guest={first:'James',co:'Richardson Construction Group'};S.q=note;S.prof={ind:IND[0],known:true,size:'40 employees',city:'Dallas'};S.opps=rank(note,IND[0]);S.sel=-1;renderGuest()}
+function renderGuest(){$('pOpps').innerHTML=S.opps.map((x,i)=>`<button class="prow" type="button" data-pick="${i}"><span class="rk">${i+1}</span><b>${esc(x.t)}</b><i class="go ri-arrow-right-s-line"></i><span class="why ${x.own?'own':x.said?'said':'ind'}">${x.own?'You added this':x.said?'We talked about this':'Common in construction'}</span></button>`).join('')}
+$('pOpps').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b)pick(+b.dataset.pick)});
+$('pOther').onclick=()=>{$('pOtherBox').classList.add('on');$('pOtherIn').focus()};
+$('pOtherBox').addEventListener('submit',e=>{e.preventDefault();const v=$('pOtherIn').value.trim();if(!v)return;S.opps.unshift(ownOpp(v));$('pOtherIn').value='';$('pOtherBox').classList.remove('on');renderGuest()});
+$('shareT').onclick=e=>{const on=e.target.getAttribute('aria-pressed')!=='true';e.target.setAttribute('aria-pressed',on);e.target.textContent=on?'Sharing on':'Sharing off'};
+async function prepare(instant){if(!$('cNote').value.trim())$('cNote').value=NOTE;const st=[...$('steps').children],body=$('c3body'),my=++S.prep;
+  show('c3');if(instant){st.forEach(x=>x.classList.add('ok'));body.classList.add('on');return}
+  st.forEach(x=>x.classList.remove('ok'));body.classList.remove('on');
+  for(const x of st){await sleep(420);if(my!==S.prep)return;x.classList.add('ok')}await sleep(300);body.classList.add('on')}
+$('doSend').onclick=()=>{go('vp');toast("Prototype: no email was sent. Their phone now shows the card James would open.")};
+$('doPrep').onclick=()=>prepare(false);
+
+/* ---------- sheets ---------- */
+const act=(label,msg,cls)=>`<button class="${cls||'primary'}" type="button" data-toastx="${msg}">${label}</button>`;
+const SHEETS={
+connect:()=>`<h3>Connect with Ali</h3><p class="sub">Leave a note and the best way to reach you. Ali replies personally.</p>
+  <input class="field" id="cnName" placeholder="Your name" aria-label="Your name"><input class="field" id="cnWay" placeholder="Email or phone" aria-label="Email or phone"><textarea class="field" id="cnNote" rows="3" placeholder="What should we talk about?" aria-label="Note"></textarea>
+  ${act('Send to Ali','Prototype: nothing was sent.')}`,
+exchange:()=>`<h3>Let's stay connected</h3><p class="sub">Choose the easiest way to share your information.</p>
+  <div class="opt">${[['ri-camera-line','Photograph my business card'],['ri-contacts-line','Share my contact details'],['ri-linkedin-box-line','Share my LinkedIn profile'],['ri-edit-line','Enter my information']].map((o,i)=>`<button type="button" aria-pressed="${!i}"><i class="${o[0]}"></i>${o[1]}</button>`).join('')}</div>
+  <p class="sub" style="font-size:14px">Tell me what you're interested in.</p>
+  <div class="chips">${['AI for my business','Corporate training','Public speaking','Becoming an FDE','Partnerships','Just staying connected'].map(n=>`<button class="chip" type="button" aria-pressed="false">${n}</button>`).join('')}</div>
+  ${act('Exchange information','Prototype: nothing was shared. In production they get Ali\'s contact and can ask for their own AI Blueprint.')}
+  <p class="fine">You get Ali's contact either way. Yours is shared only when you tap Exchange.</p>`,
+myqr:()=>`<h3>My card</h3><p class="sub">Hold this up. They scan it and land on your experience.</p><div class="qrbig">${$('scan').querySelector('svg').outerHTML}</div><p class="fine" style="text-align:center">enterprise.colaberry.ai/ali</p>`,
+fde:()=>`<h3>Become a Forward Deployed Engineer</h3><p class="sub">Don't just use AI. Learn to build the systems businesses need.</p>
+  <ol class="path"><li>Open House</li><li>Live AI build</li><li>FDE training</li><li>Portfolio projects</li><li>Internship experience, where eligible</li><li>Career preparation</li></ol>
+  <p class="note">The next Open House date and seats left load here from the live schedule.</p>
+  ${act('Reserve my seat','Opens the Open House sign-up with this visitor tagged to Ali\'s card.')}
+  ${act('Explore FDE training','Opens the Colaberry Training program page.','btn')}
+  ${act('Join the Monday build','Opens the weekly Monday build sign-up.','btn')}`,
+speak:()=>`<h3>Book Ali to speak</h3><p class="sub">Bring the future of work to your audience. Ali builds with AI live on stage, so people see it instead of hearing about it.</p>
+  <div class="chips"><span class="chip">Keynotes</span><span class="chip">Panels</span><span class="chip">Workshops</span></div>
+  <ul class="rows"><li><span>Split the Work: what humans should keep and AI should handle</span><span>Executives</span></li><li><span>Get Your Mondays Back</span><span>Professionals</span></li><li><span>Your Next Employee Could Be an AI Agent</span><span>Business owners</span></li><li><span>The Rise of the Forward Deployed Engineer</span><span>Tech and careers</span></li><li><span>From AI Experimentation to Measurable ROI</span><span>Leadership teams</span></li><li><span>Trust Before Intelligence</span><span>Enterprise leaders</span></li></ul>
+  ${act('Invite Ali to speak','Opens a short speaking inquiry: event, date, audience.')}`,
+train:()=>`<h3>Train your team</h3><p class="sub">Teach your employees to find AI opportunities in their own work, then build them.</p>
+  <ul class="rows"><li><span>Executive AI strategy</span></li><li><span>Department-specific AI workshops</span></li><li><span>Human and AI task design</span></li><li><span>AI agent development</span></li><li><span>Forward Deployed Engineer development</span></li><li><span>Responsible AI implementation</span></li></ul>
+  ${act('Design training for my team','Opens a short form: team size, roles, goals.')}`,
+built:()=>`<h3>See what we've built</h3><p class="sub">Real solutions, shown as before and after. Filter to businesses like yours.</p>
+  <div class="chips">${['All',...IND.slice(0,5).map(d=>d.name)].map((n,i)=>`<button class="chip" type="button" aria-pressed="${!i}">${n}</button>`).join('')}</div>
+  ${[['Estimating workflow','Days per estimate',90,30],['Admissions follow-up','Hours to first reply',80,12],['Status reporting','Staff hours per week',70,25]].map(s=>`<div class="story"><b>${s[0]}</b><div class="bar"><span>Before</span><i style="width:${s[2]}%"></i></div><div class="bar af"><span>After</span><i style="width:${s[3]}%"></i></div><span class="fine">${s[1]}</span></div>`).join('')}
+  <p class="note">Sample layout with placeholder bars. Published stories and their real measurements load here from the Stories library.</p>
+  ${act('Browse all stories','Opens the Stories page, filtered to this visitor\'s industry.','btn')}`,
+partner:()=>`<h3>Partner with me</h3><p class="sub">Pick what fits. I'll come back with how we could work together.</p>
+  <div class="chips">${['Technology partnerships','Government contracting','Workforce development','Educational partnerships','Joint ventures','Referrals and implementation'].map(n=>`<button class="chip" type="button" aria-pressed="false">${n}</button>`).join('')}</div>
+  <input class="field" id="ptWay" placeholder="Email or phone" aria-label="Email or phone">
+  ${act('Start the conversation','Prototype: nothing was sent.')}`,
+blueprint:()=>{const x=S.opps[S.sel],r=model();return `<h3>Your AI Blueprint</h3><p class="sub">Keep this and share it with your team. No account needed.</p>
+  <div class="sum"><span>${esc((S.guest?S.guest.co:S.prof.known?S.prof.ind.name:'Your business')+' / '+x.t)}</span><strong>${usd(r.rec)}</strong><span>of staff time a year, ${num(r.hrs)} hours</span><span class="fine">${esc(x.roles.join(', '))}. Two decisions stay with your people.</span></div>
+  <input class="field" id="bpMail" type="email" placeholder="Email it to me (optional)" aria-label="Email address">
+  ${act('Send my blueprint','Prototype: nothing was sent. In production this emails the blueprint and saves it to a private link.')}`},
+build:()=>`<h3>Build this with Ali</h3><p class="sub">Book 30 minutes. Your blueprint comes with you, so the call starts where this screen ends.</p>
+  <ol class="path"><li>Pick a time on Ali's calendar</li><li>Answer a 10-minute AI interview, now or later</li><li>Meet Ali with pilot options already drafted</li></ol>
+  <a class="primary btn" href="https://enterprise.colaberry.ai/demo-pilot" target="_blank" rel="noopener">Book my time with Ali</a>`
+};
+function openSheet(k){const sh=PH().querySelector('.sheet');sh.querySelector('.shBody').innerHTML=SHEETS[k]();sh.classList.add('on');sh.querySelector('.close').focus()}
+function closeSheet(ph){(ph?[ph]:[...document.querySelectorAll('.phone')]).forEach(p=>p.querySelector('.sheet').classList.remove('on'))}
+document.addEventListener('click',e=>{const s=e.target.closest('[data-sheet]');if(s)return openSheet(s.dataset.sheet);
+  if(e.target.closest('[data-close]'))return closeSheet(PH());
+  const t=e.target.closest('[data-toastx]');if(t){closeSheet(PH());return toast(t.dataset.toastx)}
+  const op=e.target.closest('.shBody .opt button');if(op){op.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===op));return}
+  const c=e.target.closest('.shBody button.chip');if(c){if(c.closest('.chips').querySelector('[aria-pressed="true"]')&&/All/.test(c.closest('.chips').firstElementChild.textContent))c.closest('.chips').querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed','false'));c.setAttribute('aria-pressed',c.getAttribute('aria-pressed')!=='true')}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+
+/* ---------- keep state across republish ---------- */
+const hot=window.claude&&window.claude.hot;
+function snap(){try{hot&&hot.snapshot&&hot.snapshot(()=>({q:S.q,stage:S.stage,sel:S.sel,m:S.m,guest:!!S.guest}))}catch(e){}}
+async function start(d){if(d&&d.q&&!d.guest&&(d.stage==='v2'||d.stage==='v3')){$('biz').value=d.q;await analyze(d.q,true);if(d.stage==='v3'&&d.sel>=0&&S.opps[d.sel]){pick(d.sel);if(d.m){S.m=d.m;buildBlueprint()}}}}
+if(hot&&hot.ready)hot.ready(start);
+</script>
+</body>
+</html>
