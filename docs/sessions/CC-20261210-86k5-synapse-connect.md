@@ -198,3 +198,9 @@ Every ticket from here on: loop-task-verifier PASS (11/12, no zero), a commit wi
   - Grade: loop-task-verifier PASS 11/12 at ecca2693c (7 own mutants, all caught). Its 3 convention notes: AliCardPage.test.tsx over 500 lines (split in 2f252bd10 into AliCardPage.opportunity.test.tsx + __fixtures__/aliCard.ts), a missing field source returned not_sent unlogged (now logged, ContractViolation, field_source_missing, 2f252bd10), and the POST :id param is normalized by hand, not Zod (open, minor). connectBlueprint 35 after 2f252bd10.
   - Follow-up: the CI integration tier must go green for connectBlueprint.integration (6) before the real-database cases count as proven; record it in gate-log.md at SC4.5.
   - Assumptions: link lifetime 90 days (kit PZ-1 default; the kit gives none for blueprints); a name is required with an email (R0 note section 2); the visitor-requested link email is a stated exception to the approval rule, called out with the nginx block for Ali in the Release 2 PR; a custom problem keeps the Exchange fallback; the Sequelize store is covered only by the CI integration tier.
+- [x] Release 5 planned: the quick signup, the intake behind the login, tap tracking (Ali 2026-12-26, all A)
+  - Date: 2026-12-26
+  - Session: CC-20261210-86k5
+  - What changed: ladder spec (wt-bce .claude/skills/kit-to-ladder/examples/synapse-connect.js) gains SC8 (SC8.1-SC8.5), SC9 (SC9.1-SC9.6) and M5 (5 questions, defaults Q1 B, Q2-Q5 A); SC7.4/SC7.4a superseded. Published to list 10636746475; one-page plan posted on M5 (todos/10637969662).
+  - Verification: validate_ladder problems []; publish --update created 12, updated 54; re-run created 0, unchanged 66; plan visual fitcheck pages 1.
+  - Notes: no build until Ali says go (Q4 A).
