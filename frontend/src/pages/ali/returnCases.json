@@ -1,0 +1,203 @@
+{
+  "_about": "Shared case table for the Synapse Connect return model (SC3.3). Expected values are computed with exact fractions outside the code under test (kit docs/06_EXPERIENCE_SPEC.md). Backend and frontend tests both run every row; recovery is a fraction (0.6 = 60 percent). The card range is 0.65 and 1.25 of recovered, each rounded to the nearest thousand, halves up.",
+  "cases": [
+    {
+      "name": "kit check case",
+      "input": {
+        "perWeek": 60,
+        "minutesEach": 45,
+        "hourlyRate": 30,
+        "recovery": 0.6
+      },
+      "expected": {
+        "hoursAll": 2340.0,
+        "current": 70200.0,
+        "recovered": 42120.0,
+        "remaining": 28080.0,
+        "hours": 1404.0,
+        "workdays": 175.5,
+        "perWeek": 27.0
+      },
+      "range": {
+        "low": 27000,
+        "high": 53000
+      }
+    },
+    {
+      "name": "every input at its minimum",
+      "input": {
+        "perWeek": 1,
+        "minutesEach": 2,
+        "hourlyRate": 15,
+        "recovery": 0.2
+      },
+      "expected": {
+        "hoursAll": 1.733333,
+        "current": 26.0,
+        "recovered": 5.2,
+        "remaining": 20.8,
+        "hours": 0.346667,
+        "workdays": 0.043333,
+        "perWeek": 0.006667
+      },
+      "range": {
+        "low": 0,
+        "high": 0
+      }
+    },
+    {
+      "name": "every input at its maximum",
+      "input": {
+        "perWeek": 400,
+        "minutesEach": 240,
+        "hourlyRate": 150,
+        "recovery": 0.8
+      },
+      "expected": {
+        "hoursAll": 83200.0,
+        "current": 12480000.0,
+        "recovered": 9984000.0,
+        "remaining": 2496000.0,
+        "hours": 66560.0,
+        "workdays": 8320.0,
+        "perWeek": 1280.0
+      },
+      "range": {
+        "low": 6490000,
+        "high": 12480000
+      }
+    },
+    {
+      "name": "low volume, long task, high rate, low share",
+      "input": {
+        "perWeek": 1,
+        "minutesEach": 240,
+        "hourlyRate": 150,
+        "recovery": 0.2
+      },
+      "expected": {
+        "hoursAll": 208.0,
+        "current": 31200.0,
+        "recovered": 6240.0,
+        "remaining": 24960.0,
+        "hours": 41.6,
+        "workdays": 5.2,
+        "perWeek": 0.8
+      },
+      "range": {
+        "low": 4000,
+        "high": 8000
+      }
+    },
+    {
+      "name": "high volume, short task, low rate, high share",
+      "input": {
+        "perWeek": 400,
+        "minutesEach": 2,
+        "hourlyRate": 15,
+        "recovery": 0.8
+      },
+      "expected": {
+        "hoursAll": 693.333333,
+        "current": 10400.0,
+        "recovered": 8320.0,
+        "remaining": 2080.0,
+        "hours": 554.666667,
+        "workdays": 69.333333,
+        "perWeek": 10.666667
+      },
+      "range": {
+        "low": 5000,
+        "high": 10000
+      }
+    },
+    {
+      "name": "library default: consistent follow-up",
+      "input": {
+        "perWeek": 40,
+        "minutesEach": 15,
+        "hourlyRate": 30,
+        "recovery": 0.7
+      },
+      "expected": {
+        "hoursAll": 520.0,
+        "current": 15600.0,
+        "recovered": 10920.0,
+        "remaining": 4680.0,
+        "hours": 364.0,
+        "workdays": 45.5,
+        "perWeek": 7.0
+      },
+      "range": {
+        "low": 7000,
+        "high": 14000
+      }
+    },
+    {
+      "name": "library default: change order capture",
+      "input": {
+        "perWeek": 12,
+        "minutesEach": 40,
+        "hourlyRate": 30,
+        "recovery": 0.55
+      },
+      "expected": {
+        "hoursAll": 416.0,
+        "current": 12480.0,
+        "recovered": 6864.0,
+        "remaining": 5616.0,
+        "hours": 228.8,
+        "workdays": 28.6,
+        "perWeek": 4.4
+      },
+      "range": {
+        "low": 4000,
+        "high": 9000
+      }
+    },
+    {
+      "name": "high end lands on a half thousand, rounds up",
+      "input": {
+        "perWeek": 4,
+        "minutesEach": 60,
+        "hourlyRate": 50,
+        "recovery": 0.5
+      },
+      "expected": {
+        "hoursAll": 208.0,
+        "current": 10400.0,
+        "recovered": 5200.0,
+        "remaining": 5200.0,
+        "hours": 104.0,
+        "workdays": 13.0,
+        "perWeek": 2.0
+      },
+      "range": {
+        "low": 3000,
+        "high": 7000
+      }
+    },
+    {
+      "name": "low end lands on a half thousand, rounds up",
+      "input": {
+        "perWeek": 50,
+        "minutesEach": 125,
+        "hourlyRate": 30,
+        "recovery": 0.8
+      },
+      "expected": {
+        "hoursAll": 5416.666667,
+        "current": 162500.0,
+        "recovered": 130000.0,
+        "remaining": 32500.0,
+        "hours": 4333.333333,
+        "workdays": 541.666667,
+        "perWeek": 83.333333
+      },
+      "range": {
+        "low": 85000,
+        "high": 163000
+      }
+    }
+  ]
+}

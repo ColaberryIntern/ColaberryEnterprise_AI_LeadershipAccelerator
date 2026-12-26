@@ -1,5 +1,6 @@
 import { DEFAULT_HOURLY_RATE, generalLibrary, industryById, listIndustries, type LibraryEntry, type Opportunity } from './expressLibrary';
 import type { ExpressResult } from './expressContract';
+import { computeReturn } from './returnModel';
 
 /**
  * The deterministic Synapse Express matcher (SC3.2), ported from the kit's reference page (profile() and rank() in
@@ -29,7 +30,7 @@ const fact = (value: string | undefined): string | null => (value && value.lengt
 
 /** Default annual staff-time value of an opportunity at the library's starting numbers (ranking only, never shown). */
 export function defaultAnnual(o: Opportunity, rate: number = DEFAULT_HOURLY_RATE): number {
-  return (o.perWeek * o.minutesEach / 60) * 52 * o.recovery * rate;
+  return computeReturn({ perWeek: o.perWeek, minutesEach: o.minutesEach, hourlyRate: rate, recovery: o.recovery }).recovered;
 }
 
 function firstAt(lower: string, keywords: readonly string[]): number {
