@@ -46,6 +46,12 @@ export const INDUSTRY_SCHEMA = z.object({
   opportunities: z.array(OPPORTUNITY_SCHEMA).length(3),
 }).strict();
 
+/** The general library: the same shape as an industry, but it claims no industry, so it matches no keywords. */
+export const GENERAL_SCHEMA = INDUSTRY_SCHEMA.extend({
+  id: z.literal('general'),
+  keywords: z.array(keyword).length(0),
+}).strict();
+
 export const LIBRARY_SCHEMA = z.object({
   version: z.number().int().positive(),
   review: z.object({ status: z.literal('illustrative_defaults'), decidedBy: text, note: z.string().min(1) }).strict(),
@@ -69,6 +75,9 @@ export const LIBRARY_SCHEMA = z.object({
 export type Opportunity = z.infer<typeof OPPORTUNITY_SCHEMA>;
 export type Industry = z.infer<typeof INDUSTRY_SCHEMA>;
 export type IndustryLibrary = z.infer<typeof LIBRARY_SCHEMA>;
+export type GeneralLibrary = z.infer<typeof GENERAL_SCHEMA>;
+/** What a lookup by id can return: one of the ten industries, or the general library. */
+export type LibraryEntry = Industry | GeneralLibrary;
 
 export const GENERAL_ID = 'general';
 
@@ -95,14 +104,22 @@ export function listIndustries(): readonly Industry[] {
   return LIBRARY.industries;
 }
 
-/** The general business library: the configured industry's opportunities under id "general", claiming no industry. */
-export function generalLibrary(): Industry {
-  const base = LIBRARY.industries.find((i) => i.id === LIBRARY.generalIndustryId) as Industry;
-  return Object.freeze({ ...base, id: GENERAL_ID, name: 'General business', icon: 'ri-briefcase-4-line', keywords: Object.freeze([]) as unknown as string[] });
+/**
+ * The general business library: the configured industry's opportunities under id "general", claiming no industry.
+ * Built once at load and checked against GENERAL_SCHEMA, so it fails loud at boot like the rest of the library.
+ */
+const GENERAL: GeneralLibrary = (() => {
+  const base = LIBRARY.industries.find((i) => i.id === LIBRARY.generalIndustryId);
+  if (!base) throw new Error(`generalIndustryId ${LIBRARY.generalIndustryId} names no industry`);
+  return deepFreeze(GENERAL_SCHEMA.parse({ ...base, id: GENERAL_ID, name: 'General business', icon: 'ri-briefcase-4-line', keywords: [] }));
+})();
+
+export function generalLibrary(): GeneralLibrary {
+  return GENERAL;
 }
 
 /** An industry by id; "general" returns the general library; anything else unknown returns undefined. */
-export function industryById(id: string): Industry | undefined {
+export function industryById(id: string): LibraryEntry | undefined {
   if (id === GENERAL_ID) return generalLibrary();
   return LIBRARY.industries.find((i) => i.id === id);
 }

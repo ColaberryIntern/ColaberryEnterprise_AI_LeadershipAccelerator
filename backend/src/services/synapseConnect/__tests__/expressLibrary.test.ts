@@ -1,6 +1,6 @@
 import raw from '../industryLibrary.json';
 import {
-  GENERAL_ID, NUMBERS_STATUS, DEFAULT_HOURLY_RATE, generalLibrary, industryById, listIndustries, opportunityByKey,
+  GENERAL_ID, GENERAL_SCHEMA, INDUSTRY_SCHEMA, NUMBERS_STATUS, DEFAULT_HOURLY_RATE, generalLibrary, industryById, listIndustries, opportunityByKey,
   opportunityKeys, parseLibrary,
 } from '../expressLibrary';
 
@@ -26,8 +26,10 @@ describe('expressLibrary: schema', () => {
     }
   });
 
-  it('the general library passes the same industry schema', () => {
+  it('the general library passes the general schema: the industry shape with no keywords', () => {
     const g = generalLibrary();
+    expect(() => GENERAL_SCHEMA.parse(g)).not.toThrow();
+    g.opportunities.forEach((o) => expect(() => INDUSTRY_SCHEMA.shape.opportunities.element.parse(o)).not.toThrow());
     expect(g.id).toBe(GENERAL_ID);
     expect(g.name).toBe('General business');
     expect(g.keywords).toEqual([]);
@@ -38,6 +40,16 @@ describe('expressLibrary: schema', () => {
   it('marks every number as an illustrative default awaiting review', () => {
     expect(NUMBERS_STATUS).toBe('illustrative_defaults');
     expect(DEFAULT_HOURLY_RATE).toBe(30);
+  });
+
+  it.each([
+    ['a general library with two opportunities', (g: any) => { g.opportunities = g.opportunities.slice(0, 2); }],
+    ['a general library that claims keywords', (g: any) => { g.keywords = ['consult']; }],
+    ['a general library under another id', (g: any) => { g.id = 'services'; }],
+  ])('the general schema rejects %s', (_label, mutate) => {
+    const g = JSON.parse(JSON.stringify(generalLibrary()));
+    mutate(g);
+    expect(() => GENERAL_SCHEMA.parse(g)).toThrow();
   });
 
   it.each([
