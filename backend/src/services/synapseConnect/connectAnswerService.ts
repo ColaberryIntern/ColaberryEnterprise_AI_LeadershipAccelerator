@@ -169,16 +169,23 @@ export async function selectOpportunity(sessionId: string, body: SelectBody, dep
   const cards = CARDS.safeParse(session.opportunities);
   if (!cards.success) return { status: 'no_answer' };
   const offered = cards.data.some((c) => c.key !== null && c.key === body.key);
-  const o = offered ? opportunityByKey(body.key) : undefined;
-  if (!o) return { status: 'not_offered' };
-  const inputs: ReturnInputs = body.inputs ?? { perWeek: o.perWeek, minutesEach: o.minutesEach, hourlyRate: DEFAULT_HOURLY_RATE, recovery: o.recovery };
-  const figures = computeReturn(inputs);
-  await deps.store.saveSelection(id, { selected_key: o.key, inputs });
+  const selected = offered ? selectedFor(body.key, body.inputs) : null;
+  if (!selected) return { status: 'not_offered' };
+  await deps.store.saveSelection(id, { selected_key: selected.key, inputs: selected.inputs });
+  return { status: 'ok', selected };
+}
+
+/**
+ * A library opportunity's blueprint for the four inputs (the library's starting numbers when left out), with figures
+ * from returnModel. Shared by select and the saved blueprint link (SC4.4), so both show the same page. null for a key
+ * that is not in the library.
+ */
+export function selectedFor(key: string, given?: ReturnInputs): SelectedOpportunity | null {
+  const o = opportunityByKey(key);
+  if (!o) return null;
+  const inputs: ReturnInputs = given ?? { perWeek: o.perWeek, minutesEach: o.minutesEach, hourlyRate: DEFAULT_HOURLY_RATE, recovery: o.recovery };
   return {
-    status: 'ok',
-    selected: {
-      key: o.key, title: o.title, unit: o.unit, blurb: o.blurb, incoming: o.incoming,
-      ai_roles: [...o.aiRoles], ai_verbs: [...o.aiVerbs], outputs: [...o.outputs], human_gates: [...o.humanGates], inputs, figures,
-    },
+    key: o.key, title: o.title, unit: o.unit, blurb: o.blurb, incoming: o.incoming,
+    ai_roles: [...o.aiRoles], ai_verbs: [...o.aiVerbs], outputs: [...o.outputs], human_gates: [...o.humanGates], inputs, figures: computeReturn(inputs),
   };
 }
