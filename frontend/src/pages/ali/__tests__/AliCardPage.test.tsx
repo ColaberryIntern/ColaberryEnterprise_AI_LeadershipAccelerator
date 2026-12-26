@@ -481,15 +481,20 @@ describe('SC4.2: opening an opportunity', () => {
     expect(container.querySelector('.ac-big')?.textContent).toBe('$42,120');
   });
 
-  it('a late select reply for an opportunity the visitor left never opens', async () => {
-    let ok: (v: unknown) => void = () => undefined;
-    mockSelect.mockImplementationOnce(() => new Promise((r) => { ok = r; }));
+  it('a late reply for the first pick never opens under the second', async () => {
+    const replies: Array<(v: unknown) => void> = [];
+    mockSelect.mockImplementation(() => new Promise((r) => { replies.push(r); }));
+    const DISPATCH = { ...SELECTED, key: 'logistics.k1', title: 'Dispatch' };
     await toList();
     await click(container.querySelectorAll('.ac-opp')[1]);
     await click(byText('section[aria-label="Your AI Blueprint"] button', 'Back'));
-    await act(async () => { ok(SELECTED); });
-    expect(container.querySelector('.ac-blueprint')).toBeNull();
     expect(listShown()).toBe(true);
+    await click(container.querySelectorAll('.ac-opp')[0]);
+    await act(async () => { replies[0](SELECTED); });
+    expect(container.querySelector('.ac-blueprint')).toBeNull();
+    expect(container.querySelector('section[aria-label="Your AI Blueprint"] h2')?.textContent).toBe('Building your blueprint');
+    await act(async () => { replies[1](DISPATCH); });
+    expect(container.querySelector('.ac-blueprint .ac-crumb')?.textContent).toBe('Logistics / Dispatch');
   });
 
   it('until the saved link lands, "Get my AI Blueprint" and "Build this with Ali" reach Ali with the words, the pick and the numbers', async () => {

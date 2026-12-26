@@ -30,6 +30,8 @@ describe('the check case', () => {
     expect(inputsLine(CHECK, 'estimates')).toBe('60 estimates a week, 45 minutes each, at $30 an hour');
     expect(recoveryPercent(CHECK)).toBe(60);
     expect(recoveryPercent({ ...CHECK, recovery: 0.35 })).toBe(35);
+    // 0.57 x 100 is 56.99999999999999 in floating point: the fact must still read a whole 57.
+    expect(recoveryPercent({ ...CHECK, recovery: 0.57 })).toBe(57);
   });
 });
 

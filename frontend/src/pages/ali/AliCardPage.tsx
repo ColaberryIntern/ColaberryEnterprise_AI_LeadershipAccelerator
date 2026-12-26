@@ -102,7 +102,7 @@ export default function AliCardPage(): React.ReactElement {
 
   const back = (): void => { setStage('card'); window.requestAnimationFrame(() => askRef.current?.focus({ preventScroll: false })); };
   const toAli = (text: string): void => { setMessage(text); open('exchange', null, 'ai_for_business'); };
-  /** One select per tap; a late reply for an opportunity the visitor already left is dropped. */
+  /** One select per tap; a late reply for an earlier pick (the visitor went back and chose another) is dropped. */
   const onPick = useCallback(async (c: ViewCard) => {
     const mine = ++picking.current;
     window.scrollTo(0, 0);
@@ -117,7 +117,7 @@ export default function AliCardPage(): React.ReactElement {
       if (mine === picking.current) setPicked({ card: c, opportunity: null, error: errorMessageOf(err) ?? ANSWER_FAILED });
     }
   }, [sessionId]);
-  const toOthers = (): void => { picking.current++; setStage('opportunities'); window.scrollTo(0, 0); };
+  const toOthers = (): void => { setStage('opportunities'); window.scrollTo(0, 0); };
   const aboutPick = (o: SelectedOpportunity, i: BlueprintInputs, ask: string): string => `${asked}\n\n${ask}: ${o.title} (${inputsLine(i, o.unit)})`;
   const crumb = (o: SelectedOpportunity): string => `${result?.profile.industry_name ?? 'Your business'} / ${o.title}`;
 
