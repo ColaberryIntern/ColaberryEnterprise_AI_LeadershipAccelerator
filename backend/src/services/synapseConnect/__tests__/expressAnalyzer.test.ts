@@ -188,6 +188,11 @@ describe('daily cap setting', () => {
       expect(dailyCapUsd(raw)).toBe(want);
     });
 
+  it('defaults to $10 a day, as Ali decided at M0 (C6)', () => {
+    expect(DEFAULT_DAILY_USD).toBe(10);
+    expect(dailyCapUsd(undefined)).toBe(10);
+  });
+
   it('the workflow pattern escapes LIKE underscores', () => {
     expect(WORKFLOW_LIKE).toBe('synapse\\_connect%');
   });
