@@ -204,3 +204,9 @@ Every ticket from here on: loop-task-verifier PASS (11/12, no zero), a commit wi
   - What changed: ladder spec (wt-bce .claude/skills/kit-to-ladder/examples/synapse-connect.js) gains SC8 (SC8.1-SC8.5), SC9 (SC9.1-SC9.6) and M5 (5 questions, defaults Q1 B, Q2-Q5 A); SC7.4/SC7.4a superseded. Published to list 10636746475; one-page plan posted on M5 (todos/10637969662).
   - Verification: validate_ladder problems []; publish --update created 12, updated 54; re-run created 0, unchanged 66; plan visual fitcheck pages 1.
   - Notes: no build until Ali says go (Q4 A).
+- [x] SC8.1 Release 5 design note (signup, single-use links, tap log, draft intake)
+  - Date: 2026-12-26
+  - Session: CC-20261210-86k5
+  - What changed: docs/synapse-connect/R5_DESIGN_NOTE.md on workstream/synapse-connect-r5 (a0d48fbd9, from main 19cc9dacb); Release 5 tasks in plan.md, execution contract amended (5 releases, criterion 3); ladder: M5 all A, Release 5 right after Release 2, Releases 3 and 4 plus M4 slide 10 working days, SC8.3a added, SC8.3/SC8.3a/SC9.1/SC7.1 carry the design (wt-bce 1c0e98dac, b5ac9c53a, 79f1cd6ca).
+  - Verification: loop-plan-auditor R5 cycle 1 FAIL 13/20, cycle 2 PASS 19/20 no zero; 9 facts re-verified on origin/main; validate_ladder problems []; publish re-run created 0, unchanged 67.
+  - Notes: corrections to the ladder: drafts in their own add-only table (about 20 schedulers read enterprise_intakes unfiltered); one email per signup; account joined only after sign-in; 15-minute links for card signups only (narrow reading of Q4, stated in the PR).
