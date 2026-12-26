@@ -390,6 +390,19 @@ describe('SC4.1: the business question and "Your opportunities"', () => {
     expect(Array.from(container.querySelectorAll('.ac-opp b')).map((b) => b.textContent)).toEqual(['Second A', 'Second B', 'Second C']);
   });
 
+  it('a late failure of the first question never shows an error under the second', async () => {
+    const settle: Array<{ ok: (v: unknown) => void; fail: (e: unknown) => void }> = [];
+    mockSubmitAnswer.mockImplementation(() => new Promise((ok, fail) => { settle.push({ ok, fail }); }));
+    await render();
+    await askWith('We run 50 trucks.');
+    await click(byText('button', 'Back'));
+    await askWith('We run 80 trucks.');
+    await act(async () => { settle[0].fail({ response: { status: 500 } }); });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await act(async () => { settle[1].ok(RESULT); });
+    expect(container.querySelectorAll('.ac-opp')).toHaveLength(3);
+  });
+
   it('the examples row fills the box', async () => {
     await render();
     await click(byText('.ac-samples .ac-chip', 'Logistics'));

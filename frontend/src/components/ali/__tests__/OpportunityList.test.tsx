@@ -81,6 +81,8 @@ describe('while the answer is read', () => {
     expect(container.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
     expect(all('.ac-opp')).toHaveLength(0);
     expect(container.querySelector('[class*="spinner"]')).toBeNull();
+    expect(container.querySelector('.ac-fine')).toBeNull();
+    expect(container.textContent).not.toMatch(/different problem/);
   });
 
   it('a failed read shows the server\'s message, Try again, and a way to send the words to Ali', async () => {
@@ -180,6 +182,15 @@ describe('with motion', () => {
     expect(all('.ac-opp')).toHaveLength(3);
     await act(async () => { jest.advanceTimersByTime(10000); });
     expect(all('.ac-opp')).toHaveLength(3);
+  });
+
+  it('a problem added before the cards finish appearing shows all three at once, the visitor\'s first', async () => {
+    jest.useFakeTimers();
+    await render(RESULT);
+    await act(async () => { jest.advanceTimersByTime(FACT_MS * 4); });
+    expect(all('.ac-opp')).toHaveLength(0);
+    await addOwn('late invoices');
+    expect(texts('.ac-opp b')).toEqual(['Late invoices', 'Estimates and bids', 'Daily site reports']);
   });
 
   it('a new answer starts the reveal again and drops an earlier added problem', async () => {
