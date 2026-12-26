@@ -103,6 +103,42 @@
 .ali-card .ac-primary:disabled { opacity: .6; }
 .ali-card .ac-state { min-height: 70vh; display: grid; place-content: center; gap: 12px; text-align: center; padding: 24px; }
 
+/* SC4.1: the question box (mic hint, examples row) and "Your opportunities" */
+.ali-card .ac-askbox { position: relative; }
+.ali-card .ac-askbox textarea { padding-right: 54px; }
+.ali-card .ac-mic { position: absolute; right: 8px; top: 8px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--ac-berry); background: var(--ac-deep); font-size: 18px; color: var(--ac-berry); }
+.ali-card .ac-ask .ac-hint { margin-top: -4px; font-size: 13px; color: var(--ac-paper); }
+.ali-card .ac-samples { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+.ali-card .ac-samples > * { flex: none; }
+.ali-card .ac-samples span { font-size: 12.5px; color: var(--ac-muted); margin-right: 2px; }
+.ali-card .ac-back { align-self: flex-start; border: 0; background: transparent; padding: 4px 0; font-size: 14px; color: var(--ac-muted); display: inline-flex; gap: 6px; align-items: center; }
+.ali-card .ac-heard { margin: 0; border-left: 2px solid var(--ac-berry); padding: 2px 0 2px 12px; font: 400 15px/1.5 var(--ac-display); color: #c9dde6; overflow-wrap: anywhere; }
+.ali-card .ac-heard mark { background: #5db4d833; color: var(--ac-paper); border-radius: 3px; padding: 0 2px; }
+.ali-card .ac-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; }
+.ali-card .ac-fact { border: 1px solid var(--ac-line); border-radius: 6px; padding: 4px 9px; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; animation: ac-in .3s ease; }
+.ali-card .ac-fact i { color: var(--ac-berry); }
+@keyframes ac-in { from { opacity: 0; transform: translateY(6px); } }
+.ali-card .ac-found h2 { font: 500 26px/1.12 var(--ac-display); letter-spacing: -.01em; }
+.ali-card .ac-found p { color: var(--ac-muted); font-size: 14px; margin-top: 4px; }
+.ali-card .ac-opps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ali-card .ac-opp { width: 100%; text-align: left; border: 1px solid var(--ac-line); background: var(--ac-panel); border-radius: 12px; padding: 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; animation: ac-in .35s ease; }
+.ali-card .ac-opp:hover, .ali-card .ac-opp:focus-visible { border-color: var(--ac-berry); outline: none; }
+.ali-card .ac-rk { font: 500 13px 'Roboto Mono', ui-monospace, monospace; color: var(--ac-muted); padding-top: 3px; }
+.ali-card .ac-opp b { font: 500 18px/1.2 var(--ac-display); }
+.ali-card .ac-go { font-size: 20px; color: var(--ac-berry); align-self: center; grid-row: span 3; }
+.ali-card .ac-why { grid-column: 2; font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+.ali-card .ac-why::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.ali-card .ac-why-mentioned { color: var(--ac-leaf); }
+.ali-card .ac-why-common { color: var(--ac-berry); }
+.ali-card .ac-why-own { color: var(--ac-amber); }
+.ali-card .ac-blurb { grid-column: 2; color: #c2d5de; font-size: 14px; line-height: 1.4; }
+.ali-card .ac-val { grid-column: 2; margin-top: 6px; font-size: 12.5px; color: var(--ac-muted); }
+.ali-card .ac-val strong { font: 500 17px 'Roboto Mono', ui-monospace, monospace; color: var(--ac-leaf); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.ali-card .ac-otherbox { display: flex; gap: 8px; }
+.ali-card .ac-otherbox input { flex: 1; min-width: 0; border-radius: 8px; border: 1px solid var(--ac-line); background: var(--ac-ink); color: var(--ac-paper); padding: 10px 12px; font: inherit; }
+.ali-card .ac-otherbox input:focus { outline: none; border-color: var(--ac-berry); }
+.ali-card .ac-opps-error { display: flex; flex-direction: column; gap: 10px; }
+
 @media (prefers-reduced-motion: reduce) {
   .ali-card *, .ali-card *::before, .ali-card *::after { animation: none !important; transition: none !important; }
 }

@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
 import { CARD_CONTENT } from '../../services/synapseConnect/cardContent';
+import { listIndustries } from '../../services/synapseConnect/expressLibrary';
 import { mountSynapseConnect } from '../../services/synapseConnect/mount';
 import type { SessionDeps } from '../../services/synapseConnect/connectSessionService';
 import { DEFAULT_ID, memoryStore } from '../../services/synapseConnect/__tests__/memoryLeadSourceStore';
@@ -127,6 +128,27 @@ describe('what the card asks of a visitor', () => {
   it('icons are RemixIcon names, and the copy has no emoji', () => {
     CARD_CONTENT.tiles.forEach((t) => expect(t.icon).toMatch(/^ri-[a-z0-9-]+$/));
     expect(JSON.stringify(CARD_CONTENT)).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+});
+
+describe('the examples row (SC4.1)', () => {
+  it('one example per library industry, in library order, each the industry\'s own sample sentence', () => {
+    const lib = listIndustries();
+    expect(CARD_CONTENT.question.samples).toEqual(lib.map((i) => ({ label: i.name, text: i.sampleAnswer })));
+    expect(CARD_CONTENT.question.samples.length).toBeGreaterThanOrEqual(3);
+  });
+  it('the sentences follow the copy rules: no em dash, no "free", no emoji, no link', () => {
+    for (const s of CARD_CONTENT.question.samples) {
+      expect(s.text).not.toMatch(/\u2014/);
+      expect(s.text).not.toMatch(/\bfree\b/i);
+      expect(s.text).not.toMatch(/\p{Extended_Pictographic}/u);
+      expect(s.text).not.toMatch(/https?:|www\./i);
+    }
+  });
+  it('is served by GET /api/ali/card', async () => {
+    const res = await request(appWith().app).get(CARD);
+    expect(res.status).toBe(200);
+    expect(res.body.card.question.samples).toEqual(CARD_CONTENT.question.samples);
   });
 });
 

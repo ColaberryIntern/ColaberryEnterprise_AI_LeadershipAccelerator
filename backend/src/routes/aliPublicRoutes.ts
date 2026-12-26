@@ -70,7 +70,8 @@ const CardResponse = z.object({
       partner: z.object({ title: z.string(), sub: z.string(), kinds: z.array(z.string()), actions: z.array(PanelAction) }).strict(),
       exchange: z.object({ title: z.string(), sub: z.string() }).strict(),
     }).strict(),
-    question: z.object({ title: z.string(), sub: z.string(), placeholder: z.string(), samples_label: z.string(), button: z.string() }).strict(),
+    question: z.object({ title: z.string(), sub: z.string(), placeholder: z.string(), samples_label: z.string(),
+      samples: z.array(z.object({ label: z.string().min(1), text: z.string().min(1) }).strict()), button: z.string() }).strict(),
     powered_by: z.string(),
   }).strict(),
 }).strict();

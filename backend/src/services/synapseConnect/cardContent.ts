@@ -8,6 +8,8 @@
  * Panel actions are either a link (`href`) or an inquiry (`interest`); inquiries are submitted by SC2.2a. The FDE
  * date line and the stories list are filled by SC2.1a from live sources, so they are not here.
  */
+import { listIndustries } from './expressLibrary';
+
 export type OfferingKey = 'business' | 'fde' | 'speak' | 'train' | 'built' | 'partner';
 export type Interest = 'ai_for_business' | 'fde' | 'speaking' | 'training' | 'partnership' | 'staying_connected';
 
@@ -25,9 +27,15 @@ export interface CardContent {
     partner: { title: string; sub: string; kinds: string[]; actions: PanelAction[] };
     exchange: { title: string; sub: string };
   };
-  question: { title: string; sub: string; placeholder: string; samples_label: string; button: string };
+  /** samples: the "Or try one:" row, one per library industry (SC4.1); tapping one fills the box with its sentence. */
+  question: { title: string; sub: string; placeholder: string; samples_label: string; samples: CardSample[]; button: string };
   powered_by: string;
 }
+
+export interface CardSample { label: string; text: string }
+
+/** The examples row comes from the industry library, so a new industry adds its own example with no copy here. */
+export const CARD_SAMPLES: CardSample[] = listIndustries().map((i) => ({ label: i.name, text: i.sampleAnswer }));
 
 export const CARD_CONTENT: CardContent = {
   identity: {
@@ -106,6 +114,7 @@ export const CARD_CONTENT: CardContent = {
     sub: "Tell me what you do. I'll show you what's possible.",
     placeholder: "We're a 35-person construction company and estimates take too long...",
     samples_label: 'Or try one:',
+    samples: CARD_SAMPLES,
     button: 'Show my opportunities',
   },
   powered_by: 'Powered by Synapse',

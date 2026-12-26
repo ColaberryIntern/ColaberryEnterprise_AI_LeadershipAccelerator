@@ -23,9 +23,10 @@ export interface CardContent {
     partner: { title: string; sub: string; kinds: string[]; actions: PanelAction[] };
     exchange: { title: string; sub: string };
   };
-  question: { title: string; sub: string; placeholder: string; samples_label: string; button: string };
+  question: { title: string; sub: string; placeholder: string; samples_label: string; samples: CardSample[]; button: string };
   powered_by: string;
 }
+export interface CardSample { label: string; text: string }
 export interface CardResponse { session_id: string; card: CardContent }
 
 const SESSION_KEY = 'ali_card_session';
@@ -72,6 +73,25 @@ export interface ExchangeRequest {
 }
 export async function submitExchange(sessionId: string, body: ExchangeRequest, correlationId: string): Promise<void> {
   await api.post(`/api/ali/session/${encodeURIComponent(sessionId)}/exchange`, body, { headers: { 'X-Correlation-ID': correlationId }, quiet: true });
+}
+
+/**
+ * SC4.1: the business question. POST /api/ali/session/:id/answer reads the visitor's sentence (the model, or the
+ * keyword matcher when the model is slow, capped or down) and returns three ranked opportunities. Mirrors the backend's
+ * AnswerResponse (routes/aliSessionRoutes.ts). `range` is null on a custom problem: there is no library default to size.
+ */
+export type OpportunityTag = 'mentioned' | 'common';
+export interface OpportunityCard {
+  rank: number; key: string | null; title: string; blurb: string | null; tag: OpportunityTag; tag_label: string;
+  quote: string | null; range: { low: number; high: number } | null; unit: string | null;
+}
+export interface AnswerProfile { industry_id: string; industry_name: string | null; size: string | null; place: string | null }
+export interface AnswerResponse { profile: AnswerProfile; opportunities: OpportunityCard[] }
+/** The server's own limit (expressMatcher MAX_ANSWER_CHARS); the box stops there so a long answer is never refused. */
+export const MAX_ANSWER_CHARS = 2000;
+export async function submitAnswer(sessionId: string, answer: string, correlationId: string): Promise<AnswerResponse> {
+  const res = await api.post<AnswerResponse>(`/api/ali/session/${encodeURIComponent(sessionId)}/answer`, { answer }, { headers: { 'X-Correlation-ID': correlationId }, quiet: true });
+  return res.data;
 }
 
 /** The server's own message for a failed request (400, 404, 429, 500), or null when it sent none. */

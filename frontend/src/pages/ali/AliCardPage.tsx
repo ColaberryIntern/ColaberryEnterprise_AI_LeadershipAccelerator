@@ -1,19 +1,32 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import BusinessQuestion from '../../components/ali/BusinessQuestion';
 import OfferingSheet from '../../components/ali/OfferingSheet';
 import OfferingTiles from '../../components/ali/OfferingTiles';
-import { fetchCard, statusOf, type CardContent, type Interest, type OfferingKey, type SheetKey } from '../../services/aliCardApi';
+import OpportunityList from '../../components/ali/OpportunityList';
+import {
+  errorMessageOf, fetchCard, statusOf, submitAnswer,
+  type AnswerResponse, type CardContent, type Interest, type OfferingKey, type SheetKey,
+} from '../../services/aliCardApi';
+import type { ViewCard } from './opportunityView';
 import './aliCard.css';
 
 /**
  * /ali, Ali's public card (SC2.1, docs/synapse-connect/docs/06_EXPERIENCE_SPEC.md "Screen 1"). The QR's ?s=<code>
  * attributes the visit; the server opens or resumes the visitor's session. Standalone: no site chrome, no tracker.
  *
- * Release 1 scope: the business question box shows, and its engine arrives in Release 2. Until then "Show my
- * opportunities" opens Exchange carrying the visitor's words as an "AI for your business" inquiry (ExchangeSheet),
- * so the button is never dead. Closing a panel returns the page to the scroll position it was opened from.
+ * SC4.1: "Show my opportunities" sends the visitor's words to the answer route and shows "Your opportunities". If that
+ * fails, the visitor can try again or send the words to Ali through Exchange (the Release 1 path), so the button is
+ * never dead. Picking an opportunity opens the blueprint (SC4.2); until it lands, the pick goes to Ali through Exchange.
+ * Closing a panel returns the page to the scroll position it was opened from.
  */
 type Load = 'loading' | 'ready' | 'notfound' | 'error';
+type Stage = 'card' | 'opportunities';
+const ANSWER_FAILED = 'That did not go through. Try again.';
+const newId = (): string => {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  return c?.randomUUID ? c.randomUUID() : `an-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+};
 export const VCARD_HREF = '/api/ali/vcard';
 
 export default function AliCardPage(): React.ReactElement {
@@ -25,6 +38,12 @@ export default function AliCardPage(): React.ReactElement {
   const [sheet, setSheet] = useState<SheetKey | null>(null);
   const [interest, setInterest] = useState<Interest | null>(null);
   const [answer, setAnswer] = useState('');
+  const [stage, setStage] = useState<Stage>('card');
+  const [asked, setAsked] = useState('');
+  const [result, setResult] = useState<AnswerResponse | null>(null);
+  const [askError, setAskError] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
+  const asking = useRef(0);
   const askRef = useRef<HTMLTextAreaElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const savedY = useRef(0);
@@ -51,6 +70,7 @@ export default function AliCardPage(): React.ReactElement {
   const close = useCallback(() => {
     setSheet(null);
     setInterest(null);
+    setMessage('');
     const y = savedY.current;
     const back = opener.current;
     window.requestAnimationFrame(() => {
@@ -58,6 +78,24 @@ export default function AliCardPage(): React.ReactElement {
       back?.focus({ preventScroll: true });
     });
   }, []);
+
+  /** One request per tap; a stale reply (the visitor went back and asked again) is dropped. */
+  const ask = useCallback(async (text: string) => {
+    const mine = ++asking.current;
+    setAsked(text); setResult(null); setAskError(null); setStage('opportunities');
+    window.scrollTo(0, 0);
+    try {
+      if (!sessionId) throw new Error('no session');
+      const res = await submitAnswer(sessionId, text, newId());
+      if (mine === asking.current) setResult(res);
+    } catch (err) {
+      if (mine === asking.current) setAskError(errorMessageOf(err) ?? ANSWER_FAILED);
+    }
+  }, [sessionId]);
+
+  const back = (): void => { asking.current++; setStage('card'); window.requestAnimationFrame(() => askRef.current?.focus({ preventScroll: false })); };
+  const toAli = (text: string): void => { setMessage(text); open('exchange', null, 'ai_for_business'); };
+  const onPick = (c: ViewCard): void => toAli(`${asked}\n\nThe one I picked: ${c.title}`);
 
   const onTile = (key: OfferingKey, from: HTMLButtonElement): void => {
     if (key === 'business') { askRef.current?.focus(); askRef.current?.scrollIntoView({ block: 'center' }); return; }
@@ -82,7 +120,13 @@ export default function AliCardPage(): React.ReactElement {
         <img src="/colaberry-logo-transparent.png" alt="Colaberry" />
         <span className="ac-status"><i aria-hidden="true" />{card.status}</span>
       </header>
-      <main className="ac-main" aria-hidden={sheet ? true : undefined}>
+      {stage === 'opportunities' && (
+        <div aria-hidden={sheet ? true : undefined}>
+          <OpportunityList answer={asked} result={result} error={askError} onPick={onPick} onBack={back}
+            onRetry={() => { void ask(asked); }} onSendInstead={() => toAli(asked)} />
+        </div>
+      )}
+      <main className="ac-main" hidden={stage !== 'card'} aria-hidden={sheet ? true : undefined}>
         <div className="ac-id">
           <div className="ac-portrait">{id.portrait_url ? <img src={id.portrait_url} alt={id.name} /> : <span aria-hidden="true">{id.initials}</span>}</div>
           <div><h1>{id.name}</h1><p className="ac-role">{id.role}</p></div>
@@ -95,17 +139,13 @@ export default function AliCardPage(): React.ReactElement {
         </div>
         <h2 className="ac-h">{card.tiles_heading}</h2>
         <OfferingTiles tiles={card.tiles} onSelect={onTile} />
-        <form className="ac-ask" onSubmit={(e) => { e.preventDefault(); open('exchange', e.currentTarget.querySelector('button'), 'ai_for_business'); }}>
-          <h2>{card.question.title}</h2>
-          <p>{card.question.sub}</p>
-          <textarea ref={askRef} aria-label="Describe your business" placeholder={card.question.placeholder} value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={1000} />
-          <button type="submit" className="ac-primary">{card.question.button}</button>
-        </form>
+        <BusinessQuestion question={card.question} value={answer} onChange={setAnswer} onSubmit={() => { void ask(answer.trim()); }}
+          askRef={askRef} />
         <p className="ac-powered">{card.powered_by}</p>
       </main>
       {sheet && (
         <OfferingSheet sheet={sheet} card={card} interest={interest} sessionId={sessionId}
-          message={interest === 'ai_for_business' ? answer.trim() : ''} vcardHref={VCARD_HREF}
+          message={interest === 'ai_for_business' ? message : ''} vcardHref={VCARD_HREF}
           onInquire={(i) => open('exchange', null, i)} onClose={close} />
       )}
     </div>
