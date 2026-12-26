@@ -11,7 +11,7 @@ export const RETURN_LIMITS = {
   recoveryPercent: { min: 20, max: 80, step: 5 },
 } as const;
 
-/** Whole percents, so the cents arithmetic in cardRange stays exact (0.65 x 100 is 65.00000000000001 in floating point). */
+/** The card range in whole percents of the annual figure (whole numbers keep the arithmetic in cardRange simple). */
 export const RANGE_LOW_PERCENT = 65;
 export const RANGE_HIGH_PERCENT = 125;
 
