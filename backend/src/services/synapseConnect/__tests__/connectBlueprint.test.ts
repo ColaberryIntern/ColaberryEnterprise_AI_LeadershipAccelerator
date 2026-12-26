@@ -212,6 +212,8 @@ describe('buildBlueprintEmail', () => {
   });
 
   it('digits in the link itself are not a figure', () => {
-    expect(statesFigure(`Open ${BASE}/ali/b/a40hours5pct`, `${BASE}/ali/b/a40hours5pct`)).toBe(false);
+    // A token can spell a figure ("/40hours" matches the hours rule once the link is not removed first).
+    expect(statesFigure(`Open ${BASE}/ali/b/40hours5`, `${BASE}/ali/b/40hours5`)).toBe(false);
+    expect(statesFigure(`Open ${BASE}/ali/b/40hours5 or save 40 hours`, `${BASE}/ali/b/40hours5`)).toBe(true);
   });
 });
