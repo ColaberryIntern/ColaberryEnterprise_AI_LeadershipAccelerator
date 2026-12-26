@@ -55,10 +55,12 @@ export function computeReturn(inputs: ReturnInputs): ReturnFigures {
   return { hoursAll, current, recovered, remaining: current - recovered, hours, workdays: hours / 8, perWeek: hours / 52 };
 }
 
-/** Low and high card ends, to the nearest thousand, halves up, computed from whole cents (see the backend twin). */
+/** Rounding nudge in thousands; see the backend twin for why 1e-9 is exact on the slider grid. */
+export const ROUNDING_NUDGE = 1e-9;
+
+/** Low and high card ends, to the nearest thousand, halves up (see the backend twin). */
 export function cardRange(annual: number): CardRange {
   if (!Number.isFinite(annual) || annual < 0) throw new RangeError('returnModel: annual must be a finite number at or above 0');
-  const cents = Math.round(annual * 100);
-  const toThousand = (percent: number): number => Math.round((cents * percent) / 10000000) * 1000;
+  const toThousand = (percent: number): number => Math.round((annual * percent) / 100000 + ROUNDING_NUDGE) * 1000;
   return { low: toThousand(RANGE_LOW_PERCENT), high: toThousand(RANGE_HIGH_PERCENT) };
 }

@@ -49,7 +49,30 @@ describe('returnModel (backend)', () => {
     expect(computeReturn(input)).toEqual(computeReturn({ ...input }));
   });
 
-  it('rounds exact half thousands up, from whole cents', () => {
+  it('matches exact integer arithmetic on a slice of the slider grid (halves up, no float drift)', () => {
+    // Exact: recovered x 6000 = perWeek x minutes x 52 x rate x pct; the range end in thousands = that x percent / 6e8.
+    let checked = 0;
+    for (let perWeek = 1; perWeek <= 400; perWeek++) {
+      for (const minutesEach of [80, 160, 167]) {
+        for (const hourlyRate of [41, 82, 125]) {
+          for (let pct = 20; pct <= 80; pct += 5) {
+            const scaled = BigInt(perWeek * minutesEach * 52 * hourlyRate * pct);
+            const exact = (percent: number): number => {
+              const n = scaled * BigInt(percent);
+              const d = 600000000n;
+              return Number((2n * n + d) / (2n * d)) * 1000;
+            };
+            const r = computeReturn({ perWeek, minutesEach, hourlyRate, recovery: pct / 100 });
+            expect(cardRange(r.recovered)).toEqual({ low: exact(65), high: exact(125) });
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBe(400 * 3 * 3 * 13);
+  });
+
+  it('rounds exact half thousands up', () => {
     expect(cardRange(130000)).toEqual({ low: 85000, high: 163000 });
     expect(cardRange(5200)).toEqual({ low: 3000, high: 7000 });
     expect(cardRange(0)).toEqual({ low: 0, high: 0 });

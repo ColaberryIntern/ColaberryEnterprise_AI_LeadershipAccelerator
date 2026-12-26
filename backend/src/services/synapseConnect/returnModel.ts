@@ -85,13 +85,17 @@ export function computeReturn(inputs: ReturnInputs): ReturnFigures {
 }
 
 /**
- * Low and high ends for an opportunity card, each to the nearest thousand dollars, halves up. Computed from whole
- * cents so a value that is exactly on a half thousand (for example 84,500) rounds up instead of falling to
- * 84,499.99999 in floating point.
+ * Rounding nudge, in thousands of dollars. Floating point lands an exact half thousand a hair low (5,200 x 1.25 comes
+ * out as 6,499.999999 and would round to 6,000, not 7,000). On the slider grid (whole inputs, recovery in 5 percent
+ * steps) no exact value sits closer than about 1.7e-9 thousand below a half, and float error is near 1e-11, so a
+ * 1e-9 nudge fixes every half without moving anything else. An exhaustive check of all 338,041,600 grid ends against
+ * exact integer arithmetic found 0 differences (SC3.3 session log); rounding to cents first is NOT safe (24 misses).
  */
+export const ROUNDING_NUDGE = 1e-9;
+
+/** Low and high ends for an opportunity card, each to the nearest thousand dollars, halves up. */
 export function cardRange(annual: number): CardRange {
   if (!Number.isFinite(annual) || annual < 0) throw new RangeError('returnModel: annual must be a finite number at or above 0');
-  const cents = Math.round(annual * 100);
-  const toThousand = (percent: number): number => Math.round((cents * percent) / 10000000) * 1000;
+  const toThousand = (percent: number): number => Math.round((annual * percent) / 100000 + ROUNDING_NUDGE) * 1000;
   return { low: toThousand(RANGE_LOW_PERCENT), high: toThousand(RANGE_HIGH_PERCENT) };
 }

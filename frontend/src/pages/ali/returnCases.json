@@ -1,5 +1,5 @@
 {
-  "_about": "Shared case table for the Synapse Connect return model (SC3.3). Expected values are computed with exact fractions outside the code under test (kit docs/06_EXPERIENCE_SPEC.md). Backend and frontend tests both run every row; recovery is a fraction (0.6 = 60 percent). The card range is 0.65 and 1.25 of recovered, each rounded to the nearest thousand, halves up.",
+  "_about": "Shared case table for the Synapse Connect return model (SC3.3). Expected values are computed with exact fractions outside the code under test (kit docs/06_EXPERIENCE_SPEC.md). Backend and frontend tests both run every row; recovery is a fraction (0.6 = 60 percent). The card range is 0.65 and 1.25 of recovered, each rounded to the nearest thousand, halves up (exact, not floating point).",
   "cases": [
     {
       "name": "kit check case",
@@ -197,6 +197,50 @@
       "range": {
         "low": 85000,
         "high": 163000
+      }
+    },
+    {
+      "name": "float lands a half thousand low (6,499.999); plain rounding gives 6,000",
+      "input": {
+        "perWeek": 1,
+        "minutesEach": 80,
+        "hourlyRate": 125,
+        "recovery": 0.6
+      },
+      "expected": {
+        "hoursAll": 69.333333,
+        "current": 8666.666667,
+        "recovered": 5200.0,
+        "remaining": 3466.666667,
+        "hours": 41.6,
+        "workdays": 5.2,
+        "perWeek": 0.8
+      },
+      "range": {
+        "low": 3000,
+        "high": 7000
+      }
+    },
+    {
+      "name": "rounding to cents first gives 13,000; exact is 13,500.0016, so 14,000",
+      "input": {
+        "perWeek": 5,
+        "minutesEach": 167,
+        "hourlyRate": 41,
+        "recovery": 0.7
+      },
+      "expected": {
+        "hoursAll": 723.666667,
+        "current": 29670.333333,
+        "recovered": 20769.233333,
+        "remaining": 8901.1,
+        "hours": 506.566667,
+        "workdays": 63.320833,
+        "perWeek": 9.741667
+      },
+      "range": {
+        "low": 14000,
+        "high": 26000
       }
     }
   ]
