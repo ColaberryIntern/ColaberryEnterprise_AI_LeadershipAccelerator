@@ -131,7 +131,9 @@ describe('POST /api/ali/session/:id/answer', () => {
     const res = await request(app).post(answerUrl(SID)).send({ answer: ANSWER });
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: 'That did not go through. Try again.' });
-    expect(lines().find((l) => l.event === 'synapse_connect_answer_failed').error_class).toBe('SequelizeConnectionError');
+    const failed = lines().find((l) => l.event === 'synapse_connect_answer_failed');
+    expect(failed.error_class).toBe('SequelizeConnectionError');
+    expect(JSON.stringify(failed)).not.toContain('connection reset');
   });
 
   it('does not exist with the flag off', async () => {
@@ -142,9 +144,12 @@ describe('POST /api/ali/session/:id/answer', () => {
 });
 
 describe('POST /api/ali/session/:id/select', () => {
-  it('409 before an answer', async () => {
+  it('409 before an answer, logged as a refusal with the correlation id', async () => {
     const { app } = appWith();
     expect((await request(app).post(selectUrl(SID)).send({ key: 'construction.faster_estimates' })).status).toBe(409);
+    const refused = lines().find((l) => l.event === 'synapse_connect_select_refused');
+    expect(refused).toMatchObject({ error_class: 'ValidationError', context: { reason: 'no_answer' } });
+    expect(refused.correlation_id).toEqual(expect.any(String));
   });
 
   it('starting numbers give the kit check case: 1,404 hours and $42,120', async () => {

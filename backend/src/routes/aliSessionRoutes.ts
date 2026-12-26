@@ -95,7 +95,8 @@ export function createAliSessionRouter(base: string, deps?: AnswerDeps): Router 
         context: { session_id: sessionKey(req), replay: result.replay, analyzer: result.analyzer, session_capped: result.sessionCapped, industry_id: result.profile.industry_id },
       });
     } catch (err) {
-      logConnect({ level: 'error', event: 'synapse_connect_answer_failed', correlationId, outcome: 'failure', durationMs: Date.now() - started, errorClass: errorClassOf(err), context: { message: (err as Error)?.message?.slice(0, 200) } });
+      // No error message in the log: a database error can quote the visitor's answer back. The class is enough to triage.
+      logConnect({ level: 'error', event: 'synapse_connect_answer_failed', correlationId, outcome: 'failure', durationMs: Date.now() - started, errorClass: errorClassOf(err) });
       if (!res.headersSent) res.status(500).json({ error: 'That did not go through. Try again.' });
     }
   });
@@ -112,6 +113,9 @@ export function createAliSessionRouter(base: string, deps?: AnswerDeps): Router 
     }
     try {
       const result = await selectOpportunity(sessionKey(req), body.data, deps);
+      if (result.status !== 'ok') {
+        logConnect({ level: 'warn', event: 'synapse_connect_select_refused', correlationId, outcome: 'failure', errorClass: result.status === 'no_session' ? 'NotFound' : 'ValidationError', context: { reason: result.status } });
+      }
       if (result.status === 'no_session') {
         res.status(404).json({ error: 'This visit has ended. Reload the card and try again.' });
         return;
@@ -131,7 +135,7 @@ export function createAliSessionRouter(base: string, deps?: AnswerDeps): Router 
         context: { session_id: sessionKey(req), key: result.selected.key, custom_inputs: body.data.inputs !== undefined },
       });
     } catch (err) {
-      logConnect({ level: 'error', event: 'synapse_connect_select_failed', correlationId, outcome: 'failure', durationMs: Date.now() - started, errorClass: errorClassOf(err), context: { message: (err as Error)?.message?.slice(0, 200) } });
+      logConnect({ level: 'error', event: 'synapse_connect_select_failed', correlationId, outcome: 'failure', durationMs: Date.now() - started, errorClass: errorClassOf(err) });
       if (!res.headersSent) res.status(500).json({ error: 'That did not go through. Try again.' });
     }
   });
