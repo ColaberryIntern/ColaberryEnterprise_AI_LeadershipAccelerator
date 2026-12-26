@@ -50,6 +50,7 @@ import RedirectKeepingQuery from './components/publicV2/RedirectKeepingQuery';
 const ConnectCapturePage = React.lazy(() => import('./pages/synapseConnect/ConnectCapturePage'));
 // SC2.1: Ali's public card, the page his business-card QR opens. Lazy for the same reason.
 const AliCardPage = React.lazy(() => import('./pages/ali/AliCardPage'));
+const AliQrPage = React.lazy(() => import('./pages/ali/AliQrPage'));
 
 function App() {
   return (
@@ -92,6 +93,7 @@ function App() {
           {/* SC1.3: Synapse Connect, Ali's private side of the card. Standalone (no site chrome, no tracker):
               it is a phone tool for one operator. With the flag off the API answers 404 and the page shows not found. */}
           <Route path="/ali/connect" element={<ConnectCapturePage />} />
+          <Route path="/ali/qr" element={<AliQrPage />} />
           {/* SC2.1: Ali's public card (?s=<code> attributes the visit). Standalone: no site chrome and no tracker. */}
           <Route path="/ali" element={<AliCardPage />} />
           {adminRoutes}

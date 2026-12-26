@@ -6,7 +6,9 @@ import type { PublishedCaseStudyRecord } from '../../services/caseStudy/caseStud
 import type { OpenHouseEventInfo } from '../../services/openHouseEventService';
 import { listCardStories, MAX_CARD_STORIES } from '../../services/synapseConnect/cardStories';
 import { buildVCard, escapeVCard, parseVCardAddress, vcardConfigFromEnv } from '../../services/synapseConnect/cardVCard';
-import { ALI_PUBLIC_BASE, createAliPublicRouter, type AliPublicDeps } from '../aliPublicRoutes';
+import QRCode from 'qrcode';
+import { QR_OPTIONS } from '../../services/synapseConnect/leadSourceService';
+import { ALI_PUBLIC_BASE, PHONE_QR_CODE, createAliPublicRouter, type AliPublicDeps } from '../aliPublicRoutes';
 
 /**
  * SC2.1a: the card's live content. Stories come only through the public case-study path (published, approved,
@@ -235,8 +237,25 @@ describe('GET /api/ali/vcard', () => {
   });
 });
 
+describe('GET /api/ali/qr', () => {
+  it('is an SVG QR that encodes the card link with the phone code and nothing else', async () => {
+    const res = await request(appWith()).get(`${ALI_PUBLIC_BASE}/qr`).buffer(true).parse((r, cb) => { let d = ''; r.on('data', (c) => { d += c; }); r.on('end', () => cb(null, d)); });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/^image\/svg\+xml/);
+    expect(res.headers['cache-control']).toBe('public, max-age=3600');
+    expect(res.body).toBe(await QRCode.toString('https://enterprise.colaberry.ai/ali?s=phone', QR_OPTIONS));
+    expect(PHONE_QR_CODE).toBe('phone');
+  });
+
+  it('is the same bytes every time', async () => {
+    const a = await request(appWith()).get(`${ALI_PUBLIC_BASE}/qr`).buffer(true).parse((r, cb) => { let d = ''; r.on('data', (c) => { d += c; }); r.on('end', () => cb(null, d)); });
+    const b = await request(appWith()).get(`${ALI_PUBLIC_BASE}/qr`).buffer(true).parse((r, cb) => { let d = ''; r.on('data', (c) => { d += c; }); r.on('end', () => cb(null, d)); });
+    expect(a.body).toBe(b.body);
+  });
+});
+
 describe('flag off', () => {
-  it.each(['vcard', 'stories', 'open-house'])('/api/ali/%s answers 404', async (p) => {
+  it.each(['vcard', 'stories', 'open-house', 'qr'])('/api/ali/%s answers 404', async (p) => {
     const res = await request(appWith({ stories: storiesDeps([rec()]), openHouse: { load: async () => OPEN_HOUSE } }, false)).get(`${ALI_PUBLIC_BASE}/${p}`);
     expect(res.status).toBe(404);
   });
