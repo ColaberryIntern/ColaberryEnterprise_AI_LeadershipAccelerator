@@ -10,8 +10,9 @@ import { WEEKDAY_NAMES, isActiveDay, isCheckTick, slotIsOpen } from './autoAppro
 import { evaluateEligibility, type AutoApproveCandidate, type IneligibleReason } from './autoApproveEligibility';
 
 /**
- * One tick of Explorer Growth auto-approval. Scheduled every 5 minutes, 8:00-18:55 Central, from
- * `aiOpsScheduler.ts` (agent `MayaExplorerAutoApprove`, pausable from Admin > Agents).
+ * One tick of Explorer Growth auto-approval. Scheduled every minute, 8:00-18:59 Central, from
+ * `mayaAutoApproveCrons.ts` (agent `MayaExplorerAutoApprove`, pausable from Admin > Agents). Every
+ * minute since Ali chose Explorer auto-sends "1 minute apart" (2026-12-26).
  *
  * AT MOST ONE MESSAGE PER TICK, under a Postgres advisory lock, because production runs three
  * scheduler instances and without the lock three could each pass the 5-minute gap check before any
@@ -20,15 +21,18 @@ import { evaluateEligibility, type AutoApproveCandidate, type IneligibleReason }
  * The order is the safety argument:
  *   1. lock, or skip
  *   2. off (or tripped) -> nothing
- *   3. TRIPWIRES over every auto-send since it was switched on: any failed send, or any recipient
- *      who has since unsubscribed / bounced / been marked do-not-contact, switches it OFF and keeps
- *      the reason. A person switching it back on is the only way to clear that.
+ *   3. TRIPWIRES over the auto-sends of the last 7 days (or since it was switched on, if later):
+ *      failed sends, or recipients who have since unsubscribed / bounced / been marked do-not-contact,
+ *      reaching `tripPercent` of those sends (never fewer than 1) switch it OFF and keep the reason.
+ *      A person switching it back on is the only way to clear that.
  *   4. the evidence floor (20 decisions, 5 rejections, people only) must still be met
  *   5. outside the window, not a send day, not a check tick, today's auto cap reached, or today's
  *      next spread-out slot not open yet -> nothing (autoApproveSchedule.ts)
- *   6. newest eligible message first: eligibility rules, then the Explorer send guards read-only,
+ *   6. the person who has waited longest first (never sent, then oldest last send), skipping anyone
+ *      inside the per-person cadence: eligibility rules, then the Explorer send guards read-only,
  *      then `autoApproveExplorerOutbound`, which re-runs pacing and delivers through every guard
- *   7. a copy to the reviewer, sent once per message
+ *   7. copyMode 'each': a copy to the reviewer, sent once per message ('digest' sends one a day,
+ *      autoApproveDigest.ts)
  *
  * Failure handling: a thrown error anywhere is logged and the tick ends; the next tick starts clean.
  * Nothing is retried within a tick, and a delivery that fails trips the switch on the next pass.
@@ -55,9 +59,12 @@ export interface AutoApproveRunDeps {
   standing: () => Promise<EvidenceStanding>;
   /** Auto-decided rows since `since`: the failed ones, and the lead ids that were sent to. */
   autoOutcomesSince: (since: Date) => Promise<{ failedIds: string[]; sentLeadIds: number[] }>;
+  /** Of these leads, the ones that MIGHT be unsendable now (a cheap superset); each is then checked exactly. */
+  suspectLeads: (leadIds: number[]) => Promise<number[]>;
   sendable: (leadId: number) => Promise<{ sendable: boolean; reason?: string }>;
   autoSentToday: (now: Date) => Promise<number>;
-  candidates: (maxAgeHours: number, now: Date) => Promise<AutoApproveCandidate[]>;
+  /** Pending Explorer email, longest-waiting person first, nobody contacted within `perPersonDays`. */
+  candidates: (maxAgeHours: number, now: Date, perPersonDays: number) => Promise<AutoApproveCandidate[]>;
   guardBlock: (c: AutoApproveCandidate) => Promise<string | null>;
   /** `stricter` is the pacing dials; the queue's pacing check clamps them so they can only tighten. */
   approve: (id: string, note: string, stricter: StricterPacing) => Promise<OutboundDecisionResult>;
@@ -67,6 +74,13 @@ export interface AutoApproveRunDeps {
 
 const CANDIDATE_LIMIT = 25;
 const STOP_REFUSALS = new Set(['sending_too_soon', 'daily_ceiling_reached', 'outside_send_window']);
+
+/** How many bad outcomes trip it: `percent` of the attempts, rounded up, never fewer than 1. */
+export function tripThreshold(attempts: number, percent: number): number {
+  return Math.max(1, Math.ceil((Math.max(0, attempts) * Math.max(0, percent)) / 100));
+}
+
+const TRIP_LOOKBACK_MS = 7 * 86_400_000;
 
 export function leadIdOfRef(ref: string): number | null {
   const n = Number(String(ref || '').replace(/^lead:/, ''));
@@ -84,15 +98,21 @@ async function tick(deps: AutoApproveRunDeps, dryRun: boolean): Promise<TickResu
   if (!s.enabled) return { outcome: 'off' };
   const now = deps.now();
 
-  // 3. Tripwires, over everything this setting has sent since it was last switched on.
-  const since = s.enabledAt ? new Date(s.enabledAt) : now;
+  // 3. Tripwires, over the last 7 days of auto-sends (or since it was switched on, if later).
+  const enabledAt = s.enabledAt ? new Date(s.enabledAt).getTime() : now.getTime();
+  const since = new Date(Math.max(enabledAt, now.getTime() - TRIP_LOOKBACK_MS));
   const outcomes = await deps.autoOutcomesSince(since);
-  if (outcomes.failedIds.length > 0) {
-    return tripAndSave(deps, s, 'auto_send_failed', `approval ${outcomes.failedIds[0]}`);
+  const threshold = tripThreshold(outcomes.failedIds.length + outcomes.sentLeadIds.length, s.tripPercent);
+  if (outcomes.failedIds.length >= threshold) {
+    return tripAndSave(deps, s, 'auto_send_failed', `${outcomes.failedIds.length} failed (threshold ${threshold}), first approval ${outcomes.failedIds[0]}`);
   }
-  for (const leadId of [...new Set(outcomes.sentLeadIds)]) {
+  const unsendable: string[] = [];
+  for (const leadId of await deps.suspectLeads([...new Set(outcomes.sentLeadIds)])) {
     const v = await deps.sendable(leadId);
-    if (!v.sendable) return tripAndSave(deps, s, 'recipient_became_unsendable', `lead ${leadId}: ${v.reason ?? 'not sendable'}`);
+    if (!v.sendable) unsendable.push(`lead ${leadId}: ${v.reason ?? 'not sendable'}`);
+    if (unsendable.length >= threshold) {
+      return tripAndSave(deps, s, 'recipient_became_unsendable', `${unsendable.length} (threshold ${threshold}), first ${unsendable[0]}`);
+    }
   }
 
   // 4. The floor is re-read every tick: switched on is not the same as still entitled.
@@ -111,7 +131,7 @@ async function tick(deps: AutoApproveRunDeps, dryRun: boolean): Promise<TickResu
   // 6. Newest first.
   const skipped: NonNullable<TickResult['skipped']> = {};
   const bump = (k: keyof typeof skipped) => { skipped[k] = (skipped[k] ?? 0) + 1; };
-  for (const c of await deps.candidates(s.maxAgeHours, now)) {
+  for (const c of await deps.candidates(s.maxAgeHours, now, s.perPersonDays)) {
     const e = evaluateEligibility(c, s, now);
     if (!e.eligible) { bump(e.reason as IneligibleReason); continue; }
     if (await deps.guardBlock(c)) { bump('send_guard'); continue; }
@@ -120,11 +140,11 @@ async function tick(deps: AutoApproveRunDeps, dryRun: boolean): Promise<TickResu
     const note = `auto-approved ${formatCentral(now)}: daily cap ${s.dailyCap}, max age ${s.maxAgeHours}h, min score ${s.minScore}, `
       + `gap ${s.minGapMinutes}m, per person ${s.perPersonDays}d, window ${s.windowStartHour}:00-${s.windowEndHour}:00, `
       + `days ${s.activeDays.map((d) => WEEKDAY_NAMES[d]).join('/') || 'none'}, check every ${s.checkEveryMinutes}m, `
-      + `${s.spreadEvenly ? 'spread evenly' : 'not spread'}`;
+      + `${s.spreadEvenly ? 'spread evenly' : 'not spread'}, copies ${s.copyToReviewer ? s.copyMode : 'off'}`;
     const r = await deps.approve(c.id, note, pacing);
     if (r.ok) {
       deps.log('maya_auto_approve_sent', 'success', { id: c.id, recipient_ref: c.recipient_ref });
-      if (s.copyToReviewer) {
+      if (s.copyToReviewer && s.copyMode === 'each') {
         try { await deps.sendCopy(c.id, s.copyTo); } catch (err: unknown) {
           // The person has their email; a missing copy is logged, never turned into a failure.
           deps.log('maya_auto_approve_copy_failed', 'failure', { id: c.id, error_class: err instanceof Error ? err.name : 'UnknownError' });
@@ -188,6 +208,19 @@ function defaultDeps(): AutoApproveRunDeps {
         sentLeadIds: rows.filter((r) => r.status === 'sent').map((r) => leadIdOfRef(r.recipient_ref)).filter((n): n is number => n !== null),
       };
     },
+    suspectLeads: async (leadIds) => {
+      if (leadIds.length === 0) return [];
+      // A superset of checkLeadSendable's refusals (any standing unsubscribe event, whatever its
+      // channel), so nothing it would refuse is missed; the exact check then runs on these few.
+      const rows = await (await db()).query<{ id: number }>(
+        `SELECT l.id FROM leads l
+          WHERE l.id IN (:ids)
+            AND (l.status IN ('unsubscribed', 'dnd', 'bounced')
+                 OR EXISTS (SELECT 1 FROM unsubscribe_events u WHERE u.lead_id = l.id AND u.withdrawn_at IS NULL))`,
+        { type: QueryTypes.SELECT, replacements: { ids: leadIds } },
+      );
+      return rows.map((r) => Number(r.id));
+    },
     sendable: async (leadId) => (await import('../../communicationSafetyService')).checkLeadSendable(leadId, 'email'),
     autoSentToday: async (now) => {
       const { start, end } = centralDayBounds(now);
@@ -198,20 +231,28 @@ function defaultDeps(): AutoApproveRunDeps {
       );
       return Number(r?.n ?? 0);
     },
-    candidates: async (maxAgeHours, now) => {
+    candidates: async (maxAgeHours, now, perPersonDays) => {
       const after = new Date(now.getTime() - maxAgeHours * 3_600_000);
+      const personCutoff = new Date(now.getTime() - perPersonDays * 86_400_000);
       return (await db()).query<AutoApproveCandidate>(
-        `SELECT a.id::text AS id, a.composed_by, a.status, a.channel, a.created_at, a.expires_at, a.subject, a.body,
+        // One grouped pass for everyone's last send: measured on production 2026-12-26 at 34 ms,
+        // against ~1 s for a per-row lookup over 1,483 pending rows, every minute.
+        `WITH last_sent AS (
+           SELECT lower(recipient_address) AS addr, MAX(delivered_at) AS last FROM maya_outbound_approvals
+            WHERE status = 'sent' GROUP BY 1)
+         SELECT a.id::text AS id, a.composed_by, a.status, a.channel, a.created_at, a.expires_at, a.subject, a.body,
                 a.correlation_id, a.recipient_ref, s.status AS draft_status, s.metadata->'quality_gate' AS quality_gate,
                 sc.percent AS score
            FROM maya_outbound_approvals a
            LEFT JOIN scheduled_emails s ON s.id::text = a.correlation_id
            LEFT JOIN maya_outbound_shadow_scores sc ON sc.approval_id = a.id
+           LEFT JOIN last_sent ls ON ls.addr = lower(a.recipient_address)
           WHERE a.status = 'pending_approval' AND a.composed_by LIKE 'explorer_growth:%'
             AND a.channel = 'email' AND a.created_at > :after
-          ORDER BY a.created_at DESC
+            AND (ls.last IS NULL OR ls.last <= :personCutoff)
+          ORDER BY ls.last ASC NULLS FIRST, a.created_at DESC
           LIMIT ${CANDIDATE_LIMIT}`,
-        { type: QueryTypes.SELECT, replacements: { after } },
+        { type: QueryTypes.SELECT, replacements: { after, personCutoff } },
       );
     },
     guardBlock: async (c) => (await import('../../explorerGrowth/send/explorerSendGuards')).explorerSendBlock(c),

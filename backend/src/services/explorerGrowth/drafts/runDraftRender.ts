@@ -14,6 +14,7 @@ import { loadExplorerKnowledge } from '../explorerKnowledgeLoader';
 import { isInOpenHouseCountdown } from '../governor/openHouseHold';
 import { type DraftOutcome, type DraftRenderResult } from './draftContracts';
 import { tallyReasons } from './draftEligibility';
+import { loadDecisionsLongestWaitingFirst, readDraftBudget } from '../explorerDailyBudget';
 import {
   commitDraft,
   countPriorDrafted,
@@ -98,6 +99,11 @@ export interface DraftRenderOptions {
   maxGenerations?: number;
   /** Cap on decisions READ, for a narrow test run. */
   limit?: number;
+  /**
+   * Longest-waiting person first, skipping anyone who wrote to us (explorerDailyBudget.ts). Set by
+   * the nightly cron while auto-approval is on, together with a `maxGenerations` sized to the cap.
+   */
+  longestWaitingFirst?: boolean;
 }
 
 /** Today in UTC as `YYYY-MM-DD`, the format `decision_date` stores. */
@@ -219,7 +225,9 @@ export async function runDraftRenderBatch(
 ): Promise<DraftRenderResult> {
   const decisionDate = options.decisionDate ?? todayUtc();
   const maxGenerations = options.maxGenerations ?? DEFAULT_MAX_GENERATIONS;
-  const decisions = await loadDecisionsForDate(decisionDate, options.limit);
+  const decisions = options.longestWaitingFirst
+    ? await loadDecisionsLongestWaitingFirst(decisionDate, options.limit)
+    : await loadDecisionsForDate(decisionDate, options.limit);
   if (!decisions.length) return emptyResult();
 
   const deps = liveDeps();
@@ -318,7 +326,10 @@ export async function runScheduledDraftRender(
   if (!isExplorerFeatureEnabled('draftRender', env.explorerGrowth)) {
     return { skipped: true };
   }
-  return runDraftRenderBatch(options);
+  // Generation matches sends while auto-approval is on (explorerDailyBudget.ts).
+  const budget = await readDraftBudget();
+  if (budget === null) return runDraftRenderBatch(options);
+  return runDraftRenderBatch({ ...options, maxGenerations: Math.min(budget, options.maxGenerations ?? DEFAULT_MAX_GENERATIONS), longestWaitingFirst: true });
 }
 
 /** Why a regeneration did not happen. Distinct causes, because the answers differ. */

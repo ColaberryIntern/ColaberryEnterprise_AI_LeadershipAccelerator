@@ -32,6 +32,8 @@ function deps(over: Partial<AutoApproveRunDeps> = {}) {
     saveSettings: async (s) => { saved.push(s); },
     standing: async () => MET,
     autoOutcomesSince: async () => ({ failedIds: [], sentLeadIds: [] }),
+    // Every lead is a suspect, so the exact check sees each one (the production SQL narrows this).
+    suspectLeads: async (ids) => ids,
     sendable: async () => ({ sendable: true }),
     autoSentToday: async () => 0,
     candidates: async () => [row('a')],
@@ -116,7 +118,71 @@ describe('tripwires switch it off and keep the reason', () => {
       sendable: async () => ({ sendable: false, reason: 'unsubscribed' }),
     });
     expect(await runAutoApproveTick({}, d)).toMatchObject({ outcome: 'tripped', trip: 'recipient_became_unsendable' });
-    expect(saved[0].tripped?.detail).toBe('lead 7: unsubscribed');
+    expect(saved[0].tripped?.detail).toBe('1 (threshold 1), first lead 7: unsubscribed');
+  });
+
+  // 2026-12-26: at ~555 sends a day, the first unsubscribe must not stop every Explorer's email.
+  it('at volume, trips on the trip percentage of the last 7 days of sends, not the first one', async () => {
+    const sent = Array.from({ length: 500 }, (_, i) => i + 1); // 2% of 500 = 10
+    const bad = new Set(sent.slice(0, 9));
+    const nine = deps({
+      autoOutcomesSince: async () => ({ failedIds: [], sentLeadIds: sent }),
+      sendable: async (id) => (bad.has(id) ? { sendable: false, reason: 'unsubscribed' } : { sendable: true }),
+    });
+    expect((await runAutoApproveTick({}, nine.d)).outcome).toBe('sent');
+    bad.add(10);
+    const ten = deps({
+      autoOutcomesSince: async () => ({ failedIds: [], sentLeadIds: sent }),
+      sendable: async (id) => (bad.has(id) ? { sendable: false, reason: 'unsubscribed' } : { sendable: true }),
+    });
+    expect(await runAutoApproveTick({}, ten.d)).toMatchObject({ outcome: 'tripped', trip: 'recipient_became_unsendable' });
+    expect(ten.saved[0].tripped?.detail).toMatch(/^10 \(threshold 10\)/);
+  });
+
+  it('failed sends trip on the same percentage', async () => {
+    const sent = Array.from({ length: 196 }, (_, i) => i + 1);
+    const three = deps({ autoOutcomesSince: async () => ({ failedIds: ['x', 'y', 'z'], sentLeadIds: sent }) }); // 199 -> 4
+    expect((await runAutoApproveTick({}, three.d)).outcome).toBe('sent');
+    const four = deps({ autoOutcomesSince: async () => ({ failedIds: ['w', 'x', 'y', 'z'], sentLeadIds: sent }) });
+    expect(await runAutoApproveTick({}, four.d)).toMatchObject({ outcome: 'tripped', trip: 'auto_send_failed' });
+  });
+
+  it('looks back 7 days, or to when it was switched on if that is later', async () => {
+    const seen: Date[] = [];
+    const longAgo = deps({ settings: async () => ({ ...ON, enabledAt: '2026-11-01T00:00:00.000Z' }),
+      autoOutcomesSince: async (since) => { seen.push(since); return { failedIds: [], sentLeadIds: [] }; } });
+    await runAutoApproveTick({}, longAgo.d);
+    expect(seen[0].toISOString()).toBe('2026-12-14T16:00:00.000Z');
+    const recent = deps({ autoOutcomesSince: async (since) => { seen.push(since); return { failedIds: [], sentLeadIds: [] }; } });
+    await runAutoApproveTick({}, recent.d);
+    expect(seen[1].toISOString()).toBe('2026-12-20T00:00:00.000Z');
+  });
+
+  it('only the suspects are checked exactly', async () => {
+    const checked: number[] = [];
+    const { d } = deps({
+      autoOutcomesSince: async () => ({ failedIds: [], sentLeadIds: [1, 2, 3] }),
+      suspectLeads: async () => [2],
+      sendable: async (id) => { checked.push(id); return { sendable: true }; },
+    });
+    await runAutoApproveTick({}, d);
+    expect(checked).toEqual([2]);
+  });
+});
+
+describe('copy mode (2026-12-26: a daily digest instead of a copy per send)', () => {
+  it('digest mode sends no per-message copy', async () => {
+    const { d, copies, approved } = deps({ settings: async () => ({ ...ON, copyMode: 'digest' }) });
+    expect((await runAutoApproveTick({}, d)).outcome).toBe('sent');
+    expect(approved).toEqual(['a']);
+    expect(copies).toEqual([]);
+  });
+
+  it('asks for candidates with the per-person cadence, so recently contacted people are never read', async () => {
+    const asked: number[] = [];
+    const { d } = deps({ settings: async () => ({ ...ON, perPersonDays: 4 }), candidates: async (_a, _n, days) => { asked.push(days); return [row('a')]; } });
+    await runAutoApproveTick({}, d);
+    expect(asked).toEqual([4]);
   });
 
   it('a delivery that fails during this tick trips it at once', async () => {

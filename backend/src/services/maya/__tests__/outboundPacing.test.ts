@@ -259,13 +259,49 @@ describe('this module cannot send, defer, or schedule anything', () => {
 describe('stricter-only overrides (the auto-approval dials, Ali 2026-12-22 option A)', () => {
   it('cannot loosen any rule: lower gaps and cadences are raised, the window cannot widen', () => {
     expect(effectivePacing({ minGapMinutes: 1, perPersonDays: 0, windowStartHour: 3, windowEndHour: 23 }))
-      .toEqual({ gapMinutes: MIN_GAP_MINUTES, cooldownDays: PER_PERSON_COOLDOWN_DAYS, startHour: 8, endHour: 19 });
+      .toEqual({ gapMinutes: MIN_GAP_MINUTES, cooldownDays: PER_PERSON_COOLDOWN_DAYS, startHour: 8, endHour: 19, lane: 'standard', dailyCeiling: 25 });
     expect(effectivePacing({ minGapMinutes: Number.NaN })).toEqual(effectivePacing());
   });
 
   it('can tighten every rule', () => {
     expect(effectivePacing({ minGapMinutes: 30, perPersonDays: 7, windowStartHour: 9, windowEndHour: 17 }))
-      .toEqual({ gapMinutes: 30, cooldownDays: 7, startHour: 9, endHour: 17 });
+      .toEqual({ gapMinutes: 30, cooldownDays: 7, startHour: 9, endHour: 17, lane: 'standard', dailyCeiling: 25 });
+  });
+
+  // Ali, 2026-12-26: Explorer auto-sends "1 minute apart", up to 660 a day; clicks keep 5 and 25.
+  it('the Explorer auto lane floors the gap at 1 minute and the ceiling at 660, and nothing looser', () => {
+    expect(effectivePacing({ lane: 'explorer_auto', minGapMinutes: 0 }))
+      .toMatchObject({ lane: 'explorer_auto', gapMinutes: 1, dailyCeiling: 660, cooldownDays: 3, startHour: 8, endHour: 19 });
+    expect(effectivePacing({ lane: 'explorer_auto', minGapMinutes: 5 }).gapMinutes).toBe(5);
+    expect(effectivePacing({ minGapMinutes: 1 }).gapMinutes).toBe(MIN_GAP_MINUTES);
+    expect(effectivePacing({ lane: 'nonsense' as never }).lane).toBe('standard');
+  });
+
+  it('an auto-send 2 minutes after the last delivery goes; a click at the same moment does not', async () => {
+    const twoAgo = at(new Date(NOON_CT.getTime() - 2 * 60000).toISOString());
+    mockFindOne.mockResolvedValueOnce(twoAgo).mockResolvedValueOnce(null);
+    expect((await evaluatePacing(row(), { now: () => NOON_CT }, { lane: 'explorer_auto' })).allowed).toBe(true);
+    mockFindOne.mockResolvedValueOnce(twoAgo).mockResolvedValueOnce(null);
+    expect((await evaluatePacing(row(), { now: () => NOON_CT })).refusal).toBe('sending_too_soon');
+  });
+
+  it('a click measures its gap and its 25 past auto-sends; the auto lane counts only auto-sends against 660', async () => {
+    await evaluatePacing(row(), { now: () => NOON_CT });
+    const clickGap = mockFindOne.mock.calls[0][0].where;
+    const clickCount = mockCount.mock.calls[0][0].where;
+    for (const w of [clickGap, clickCount]) {
+      expect(w[Op.or]).toEqual([{ decided_by: null }, { decided_by: { [Op.ne]: 'setting:maya_explorer_auto_approve' } }]);
+    }
+    jest.clearAllMocks();
+    quiet();
+    await evaluatePacing(row(), { now: () => NOON_CT }, { lane: 'explorer_auto' });
+    expect(mockFindOne.mock.calls[0][0].where[Op.or]).toBeUndefined();
+    expect(mockFindOne.mock.calls[0][0].where.decided_by).toBeUndefined();
+    expect(mockCount.mock.calls[0][0].where.decided_by).toBe('setting:maya_explorer_auto_approve');
+    mockCount.mockResolvedValue(660);
+    expect((await evaluatePacing(row(), { now: () => NOON_CT }, { lane: 'explorer_auto' })).refusal).toBe('daily_ceiling_reached');
+    mockCount.mockResolvedValue(659);
+    expect((await evaluatePacing(row(), { now: () => NOON_CT }, { lane: 'explorer_auto' })).allowed).toBe(true);
   });
 
   it('a 30-minute gap refuses a send 10 minutes after the last one, which the base rule allows', async () => {

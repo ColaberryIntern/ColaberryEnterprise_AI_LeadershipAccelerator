@@ -7,8 +7,8 @@ import { centralClock } from '../centralTime';
  * the week etc... How does it know when to turn on and how often does it updated. All should be
  * configurable."* Before this, a cap of 3 sent at 8:00, 8:05 and 8:10 and then nothing all day.
  *
- * Every dial here only TIGHTENS what the agreed rules allow (8:00-19:00 Central, 5 minutes apart,
- * at most 25 a day): fewer days, fewer looks, sends further apart. The pacing rule in
+ * Every dial here only TIGHTENS what the agreed rules allow (8:00-19:00 Central, 1 minute apart for
+ * Explorer auto-sends, at most 660 a day): fewer days, fewer looks, sends further apart. The pacing rule in
  * `outboundPacing.ts` still runs on every send underneath, unchanged.
  *
  * Pure: no clock, no database. Every function takes `now`.
@@ -19,8 +19,11 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export const ALL_WEEKDAYS: readonly Weekday[] = Object.freeze([0, 1, 2, 3, 4, 5, 6]);
 export const WEEKDAY_NAMES = Object.freeze(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
 
-/** The cron fires every 5 minutes; a slower check is "only act on every Nth firing". */
-export const TICK_MINUTES = 5;
+/**
+ * The cron fires every minute; a slower check is "only act on every Nth firing". It was 5 until
+ * Ali chose Explorer auto-sends "1 minute apart" (2026-12-26) to reach every Explorer every 3 days.
+ */
+export const TICK_MINUTES = 1;
 
 export interface ScheduleDials {
   activeDays: readonly number[];
@@ -57,7 +60,7 @@ function centralMinuteOfDay(now: Date): number {
 /**
  * Is this cron firing one the "check every N minutes" dial lets act? Counted from the window's
  * opening, so a 30-minute check looks at 8:00, 8:30, 9:00... The firing is rounded down to its
- * 5-minute slot so a tick that starts a few seconds late still counts.
+ * minute so a tick that starts a few seconds late still counts.
  */
 export function isCheckTick(now: Date, windowStartHour: number, checkEveryMinutes: number): boolean {
   const every = Math.max(TICK_MINUTES, checkEveryMinutes);
@@ -68,7 +71,7 @@ export function isCheckTick(now: Date, windowStartHour: number, checkEveryMinute
 
 /**
  * When the Nth send of the day (0-based) may go, as minutes since Chicago midnight. Spread evenly,
- * send k opens at start + k * (window / cap), rounded down to a 5-minute tick: cap 3 over 8:00-19:00
+ * send k opens at start + k * (window / cap), rounded down to the minute: cap 3 over 8:00-19:00
  * opens at 8:00, 11:40 and 15:20. Not spread, every send opens at the window's start.
  */
 export function slotOpensAtMinute(k: number, d: ScheduleDials): number {
