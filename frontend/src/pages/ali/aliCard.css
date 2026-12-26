@@ -218,5 +218,6 @@
 .ali-card .ac-getbp { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 .ali-card .ac-getbp .ac-done > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ali-card .ac-bplink { color: var(--ac-berry); font-weight: 600; overflow-wrap: anywhere; }
-.ali-card .ac-savednote { display: flex; gap: 6px; align-items: center; margin: 0 0 6px; }
+.ali-card .ac-getbp .ac-fine, .ali-card .ac-getbp .ac-error { text-align: left; }
+.ali-card .ac-savednote { display: flex; gap: 6px; align-items: flex-start; justify-content: flex-start; text-align: left; margin: 0 0 6px; }
 .ali-card .ac-savednote i { color: var(--ac-leaf); }
