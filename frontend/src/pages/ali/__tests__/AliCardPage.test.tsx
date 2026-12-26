@@ -374,15 +374,20 @@ describe('SC4.1: the business question and "Your opportunities"', () => {
     expect((sheet()?.querySelector('.ac-form textarea') as HTMLTextAreaElement).value).toBe('We run 50 trucks.\n\nThe one I picked: Proof of delivery');
   });
 
-  it('a reply that arrives after the visitor went back is dropped', async () => {
-    let resolve: (v: unknown) => void = () => undefined;
-    mockSubmitAnswer.mockReturnValue(new Promise((r) => { resolve = r; }));
+  it('a late reply to the first question never shows under the second', async () => {
+    const resolvers: Array<(v: unknown) => void> = [];
+    mockSubmitAnswer.mockImplementation(() => new Promise((r) => { resolvers.push(r); }));
+    const SECOND = { ...RESULT, opportunities: [opp(1, 'Second A', 'mentioned'), opp(2, 'Second B', 'common'), opp(3, 'Second C', 'common')] };
     await render();
     await askWith('We run 50 trucks.');
     await click(byText('button', 'Back'));
-    await act(async () => { resolve(RESULT); });
-    expect(cardMain().hidden).toBe(false);
+    await askWith('We run 80 trucks.');
+    await act(async () => { resolvers[0](RESULT); });
     expect(container.querySelector('.ac-opp')).toBeNull();
+    expect(container.querySelector('.ac-found h2')?.textContent).toBe('Reading your business');
+    expect(container.querySelector('.ac-heard')?.textContent).toBe('We run 80 trucks.');
+    await act(async () => { resolvers[1](SECOND); });
+    expect(Array.from(container.querySelectorAll('.ac-opp b')).map((b) => b.textContent)).toEqual(['Second A', 'Second B', 'Second C']);
   });
 
   it('the examples row fills the box', async () => {

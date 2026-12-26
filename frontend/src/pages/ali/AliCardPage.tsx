@@ -79,7 +79,7 @@ export default function AliCardPage(): React.ReactElement {
     });
   }, []);
 
-  /** One request per tap; a stale reply (the visitor went back and asked again) is dropped. */
+  /** One request per tap; a late reply to an earlier question (the visitor went back and asked again) is dropped. */
   const ask = useCallback(async (text: string) => {
     const mine = ++asking.current;
     setAsked(text); setResult(null); setAskError(null); setStage('opportunities');
@@ -93,7 +93,7 @@ export default function AliCardPage(): React.ReactElement {
     }
   }, [sessionId]);
 
-  const back = (): void => { asking.current++; setStage('card'); window.requestAnimationFrame(() => askRef.current?.focus({ preventScroll: false })); };
+  const back = (): void => { setStage('card'); window.requestAnimationFrame(() => askRef.current?.focus({ preventScroll: false })); };
   const toAli = (text: string): void => { setMessage(text); open('exchange', null, 'ai_for_business'); };
   const onPick = (c: ViewCard): void => toAli(`${asked}\n\nThe one I picked: ${c.title}`);
 
