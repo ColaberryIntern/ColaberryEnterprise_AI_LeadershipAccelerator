@@ -20,21 +20,14 @@ import {
   listPortfolioReviewQueue,
   type PortfolioDecision,
 } from '../services/career/careerPortfolioPageWriteService';
-import { canReview, type ReviewerIdentity } from '../services/career/careerMentorScopeService';
+import { canReview, reviewerIdentity, type ReviewerIdentity } from '../services/career/careerMentorScopeService';
 import { getPortfolioPreview } from '../services/career/careerPortfolioPageService';
 
 /** The learner is always the caller. */
 const eid = (req: Request) => req.participant!.sub;
 
 function reviewer(req: Request): ReviewerIdentity {
-  const a: any = req.admin || {};
-  return {
-    sub: String(a.sub || a.id || 'admin'),
-    email: a.email ?? null,
-    role: a.role,
-    mgmt_role: a.mgmt_role ?? null,
-    enrollmentId: a.enrollment_id ?? null,
-  };
+  return reviewerIdentity(req.admin);
 }
 
 function fail(res: Response, e: any, next: NextFunction) {

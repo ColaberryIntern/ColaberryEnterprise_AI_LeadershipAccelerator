@@ -14,6 +14,9 @@
  *
  * Admins and owners are unscoped by design: they are the ones who grant mentor scope in
  * the first place, so gating them behind it would be circular.
+ *
+ * Mentors reach the review routes through mgmtSectionGate on `career_review` (mgmtSectionPaths:
+ * only the review-queue and review paths; scope grants and spotlight stay admin-only).
  */
 import { Op } from 'sequelize';
 import Enrollment from '../../models/Enrollment';
@@ -34,25 +37,61 @@ export interface ReviewerIdentity {
 const UNSCOPED_ROLES = new Set(['admin', 'super_admin']);
 const UNSCOPED_MGMT = new Set(['owner', 'admin']);
 
-/** What kind of reviewer is this caller? */
+/**
+ * What kind of reviewer is this caller?
+ *
+ * A staff token's `mgmt_role` decides, never its `role` (2026-12-27). Every bridge-minted staff token carries
+ * `role: 'admin'` (or 'super_admin' for owner) so it passes the per-router `requireAdmin` (mgmtBridgeService
+ * mintMgmtAdminToken); the real scope is `mgmt_role`. Reading `role` first made every mentor and every scoped
+ * staff login an unscoped portfolio reviewer. `role` decides only for a legacy token with no `mgmt_role`.
+ */
 export function reviewerKind(id: ReviewerIdentity): ReviewerKind {
-  if (UNSCOPED_ROLES.has(id.role || '') || UNSCOPED_MGMT.has(id.mgmt_role || '')) return 'admin';
-  if (id.mgmt_role === 'mentor') return 'mentor';
-  return 'none';
+  if (id.mgmt_role) {
+    if (UNSCOPED_MGMT.has(id.mgmt_role)) return 'admin';
+    return id.mgmt_role === 'mentor' ? 'mentor' : 'none';
+  }
+  return UNSCOPED_ROLES.has(id.role || '') ? 'admin' : 'none';
+}
+
+/** The token claims a reviewer identity is built from: an admin JWT payload. */
+export interface ReviewerClaims {
+  sub?: unknown; id?: unknown; email?: string | null; role?: string; mgmt_role?: string | null; enrollment_id?: string | null;
+}
+
+/**
+ * The one way to turn an admin token into a ReviewerIdentity. A bridge-minted staff token has no `enrollment_id`
+ * claim: its `sub` IS the staff member's enrollment id (mintMgmtAdminToken). Reading only `enrollment_id` left
+ * every mentor with no enrollment, so the scope lookup found no grants and a mentor saw nothing.
+ */
+export function reviewerIdentity(claims: ReviewerClaims | null | undefined): ReviewerIdentity {
+  const c = claims || {};
+  const sub = c.sub ?? c.id;
+  const subject = sub === undefined || sub === null || sub === '' ? null : String(sub);
+  return {
+    sub: subject ?? 'admin',
+    email: c.email ?? null,
+    role: c.role,
+    mgmt_role: c.mgmt_role ?? null,
+    enrollmentId: c.enrollment_id ?? (c.mgmt_role ? subject : null),
+  };
 }
 
 /**
  * The enrollment ids a reviewer may see.
  *
- * Returns `null` for an unscoped admin, meaning "no filter" — deliberately distinct from
- * `[]`, which means "a mentor with no grants, who must see NOTHING". Collapsing those two
- * into an empty array is the classic way a scoped surface accidentally shows everything,
- * so callers are forced to handle the difference.
+ * Returns `null` for "no filter" — deliberately distinct from `[]`, which means "a mentor with no grants,
+ * who must see NOTHING". Collapsing those two into an empty array is the classic way a scoped surface
+ * accidentally shows everything, so callers are forced to handle the difference.
+ *
+ * Only a mentor is narrowed per learner. Other scoped staff get `null`, exactly as before 2026-12-27: their
+ * sections already decide which panels they see (personProfileService, personScope), and this list only ever
+ * narrowed mentors. A legacy token with no admin role and no `mgmt_role` still gets `[]`.
  */
 export async function visibleEnrollmentIds(id: ReviewerIdentity): Promise<string[] | null> {
   const kind = reviewerKind(id);
   if (kind === 'admin') return null;
-  if (kind !== 'mentor' || !id.enrollmentId) return [];
+  if (kind === 'none') return id.mgmt_role || UNSCOPED_ROLES.has(id.role || '') ? null : [];
+  if (!id.enrollmentId) return [];
 
   const scopes = await CareerMentorScope.findAll({
     where: { mentor_enrollment_id: id.enrollmentId, revoked_at: { [Op.is]: null } as any },

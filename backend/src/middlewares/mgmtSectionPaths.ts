@@ -385,6 +385,13 @@ export const PATH_SECTION: Array<[string, SectionKey]> = [
   ['/api/admin/insights', 'intelligence'], ['/api/admin/governance', 'intelligence'],
   ['/api/admin/tickets', 'system'], ['/api/admin/reports', 'system'], ['/api/admin/settings', 'system'],
   ['/api/admin/students', 'students'], // Support role's read-only student-story surface
+  // 2026-12-27: the portfolio review routes (careerReviewRoutes, requireCareerReviewer), so a mentor can reach them.
+  // Unmapped, this gate refused them to every scoped role, mentors included, the one role they were built for.
+  // ONLY these four: the other /api/admin/career routes (mentor scope grants, spotlight, headline drafts) are
+  // requireAdmin, which every staff token passes, so mapping the whole prefix would hand a mentor the power to widen
+  // their own scope. Which learners a mentor sees is careerMentorScopeService's job, inside the handlers.
+  ['/api/admin/career/review-queue', 'career_review'], ['/api/admin/career/review', 'career_review'],
+  ['/api/admin/career/portfolio-review-queue', 'career_review'], ['/api/admin/career/portfolio-review', 'career_review'],
 
   // ── Surfaces with no sidebar entry ──────────────────────────────────────
   //

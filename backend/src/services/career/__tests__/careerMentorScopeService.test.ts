@@ -1,7 +1,7 @@
 import Enrollment from '../../../models/Enrollment';
 import CareerMentorScope from '../../../models/CareerMentorScope';
 import {
-  reviewerKind, visibleEnrollmentIds, canReview, grantScope, revokeScope, listScopes,
+  reviewerKind, reviewerIdentity, visibleEnrollmentIds, canReview, grantScope, revokeScope, listScopes,
 } from '../careerMentorScopeService';
 
 jest.mock('../../../config/database', () => ({ sequelize: { query: jest.fn() } }));
@@ -47,6 +47,60 @@ describe('reviewerKind', () => {
 
   it('gives a plain participant no review access', () => {
     expect(reviewerKind({ sub: 'p', role: 'participant' })).toBe('none');
+  });
+});
+
+/**
+ * 2026-12-27. Real staff tokens are bridge-minted with role 'admin' (mgmtBridgeService mintMgmtAdminToken) and
+ * no enrollment_id claim: sub is the enrollment id. The tests above use role 'staff', which no real token carries,
+ * so they could not see that reading role first made every mentor and scoped staff login an unscoped reviewer.
+ */
+describe('real bridge-minted staff tokens (role admin, sub = enrollment id)', () => {
+  const token = (mgmt_role: string) => ({ sub: 'enr-staff', email: 's@example.test', role: 'admin', mgmt_role });
+
+  it('a mentor token is a SCOPED mentor, not an admin', () => {
+    expect(reviewerKind(reviewerIdentity(token('mentor')))).toBe('mentor');
+  });
+
+  it.each(['revenue', 'support', 'curriculum', 'marketing', 'recruiter'])('a %s token is not a reviewer', (m) => {
+    expect(reviewerKind(reviewerIdentity(token(m)))).toBe('none');
+  });
+
+  it.each(['owner', 'admin'])('an %s token is still an unscoped admin', (m) => {
+    expect(reviewerKind(reviewerIdentity({ ...token(m), role: m === 'owner' ? 'super_admin' : 'admin' }))).toBe('admin');
+  });
+
+  it('a legacy admin token with no mgmt_role is still an unscoped admin', () => {
+    expect(reviewerKind(reviewerIdentity({ sub: 'a1', role: 'admin' }))).toBe('admin');
+  });
+
+  it('takes the mentor enrollment id from sub, so their grants are found', async () => {
+    scopeFindAll.mockResolvedValue([{ scope_type: 'enrollment', scope_id: 'e9' }]);
+    await expect(visibleEnrollmentIds(reviewerIdentity(token('mentor')))).resolves.toEqual(['e9']);
+    expect(scopeFindAll.mock.calls[0][0].where.mentor_enrollment_id).toBe('enr-staff');
+  });
+
+  it('a mentor with no grants sees nothing, never everything', async () => {
+    await expect(visibleEnrollmentIds(reviewerIdentity(token('mentor')))).resolves.toEqual([]);
+  });
+
+  it('other scoped staff keep NULL (no per-learner narrowing), exactly as before: their sections decide', async () => {
+    await expect(visibleEnrollmentIds(reviewerIdentity(token('support')))).resolves.toBeNull();
+    expect(scopeFindAll).not.toHaveBeenCalled();
+  });
+
+  it('a legacy token with no admin role and no mgmt_role still gets []', async () => {
+    await expect(visibleEnrollmentIds(reviewerIdentity({ sub: 'x', role: 'sales' }))).resolves.toEqual([]);
+  });
+
+  it('an explicit enrollment_id claim wins over sub, and a legacy token has no enrollment', () => {
+    expect(reviewerIdentity({ ...token('mentor'), enrollment_id: 'enr-claim' }).enrollmentId).toBe('enr-claim');
+    expect(reviewerIdentity({ sub: 'a1', role: 'admin' }).enrollmentId).toBeNull();
+  });
+
+  it('an empty or missing token is not a reviewer and audits as "admin" as before', () => {
+    expect(reviewerIdentity(undefined)).toEqual({ sub: 'admin', email: null, role: undefined, mgmt_role: null, enrollmentId: null });
+    expect(reviewerKind(reviewerIdentity(undefined))).toBe('none');
   });
 });
 

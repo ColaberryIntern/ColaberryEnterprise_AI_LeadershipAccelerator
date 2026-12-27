@@ -15,7 +15,7 @@
 import type { AuthPayload } from '../../middlewares/authMiddleware';
 import { adminAllowedSections } from '../../middlewares/authMiddleware';
 import { gateAllowsPath } from '../../middlewares/mgmtSectionGate';
-import { reviewerKind } from '../career/careerMentorScopeService';
+import { reviewerKind, reviewerIdentity } from '../career/careerMentorScopeService';
 import { classifyError } from '../../utils/errorClassifier';
 import { withTimeout } from '../../utils/withTimeout';
 import { COUNTERS, countGovWaiting } from './needsYouCounters';
@@ -35,8 +35,7 @@ export function rowVisible(row: NeedsYouRowDef, viewer: AuthPayload): boolean {
   if (!gateAllowsPath(viewer, row.apiPath)) return false;
   if (row.guard.kind === 'admin') return true;
   if (row.guard.kind === 'section') return adminAllowedSections(viewer).includes(row.guard.section);
-  return reviewerKind({ sub: viewer.sub, email: viewer.email, role: viewer.role, mgmt_role: viewer.mgmt_role,
-    enrollmentId: (viewer as unknown as { enrollment_id?: string | null }).enrollment_id ?? null }) !== 'none';
+  return reviewerKind(reviewerIdentity(viewer)) !== 'none';
 }
 
 const govCache = new Map<string, { at: number; count: number | null }>();

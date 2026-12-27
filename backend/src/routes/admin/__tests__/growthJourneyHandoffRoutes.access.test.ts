@@ -22,7 +22,7 @@ jest.mock('../../../services/aiEventService', () => ({ emitAiEvent: jest.fn().mo
 // M35: the readiness order scores with the profile composition; here a fixed table, so the route test is about the route.
 const mockReadiness: Record<string, number | null> = {};
 const mockScopeSeen: unknown[] = [];
-jest.mock('../../../services/career/careerMentorScopeService', () => ({ visibleEnrollmentIds: jest.fn(async () => null) }));
+jest.mock('../../../services/career/careerMentorScopeService', () => ({ visibleEnrollmentIds: jest.fn(async () => null), reviewerIdentity: jest.fn((claims: unknown) => claims) }));
 jest.mock('../../../services/growthJourney/handoffs/handoffReadiness', () => {
   const actual = jest.requireActual('../../../services/growthJourney/handoffs/handoffReadiness');
   return { ...actual, profileScorer: (scope: unknown) => { mockScopeSeen.push(scope); return { scoreFor: async (ref: string) => {
