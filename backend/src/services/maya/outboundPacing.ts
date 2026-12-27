@@ -86,6 +86,14 @@ export type PacingLane = 'standard' | 'explorer_auto';
 export const EXPLORER_AUTO_MIN_GAP_MINUTES = 1;
 /** One a minute across the 8:00-19:00 window. */
 export const EXPLORER_AUTO_DAILY_CEILING = (SEND_WINDOW_END_HOUR - SEND_WINDOW_START_HOUR) * 60;
+/**
+ * Leeway on the auto lane's gap, for the tick's own timing (measured 2026-12-27). The tick fires
+ * once a minute but lands a fraction of a second either side of the mark, so the next tick often
+ * found the last send 59.4 seconds ago, refused it as too soon, and the lane ran at one every two
+ * minutes (about 330 a day, not 660). Five seconds covers that jitter; no two auto-sends can leave
+ * closer than 55 seconds. The standard lane (a click, every other Maya message) gets no leeway.
+ */
+export const EXPLORER_AUTO_GAP_SLACK_SECONDS = 5;
 /** `decided_by` on every auto-approved row (re-exported as AUTO_APPROVE_DECIDER). */
 export const EXPLORER_AUTO_DECIDER = 'setting:maya_explorer_auto_approve';
 
@@ -293,7 +301,8 @@ export async function evaluatePacing(
 
   // 1. The gap between any two sends.
   const gapMinutes = lastAny ? minutesSince(lastAny, now) : Infinity;
-  const gapOk = gapMinutes >= GAP;
+  const slackMinutes = lane === 'explorer_auto' ? EXPLORER_AUTO_GAP_SLACK_SECONDS / 60 : 0;
+  const gapOk = gapMinutes >= GAP - slackMinutes;
   checks.push({
     rule: 'sending_too_soon',
     passed: gapOk,

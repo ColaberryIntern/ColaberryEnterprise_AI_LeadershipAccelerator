@@ -277,6 +277,20 @@ describe('stricter-only overrides (the auto-approval dials, Ali 2026-12-22 optio
     expect(effectivePacing({ lane: 'nonsense' as never }).lane).toBe('standard');
   });
 
+  it('the auto lane allows 5 seconds of tick jitter on its gap; a click gets none', async () => {
+    const ago = (s: number) => at(new Date(NOON_CT.getTime() - s * 1000).toISOString());
+    // Measured 2026-12-27: the next tick found the last send 59.4s ago and refused it.
+    mockFindOne.mockResolvedValueOnce(ago(59.4)).mockResolvedValueOnce(null);
+    expect((await evaluatePacing(row(), { now: () => NOON_CT }, { lane: 'explorer_auto' })).allowed).toBe(true);
+    mockFindOne.mockResolvedValueOnce(ago(55)).mockResolvedValueOnce(null);
+    expect((await evaluatePacing(row(), { now: () => NOON_CT }, { lane: 'explorer_auto' })).allowed).toBe(true);
+    mockFindOne.mockResolvedValueOnce(ago(54)).mockResolvedValueOnce(null);
+    expect((await evaluatePacing(row(), { now: () => NOON_CT }, { lane: 'explorer_auto' })).refusal).toBe('sending_too_soon');
+    // A click: 4m58s is still too soon for the 5-minute floor.
+    mockFindOne.mockResolvedValueOnce(ago(298)).mockResolvedValueOnce(null);
+    expect((await evaluatePacing(row(), { now: () => NOON_CT })).refusal).toBe('sending_too_soon');
+  });
+
   it('an auto-send 2 minutes after the last delivery goes; a click at the same moment does not', async () => {
     const twoAgo = at(new Date(NOON_CT.getTime() - 2 * 60000).toISOString());
     mockFindOne.mockResolvedValueOnce(twoAgo).mockResolvedValueOnce(null);
