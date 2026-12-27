@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
-  DAILY_CEILING, MIN_GAP_MINUTES, PER_PERSON_COOLDOWN_DAYS, SEND_WINDOW_END_HOUR, SEND_WINDOW_START_HOUR,
-  type StricterPacing,
+  EXPLORER_AUTO_DAILY_CEILING, EXPLORER_AUTO_DECIDER, EXPLORER_AUTO_MIN_GAP_MINUTES, MIN_GAP_MINUTES,
+  PER_PERSON_COOLDOWN_DAYS, SEND_WINDOW_END_HOUR, SEND_WINDOW_START_HOUR, type StricterPacing,
 } from '../outboundPacing';
 import { ALL_WEEKDAYS, TICK_MINUTES, normalizeDays, type ScheduleDials } from './autoApproveSchedule';
 
@@ -41,22 +41,36 @@ import { ALL_WEEKDAYS, TICK_MINUTES, normalizeDays, type ScheduleDials } from '.
  * Which days it sends, how often it looks, and whether the day's sends are spread across the window
  * (cap 3 over 8:00-19:00 = 8:00, 11:40, 15:20) instead of bunched at the opening. All stricter-only:
  * adding a day, looking more often or bunching the sends counts as loosening. See autoApproveSchedule.ts.
+ *
+ * ── EVERY EXPLORER, EVERY 3 DAYS (Ali, 2026-12-26: "yes, build Phase 1 with the daily digest") ─
+ *
+ * The cap's ceiling is the Explorer auto lane's 660 a day and the gap's floor its 1 minute (Ali chose
+ * "1 minute apart"; see outboundPacing.ts). Two new dials:
+ *   copyMode     'each' = a copy of every send (the old behavior); 'digest' = one email a day with the
+ *                totals and a sample of 10. Going each -> digest is loosening (fewer eyes).
+ *   tripPercent  the tripwires switch it off when failed sends, or recipients who became unsendable,
+ *                reach this share of the sends over the last 7 days, never fewer than 1. At 15 a day
+ *                that is still the first one, exactly as before; at 555 a day one unsubscribe no
+ *                longer stops every Explorer's email. Raising it is loosening.
  */
 
 export const AUTO_APPROVE_SETTING = 'maya_explorer_auto_approve';
 /** Recorded as `decided_by` on every row this approves. Not a person and deliberately not `system:`. */
-export const AUTO_APPROVE_DECIDER = 'setting:maya_explorer_auto_approve';
+export const AUTO_APPROVE_DECIDER = EXPLORER_AUTO_DECIDER;
 
 export const AUTO_APPROVE_LIMITS = Object.freeze({
-  dailyCap: { min: 1, max: DAILY_CEILING },
+  dailyCap: { min: 1, max: EXPLORER_AUTO_DAILY_CEILING },
   maxAgeHours: { min: 1, max: 168 },
   minScore: { min: 0, max: 100 },
-  minGapMinutes: { min: MIN_GAP_MINUTES, max: 240 },
+  minGapMinutes: { min: EXPLORER_AUTO_MIN_GAP_MINUTES, max: 240 },
   perPersonDays: { min: PER_PERSON_COOLDOWN_DAYS, max: 30 },
   windowStartHour: { min: SEND_WINDOW_START_HOUR, max: SEND_WINDOW_END_HOUR - 1 },
   windowEndHour: { min: SEND_WINDOW_START_HOUR + 1, max: SEND_WINDOW_END_HOUR },
   checkEveryMinutes: { min: TICK_MINUTES, max: 60 },
+  tripPercent: { min: 1, max: 10 },
 });
+
+export type CopyMode = 'each' | 'digest';
 
 export type TripReason = 'auto_send_failed' | 'recipient_became_unsendable' | 'flagged_by_reviewer';
 
@@ -74,11 +88,15 @@ export interface AutoApproveSettings {
   /** Send a copy of every auto-approved message to `copyTo`. */
   copyToReviewer: boolean;
   copyTo: string;
+  /** 'each' = a copy per send; 'digest' = one daily summary with a sample of 10. */
+  copyMode: CopyMode;
+  /** Tripwire threshold: percent of the last 7 days' sends, never fewer than 1. */
+  tripPercent: number;
   /** A message older than this is left for a person. Newer messages name fewer past dates. */
   maxAgeHours: number;
   /** Minimum confidence score at enqueue, 0 = no minimum. See the header for why 0. */
   minScore: number;
-  /** Minutes between any two sends when this tick sends. Never below the agreed 5. */
+  /** Minutes between any two sends when this tick sends. Never below the Explorer lane's 1. */
   minGapMinutes: number;
   /** Days before the same person may hear from Maya again via this tick. Never below the agreed 3. */
   perPersonDays: number;
@@ -104,6 +122,8 @@ export const AUTO_APPROVE_DEFAULTS: AutoApproveSettings = Object.freeze({
   dailyCap: 3,
   copyToReviewer: true,
   copyTo: 'ali@colaberry.com',
+  copyMode: 'each',
+  tripPercent: 2,
   maxAgeHours: 48,
   minScore: 0,
   minGapMinutes: MIN_GAP_MINUTES,
@@ -138,6 +158,8 @@ export function normalizeSettings(raw: unknown): AutoApproveSettings {
     dailyCap: clamp(num(src.dailyCap, AUTO_APPROVE_DEFAULTS.dailyCap), AUTO_APPROVE_LIMITS.dailyCap.min, AUTO_APPROVE_LIMITS.dailyCap.max),
     copyToReviewer: src.copyToReviewer !== false,
     copyTo: email,
+    copyMode: src.copyMode === 'digest' ? 'digest' : 'each',
+    tripPercent: clamp(num(src.tripPercent, D.tripPercent), L.tripPercent.min, L.tripPercent.max),
     maxAgeHours: clamp(num(src.maxAgeHours, AUTO_APPROVE_DEFAULTS.maxAgeHours), AUTO_APPROVE_LIMITS.maxAgeHours.min, AUTO_APPROVE_LIMITS.maxAgeHours.max),
     minScore: clamp(num(src.minScore, AUTO_APPROVE_DEFAULTS.minScore), AUTO_APPROVE_LIMITS.minScore.min, AUTO_APPROVE_LIMITS.minScore.max),
     minGapMinutes: clamp(num(src.minGapMinutes, D.minGapMinutes), L.minGapMinutes.min, L.minGapMinutes.max),
@@ -161,6 +183,8 @@ export const AutoApproveUpdateSchema = z.object({
   dailyCap: z.number().int().min(AUTO_APPROVE_LIMITS.dailyCap.min).max(AUTO_APPROVE_LIMITS.dailyCap.max).optional(),
   copyToReviewer: z.boolean().optional(),
   copyTo: z.string().trim().email().max(254).optional(),
+  copyMode: z.enum(['each', 'digest']).optional(),
+  tripPercent: z.number().int().min(AUTO_APPROVE_LIMITS.tripPercent.min).max(AUTO_APPROVE_LIMITS.tripPercent.max).optional(),
   maxAgeHours: z.number().int().min(AUTO_APPROVE_LIMITS.maxAgeHours.min).max(AUTO_APPROVE_LIMITS.maxAgeHours.max).optional(),
   minScore: z.number().int().min(AUTO_APPROVE_LIMITS.minScore.min).max(AUTO_APPROVE_LIMITS.minScore.max).optional(),
   minGapMinutes: z.number().int().min(AUTO_APPROVE_LIMITS.minGapMinutes.min).max(AUTO_APPROVE_LIMITS.minGapMinutes.max).optional(),
@@ -181,6 +205,8 @@ export function loosens(current: AutoApproveSettings, u: AutoApproveUpdate): boo
     || (u.maxAgeHours !== undefined && u.maxAgeHours > current.maxAgeHours)
     || (u.minScore !== undefined && u.minScore < current.minScore)
     || (u.copyToReviewer === false && current.copyToReviewer)
+    || (u.copyMode === 'digest' && current.copyMode !== 'digest')
+    || (u.tripPercent !== undefined && u.tripPercent > current.tripPercent)
     || (u.minGapMinutes !== undefined && u.minGapMinutes < current.minGapMinutes)
     || (u.perPersonDays !== undefined && u.perPersonDays < current.perPersonDays)
     || (u.windowStartHour !== undefined && u.windowStartHour < current.windowStartHour)

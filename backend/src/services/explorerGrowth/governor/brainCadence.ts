@@ -13,6 +13,10 @@ import { hoursBetweenDecisionDates } from './contactPolicy';
  * already drafted does not turn that day's own decision into a WAIT. Superseded drafts are
  * excluded because each one has a current version on the same decision that already counts.
  *
+ * A draft whose queued email was WITHDRAWN or EXPIRED unsent does not count either (2026-12-26,
+ * "generation and sends match"): the evening sweep withdraws whatever did not go out that day, and
+ * that Explorer must not lose their turn for an email they never received.
+ *
  * Same shape as openHouseHold.ts: injectable for tests, and an unreadable history is treated
  * as "picked just now" (0 hours). An unknown is not permission to write again.
  */
@@ -26,6 +30,8 @@ const LAST_PICK_SQL = `SELECT MAX(metadata->>'explorer_decision_date') AS last
  WHERE lead_id = :leadId
    AND (metadata->'brain_pick') IS NOT NULL
    AND status <> 'explorer_draft_superseded'
+   AND NOT EXISTS (SELECT 1 FROM maya_outbound_approvals a
+                    WHERE a.correlation_id = scheduled_emails.id::text AND a.status IN ('withdrawn', 'expired'))
    AND (metadata->>'explorer_decision_date') < :before`;
 
 function defaultDeps(): BrainCadenceDeps {

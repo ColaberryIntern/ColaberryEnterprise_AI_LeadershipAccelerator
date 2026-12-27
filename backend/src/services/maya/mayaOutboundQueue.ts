@@ -353,6 +353,8 @@ async function deliverClaimed(
  *
  * `stricter` carries Ali's pacing dials (2026-12-22). `evaluatePacing` clamps them, so they can
  * only make the gap, cadence and window stricter than a person's click gets, never looser.
+ * The lane is set HERE, not taken from the caller: Explorer auto-sends are paced 1 minute apart
+ * with their own 660-a-day ceiling (Ali, 2026-12-26), and only this function can say so.
  */
 export async function autoApproveExplorerOutbound(
   id: string, note: string, deps: MayaOutboundQueueDeps = defaultDeps(), stricter: StricterPacing = {},
@@ -366,7 +368,7 @@ export async function autoApproveExplorerOutbound(
   if (computeBodyHash(row.body) !== row.body_hash) {
     return refuse(id, row.status, 'body_changed_since_review', 'This message changed after it was composed. It was not sent.');
   }
-  const paced = await deps.pacing(row, stricter);
+  const paced = await deps.pacing(row, { ...stricter, lane: 'explorer_auto' });
   if (!paced.allowed && paced.refusal) {
     return refuse(id, row.status, paced.refusal, paced.message ?? `Refused: ${paced.refusal}`);
   }

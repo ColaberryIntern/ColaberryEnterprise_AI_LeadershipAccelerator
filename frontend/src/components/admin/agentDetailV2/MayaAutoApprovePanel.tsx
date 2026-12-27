@@ -21,19 +21,21 @@ const anchorStyle: React.CSSProperties = { scrollMarginTop: 72 };
  * evidence floor (20 decisions, 5 rejections) as the lock on the switch, so until it is met the
  * switch is drawn disabled with the count that unlocks it.
  *
- * Every rule below is enforced by the server on every 5-minute tick; nothing here is the check.
+ * Every rule below is enforced by the server on every 1-minute tick; nothing here is the check.
  */
 
 const RULES: string[] = [
   'Only Explorer Growth email. Nothing else Maya writes is ever auto-approved.',
   'Only inside your sending window, which can never reach outside 8:00 AM to 7:00 PM Central, and only on your chosen days.',
   'Spread evenly, the day\'s sends open in turn across the window: a cap of 3 over 8 AM to 7 PM opens at 8:00, 11:40 and 3:20.',
-  'At least your gap apart (never under 5 minutes), and one message per 5-minute tick at most.',
-  'Never the same person twice within your per-person days (never under 3), and never past your daily cap or the 25-a-day ceiling.',
+  'At least your gap apart (never under 1 minute), and one message per 1-minute tick at most. Your own clicks keep the 5-minute gap.',
+  'Never the same person twice within your per-person days (never under 3), and never past your daily cap or the 660-a-day ceiling.',
+  'The person who has waited longest goes first. Anyone who has written to us since joining is paused for a person to answer.',
+  'Whatever has not sent by 7 PM is withdrawn at 7:05 and that person is drafted again on their next turn. While it is on, each night writes only as many drafts as the cap can send (plus 15%).',
   'Only messages younger than the max age, whose quality check found nothing and fixed nothing.',
   'Never a message that names today\'s date or one already past, or says "tomorrow" or a weekday after the day it was written.',
   'Never anyone unsubscribed, bounced, suppressed or otherwise blocked by the send guards.',
-  'The kill switch stops it at once. A failed send, a recipient who becomes unsendable, or your Flag switches it off.',
+  'The kill switch stops it at once. Failed sends or recipients who become unsendable reaching your trip percentage of the last 7 days\' sends (never fewer than 1), or your Flag, switch it off.',
 ];
 
 const TRIP_TEXT: Record<string, string> = {
@@ -235,8 +237,14 @@ export default function MayaAutoApprovePanel(): React.ReactElement {
         <div className="form-check mb-0">
           <input id="maya-auto-copy" className="form-check-input" type="checkbox" checked={v.copyToReviewer} disabled={busy}
             onChange={(e) => setDraft({ ...draft, copyToReviewer: e.target.checked })} />
-          <label className="form-check-label small" htmlFor="maya-auto-copy">Send me a copy of every automatic email, to</label>
+          <label className="form-check-label small" htmlFor="maya-auto-copy">Send me</label>
         </div>
+        <select aria-label="Copy mode" className="form-select form-select-sm" style={{ maxWidth: 260 }} value={v.copyMode ?? 'each'}
+          disabled={busy || !v.copyToReviewer} onChange={(e) => setDraft({ ...draft, copyMode: e.target.value as 'each' | 'digest' })}>
+          <option value="each">a copy of every automatic email</option>
+          <option value="digest">one daily digest (totals and 10 samples)</option>
+        </select>
+        <span className="small">to</span>
         <input aria-label="Copy address" type="email" className="form-control form-control-sm" style={{ maxWidth: 260 }}
           value={v.copyTo} disabled={busy || !v.copyToReviewer} onChange={(e) => setDraft({ ...draft, copyTo: e.target.value })} />
         <button type="button" className="btn btn-primary btn-sm ms-auto" disabled={busy || !dirty}

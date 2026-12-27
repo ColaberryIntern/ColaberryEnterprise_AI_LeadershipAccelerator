@@ -14,7 +14,10 @@ describe('auto-approval schedule: when it may send (Ali, 2026-12-22)', () => {
   it('spreads a cap of 3 across 8:00-19:00 as 8:00, 11:40, 3:20 PM instead of bunching at 8:00', () => {
     expect(plannedSendTimes(DIALS)).toEqual(['8:00 AM', '11:40 AM', '3:20 PM']);
     expect(plannedSendTimes({ ...DIALS, spreadEvenly: false })).toEqual(['8:00 AM', '8:00 AM', '8:00 AM']);
-    expect(plannedSendTimes({ ...DIALS, dailyCap: 25 })[24]).toBe('6:30 PM');
+    expect(plannedSendTimes({ ...DIALS, dailyCap: 25 })[24]).toBe('6:33 PM');
+    // Every Explorer every 3 days (2026-12-26): 600 a day opens one about every 66 seconds.
+    const big = plannedSendTimes({ ...DIALS, dailyCap: 600 });
+    expect([big[0], big[1], big[599]]).toEqual(['8:00 AM', '8:01 AM', '6:58 PM']);
   });
 
   it('holds the next send until its slot opens', () => {
@@ -38,7 +41,8 @@ describe('auto-approval schedule: when it may send (Ali, 2026-12-22)', () => {
   it('looks every N minutes counted from the window opening, tolerating a late tick', () => {
     expect(isCheckTick(tue(8, 0), 8, 30)).toBe(true);
     expect(isCheckTick(tue(8, 15), 8, 30)).toBe(false);
-    expect(isCheckTick(tue(8, 32), 8, 30)).toBe(true);
+    expect(isCheckTick(new Date(tue(8, 30).getTime() + 40_000), 8, 30)).toBe(true);
+    expect(isCheckTick(tue(8, 31), 8, 1)).toBe(true);
     expect(isCheckTick(tue(7, 30), 8, 30)).toBe(false);
     expect(isCheckTick(tue(13, 25), 8, 5)).toBe(true);
   });
@@ -53,10 +57,10 @@ describe('auto-approval schedule: when it may send (Ali, 2026-12-22)', () => {
 describe('schedule dials are stricter-only like the pacing dials', () => {
   const cur = normalizeSettings({ ...AUTO_APPROVE_DEFAULTS, activeDays: [1, 2, 3, 4, 5], checkEveryMinutes: 15 });
 
-  it('defaults keep the behavior that shipped: every day, every 5 minutes, but now spread', () => {
+  it('defaults: every day, every minute (the tick rides a 1-minute cron since 2026-12-26), spread', () => {
     const d = normalizeSettings({});
     expect(d.activeDays).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    expect(d.checkEveryMinutes).toBe(5);
+    expect(d.checkEveryMinutes).toBe(1);
     expect(d.spreadEvenly).toBe(true);
   });
 
@@ -67,11 +71,13 @@ describe('schedule dials are stricter-only like the pacing dials', () => {
     expect(loosens(cur, { activeDays: [1, 3, 5], checkEveryMinutes: 30, spreadEvenly: true })).toBe(false);
   });
 
-  it('refuses a check interval off the 5-minute grid or out of range, and a bad weekday', () => {
-    expect(AutoApproveUpdateSchema.safeParse({ checkEveryMinutes: 7 }).success).toBe(false);
+  it('refuses a check interval out of range, and a bad weekday', () => {
+    expect(AutoApproveUpdateSchema.safeParse({ checkEveryMinutes: 0 }).success).toBe(false);
+    expect(AutoApproveUpdateSchema.safeParse({ checkEveryMinutes: 7.5 }).success).toBe(false);
     expect(AutoApproveUpdateSchema.safeParse({ checkEveryMinutes: 90 }).success).toBe(false);
     expect(AutoApproveUpdateSchema.safeParse({ activeDays: [7] }).success).toBe(false);
     expect(AutoApproveUpdateSchema.safeParse({ checkEveryMinutes: 30, activeDays: [1, 2] }).success).toBe(true);
-    expect(normalizeSettings({ checkEveryMinutes: 2 }).checkEveryMinutes).toBe(5);
+    expect(normalizeSettings({ checkEveryMinutes: 2 }).checkEveryMinutes).toBe(2);
+    expect(normalizeSettings({ checkEveryMinutes: 0 }).checkEveryMinutes).toBe(1);
   });
 });

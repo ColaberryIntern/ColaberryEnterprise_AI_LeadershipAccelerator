@@ -108,12 +108,15 @@ describe('settings: nothing stored can make it looser than the limits', () => {
   });
 
   it('clamps out-of-range stored numbers and replaces a bad address', () => {
-    const s = normalizeSettings({ enabled: 'yes', dailyCap: 500, maxAgeHours: 0, minScore: -5, copyTo: 'not an email' });
-    expect(s).toMatchObject({ enabled: false, dailyCap: 25, maxAgeHours: 1, minScore: 0, copyTo: 'ali@colaberry.com' });
+    const s = normalizeSettings({ enabled: 'yes', dailyCap: 5000, maxAgeHours: 0, minScore: -5, copyTo: 'not an email', copyMode: 'x', tripPercent: 50 });
+    expect(s).toMatchObject({ enabled: false, dailyCap: 660, maxAgeHours: 1, minScore: 0, copyTo: 'ali@colaberry.com', copyMode: 'each', tripPercent: 10 });
   });
 
   it('the update schema rejects out-of-range values and unknown keys instead of clamping', () => {
-    expect(AutoApproveUpdateSchema.safeParse({ dailyCap: 26 }).success).toBe(false);
+    expect(AutoApproveUpdateSchema.safeParse({ dailyCap: 661 }).success).toBe(false);
+    expect(AutoApproveUpdateSchema.safeParse({ dailyCap: 600 }).success).toBe(true);
+    expect(AutoApproveUpdateSchema.safeParse({ copyMode: 'weekly' }).success).toBe(false);
+    expect(AutoApproveUpdateSchema.safeParse({ tripPercent: 11 }).success).toBe(false);
     expect(AutoApproveUpdateSchema.safeParse({ dailyCap: 0 }).success).toBe(false);
     expect(AutoApproveUpdateSchema.safeParse({ tripped: null }).success).toBe(false);
     expect(AutoApproveUpdateSchema.safeParse({ dailyCap: 5, copyTo: 'a@b.co' }).success).toBe(true);
@@ -201,8 +204,8 @@ describe('pacing dials: stricter than the agreed rules, never looser', () => {
   });
 
   it('a stored value looser than the rules is clamped back to them', () => {
-    const s = normalizeSettings({ minGapMinutes: 1, perPersonDays: 1, windowStartHour: 5, windowEndHour: 23 });
-    expect(stricterPacingOf(s)).toEqual({ minGapMinutes: 5, perPersonDays: 3, windowStartHour: 8, windowEndHour: 19 });
+    const s = normalizeSettings({ minGapMinutes: 0, perPersonDays: 1, windowStartHour: 5, windowEndHour: 23 });
+    expect(stricterPacingOf(s)).toEqual({ minGapMinutes: 1, perPersonDays: 3, windowStartHour: 8, windowEndHour: 19 });
   });
 
   it('an end at or before the start keeps a one-hour window after the start', () => {
@@ -211,7 +214,7 @@ describe('pacing dials: stricter than the agreed rules, never looser', () => {
   });
 
   it('the update schema refuses anything looser than the rules with a 400, not a clamp', () => {
-    for (const bad of [{ minGapMinutes: 4 }, { perPersonDays: 2 }, { windowStartHour: 7 }, { windowEndHour: 20 }]) {
+    for (const bad of [{ minGapMinutes: 0 }, { perPersonDays: 2 }, { windowStartHour: 7 }, { windowEndHour: 20 }]) {
       expect(AutoApproveUpdateSchema.safeParse(bad).success).toBe(false);
     }
     expect(AutoApproveUpdateSchema.safeParse({ minGapMinutes: 30, perPersonDays: 7, windowStartHour: 9, windowEndHour: 17 }).success).toBe(true);
@@ -252,5 +255,21 @@ describe('holiday greetings: right on the holiday, held for a person on any othe
   it('holds the same draft on the 26th', () => {
     expect(evaluateEligibility(row(XMAS, '2026-12-25T09:00:00Z'), s, at('2026-12-26T16:00:00Z')))
       .toEqual({ eligible: false, reason: 'holiday_greeting_off_day', phrase: 'merry christmas' });
+  });
+});
+
+describe('the digest and the trip percentage are Ali-only to loosen (2026-12-26)', () => {
+  const cur = normalizeSettings({ ...AUTO_APPROVE_DEFAULTS });
+
+  it('defaults to a copy per send and a 2% trip', () => {
+    expect(cur).toMatchObject({ copyMode: 'each', tripPercent: 2 });
+  });
+
+  it('fewer copies or a higher trip percentage is loosening; the reverse is not', () => {
+    expect(loosens(cur, { copyMode: 'digest' })).toBe(true);
+    expect(loosens(cur, { tripPercent: 3 })).toBe(true);
+    const digest = normalizeSettings({ ...cur, copyMode: 'digest', tripPercent: 5 });
+    expect(loosens(digest, { copyMode: 'each' })).toBe(false);
+    expect(loosens(digest, { tripPercent: 1 })).toBe(false);
   });
 });

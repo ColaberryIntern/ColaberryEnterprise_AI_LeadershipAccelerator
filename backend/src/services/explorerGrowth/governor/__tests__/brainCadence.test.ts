@@ -139,3 +139,18 @@ describe('decideForLearner: one brain pick per 72 h, and held during the countdo
     expect(d.rationale[0]).toBe('hard stop: open_house_countdown');
   });
 });
+
+describe('a draft that was never sent does not cost a turn (2026-12-26)', () => {
+  // The evening sweep withdraws whatever did not go out that day; that person must be drafted again
+  // on their next turn, not wait a further 72 hours for an email they never received.
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'brainCadence.ts'), 'utf8') as string;
+  const sql = src.slice(src.indexOf('const LAST_PICK_SQL'), src.indexOf('function defaultDeps'));
+
+  it('the last-pick read skips drafts whose queued email was withdrawn or expired', () => {
+    expect(sql).toMatch(/NOT EXISTS \(SELECT 1 FROM maya_outbound_approvals a\s+WHERE a\.correlation_id = scheduled_emails\.id::text AND a\.status IN \('withdrawn', 'expired'\)\)/);
+  });
+
+  it('a rejected or sent one still counts', () => {
+    expect(sql).not.toMatch(/'rejected'|'sent'/);
+  });
+});

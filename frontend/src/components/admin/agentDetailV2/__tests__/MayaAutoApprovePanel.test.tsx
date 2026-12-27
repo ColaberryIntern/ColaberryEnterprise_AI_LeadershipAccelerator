@@ -244,6 +244,30 @@ describe('schedule dials (Ali, 2026-12-22: days, how often, spread)', () => {
     expect(mocked.updateAutoApprove).toHaveBeenCalledWith({ checkEveryMinutes: 30, spreadEvenly: false });
   });
 
+  // 2026-12-26: at hundreds a day the plan is a count, not a list of 600 times.
+  it('a long plan shows its first sends, its last, and how many', async () => {
+    const plan = Array.from({ length: 600 }, (_, i) => `t${i}`);
+    mocked.getAutoApprove.mockResolvedValue(status({ planned_send_times: plan }));
+    await mount();
+    expect(container.querySelector('[data-testid="maya-auto-plan"]')?.textContent).toContain('t0, t1, t2, t3 ... t599 (600 sends)');
+  });
+
+  it('the daily digest can be chosen instead of a copy per send, and is saved', async () => {
+    mocked.getAutoApprove.mockResolvedValue(status());
+    mocked.updateAutoApprove.mockResolvedValue({ ...settings, copyMode: 'digest' });
+    await mount();
+    const select = container.querySelector<HTMLSelectElement>('select[aria-label="Copy mode"]');
+    expect(select?.value).toBe('each');
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+      setter?.call(select, 'digest');
+      select?.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await settle();
+    await click(saveButton());
+    expect(mocked.updateAutoApprove).toHaveBeenCalledWith({ copyMode: 'digest' });
+  });
+
   it('a backend without the schedule dials hides them', async () => {
     const { checkEveryMinutes, ...older } = status().limits;
     void checkEveryMinutes;
