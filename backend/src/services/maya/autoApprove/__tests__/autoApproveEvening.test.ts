@@ -81,7 +81,8 @@ describe('the daily digest', () => {
 
   it('keeps the counts out of the subject, so a re-run cannot pass the send-once key with a new subject', () => {
     expect(digestSubject(facts)).toBe('[Maya daily digest] Explorer emails for 2026-12-26');
-    expect(digestSubject({ ...facts, sent: 49 })).toBe(digestSubject(facts));
+    const later: DigestFacts = { ...facts, sent: 49 };
+    expect(digestSubject(later)).toBe(digestSubject(facts));
   });
 
   it('carries every total, the switch state and the samples, escaping what it did not write', () => {
