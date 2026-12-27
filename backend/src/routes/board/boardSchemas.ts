@@ -32,6 +32,7 @@ export const AgentTrackOut = z.object({
   lastMessage: LastMessageOut.nullable().optional(),
   // 2026-12-02: the request's Basecamp ticket, once opened (board_tickets).
   ticketUrl: z.string().nullable().optional(),
+  ticketCommentAt: z.string().nullable().optional(),
 }).strict();
 
 export const GovTrackOut = z.object({

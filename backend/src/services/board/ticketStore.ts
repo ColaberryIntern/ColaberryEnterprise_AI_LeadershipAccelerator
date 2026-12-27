@@ -131,3 +131,11 @@ export async function postedKeys(ticketId: string, rows: Rows = defaultRows): Pr
   const found = await rows<{ event_key: string }>(`SELECT event_key FROM board_ticket_events WHERE ticket_id = :ticketId`, { ticketId });
   return new Set(found.map((r) => r.event_key));
 }
+
+/** When someone other than the requester last commented on this request's ticket (ticketComments.ts), or null. */
+export async function lastTicketCommentAt(requestId: string, rows: Rows = defaultRows): Promise<string | null> {
+  const found = await rows<{ key: string | null }>(
+    `SELECT max(e.event_key) AS key FROM board_ticket_events e JOIN board_tickets t ON t.id = e.ticket_id
+      WHERE t.subject_type = 'request' AND t.subject_id = :requestId AND e.event_key LIKE 'comment:%:team'`, { requestId });
+  return /^comment:(.+Z):/.exec(found[0]?.key ?? '')?.[1] ?? null;
+}

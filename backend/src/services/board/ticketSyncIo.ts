@@ -56,6 +56,8 @@ async function govSnapshot(projectId: string, lines: Promise<Map<string, import(
   return { stage: line.stage, stageLabel, daysLeft: line.daysLeft, closeDate: line.closeDate, answered };
 }
 
+class CommentReadsPausedError extends Error {}
+
 /** The production deps for one run. The live gov contracts are read once per run, on first use. */
 export async function syncDeps(): Promise<SyncDeps> {
   const store = await import('./ticketStore');
@@ -63,6 +65,13 @@ export async function syncDeps(): Promise<SyncDeps> {
   const { isPricingNeed } = await import('../factory/proposal/aggregateNeeds');
   let lines: Promise<Map<string, import('./boardGovService').GovContractLine>> | null = null;
   // The project's people, read at most once per run and only when some requester still needs checking.
+  const { configuredApprovers } = await import('../agentDomain/approverConfiguration');
+  const approvers = new Set(configuredApprovers().map((e) => e.trim().toLowerCase()));
+  let readFailures = 0;
+  const requesterOf = async (id: string) => {
+    const { default: ChangeRequest } = await import('../../models/AgentDomainChangeRequest');
+    return (await ChangeRequest.findByPk(id, { attributes: ['requested_by_identity'] }))?.requested_by_identity ?? null;
+  };
   let people: ReturnType<typeof ops.projectPeople> | null = null;
   const liveLines = () => (lines ??= (async () => {
     const { govContractsFor } = await import('./boardGovService');
@@ -85,15 +94,25 @@ export async function syncDeps(): Promise<SyncDeps> {
     release: (ticketId, key) => store.releaseEvent(ticketId, key),
     // MK3.1: marketplace lists are kept in step with the opportunity's status (two-PDF gate closes only).
     marketplace: async (t) => (await import('../marketplace/marketplaceSyncIo')).syncTicketForJob(t),
-    post: async (todoId, html) => { await ops.postComment(todoId, html); },
+    post: async (todoId, html) => (await ops.postComment(todoId, html)).id,
     complete: (todoId) => ops.completeTodo(todoId),
     assign: (todoId, ownerEmail, dueOn, followerEmail) => ops.assignTodo(todoId, ownerEmail, dueOn, followerEmail ?? undefined),
     isCompleted: (todoId) => ops.isTodoCompleted(todoId),
-    follower: {
-      requesterOf: async (id) => {
-        const { default: ChangeRequest } = await import('../../models/AgentDomainChangeRequest');
-        return (await ChangeRequest.findByPk(id, { attributes: ['requested_by_identity'] }))?.requested_by_identity ?? null;
+    comments: {
+      requesterOf,
+      isApprover: (email) => approvers.has(email.trim().toLowerCase()),
+      // Basecamp down: after 3 failed reads in a row this run stops asking, so a run never waits out a timeout per ticket.
+      comments: async (todoId) => {
+        if (readFailures >= 3) throw new CommentReadsPausedError('Basecamp comment reads failed 3 times in a row; skipped until the next run.');
+        try { const found = await ops.listComments(todoId); readFailures = 0; return found; } catch (err) { readFailures++; throw err; }
       },
+      addMessage: async (m) => {
+        const { default: Message } = await import('../../models/AgentDomainToolRequestMessage');
+        await Message.findOrCreate({ where: { id: m.id }, defaults: { id: m.id, change_request_id: m.requestId, author_identity: m.author, body: m.body, posted_at: new Date(m.at) } });
+      },
+    },
+    follower: {
+      requesterOf,
       follow: async (todoId, email) => ops.followTodo(todoId, email, await (people ??= ops.projectPeople())),
     },
   };
