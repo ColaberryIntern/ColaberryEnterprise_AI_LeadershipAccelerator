@@ -103,15 +103,17 @@ describe('a link that still works is resent, not replaced (ticket 20336934)', ()
     expect(enrollment.update).not.toHaveBeenCalled();
   });
 
-  it('is idempotent: asking twice sends one working link twice', async () => {
+  it('is idempotent: asking twice before using it sends the same link twice, and that link works once (SC8.3a)', async () => {
     const enrollment = enrollmentWithToken('live-token-abc', 20 * HOUR);
     findAll.mockResolvedValue([enrollment]);
 
     await requestMagicLink('a@b.com');
     await requestMagicLink('a@b.com');
 
-    // This is the whole ticket: two emails arrived 32 seconds apart, both displaying
-    // the same minute, and only the second worked. Both must now carry one live token.
+    // Ticket 20336934: two emails arrived 32 seconds apart, both displaying the same minute,
+    // and only the second worked. Both now carry the same token. SC8.3a: that token works
+    // ONCE (verifyMagicLink spends it), so whichever email is clicked first signs in and the
+    // other then answers "used" (verifyMagicLinkSingleUse.test.ts, participantSingleUse.integration).
     expect(mockSendPortalMagicLink).toHaveBeenCalledTimes(2);
     expect(mockSendPortalMagicLink.mock.calls[0][0].token)
       .toBe(mockSendPortalMagicLink.mock.calls[1][0].token);

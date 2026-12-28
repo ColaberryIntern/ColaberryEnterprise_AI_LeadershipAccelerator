@@ -364,11 +364,14 @@ export async function handleRequestMagicLink(req: Request, res: Response, next: 
  * below applies to both. The portal page now POSTs from a "Sign in" button: an email scanner that opens the page spends
  * nothing. GET stays for pages loaded before the deploy. Either one spends the link (it works once).
  */
+const VerifyTokenSchema = z.object({ token: z.string().min(1).max(200) });
+
 export async function handleVerifyMagicLink(req: Request, res: Response, next: NextFunction) {
   try {
-    const raw = req.method === 'POST' ? (req.body as { token?: unknown } | undefined)?.token : req.query.token;
-    const token = typeof raw === 'string' ? raw : '';
-    if (!token) return res.status(400).json({ error: 'Token is required' });
+    // POST reads the body, GET the query; anything but one non-empty string (missing, a number, an array) is a 400.
+    const parsed = VerifyTokenSchema.safeParse(req.method === 'POST' ? req.body ?? {} : req.query);
+    if (!parsed.success) return res.status(400).json({ error: 'Token is required' });
+    const { token } = parsed.data;
     const result = await verifyMagicLink(token);
     // C106: count the link's use (or failure) on the server. Never throws, so the response below is unchanged.
     if (!result) {

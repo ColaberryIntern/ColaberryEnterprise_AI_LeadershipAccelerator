@@ -96,6 +96,14 @@ describe('SC8.3a: POST /api/portal/verify { token } shares the handler (the port
     expect(verifyMagicLink).not.toHaveBeenCalled();
   });
 
+  it('Zod boundary: a repeated query token (array), an oversized token and a missing body are all 400', async () => {
+    for (const r of [await run({ token: [TOKEN, TOKEN] }), await run({}, { body: { token: 'x'.repeat(201) } }), await run({}, { body: undefined })]) {
+      expect(r.status).toHaveBeenCalledWith(400);
+      expect(r.json).toHaveBeenCalledWith({ error: 'Token is required' });
+    }
+    expect(verifyMagicLink).not.toHaveBeenCalled();
+  });
+
   it('a used link POSTed: one refusal counted, 401 with the used-or-ended sentence', async () => {
     verifyMagicLink.mockResolvedValue(null);
     const r = await run({}, { body: { token: TOKEN } });

@@ -120,6 +120,12 @@ describeIfDb('sign-in links work once, against real Postgres', () => {
     expect(await verify(token)).toBeNull();
   });
 
+  it('a 30-day welcome link works once too (its lifetime does not make it reusable)', async () => {
+    const { token } = await withLink(30 * 24 * 3600_000);
+    expect(await verify(token)).not.toBeNull();
+    expect(await verify(token)).toBeNull();
+  });
+
   it('an inactive enrollment never signs in and keeps its token', async () => {
     const { id, token } = await withLink(24 * 3600_000);
     await sequelize.query(`UPDATE enrollments SET status = 'withdrawn' WHERE id = :id`, { replacements: { id } });
