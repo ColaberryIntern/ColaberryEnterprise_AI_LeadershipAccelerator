@@ -8,7 +8,7 @@
  * Safety (a public, token-gated upload):
  *  - The name only gets a file through multer; here the BYTES must match the type (magic
  *    numbers: %PDF- for PDF, a zip header for .docx/.pptx, valid UTF-8 without NUL for .txt).
- *  - Five files per intake. One upload at a time per intake (in-process lock; the backend runs
+ *  - Ten files per intake, 95 MB each (enterpriseIntakeUpload.ts). One upload at a time per intake (in-process lock; the backend runs
  *    as a single instance).
  *  - Their text reaches a model only inside a fenced block that says it is client data, never
  *    instructions (prompt injection), and capped.
@@ -16,7 +16,7 @@
  *  - Retention: files live as long as the intake; deleteIntakeFiles removes the folder when an
  *    intake is deleted (test-row cleanup uses it).
  *
- * Failure handling: extraction has a 60s timeout; a file that cannot be read is still kept,
+ * Failure handling: extraction runs in a worker with its own heap and a 60s timeout (clientFileExtract.ts); a file that cannot be read is still kept,
  * with chars 0. A Basecamp post failure is retried by the 5-minute sweep at most
  * BC_FILE_MAX_ATTEMPTS times per file, then dead-lettered (logged, never tried again).
  */
@@ -25,15 +25,22 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { Op } from 'sequelize';
 import EnterpriseIntake, { ClientFile } from '../../models/EnterpriseIntake';
-import { extractTextDetailed } from '../fileExtractionService';
-import { bcPost, bcUploadAttachment } from '../ops/basecampClient';
+import { createReadStream } from 'fs';
+import { Readable } from 'stream';
+import { bcPost, bcUploadAttachmentStream } from '../ops/basecampClient';
+import { extractClientFileText } from './clientFileExtract';
 import { env } from '../../config/env';
 import { clientFileExt, ClientFileExt } from '../../config/enterpriseIntakeUpload';
 import { ascii, esc, intakeBasecampEnabled } from './enterpriseIntakeBasecamp';
 import { bytesMatch, clientFilesDir } from './clientFileBytes';
 
-export const MAX_CLIENT_FILES = 5;
-export const MAX_CLIENT_RESEARCH_CHARS = 60_000;
+// 2026-12-28 (Ali: "They will have entire spec documents in most cases"): 10 files, and the text of
+// whole documents kept (it reaches the E-Intake customer file in full). What a model prompt reads is
+// capped separately by clientResearchBlock's callers, so this raises storage, not prompt cost.
+export const MAX_CLIENT_FILES = 10;
+export const MAX_CLIENT_RESEARCH_CHARS = 1_000_000;
+/** One document's share, so a first long spec cannot leave no room for the files after it. */
+export const MAX_CLIENT_FILE_CHARS = 400_000;
 export const BC_FILE_MAX_ATTEMPTS = 5;
 const EXTRACT_TIMEOUT_MS = 60_000;
 
@@ -60,11 +67,6 @@ const log = (event: string, outcome: 'success' | 'failure', context: Record<stri
     level: outcome === 'failure' ? 'error' : 'info', service: 'enterprise-intake-files', event, outcome, ...(error_class ? { error_class } : {}), context,
   }));
 
-
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  let t: NodeJS.Timeout;
-  return Promise.race([p.finally(() => clearTimeout(t)), new Promise<T>((_, rej) => { t = setTimeout(() => rej(new Error(`timed out after ${ms}ms`)), ms); })]);
-}
 
 const storing = new Set<string>();
 
@@ -105,7 +107,7 @@ export async function storeClientFile(
 
       let text = '';
       try {
-        text = (await withTimeout(extractTextDetailed(dest, { maxLength: MAX_CLIENT_RESEARCH_CHARS }), EXTRACT_TIMEOUT_MS)).text;
+        text = await extractClientFileText(dest, ext, MAX_CLIENT_FILE_CHARS, EXTRACT_TIMEOUT_MS);
       } catch (err) {
         log('enterprise_client_file_unreadable', 'failure', { intake_id: intake.id, ext, message: String((err as Error)?.message || err).slice(0, 200) }, 'ParseFailed');
       }
@@ -179,8 +181,11 @@ export async function postFilesToList(intakeId: string): Promise<{ posted: numbe
       // Count the attempt before trying, so a crash mid-post still counts toward the cap.
       await intake.update({ client_files: [...files] });
       try {
-        const bytes = await fs.readFile(path.join(clientFilesDir(), intake.id, `${f.id}${f.ext}`));
-        const sgid = await bcUploadAttachment(f.name, bytes, f.mime);
+        // Streamed, never read into memory: a file can be 95 MB and the backend heap is capped.
+        const stored = path.join(clientFilesDir(), intake.id, `${f.id}${f.ext}`);
+        const { size } = await fs.stat(stored);
+        const sgid = await bcUploadAttachmentStream(f.name, size, f.mime,
+          async () => Readable.toWeb(createReadStream(stored)) as unknown as ReadableStream<Uint8Array>);
         const excerpt = (intake.client_research || '').split(`--- ${f.name} ---\n`)[1]?.split('\n\n--- ')[0] || '';
         await bcPost(`/buckets/${project}/recordings/${intake.bc_todolist_id}/comments.json`, { content: fileCommentHtml(f, sgid, excerpt) });
         files[n] = { ...files[n], bc_posted: true };

@@ -21,7 +21,28 @@ import {
   WHAT_HAPPENS,
   toIntakeBody,
   validate,
+  FIELD_LABELS,
+  FIELD_LIMITS,
 } from './demoPilotModel';
+import { submitProblem } from './demoPilotSubmitError';
+
+const PROCESS_LIMIT = FIELD_LIMITS.process ?? 5000;
+
+/** Characters used in the process box; turns red past the limit so the cause is visible before sending. */
+function ProcessCount({ length }: { length: number }): React.ReactElement {
+  const over = length > PROCESS_LIMIT;
+  return (
+    <p
+      id="dp-process-count"
+      className={over ? 'cbv2-field5__err' : 'small text-muted mb-0'}
+      aria-live="polite"
+      data-testid="dp-process-count"
+    >
+      {length.toLocaleString('en-US')} / {PROCESS_LIMIT.toLocaleString('en-US')} characters
+      {over ? ' (too long, please shorten)' : ''}
+    </p>
+  );
+}
 
 /**
  * DemoPilotV2 - /demo-pilot. The single conversion page, and since W28 the start of the
@@ -103,6 +124,9 @@ export function DemoPilotV2(): React.ReactElement {
     const next = validate(form);
     if (Object.keys(next).length > 0) {
       setErrors(next);
+      // The red text sits under each field, often scrolled out of sight; say here which ones.
+      const named = Object.keys(next).map((f) => FIELD_LABELS[f as keyof PilotForm] || f);
+      setServerError(`Please fix: ${named.join(', ')} (marked in red above).`);
       return;
     }
     if (intoDraft) sendingDraft.current = true;
@@ -127,8 +151,13 @@ export function DemoPilotV2(): React.ReactElement {
       });
       setParams({ intake: created.token });
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {
-      setServerError('That did not send. Please try again, or email info@colaberry.com and we will pick it up.');
+    } catch (failure) {
+      const sentLengths = Object.fromEntries(
+        Object.keys(FIELD_LIMITS).map((f) => [f, String(form[f as keyof PilotForm] ?? '').trim().length]),
+      );
+      const problem = submitProblem(failure, sentLengths);
+      if (Object.keys(problem.fields).length > 0) setErrors((p) => ({ ...p, ...problem.fields }));
+      setServerError(problem.message);
     } finally {
       sendingDraft.current = false;
       setSubmitting(false);
@@ -332,8 +361,9 @@ export function DemoPilotV2(): React.ReactElement {
                   value={form.process}
                   onChange={change}
                   aria-invalid={Boolean(errors.process)}
-                  aria-describedby={errors.process ? 'dp-process-err' : undefined}
+                  aria-describedby={`dp-process-count${errors.process ? ' dp-process-err' : ''}`}
                 />
+                <ProcessCount length={form.process.trim().length} />
                 {err('process', 'dp-process-err')}
               </div>
 

@@ -38,8 +38,11 @@ export function minutesLabel(low: number, high: number): string {
 
 export const FILE_EXTENSIONS = ['.pdf', '.docx', '.pptx', '.txt'] as const;
 export const FILE_ACCEPT = FILE_EXTENSIONS.join(',');
-export const MAX_FILE_BYTES = 25 * 1024 * 1024;
-export const MAX_FILES = 5;
+// 2026-12-28 (Ali, whole spec documents): equal to the server (backend config/enterpriseIntakeUpload.ts,
+// enterpriseIntakeFiles.ts MAX_CLIENT_FILES). 95 MB, not 100: Cloudflare refuses a request over 100 MB.
+export const MAX_FILE_MB = 95;
+export const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
+export const MAX_FILES = 10;
 
 /** Why this file cannot be sent, or null when it can. */
 export function fileProblem(file: { name: string; size: number }, alreadyShared: number): string | null {
@@ -47,7 +50,7 @@ export function fileProblem(file: { name: string; size: number }, alreadyShared:
   const ext = (file.name.match(/\.[^.]+$/)?.[0] || '').toLowerCase();
   if (!(FILE_EXTENSIONS as readonly string[]).includes(ext)) return 'Share a PDF, Word, PowerPoint or text file.';
   if (file.size === 0) return 'That file is empty.';
-  if (file.size > MAX_FILE_BYTES) return 'Each file must be 25 MB or smaller.';
+  if (file.size > MAX_FILE_BYTES) return `Each file must be ${MAX_FILE_MB} MB or smaller.`;
   return null;
 }
 

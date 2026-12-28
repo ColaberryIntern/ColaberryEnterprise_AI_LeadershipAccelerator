@@ -71,7 +71,7 @@ export const handleBookMeeting = door('meeting', (intake, req) =>
 /**
  * POST /api/enterprise/intake/:token/files - one research file from the client (v2).
  * multer writes to a temp file first; every temp path it was given is removed whatever happens.
- * A file over 25 MB is a JSON 413 here (nginx allows 26m on this exact path), never nginx's page.
+ * A file over 95 MB is a JSON 413 here (nginx allows 100m on this exact path), never nginx's page.
  */
 export async function handleUploadClientFile(req: Request, res: Response): Promise<void> {
   const cleanup = () => Promise.all(enterpriseTempPaths(req).map((p) => fs.unlink(p).catch(() => undefined)));
@@ -93,7 +93,7 @@ export async function handleUploadClientFile(req: Request, res: Response): Promi
       if (err instanceof multer.MulterError) {
         await cleanup();
         res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({
-          error: err.code === 'LIMIT_FILE_SIZE' ? 'Each file must be 25 MB or smaller.' : 'Send one file at a time.',
+          error: err.code === 'LIMIT_FILE_SIZE' ? 'Each file must be 95 MB or smaller.' : 'Send one file at a time.',
           code: err.code === 'LIMIT_FILE_SIZE' ? 'too_large' : 'bad_upload',
         });
         return;

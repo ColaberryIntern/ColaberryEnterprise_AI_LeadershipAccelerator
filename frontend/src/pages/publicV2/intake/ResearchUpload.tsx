@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { SharedFile, errorText, uploadResearchFile } from '../../../services/enterpriseIntakeApi';
-import { FILE_ACCEPT, MAX_FILES, fileProblem, fileSize } from './intakeModel';
+import { FILE_ACCEPT, MAX_FILE_MB, MAX_FILES, fileProblem, fileSize } from './intakeModel';
 
 /**
  * ResearchUpload - research they already did (v2, 2026-11-21).
@@ -44,8 +44,8 @@ export function ResearchUpload({ token, files, onChange }: ResearchUploadProps):
     <section className="cbv2-dpi__card cbv2-dpi__card--quiet" aria-labelledby="dpi-up-title" data-testid="research-upload">
       <h2 id="dpi-up-title" className="cbv2-dpi__h">Already done some research? Add it</h2>
       <p className="cbv2-dpi__lead">
-        Optional. Process maps, internal reviews, a vendor comparison: we read them before we meet and our research
-        builds on them. PDF, Word, PowerPoint or text, up to 25 MB each, {MAX_FILES} files.
+        Optional. Spec documents, process maps, internal reviews, a vendor comparison: we read them before we meet and
+        our research builds on them. PDF, Word, PowerPoint or text, up to {MAX_FILE_MB} MB each, {MAX_FILES} files.
       </p>
       {files.length ? (
         <ul className="cbv2-dpi__files" data-testid="research-files">

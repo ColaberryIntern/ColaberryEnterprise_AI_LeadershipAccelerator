@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { logAuthFailure } from './authFailureLog';
 import type { AuthPayload } from './authMiddleware';
-import { reviewerKind } from '../services/career/careerMentorScopeService';
+import { reviewerKind, reviewerIdentity } from '../services/career/careerMentorScopeService';
 
 /**
  * requireCareerReviewer — the gate on the portfolio review surface.
@@ -29,13 +29,7 @@ export function requireCareerReviewer(req: Request, res: Response, next: NextFun
 
   try {
     const payload = jwt.verify(authHeader.split(' ')[1], env.jwtSecret) as AuthPayload;
-    const kind = reviewerKind({
-      sub: payload.sub,
-      email: payload.email,
-      role: payload.role,
-      mgmt_role: payload.mgmt_role,
-      enrollmentId: (payload as any).enrollment_id ?? null,
-    });
+    const kind = reviewerKind(reviewerIdentity(payload));
 
     if (kind === 'none') {
       res.status(403).json({ error: 'Portfolio review access required' });

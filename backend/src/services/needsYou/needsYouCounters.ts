@@ -9,17 +9,6 @@ import { classifyError } from '../../utils/errorClassifier';
 
 export type Counter = (viewer: AuthPayload) => Promise<number>;
 
-/** The reviewer the career routes build from the same token (requireCareerReviewer.ts, careerPortfolioPageController.ts). */
-function reviewerOf(viewer: AuthPayload) {
-  return {
-    sub: String(viewer.sub || 'admin'),
-    email: viewer.email ?? null,
-    role: viewer.role,
-    mgmt_role: viewer.mgmt_role ?? null,
-    enrollmentId: (viewer as unknown as { enrollment_id?: string | null }).enrollment_id ?? null,
-  };
-}
-
 /**
  * Gov "waiting on me": the needs the /admin/my-gov-contracts page lists, counted the way that page builds them
  * (sectionDeps + buildGovSection's per-contract loop): every live contract's lead needs, a contract whose needs cannot be
@@ -61,7 +50,9 @@ export const COUNTERS: Record<Exclude<NeedsYouKey, 'gov_waiting'>, Counter> = {
     // The career review page shows both queues: capstone records and portfolio pages, each in the reviewer's scope.
     const { countCapstoneReviewQueue } = await import('../career/capstoneReviewService');
     const { countPortfolioReviewQueue } = await import('../career/careerPortfolioPageWriteService');
-    const r = reviewerOf(viewer);
+    // The same identity the career routes build from this token (careerMentorScopeService.reviewerIdentity).
+    const { reviewerIdentity } = await import('../career/careerMentorScopeService');
+    const r = reviewerIdentity(viewer);
     const [records, pages] = await Promise.all([countCapstoneReviewQueue(r), countPortfolioReviewQueue(r)]);
     return records + pages;
   },

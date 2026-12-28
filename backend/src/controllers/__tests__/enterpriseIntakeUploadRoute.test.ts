@@ -59,10 +59,10 @@ describe('POST /api/enterprise/intake/:token/files', () => {
     expect(mockStore).not.toHaveBeenCalled();
   });
 
-  it('over 25 MB is a JSON 413, not a crash', async () => {
+  it('over 95 MB is a JSON 413, not a crash', async () => {
     const r = await request(app).post(url).attach('file', Buffer.alloc(CLIENT_FILE_MAX_BYTES + 10, 0x41), 'big.txt');
     expect(r.status).toBe(413);
-    expect(r.body).toEqual({ error: 'Each file must be 25 MB or smaller.', code: 'too_large' });
+    expect(r.body).toEqual({ error: 'Each file must be 95 MB or smaller.', code: 'too_large' });
   });
 
   it('no file is a 400', async () => {

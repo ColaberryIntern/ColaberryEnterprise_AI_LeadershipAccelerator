@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireAdmin, adminAllowedSections } from '../../middlewares/authMiddleware';
 import { getPersonProfile } from '../../services/adminOs/personProfileService';
 import { hasAnyPersonScope } from '../../services/adminOs/personScope';
-import { visibleEnrollmentIds } from '../../services/career/careerMentorScopeService';
+import { visibleEnrollmentIds, reviewerIdentity } from '../../services/career/careerMentorScopeService';
 import { resolveRefToEmail } from '../../services/adminOs/personRef';
 import { generateStrategyBrief } from '../../services/adminOs/strategyBriefService';
 import { loadCcppHistory } from '../../services/adminOs/panels/historyPanels';
@@ -67,13 +67,7 @@ router.get('/api/admin/people/profile', requireAdmin, async (req: Request, res: 
     // The second narrowing. `null` means no per-record filter (an admin); `[]`
     // means a mentor with no grants, who must see nothing. Passing them through
     // distinctly is what stops a mentor reading every learner on the platform.
-    const scopedEnrollments = await visibleEnrollmentIds({
-      sub: req.admin!.sub,
-      email: req.admin!.email,
-      role: req.admin!.role,
-      mgmt_role: req.admin!.mgmt_role ?? null,
-      enrollmentId: (req.admin as unknown as { enrollment_id?: string })?.enrollment_id ?? null,
-    });
+    const scopedEnrollments = await visibleEnrollmentIds(reviewerIdentity(req.admin));
 
     const profile = await getPersonProfile({
       email,
@@ -147,13 +141,7 @@ router.post('/api/admin/people/strategy-brief', requireAdmin, async (req: Reques
       return;
     }
 
-    const scopedEnrollments = await visibleEnrollmentIds({
-      sub: req.admin!.sub,
-      email: req.admin!.email,
-      role: req.admin!.role,
-      mgmt_role: req.admin!.mgmt_role ?? null,
-      enrollmentId: (req.admin as unknown as { enrollment_id?: string })?.enrollment_id ?? null,
-    });
+    const scopedEnrollments = await visibleEnrollmentIds(reviewerIdentity(req.admin));
 
     const profile = await getPersonProfile({ email, sections, visibleEnrollmentIds: scopedEnrollments });
     if (!profile) {

@@ -365,6 +365,22 @@ Every ticket from here on: loop-task-verifier PASS (11/12, no zero), a commit wi
     - RCA note: the cycle 1 RCA wrote down a SHA check but never ran it as a script. I typed the new post-PASS table by hand, using the SHA the verifier graded, the same day. The CI generalization came the same way: I read one verifier finding (CRLF, one suite) and one CI number (0 failed suites), and wrote a sentence joining them without checking which suites CI runs. Rule now: any PR sentence about SHAs or CI coverage is backed by a saved script output (check_pr_shas.out, ci-coverage-14.txt, gen_pr_table.py) before it is written.
     - Blocker 3: scope changes (d) to (g) are now in the PR's explicit-OK call-outs (call-out 10, eleven call-outs in all) and out of Disclosures.
     - Also: the read-only production query is now listed in deployment-log.md under "Work outside the repo"; gate-log corrections added.
+  - CI run 4 at c0d568c73 (run 52267755619, headSha confirmed): all 13 checks pass; figures from the job logs identical to runs 2 and 3 (saved sc96/ci4-summary.txt).
+  - Audit R5-3 (first of the fresh pair Ali chose, option A, at c0d568c73): FAIL 8/12, no zero (system-audit-pre-deploy-R5-3.md). Record fixes in the run directory (PR head label to c0d568c73 / run 52267755619; pre-rebase SHAs twinned in plan.md, gate-log.md, verification-log.md; new sc96/check_records.py: 29 SHAs, 4 head claims, 0 failed). Blocker 1 cleared by Ali: "Approve all 11" (2026-12-28), recorded in escalation-R5-predeploy.json and the PR body. Pre-rebase SHAs in this log map through sc96/rebase-map.txt (for example fa7f8ec4d is 0b720cfb8 on main).
+
+- [x] SC9.6 Release 5 merged, deployed and production-verified
+  - Date: 2026-12-28
+  - Session: CC-20261210-86k5
+  - What changed: Ali merged PR 5007 at 13:31:11Z (merge 8b8c89502). Another session's deploy-prod.sh run (lock held at 13:37:48Z, cleared 13:39:02Z) shipped it; this session did not deploy. Both containers on the sha-8b8c8950289746e7308d501b677f349cb1ebad34 images, marker uq_enterprise_intake_drafts_enrollment found, flag unchanged, synapse_connect_schema_ensured success 13:38:18Z.
+  - Verification: live journey with ali+connecttest@colaberry.com at 13:41:25Z (sc96/live_r5.out): 3 taps stored, replay added none, free-text tap 400; signup sent; sign-in link from the email (Gmail) verified 200, the same link again 401; claim 200 (no session 401, replay 200); draft prefilled; steps process and figures saved; empty required answer 400; come back finds the same draft; /demo-pilot 200. loop-production-verifier PASS 9/10 (prod-verify-R5-1.md; browser render not run by design, read-only). Test email archived.
+  - Notes: the verifier found company blank on the card signup's draft (item 6), fixed below.
+
+- [x] Synapse Connect: a card signup's company reaches the draft intake (fix after Release 5)
+  - Date: 2026-12-28
+  - Session: CC-20261210-86k5
+  - What changed: defaultDraftDeps.loadPerson falls back to the managed organization's real name when the account company is blank (draftCompany.ts, import-free); a failed lookup degrades to blank with a warn log.
+  - Verification: intakeDraft.test.ts draftCompany (5 tests) and new intakeDraftDeps.test.ts (6 tests); synapseConnect|cardSessionClaim|clientIntakeDraft 23 suites pass; backend tsc exit 0; test typecheck matched exactly; route-auth and secret scan exit 0; mutants 6/6 caught at 7d9f6871c in the copy worktree, baseline green (sc96/mut_company.out).
+  - Notes: root cause: freeAccountRegistration.ts stores company '' at signup and the draft tests fake the person record. Shared service left unchanged (lower blast radius).
 
 ## Release 3 (branch workstream/synapse-connect-r3 from main 8b8c89502)
 

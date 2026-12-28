@@ -23,21 +23,14 @@ import {
   setVisibility,
   getRecordForReview,
 } from '../services/career/capstoneReviewService';
-import { reviewerKind, type ReviewerIdentity } from '../services/career/careerMentorScopeService';
+import { reviewerKind, reviewerIdentity, type ReviewerIdentity } from '../services/career/careerMentorScopeService';
 
 /** The learner is ALWAYS the caller. No learner route accepts an enrollment id. */
 const eid = (req: Request) => req.participant!.sub;
 
 /** The reviewer, as the scope service understands them. */
 function reviewer(req: Request): ReviewerIdentity {
-  const a: any = req.admin || {};
-  return {
-    sub: String(a.sub || a.id || 'admin'),
-    email: a.email ?? null,
-    role: a.role,
-    mgmt_role: a.mgmt_role ?? null,
-    enrollmentId: a.enrollment_id ?? null,
-  };
+  return reviewerIdentity(req.admin);
 }
 
 function fail(res: Response, e: any, next: NextFunction) {

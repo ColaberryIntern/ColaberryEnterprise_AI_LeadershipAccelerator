@@ -86,13 +86,10 @@ async function listByReadiness(req: Request, where: Record<string, unknown>, lim
   });
   const admin = req.admin!;
   // Lazy: the mentor-scope service loads the model graph, which the queue's default order never needs.
-  const { visibleEnrollmentIds } = await import('../services/career/careerMentorScopeService');
+  const { visibleEnrollmentIds, reviewerIdentity } = await import('../services/career/careerMentorScopeService');
   const scorer = profileScorer({
     sections: adminAllowedSections(admin),
-    visibleEnrollmentIds: await visibleEnrollmentIds({
-      sub: admin.sub, email: admin.email, role: admin.role, mgmt_role: admin.mgmt_role ?? null,
-      enrollmentId: (admin as unknown as { enrollment_id?: string }).enrollment_id ?? null,
-    }),
+    visibleEnrollmentIds: await visibleEnrollmentIds(reviewerIdentity(admin)),
   });
   const plain = rows.map((r) => (typeof r.get === 'function' ? r.get({ plain: true }) : r) as unknown as ReadinessRow & Record<string, unknown>);
   const scores = await scoreRows(plain, scorer);
