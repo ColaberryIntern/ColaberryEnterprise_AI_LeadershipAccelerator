@@ -1,5 +1,5 @@
 import { endOfDayNote, withdrawUnsentExplorerDrafts, type EndOfDayDeps } from '../autoApproveEndOfDay';
-import { centralDay, digestHtml, digestSubject, sendDailyDigest, type DigestDeps, type DigestFacts } from '../autoApproveDigest';
+import { centralDay, digestHtml, digestSendIdentity, digestSubject, sendDailyDigest, type DigestDeps, type DigestFacts } from '../autoApproveDigest';
 import { AUTO_APPROVE_DEFAULTS, type AutoApproveSettings } from '../autoApproveSettings';
 
 /**
@@ -60,6 +60,16 @@ describe('the daily digest', () => {
     day: '2026-12-26', sent: 48, failed: 1, withdrawnUnsent: 9, stillPending: 0, becameUnsendable: 2, repliedToday: 3,
     samples: [{ recipient: 'a<b>@example.com', deliveredAt: new Date('2026-12-26T15:01:00Z'), subject: 'Your <next> step', body: '<p>Hi there</p>' }],
   };
+
+  it('dedups on the day key but gives the ledger a real UUID correlation id (live 2026-12-27 failure)', () => {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const a = digestSendIdentity('r@example.com', 'subj', 'maya-auto-digest-2026-12-27');
+    const b = digestSendIdentity('r@example.com', 'subj', 'maya-auto-digest-2026-12-27');
+    expect(a.businessEventId).toBe('maya-auto-digest-2026-12-27');
+    expect(a.correlationId).toMatch(uuid);
+    expect(a.correlationId).not.toBe(b.correlationId);
+    expect({ ...a, correlationId: '' }).toEqual({ ...b, correlationId: '' });
+  });
 
   function digest(s: AutoApproveSettings, f: DigestFacts = facts) {
     const sent: Array<{ to: string; subject: string; html: string; key: string }> = [];

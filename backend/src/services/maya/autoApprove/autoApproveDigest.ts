@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { QueryTypes } from 'sequelize';
 import { centralClock, centralDayBounds, formatCentral } from '../centralTime';
 import { AUTO_APPROVE_DECIDER, type AutoApproveSettings } from './autoApproveSettings';
@@ -17,6 +18,15 @@ import { AUTO_APPROVE_DECIDER, type AutoApproveSettings } from './autoApproveSet
  */
 
 export const DIGEST_SAMPLE_SIZE = 10;
+
+/**
+ * The send-once identity for one digest. `correlation_id` in the ledger is a UUID column: the first
+ * live digest (2026-12-27 7:05 PM CT) passed its day key there, Postgres refused the claim, and no
+ * digest went out. The day key dedups (business_event_id); the correlation id is a fresh UUID.
+ */
+export function digestSendIdentity(to: string, subject: string, businessEventId: string) {
+  return { recipient: to, subject, businessEventId, correlationId: randomUUID() };
+}
 
 export interface DigestSample { recipient: string; deliveredAt: Date | null; subject: string | null; body: string }
 
@@ -128,7 +138,7 @@ function defaultDeps(): DigestDeps {
     send: async (to, subject, html, businessEventId) => {
       const { sendOnce } = await import('../../email/idempotentSend');
       const { sendPreRenderedEmail } = await import('../../emailService');
-      const result = await sendOnce({ recipient: to, subject, businessEventId, correlationId: businessEventId }, async () => {
+      const result = await sendOnce(digestSendIdentity(to, subject, businessEventId), async () => {
         const sent = await sendPreRenderedEmail({ to, subject, html });
         return sent.ok ? { ok: true, messageId: sent.messageId } : { ok: false, error: sent.error, errorClass: sent.errorClass ?? 'ProviderRejected' };
       });
