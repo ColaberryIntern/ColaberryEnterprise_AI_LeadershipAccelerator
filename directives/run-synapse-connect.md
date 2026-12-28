@@ -81,7 +81,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
 - Admin leads with `?field_source=<slug>` lists only that source's leads. `?field_source=bad%20slug` answers 400.
 - Sign up, sign in, and the draft (Release 5), with Ali's test address:
   - `POST /api/ali/session/<session_id>/signup` with `{"name":"Connect Test","email":"ali+connecttest@colaberry.com"}` answers `{"sent":true}`, and one sign-in email arrives.
-  - Opening its link and pressing "Sign in" lands on `/portal/client/card/<session_id>`, then `/ai-project`. Using the same link again shows "This link has been used or has ended." (log `portal_sign_in_link_verify` with `outcome` `failure`).
+  - Opening its link and pressing "Sign in" lands on `/portal/client/card/<session_id>`, then `/ai-project`. Using the same link again in a signed-out browser (or another device) shows "This link has been used or has ended." (log `portal_sign_in_link_verify` with `outcome` `failure`). A browser that is already signed in just continues to the link's page (7a-link), so test this signed out.
   - Read only: one `enterprise_intake_drafts` row for that account, with `source_session_id` = the visit.
   - Signed in as that account, `GET /api/portal/org/intake-draft` answers the draft with `steps`, `missing` and `stages`. Saving each step (`PUT`) then sending (`POST .../promote`) answers `{"intakeId":"<id>"}`. Sending again answers the same id. Read only: exactly one `enterprise_intakes` row for the lead.
   - `/demo-pilot` signed in as that account shows the form filled from the draft. Signed out it is the public page.
@@ -122,8 +122,9 @@ A draft promotes when the person sends it (7d). Each send takes a claim on the d
 2. **Read the row (read only).** `SELECT id, lead_id, answers->>'email' AS email, promoted_intake_id, promoting_at, promote_attempts FROM enterprise_intake_drafts WHERE id = '<draft_id>';` then `SELECT id, created_at FROM enterprise_intakes WHERE lead_id = <lead_id> OR lower(email) = '<email>';`
 3. **Decide.**
    - `promoted_intake_id` is set: it is sent. Nothing to do; tell the person.
-   - An intake already exists but `promoted_intake_id` is empty (the create finished after a timeout): do not make another. The next send links it.
-   - `promoting_at` is less than 10 minutes old: a create may still be running. Wait. After 10 minutes the next send retakes the claim, and links the intake if one was made. Never clear `promoting_at` by hand inside that window.
+   - While `promote_attempts` is 3, no send claims, links or retakes anything: every send answers the "will not retry" message until step 5's reset. So for the two cases below, do steps 4 and 5; never fix it by creating an intake.
+   - An intake already exists but `promoted_intake_id` is empty (the create finished after a timeout): do not make another. After the reset, the next send links it.
+   - `promoting_at` is less than 10 minutes old: a create may still be running. Wait until it is 10 minutes old before the reset; after it, the next send retakes the claim and links the intake if one was made. Never clear `promoting_at` by hand.
 4. **Fix the cause** named by the error class (for example `TimeoutError` or a database error) before resetting. Otherwise the reset only spends three more tries.
 5. **Reset that one draft (a production write: Ali approves it first).** `UPDATE enterprise_intake_drafts SET promote_attempts = 0 WHERE id = '<draft_id>' AND promoted_intake_id IS NULL;` It must report `UPDATE 1`. Then the person sends again from `/ai-project` or `/demo-pilot`.
 6. **Confirm.** `synapse_connect_draft_promoted` with that `draft_id` (`linked: true` when it found the existing intake). The draft's `promoted_intake_id` is set, and the lead has exactly one `enterprise_intakes` row.
