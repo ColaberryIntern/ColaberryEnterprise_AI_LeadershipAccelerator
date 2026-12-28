@@ -14,7 +14,7 @@ import type { ContactDeps, ContactRow, Duplicates, MatchKey } from './contactSer
 
 const COLS = `id, capture_id, field_lead_source_id, capture_method, correlation_id, name, title, company, email, phone, website,
   city, status, lead_id, lead_refused_reason, duplicate_of, private_note, created_at`;
-const UPDATABLE = new Set(['name', 'title', 'company', 'email', 'phone', 'website', 'city', 'status', 'lead_id', 'lead_refused_reason', 'duplicate_of']);
+const UPDATABLE = new Set(['name', 'title', 'company', 'email', 'phone', 'website', 'city', 'status', 'lead_id', 'lead_refused_reason', 'duplicate_of', 'private_note']);
 const MATCH_LIMIT = 5;
 
 /** Digits only, last 10 (a US number with or without the country code). Pure. */

@@ -41,6 +41,13 @@ export const contactFieldsSchema = z.object({
   phone: text(50), website: text(500), city: text(120),
 }).strict();
 export type ContactFields = z.infer<typeof contactFieldsSchema>;
+/** An edit may also carry the private note ("What did you discuss?"); it stays on the admin side. */
+export const editSchema = contactFieldsSchema.extend({ private_note: z.string().trim().max(4000).transform((v) => (v === '' ? null : v)).nullable().optional() }).strict();
+
+/** File references the capture route returns (relative to the uploads volume); nothing else is accepted. */
+const HEX = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+export const PHOTO_REF = new RegExp(`^photos/${HEX}\\.jpg$`);
+export const AUDIO_REF = new RegExp(`^audio/${HEX}/note\\.(webm|ogg|m4a|mp3|wav|aac|mp4)$`);
 
 export const saveCaptureSchema = z.object({
   capture_id: z.string().trim().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/),
@@ -48,8 +55,8 @@ export const saveCaptureSchema = z.object({
   fields: contactFieldsSchema,
   extraction: z.record(z.string(), z.unknown()).nullable().optional(),
   private_note: z.string().max(4000).nullable().optional(),
-  photo_path: z.string().max(500).nullable().optional(),
-  audio_path: z.string().max(500).nullable().optional(),
+  photo_path: z.string().regex(PHOTO_REF, 'photo_path must be a capture file reference').nullable().optional(),
+  audio_path: z.string().regex(AUDIO_REF, 'audio_path must be a capture file reference').nullable().optional(),
 }).strict();
 export type SaveCaptureInput = z.infer<typeof saveCaptureSchema>;
 
@@ -149,7 +156,7 @@ async function load(id: string, deps: ContactDeps): Promise<ContactRow> {
 
 /** Edit fields before or after confirming. An email already used by another contact in this source is a 409. */
 export async function editContact(id: string, input: unknown, deps: ContactDeps): Promise<{ contact: ContactRow; duplicates: Duplicates }> {
-  const patch = parse(contactFieldsSchema, input);
+  const patch = parse(editSchema, input);
   await load(id, deps);
   const values = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<ContactRow>;
   if (Object.keys(values).length && !(await deps.update(id, values))) throw new ContactError(409, 'EmailClash', 'Another contact from this event already has that email.');

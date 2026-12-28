@@ -152,6 +152,18 @@ describe('edit and attach', () => {
     expect(e.contact).toMatchObject({ name: 'Kai Lund', title: 'Owner', email: 'kai@example.com' });
     await expect(editContact(b.id, { email: a.email }, m.deps)).rejects.toMatchObject({ status: 409, errorClass: 'EmailClash' });
   });
+  it('edit saves the private note ("What did you discuss?") on the admin side and never sends it to the lead', async () => {
+    const m = memoryContactDeps();
+    const { contact } = await saveCapture(capture(), null, m.deps);
+    const e = await editContact(contact.id, { private_note: '  Wants a pilot in March.  ' }, m.deps);
+    expect(e.contact.private_note).toBe('Wants a pilot in March.');
+    await editContact(contact.id, { private_note: '' }, m.deps);
+    expect((await m.deps.byId(contact.id))?.private_note).toBeNull();
+    await editContact(contact.id, { private_note: 'Pilot in March.' }, m.deps);
+    await confirmContact(contact.id, m.deps);
+    expect(JSON.stringify(m.bridgeCalls)).not.toContain('Pilot in March');
+    await expect(editContact(contact.id, { private_note: 'x'.repeat(4001) }, m.deps)).rejects.toMatchObject({ status: 400 });
+  });
   it('attach marks this capture a duplicate and returns the existing contact; never to itself', async () => {
     const m = memoryContactDeps();
     const a = (await saveCapture(capture(), null, m.deps)).contact;
