@@ -1,0 +1,30 @@
+/* SC6.3 review screen. Scoped under .sc-page so the --sc-* values from connect.css apply. Tags and ratings always carry
+   their word; the color only repeats it. Kit prototype business-card-experience.html #c3. */
+.sc-page .scr-review { display: flex; flex-direction: column; gap: 12px; }
+.sc-page .scr-progress { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.sc-page .scr-progress li { display: flex; align-items: center; gap: 8px; color: var(--sc-muted); }
+.sc-page .scr-progress.scr-done li { color: var(--sc-paper); }
+.sc-page .scr-progress.scr-done i { color: var(--sc-leaf); }
+.sc-page .scr-ready h2 { font-family: 'Roboto Serif', Georgia, serif; font-weight: 500; font-size: 22px; margin: 0; }
+.sc-page .scr-ready p { margin: 2px 0 0; color: var(--sc-muted); }
+.sc-page .scr-known { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sc-page .scr-known li { display: flex; flex-direction: column; gap: 3px; }
+.sc-page .scr-known small { display: block; color: var(--sc-muted); font-size: 12px; word-break: break-all; }
+.sc-page .scr-src { align-self: flex-start; font-size: 11px; font-weight: 600; border-radius: 10px; padding: 1px 8px; border: 1px solid; }
+.sc-page .scr-src-told { color: var(--sc-leaf); border-color: var(--sc-leaf); }
+.sc-page .scr-src-card, .sc-page .scr-src-website { color: var(--sc-berry); border-color: var(--sc-berry); }
+.sc-page .scr-src-assumption { color: var(--sc-amber); border-color: var(--sc-amber); border-style: dashed; }
+.sc-page .scr-fit { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sc-page .scr-fit li { display: grid; grid-template-columns: 1fr 72px auto; align-items: center; gap: 10px; font-size: 14px; }
+.sc-page .scr-bar { height: 6px; border-radius: 3px; background: var(--sc-line); position: relative; overflow: hidden; }
+.sc-page .scr-bar::before { content: ''; position: absolute; inset: 0 auto 0 0; background: var(--sc-berry); }
+.sc-page .scr-bar-high::before { width: 100%; }
+.sc-page .scr-bar-possible::before { width: 55%; }
+.sc-page .scr-bar-low::before { width: 18%; }
+.sc-page .scr-level { font-weight: 500; min-width: 64px; text-align: right; }
+.sc-page .scr-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.sc-page .scr-checks i { color: var(--sc-leaf); margin-right: 8px; }
+.sc-page .scr-to { margin: 0; font-size: 13px; color: var(--sc-muted); }
+.sc-page .scr-body { background: var(--sc-ink); color: var(--sc-paper); border: 1px solid var(--sc-line); border-radius: 8px; padding: 10px; font: inherit; line-height: 1.5; resize: vertical; }
+.sc-page .sc-warn ul { margin: 4px 0 0 18px; padding: 0; }
+.sc-page .scr-safety { margin: 0; font-size: 13px; color: var(--sc-muted); display: flex; align-items: center; gap: 6px; }

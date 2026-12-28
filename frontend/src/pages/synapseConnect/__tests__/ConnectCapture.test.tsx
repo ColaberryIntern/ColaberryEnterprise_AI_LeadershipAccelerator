@@ -16,6 +16,8 @@ jest.mock('../../../services/connectCaptureApi', () => ({
   editContact: (...a: unknown[]) => mockEdit(...a),
   confirmContact: (...a: unknown[]) => mockConfirm(...a),
   prepareContact: (...a: unknown[]) => mockPrepare(...a),
+  // SC6.3: the review opens after Prepare and polls; here it stays pending (ConnectReview.test.tsx covers it).
+  getPrepareState: () => new Promise(() => undefined),
   newCaptureId: () => 'cap-test-0001',
 }));
 

@@ -5,13 +5,15 @@ import {
 } from '../../services/connectCaptureApi';
 import { draftFromCard, draftFromVoice, fieldsToSend, noteText } from './captureLogic';
 import ContactReview, { type ReviewField } from './ContactReview';
+import ConnectReview from './ConnectReview';
 import NoteStep from './NoteStep';
 import { extensionFor, useNoteRecorder } from './useNoteRecorder';
 
 /**
  * Synapse Connect (SC5.5): one capture, start to finish. Scan a card (camera photo, read by cardExtractor), Record
  * meeting notes (who and what, from one voice note), or Add contact (by hand); then "Contact identified" with the
- * unsure fields marked, Confirm or Edit; then "What did you discuss?" and "Prepare their experience".
+ * unsure fields marked, Confirm or Edit; then "What did you discuss?" and "Prepare their experience", which opens the
+ * review (SC6.3, ConnectReview): progress while it is prepared, then "Ready to connect".
  *
  * One capture id is made when the flow opens and kept in a ref, so Confirm tapped twice, or retried after a dropped
  * connection, saves one contact (the server replays the same id). A second tap while the first is in flight is ignored.
@@ -149,7 +151,7 @@ export default function ConnectCaptureFlow({ mode, onClose }: Props): React.Reac
           <p className="sc-hint">That is all you do. Research, their card and your follow-up are drafted for you.</p>
         </>
       )}
-      {step === 'prepared' && <p className="sc-ok" role="status">Preparing their experience. You review it before anything is sent.</p>}
+      {step === 'prepared' && contact && <ConnectReview contactId={contact.id} />}
       {problem && <p className="sc-error" role="alert">{problem}</p>}
     </section>
   );
