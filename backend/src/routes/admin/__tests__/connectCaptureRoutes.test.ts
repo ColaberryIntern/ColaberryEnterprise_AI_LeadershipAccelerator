@@ -25,6 +25,19 @@ const NOT_ALLOWED = token({ sub: '33333333-3333-4333-8333-333333333333', email: 
 const NO_SECTION = token({ role: 'admin', mgmt_role: 'marketing' });
 const CAPTURES = '/api/admin/connect/captures';
 
+/**
+ * SC5.6: this suite counts files in the upload temp area, and other suites (and the integration tier) upload into the
+ * same OS temp folder in parallel workers, so a shared count raced (seen: before 1, after 0). Each run of this file gets
+ * its own temp folder; `os.tmpdir()` is read when connectUpload loads, so the mock must be hoisted above the imports.
+ */
+jest.mock('os', () => {
+  const real = jest.requireActual('os');
+  const own = jest.requireActual('fs').mkdtempSync(jest.requireActual('path').join(real.tmpdir(), 'sc55-tmp-'));
+  const mocked = { ...real, tmpdir: () => own };
+  return { ...mocked, default: mocked, __esModule: true };
+});
+afterAll(() => { fs.rmSync(os.tmpdir(), { recursive: true, force: true }); });
+
 let dir = '';
 let jpeg: Buffer;
 const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(64, 1)]);
