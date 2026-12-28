@@ -8,7 +8,7 @@ import type { ReviewStore } from '../reviewStore';
 /**
  * A prepared contact built by the real card and draft code (invented person), and an in-memory ReviewStore with the
  * SQL's write rules (reviewStore.integration.test.ts proves the SQL): writes only at the revision on screen, while the
- * contact is ready and the card unsent.
+ * contact is ready, the card unsent and no send holds it. The send claim follows the same rules as its UPDATE.
  */
 export const BASE_URL = 'https://enterprise.colaberry.ai';
 export const REVIEW_ID = 'c0de0000-0000-4000-8000-000000000001';
@@ -30,16 +30,18 @@ export function preparedReview(over: { status?: string; expiresAt?: Date } = {})
   return {
     id: REVIEW_ID, name: 'Jordan Reyes', company: 'Brightline Tile Co', email: 'jordan@brightline.example', status: over.status ?? 'ready', fit,
     card: { token: TOKEN, expires_at: over.expiresAt ?? state.expiresAt, revision: state.revision, approved_revision: null, content_hash: state.contentHash,
-      recipient: card, statements, website: 'Read 1 page of their website.', research_reason: null, subject: draft.subject, body: draft.body, sent_at: null },
+      recipient: card, statements, website: 'Read 1 page of their website.', research_reason: null, subject: draft.subject, body: draft.body, sent_at: null,
+      send_claim: null, send_error: null },
   };
 }
 
 export function memoryReviewStore(seed: StoredReview[] = [preparedReview()]) {
   const rows = new Map(seed.map((r) => [r.id, structuredClone(r)]));
   const approvals: Array<{ id: string; revision: number; by: string | null }> = [];
+  const claims: string[] = [];
   const writable = (id: string, seen: number) => {
     const r = rows.get(id);
-    return r && r.card && r.status === 'ready' && !r.card.sent_at && r.card.revision === seen ? r : null;
+    return r && r.card && r.status === 'ready' && !r.card.sent_at && !r.card.send_claim && r.card.revision === seen ? r : null;
   };
   const store: ReviewStore = {
     load: async (id) => (rows.has(id) ? structuredClone(rows.get(id)!) : null),
@@ -55,6 +57,25 @@ export function memoryReviewStore(seed: StoredReview[] = [preparedReview()]) {
       r.card.approved_revision = revision; approvals.push({ id, revision, by });
       return true;
     },
+    claimSend: async (id, revision, claim) => {
+      const r = rows.get(id);
+      if (!r || !r.card || r.status !== 'ready' || r.card.sent_at || r.card.send_claim || r.card.revision !== revision || r.card.approved_revision !== revision) return false;
+      if (r.card.expires_at.getTime() <= Date.now()) return false;
+      r.card.send_claim = claim; claims.push(claim);
+      return true;
+    },
+    markSent: async (id, claim) => {
+      const r = rows.get(id);
+      if (!r || !r.card || r.card.send_claim !== claim || r.card.sent_at) return false;
+      Object.assign(r.card, { sent_at: new Date(), send_claim: null, send_error: null }); r.status = 'sent';
+      return true;
+    },
+    releaseSend: async (id, claim, errorClass) => {
+      const r = rows.get(id);
+      if (!r || !r.card || r.card.send_claim !== claim || r.card.sent_at) return false;
+      Object.assign(r.card, { send_claim: null, send_error: errorClass.slice(0, 64) });
+      return true;
+    },
   };
-  return { store, rows, approvals };
+  return { store, rows, approvals, claims };
 }

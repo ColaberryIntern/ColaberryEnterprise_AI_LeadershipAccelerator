@@ -1,8 +1,8 @@
 import api from '../utils/api';
 
 /**
- * Synapse Connect review client (SC6.3): read what Prepare made, save an edited draft (also "Save for later"), and
- * approve the revision on screen. Nothing here sends; sending is SC6.4. Shapes mirror
+ * Synapse Connect review client (SC6.3 + SC6.4): read what Prepare made, save an edited draft (also "Save for later"),
+ * and approve and send the revision on screen (only approveAndSend sends, and the server sends it once). Shapes mirror
  * backend/src/routes/admin/connectReviewRoutes.ts. Every call is `quiet`: the review screen shows its own messages.
  */
 const BASE = '/api/admin/connect/contacts';
@@ -24,8 +24,10 @@ export interface Review {
   statements: Statement[]; website: string | null; research_reason: string | null; fit: FitRow[]; includes: string[];
   card: RecipientCard; draft: { subject: string; body: string }; link: string;
   revision: number; approved: boolean; expires_at: string; expired: boolean; problems: string[];
+  /** SC6.4: when it went out; true while a send holds the card; the last failed send's class (SendStopped, InFlight, ...). */
+  sent_at: string | null; sending: boolean; send_error: string | null;
 }
-export type ReviewOutcome = 'saved' | 'unchanged' | 'approved' | 'already';
+export type ReviewOutcome = 'saved' | 'unchanged' | 'approved' | 'already' | 'sent' | 'send_failed';
 
 const path = (id: string) => `${BASE}/${encodeURIComponent(id)}/card`;
 
@@ -39,6 +41,11 @@ export async function saveDraft(id: string, revision: number, draft: { subject: 
 
 export async function approveDraft(id: string, revision: number): Promise<{ review: Review; outcome: ReviewOutcome }> {
   return (await api.post(`${path(id)}/approve`, { revision }, quiet)).data;
+}
+
+/** Approves the revision on screen and sends it now. outcome send_failed means nothing went out (review.send_error says why). */
+export async function approveAndSend(id: string, revision: number): Promise<{ review: Review; outcome: ReviewOutcome }> {
+  return (await api.post(`${path(id)}/approve-send`, { revision }, quiet)).data;
 }
 
 /** The server's error_class on a refused call (Stale, Expired, DraftProblems, ...), or null. */

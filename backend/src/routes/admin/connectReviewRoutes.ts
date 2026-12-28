@@ -5,17 +5,21 @@ import { requireConnectOperator } from '../../services/synapseConnect/connectAcc
 import { correlationIdOf, logConnect, withCorrelationId } from '../../services/synapseConnect/connectLog';
 import { planApprove, planEdit, reviewView, type StoredCard, type StoredReview } from '../../services/synapseConnect/reviewCard';
 import { sequelizeReviewStore, type ReviewStore } from '../../services/synapseConnect/reviewStore';
+import { planSend, sendApprovedFollowUp, type SendFn } from '../../services/synapseConnect/followUpSender';
 import { sendValidated } from '../campusRoutes';
 
 /**
- * SC6.3: the review screen's API. Nothing here sends anything (SC6.4 does, and only for the approved revision).
+ * SC6.3 + SC6.4: the review screen's API. Only approve-send sends, and only the approved revision (followUpSender.ts).
  *
- * GET   /api/admin/connect/contacts/:id/card          the review: research with labels, fit, the recipient card, the draft and its problems
- * PATCH /api/admin/connect/contacts/:id/card          save an edited draft seen at `revision` (also "Save for later"); changed text bumps the revision
- * POST  /api/admin/connect/contacts/:id/card/approve  approve the revision on screen, refused while the draft has problems
+ * GET   /api/admin/connect/contacts/:id/card               the review: research with labels, fit, the recipient card, the draft and its problems
+ * PATCH /api/admin/connect/contacts/:id/card               save an edited draft seen at `revision` (also "Save for later"); changed text bumps the revision
+ * POST  /api/admin/connect/contacts/:id/card/approve       approve the revision on screen without sending, refused while the draft has problems
+ * POST  /api/admin/connect/contacts/:id/card/approve-send  approve the revision on screen and send it now, once (the kit's route name).
+ *                                                          A send that does not go out answers 200 with outcome send_failed and
+ *                                                          review.send_error; the same call is the retry.
  *
  * 404 unknown contact; 409 with an error_class for: NotPrepared (no card yet), NotReady, Stale (the screen is behind),
- * Expired, Sent, DraftProblems. Same guards as the rest of /api/admin/connect.
+ * Expired, Sent, Sending (another tap is sending it), NoEmail, DraftProblems. Same guards as the rest of /api/admin/connect.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -33,17 +37,19 @@ const ReviewSchema = z.object({
     moreWays: z.array(z.object({ offering: z.string(), label: z.string(), reason: z.string().nullable() }).strict()), preparedBy: z.string() }).strict(),
   draft: z.object({ subject: z.string(), body: z.string() }).strict(), link: z.string(),
   revision: z.number().int(), approved: z.boolean(), expires_at: z.string(), expired: z.boolean(), problems: z.array(z.string()),
+  sent_at: z.string().nullable(), sending: z.boolean(), send_error: z.string().nullable(),
 }).strict();
-const ReviewResponse = z.object({ review: ReviewSchema, outcome: z.enum(['saved', 'unchanged', 'approved', 'already']).optional() }).strict();
+const ReviewResponse = z.object({ review: ReviewSchema, outcome: z.enum(['saved', 'unchanged', 'approved', 'already', 'sent', 'send_failed']).optional() }).strict();
 const BASE = '/api/admin/connect/contacts';
 
-export interface ReviewRouteOptions { baseUrl: string; now: () => Date }
+export interface ReviewRouteOptions { baseUrl: string; now: () => Date; /** Tests inject a fake; production uses sendFirstContactAsAli. */ send?: SendFn }
 export const defaultReviewOptions = (env: NodeJS.ProcessEnv = process.env): ReviewRouteOptions =>
   ({ baseUrl: (env.PUBLIC_APP_URL || 'https://enterprise.colaberry.ai').replace(/\/+$/, ''), now: () => new Date() });
 
 const REFUSALS: Record<string, string> = {
   NotPrepared: 'Prepare this contact first.', NotReady: 'This contact is not ready for review.', Stale: 'This draft changed on another screen. Reload it.',
   Expired: 'This card has expired. Prepare it again.', Sent: 'This follow-up was already sent.', DraftProblems: 'Fix the draft before approving.',
+  Sending: 'This follow-up is being sent now.', NoEmail: 'This contact has no email address to send to.',
 };
 function refuse(res: Response, errorClass: keyof typeof REFUSALS, extra: Record<string, unknown> = {}): void {
   res.status(409).json({ error: REFUSALS[errorClass], error_class: errorClass, ...extra });
@@ -69,7 +75,7 @@ export function createConnectReviewRouter(store: ReviewStore = sequelizeReviewSt
     if (!rc) { refuse(res, 'NotPrepared'); return null; }
     return rc;
   };
-  const reply = async (res: Response, id: string, event: string, outcome?: 'saved' | 'unchanged' | 'approved' | 'already') => {
+  const reply = async (res: Response, id: string, event: string, outcome?: 'saved' | 'unchanged' | 'approved' | 'already' | 'sent' | 'send_failed') => {
     const rc = withCard(await store.load(id));
     if (!rc) { refuse(res, 'NotPrepared'); return; }
     sendValidated(res, ReviewResponse, { review: reviewView(rc, opts.baseUrl, opts.now()), ...(outcome ? { outcome } : {}) }, event);
@@ -94,6 +100,7 @@ export function createConnectReviewRouter(store: ReviewStore = sequelizeReviewSt
       if (plan.kind === 'stale') { refuse(res, 'Stale'); return; }
       if (plan.kind === 'expired') { refuse(res, 'Expired'); return; }
       if (plan.kind === 'sent') { refuse(res, 'Sent'); return; }
+      if (plan.kind === 'sending') { refuse(res, 'Sending'); return; }
       if (plan.kind === 'changed') {
         const ok = await store.saveDraft(rc.id, b.data.revision, { subject: b.data.subject, body: b.data.body, revision: plan.state.revision, content_hash: plan.state.contentHash });
         if (!ok) { refuse(res, 'Stale'); return; }
@@ -115,12 +122,38 @@ export function createConnectReviewRouter(store: ReviewStore = sequelizeReviewSt
       if (plan.kind === 'stale') { refuse(res, 'Stale'); return; }
       if (plan.kind === 'expired') { refuse(res, 'Expired'); return; }
       if (plan.kind === 'sent') { refuse(res, 'Sent'); return; }
+      if (plan.kind === 'sending') { refuse(res, 'Sending'); return; }
       if (plan.kind === 'not_ready') { refuse(res, 'NotReady'); return; }
       if (plan.kind === 'ok' && !(await store.approve(rc.id, b.data.revision, req.admin?.sub ?? null))) { refuse(res, 'Stale'); return; }
       logConnect({ level: 'info', event: 'synapse_connect_draft_approved', correlationId: correlationIdOf(res), outcome: 'success',
         context: { contact_id: rc.id, revision: b.data.revision, already: plan.kind === 'already' } });
       await reply(res, rc.id, 'synapse_connect_draft_approve', plan.kind === 'ok' ? 'approved' : 'already');
     } catch (err) { fail(res, 'synapse_connect_draft_approve_failed', err); }
+  });
+
+  router.post(`${BASE}/:id/card/approve-send`, ...guard, async (req: Request, res: Response) => {
+    const b = ApproveBody.safeParse(req.body);
+    if (!b.success) { res.status(400).json({ error: 'The revision on screen is required.', error_class: 'ValidationError' }); return; }
+    try {
+      const rc = await loadOr(req, res);
+      if (!rc) return;
+      const plan = planSend(rc, b.data.revision, opts.baseUrl, opts.now());
+      if (plan.kind === 'problems') { refuse(res, 'DraftProblems', { problems: plan.problems }); return; }
+      if (plan.kind === 'stale') { refuse(res, 'Stale'); return; }
+      if (plan.kind === 'expired') { refuse(res, 'Expired'); return; }
+      if (plan.kind === 'sent') { refuse(res, 'Sent'); return; }
+      if (plan.kind === 'sending') { refuse(res, 'Sending'); return; }
+      if (plan.kind === 'not_ready') { refuse(res, 'NotReady'); return; }
+      if (plan.kind === 'no_email') { refuse(res, 'NoEmail'); return; }
+      if (plan.kind === 'ok' && !(await store.approve(rc.id, b.data.revision, req.admin?.sub ?? null))) { refuse(res, 'Stale'); return; }
+      const started = Date.now();
+      const result = await sendApprovedFollowUp(rc, b.data.revision, { store, send: opts.send, baseUrl: opts.baseUrl, correlationId: correlationIdOf(res) });
+      if (result.kind === 'busy') { refuse(res, 'Sending'); return; }
+      logConnect({ level: result.kind === 'sent' ? 'info' : 'warn', event: 'synapse_connect_followup_send', correlationId: correlationIdOf(res),
+        outcome: result.kind === 'sent' ? 'success' : 'failure', errorClass: result.kind === 'failed' ? result.errorClass : undefined, durationMs: Date.now() - started,
+        context: { contact_id: rc.id, revision: b.data.revision } });
+      await reply(res, rc.id, 'synapse_connect_followup_send', result.kind === 'sent' ? 'sent' : 'send_failed');
+    } catch (err) { fail(res, 'synapse_connect_followup_send_failed', err); }
   });
 
   return router;

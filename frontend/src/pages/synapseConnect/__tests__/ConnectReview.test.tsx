@@ -1,9 +1,10 @@
 /**
  * SC6.3: the review after "Prepare their experience". Progress while it is prepared (polled), a failed run with its
  * reason and Retry, then "Ready to connect": tags in words, fit as a bar plus the word, what their card includes, an
- * editable follow-up, Preview their card (exactly the stored recipient payload), Approve and send (records the
- * revision; nothing is sent here), Save for later. The API modules are mocked; the contracts live in
- * backend/src/routes/admin/__tests__/connectReviewRoutes.test.ts. Invented people only.
+ * editable follow-up, Preview their card (exactly the stored recipient payload), Approve and send (SC6.4: sends the
+ * revision on screen once, says why when it did not go out, read-only once sent), Save for later. The API modules are
+ * mocked; the contracts live in backend/src/routes/admin/__tests__/connectReviewRoutes.test.ts and
+ * connectReviewSendRoutes.test.ts. Invented people only.
  */
 const mockState = jest.fn();
 const mockPrepare = jest.fn();
@@ -18,7 +19,7 @@ jest.mock('../../../services/connectReviewApi', () => ({
   ...jest.requireActual('../../../services/connectReviewApi'),
   getReview: (...a: unknown[]) => mockGet(...a),
   saveDraft: (...a: unknown[]) => mockSave(...a),
-  approveDraft: (...a: unknown[]) => mockApprove(...a),
+  approveAndSend: (...a: unknown[]) => mockApprove(...a),
 }));
 
 import React from 'react';
@@ -59,6 +60,7 @@ const REVIEW: Review = {
   },
   draft: { subject: 'Jordan, three ideas for Brightline Tile Co', body: `Jordan,\n\nGreat meeting you.\n\n${LINK}\n\nLet's stay connected.` },
   link: LINK, revision: 1, approved: false, expires_at: '2027-05-19T15:00:00.000Z', expired: false, problems: [],
+  sent_at: null, sending: false, send_error: null,
 };
 const refusal = (error_class: string) => Object.assign(new Error('409'), { response: { status: 409, data: { error_class } } });
 
@@ -135,6 +137,16 @@ describe('progress while it is prepared', () => {
     expect(text()).toContain('The connection dropped. Still checking.');
     await tick();
     expect(text()).toContain('This did not finish: something went wrong. Nothing was sent.');
+  });
+
+  it('closing the screen mid-check schedules no further check', async () => {
+    let answer: (v: unknown) => void = () => undefined;
+    mockState.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    await render();
+    act(() => { root?.unmount(); }); root = null;
+    await act(async () => { answer(state('preparing')); });
+    await tick(POLL_MS * 3);
+    expect(mockState).toHaveBeenCalledTimes(1);
   });
 
   it('stops polling after the cap and offers Check again', async () => {
@@ -253,14 +265,65 @@ describe('edit and Save for later', () => {
 });
 
 describe('Approve and send', () => {
-  it('approves the revision on screen; nothing is sent from here', async () => {
+  const SENT_REVIEW: Review = { ...REVIEW, approved: true, sent_at: '2027-02-18T21:05:00.000Z', contact: { ...REVIEW.contact, status: 'sent' } };
+
+  it('says before the tap that it goes out right away and once', async () => {
     await ready();
-    mockApprove.mockResolvedValue({ review: { ...REVIEW, approved: true }, outcome: 'approved' });
+    expect(text()).toContain('Approve and send emails Jordan right away, from your address, with a copy to you. It goes out once.');
+  });
+
+  it('sends the revision on screen, says where it went, and the draft becomes read-only with the time sent (Central)', async () => {
+    await ready();
+    mockApprove.mockResolvedValue({ review: SENT_REVIEW, outcome: 'sent' });
     await click(button('Approve and send'));
     expect(mockApprove).toHaveBeenCalledWith(ID, 1);
     expect(mockSave).not.toHaveBeenCalled();
-    expect(text()).toContain('Approved. Nothing has been sent yet.');
-    expect(container.querySelector('.ri-shield-check-line')).not.toBeNull();
+    expect(text()).toContain('Sent to jordan@brightline.example. A copy is in your inbox.');
+    expect(text()).toContain('Sent to jordan@brightline.example on Feb 18, 3:05 PM CST. A copy went to your inbox.');
+    expect(button('Approve and send')).toBeUndefined();
+    expect(button('Save for later')).toBeUndefined();
+    expect((container.querySelector('textarea') as HTMLTextAreaElement).readOnly).toBe(true);
+    expect(text()).not.toContain('Nothing reaches Jordan');
+  });
+
+  it('a send that did not go out says why, keeps the draft editable, and offers Try sending again', async () => {
+    await ready();
+    mockApprove.mockResolvedValueOnce({ review: { ...REVIEW, approved: true, send_error: 'SendStopped' }, outcome: 'send_failed' });
+    await click(button('Approve and send'));
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Sending is paused right now. Nothing was sent.');
+    expect(text()).not.toContain('Sent to');
+    expect((container.querySelector('textarea') as HTMLTextAreaElement).readOnly).toBe(false);
+    mockApprove.mockResolvedValueOnce({ review: SENT_REVIEW, outcome: 'sent' });
+    await click(button('Try sending again'));
+    expect(mockApprove).toHaveBeenCalledTimes(2);
+    expect(text()).toContain('A copy went to your inbox.');
+  });
+
+  it('an unknown send failure still says nothing was sent; an in-flight one does not claim that', async () => {
+    await ready({ ...REVIEW, approved: true, send_error: 'UpstreamUnavailable' });
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('The email did not go out. Nothing was sent. Try again.');
+    act(() => { root?.unmount(); }); root = null;
+    await ready({ ...REVIEW, approved: true, send_error: 'InFlight' });
+    expect(container.querySelector('[role="alert"]')?.textContent).toMatch(/^An earlier try is still marked as sending/);
+    expect(container.querySelector('[role="alert"]')?.textContent).not.toContain('Nothing was sent');
+  });
+
+  it('while another tap is sending, both buttons wait and Check again reloads; a Sent refusal reloads to show it went out', async () => {
+    await ready({ ...REVIEW, approved: true, sending: true });
+    expect(button('Approve and send')?.disabled).toBe(true);
+    expect(button('Save for later')?.disabled).toBe(true);
+    expect(text()).toContain('This follow-up is being sent now.');
+    mockGet.mockResolvedValue({ review: SENT_REVIEW });
+    await click(button('Check again'));
+    expect(text()).toContain('on Feb 18, 3:05 PM CST');
+    act(() => { root?.unmount(); }); root = null;
+    await ready();
+    mockApprove.mockRejectedValue(refusal('Sent'));
+    mockGet.mockResolvedValue({ review: SENT_REVIEW });
+    await click(button('Approve and send'));
+    await flush();
+    expect(text()).toContain('This follow-up was already sent.');
+    expect(text()).toContain('A copy went to your inbox.');
   });
 
   it('an edited draft is saved first, then the new revision is approved', async () => {
