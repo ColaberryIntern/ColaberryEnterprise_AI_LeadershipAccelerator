@@ -12,6 +12,9 @@
 .rc-tag { align-self: flex-start; font-size: 11px; font-weight: 600; border-radius: 10px; padding: 1px 8px; }
 .rc-tag-talked { background: #e6f4dc; color: #2f5d14; border: 1px solid #77bb4a; }
 .rc-tag-common { background: #e3f1f7; color: #1f5068; border: 1px solid #367895; }
+/* The greeting is dark on the light card. Inside /ali/p the card sits in .ali-card, whose rule makes every h1-h3 light
+   (aliCard.css), so this selector outranks it (0,2,1 over 0,1,1) whichever stylesheet loads last. */
+.ali-card .rc-card h3, .rc-card h3 { color: #14202e; }
 .rc-card h4 { margin: 0 0 6px; font-size: 14px; font-weight: 500; color: #4a5568; }
 .rc-ways li { border-bottom: 1px solid #e2e8f0; padding: 6px 0; }
 .rc-ways i { color: #2f5d14; font-style: normal; font-size: 13px; }
