@@ -29,6 +29,8 @@ Search set (the directive's list): synthflow, syntheflow, triggerVoiceCall, plac
 
 Not voice calls (2026-12-11, Brand Content Engine BE3.1/BE3.6): `backend/src/routes/brandContentIdeasRouter.ts` (CONSUMER) and `nginx/nginx.conf` (MENTION) match only on `VOICE_MAX_BYTES`, the size cap for a recorded voice-memo idea upload, and its nginx raise. Neither dials, ingests or reads a call.
 
+Not a voice call either (2026-12-28, Synapse Connect SC5.3): `backend/src/services/synapseConnect/noteTranscriber.ts` (CONSUMER) matches only on `VOICE_WORKFLOW_ID`, the cost-ledger workflow name for transcribing the private voice notes Ali records on /ali/connect. It dials, ingests and reads no call.
+
 The three DISPATCH files are exactly the ones the no-direct-dispatch architecture test allows: `synthflowService.ts` (today's path, flag off), `voice/providers/synthflowLegacyProvider.ts` (the same Synthflow dial behind the Voice Gateway when `VOICE_GATEWAY_LEGACY_ENABLED=true`) and `voice/providers/twilioCarrier.ts` (the direct engines' Twilio dial, VS2.1). The drift check also runs as a jest test in CI (`voiceInventorySnapshot.test.ts`).
 
 The hand reading below is wider than the classifier, because indirect callers (that reach `triggerVoiceCall` through `requestInstantCallback`, `requestEnterpriseIntakeCall` or `requestProjectDiscoveryCall`) never mention Synthflow. They are listed under "Indirect callers".
