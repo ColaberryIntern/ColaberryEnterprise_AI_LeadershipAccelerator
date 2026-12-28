@@ -166,6 +166,11 @@ describe('SC8.3 POST /session/:id/signup', () => {
     expect(tooLongName.status).toBe(400);
     expect(tooLongName.body.fields).toEqual(['name']);
     expect((await request(w.app).post(url(sid)).send(body({ name: 'n'.repeat(120) }))).status).toBe(200);
+    // A fresh visit (the first one has used Exchange's 5 per visit): an email of exactly 255 characters passes.
+    const sid2 = await w.newSession();
+    const maxEmail = `${'a'.repeat(64)}@${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(58)}.com`;
+    expect(maxEmail.length).toBe(255);
+    expect((await request(w.app).post(url(sid2)).send(body({ email: maxEmail }))).status).toBe(200);
   });
 
   it('404 for an unknown or malformed visit; 404 for everything when the switch is off', async () => {

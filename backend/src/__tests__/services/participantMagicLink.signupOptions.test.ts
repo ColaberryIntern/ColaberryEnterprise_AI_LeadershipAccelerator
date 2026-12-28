@@ -2,7 +2,7 @@
  * SC8.3: requestMagicLink's new options (fresh, ttlMs, orgName) and ensurePortalToken's (fresh, ttlMs). All default off,
  * so every existing caller is unchanged; participantMagicLink.test.ts keeps pinning the default reuse rule.
  */
-jest.spyOn(process.stdout, 'write').mockImplementation(() => true as any);
+jest.spyOn(process.stdout, 'write').mockImplementation(() => true as never);
 
 jest.mock('../../config/env', () => require('../testSupport/configMocks')
   .envModuleMock({ jwtSecret: 'test-secret', frontendUrl: 'https://enterprise.colaberry.ai' }));
@@ -16,7 +16,7 @@ jest.mock('../../models', () => ({
 jest.mock('../../services/enterpriseIntake/enterpriseClientMembership', () => ({ enterpriseClientCompanyOf: async () => null }));
 
 const mockSendPortalMagicLink = jest.fn();
-jest.mock('../../services/emailService', () => ({ sendPortalMagicLink: (...a: any[]) => mockSendPortalMagicLink(...a) }));
+jest.mock('../../services/emailService', () => ({ sendPortalMagicLink: (...a: unknown[]) => mockSendPortalMagicLink(...a) }));
 
 import { Enrollment } from '../../models';
 import { requestMagicLink } from '../../services/participantService';

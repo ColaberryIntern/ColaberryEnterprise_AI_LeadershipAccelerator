@@ -85,6 +85,14 @@ describe('POST /api/portal/org/claim-card-session handler', () => {
     expect((await request(a).post('/claim').send({ session_id: SID })).status).toBe(200);
   });
 
+  it('carries the caller\'s correlation id (echoed back), or mints one', async () => {
+    const cid = '7c0e0000-0000-4000-8000-0000000000aa';
+    const withId = await request(app({ participant: dana, store: fresh() })).post('/claim').set('X-Correlation-ID', cid).send({ session_id: SID });
+    expect(withId.headers['x-correlation-id']).toBe(cid);
+    const without = await request(app({ participant: dana, store: fresh() })).post('/claim').send({ session_id: SID });
+    expect(without.headers['x-correlation-id']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
   it('403 another email, 409 claimed by another account, 404 unknown visit, 400 bad body', async () => {
     expect((await request(app({ participant: { sub: ME, email: 'x@y.com' }, store: fresh() })).post('/claim').send({ session_id: SID })).status).toBe(403);
     const taken = memoryClaims({ [SID]: { signup_email: 'dana@example.com', enrollment_id: OTHER } });
