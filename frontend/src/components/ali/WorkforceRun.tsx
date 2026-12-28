@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { BlueprintInputs, SelectedOpportunity } from '../../services/aliCardApi';
 import { DURATION, GAP_MS, nodeStatus, resultLine, runNodes } from '../../pages/ali/workforceRun';
+import { useTap } from './cardTaps';
 
 /**
  * SC4.3: "Meet your AI workforce" and "Watch them work". One tap plays the eight nodes. The run stops at each "Your
@@ -18,6 +19,7 @@ interface Props {
 }
 
 export default function WorkforceRun({ opportunity, inputs, onDone }: Props): React.ReactElement {
+  const tap = useTap();
   const nodes = useMemo(() => runNodes(opportunity, inputs), [opportunity, inputs]);
   const [step, setStep] = useState(-1);
   const approveRef = useRef<HTMLButtonElement>(null);
@@ -39,7 +41,7 @@ export default function WorkforceRun({ opportunity, inputs, onDone }: Props): Re
     if (finished && !doneFired.current) { doneFired.current = true; onDone(); }
   }, [finished, onDone]);
 
-  const start = (): void => { doneFired.current = false; setStep(0); };
+  const start = (): void => { tap('watch_run'); doneFired.current = false; setStep(0); };
   const r = resultLine(inputs);
   return (
     <section aria-label="Meet your AI workforce">
@@ -61,7 +63,7 @@ export default function WorkforceRun({ opportunity, inputs, onDone }: Props): Re
                 <b>{n.name}</b>
                 <span className="ac-st">{s.text}</span>
                 {n.kind === 'hu' && s.state === 'active' && (
-                  <button ref={approveRef} type="button" className="ac-approve" onClick={() => setStep(i + 1)}>
+                  <button ref={approveRef} type="button" className="ac-approve" onClick={() => { tap('run_approve'); setStep(i + 1); }}>
                     <i className="ri-check-line" aria-hidden="true" />Approve
                   </button>
                 )}

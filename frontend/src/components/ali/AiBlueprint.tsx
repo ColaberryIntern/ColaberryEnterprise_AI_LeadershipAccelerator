@@ -6,6 +6,7 @@ import GetBlueprint from './GetBlueprint';
 import ReturnCalculator from './ReturnCalculator';
 import SplitTheWork from './SplitTheWork';
 import WorkforceRun from './WorkforceRun';
+import { useTap } from './cardTaps';
 
 /**
  * SC4.2: "Your AI Blueprint" (06_EXPERIENCE_SPEC.md Screen 3). It owns the four inputs; the hero, the three facts and
@@ -33,7 +34,8 @@ export default function AiBlueprint({ opportunity, crumb, onBuild, onSave, onGet
   const [recount, setRecount] = useState(0);
   const onRunDone = useCallback(() => setRecount((n) => n + 1), []);
   const [saving, setSaving] = useState(false);
-  const onGet = (): void => { if (onSave) setSaving(true); else onGetBlueprint?.(inputs); };
+  const tap = useTap();
+  const onGet = (): void => { if (onSave) { tap('blueprint_get'); setSaving(true); } else onGetBlueprint?.(inputs); };
   return (
     <section className="ac-main ac-blueprint" aria-label="Your AI Blueprint">
       {onOthers && <button type="button" className="ac-back" onClick={onOthers}><i className="ri-arrow-left-line" aria-hidden="true" />Back</button>}

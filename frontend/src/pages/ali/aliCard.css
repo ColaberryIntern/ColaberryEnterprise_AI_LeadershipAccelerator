@@ -98,6 +98,8 @@
 .ali-card .ac-form .ac-check span { color: #c2d5de; font-size: 13px; line-height: 1.4; }
 .ali-card .ac-error { font-size: 13.5px; color: #ffb3b7; border-left: 2px solid var(--ac-cherry); padding-left: 10px; }
 .ali-card .ac-fine { font-size: 12px; color: var(--ac-muted); text-align: center; }
+/* SC8.2: the tap notice under the tiles. */
+.ali-card .ac-tapnotice { margin: 12px 0 0; }
 .ali-card .ac-done { display: flex; gap: 8px; align-items: center; font-size: 15px; background: #8ac7591a; border: 1px solid #8ac75966; border-radius: 10px; padding: 12px; }
 .ali-card .ac-done i { color: var(--ac-leaf); font-size: 18px; }
 .ali-card .ac-primary:disabled { opacity: .6; }

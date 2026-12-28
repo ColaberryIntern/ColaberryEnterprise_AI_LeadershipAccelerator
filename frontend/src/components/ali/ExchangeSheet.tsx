@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { errorMessageOf, submitExchange, type CardContent, type ExchangeRequest, type Interest } from '../../services/aliCardApi';
+import { useTap } from './cardTaps';
 
 /**
  * The Exchange sheet's body (SC2.2a, kit PC-9; reference/business-card-experience.html "Let's stay connected").
@@ -36,6 +37,7 @@ const newId = (): string => {
 };
 
 export default function ExchangeSheet({ card, sessionId, interest, message, vcardHref }: Props): React.ReactElement {
+  const tap = useTap();
   const [fields, setFields] = useState({ name: '', email: '', company: '', linkedin_url: '', message });
   const [picked, setPicked] = useState<Interest[]>(interest ? [interest] : []);
   const [updates, setUpdates] = useState(false);
@@ -61,6 +63,7 @@ export default function ExchangeSheet({ card, sessionId, interest, message, vcar
     try {
       await submitExchange(sessionId, body, attempt.current);
       attempt.current = null;
+      tap('exchange_sent');
       setPhase('sent');
     } catch (err) {
       setPhase('idle');

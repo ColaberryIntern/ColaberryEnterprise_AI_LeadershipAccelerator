@@ -9,6 +9,7 @@ import {
   errorMessageOf, fetchCard, saveBlueprint, selectOpportunity, statusOf, submitAnswer,
   type AnswerResponse, type BlueprintDetails, type BlueprintInputs, type CardContent, type Interest, type OfferingKey, type SelectedOpportunity, type SheetKey,
 } from '../../services/aliCardApi';
+import { CardTapContext, useCardTapSender } from '../../components/ali/cardTaps';
 import { inputsLine, ownBlueprint } from './blueprintView';
 import type { ViewCard } from './opportunityView';
 import './aliCard.css';
@@ -24,6 +25,8 @@ import './aliCard.css';
  * request. SC4.4: on a library pick "Get my AI Blueprint" saves a private link (optionally emailed); the visitor's own
  * problem has no library key, so its Get, and every "Build this with Ali" (until the handoff), go to Ali through Exchange.
  * Closing a panel returns the page to the scroll position it was opened from.
+ * SC8.2: taps are recorded first-party for this visit (components/ali/cardTaps, services/aliCardTaps), never typed text,
+ * with the notice line under the tiles. Still no site tracker and no third-party script.
  */
 type Load = 'loading' | 'ready' | 'notfound' | 'error';
 type Stage = 'card' | 'opportunities' | 'blueprint';
@@ -34,6 +37,7 @@ const newId = (): string => {
   return c?.randomUUID ? c.randomUUID() : `an-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 };
 export const VCARD_HREF = '/api/ali/vcard';
+export const TAP_NOTICE = 'This card records what you open so Ali can follow up usefully.';
 
 export default function AliCardPage(): React.ReactElement {
   const [params] = useSearchParams();
@@ -55,6 +59,7 @@ export default function AliCardPage(): React.ReactElement {
   const askRef = useRef<HTMLTextAreaElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const savedY = useRef(0);
+  const tap = useCardTapSender(sessionId);
 
   const loadCard = useCallback(async () => {
     try {
@@ -90,6 +95,7 @@ export default function AliCardPage(): React.ReactElement {
   /** One request per tap; a late reply to an earlier question (the visitor went back and asked again) is dropped. */
   const ask = useCallback(async (text: string) => {
     const mine = ++asking.current;
+    tap('answer_sent');
     setAsked(text); setResult(null); setAskError(null); setStage('opportunities');
     window.scrollTo(0, 0);
     try {
@@ -99,13 +105,14 @@ export default function AliCardPage(): React.ReactElement {
     } catch (err) {
       if (mine === asking.current) setAskError(errorMessageOf(err) ?? ANSWER_FAILED);
     }
-  }, [sessionId]);
+  }, [sessionId, tap]);
 
-  const back = (): void => { setStage('card'); window.requestAnimationFrame(() => askRef.current?.focus({ preventScroll: false })); };
+  const back = (): void => { tap('back'); setStage('card'); window.requestAnimationFrame(() => askRef.current?.focus({ preventScroll: false })); };
   const toAli = (text: string): void => { setMessage(text); open('exchange', null, 'ai_for_business'); };
   /** One select per tap; a late reply for an earlier pick (the visitor went back and chose another) is dropped. */
   const onPick = useCallback(async (c: ViewCard) => {
     const mine = ++picking.current;
+    if (c.key) tap('opportunity_open', c.key); else tap('custom_problem');
     window.scrollTo(0, 0);
     setStage('blueprint');
     if (!c.key) { setPicked({ card: c, opportunity: ownBlueprint(c.title), error: null }); return; }
@@ -117,13 +124,18 @@ export default function AliCardPage(): React.ReactElement {
     } catch (err) {
       if (mine === picking.current) setPicked({ card: c, opportunity: null, error: errorMessageOf(err) ?? ANSWER_FAILED });
     }
-  }, [sessionId]);
-  const toOthers = (): void => { setStage('opportunities'); window.scrollTo(0, 0); };
+  }, [sessionId, tap]);
+  const toOthers = (): void => { tap('other_opportunities'); setStage('opportunities'); window.scrollTo(0, 0); };
   const aboutPick = (o: SelectedOpportunity, i: BlueprintInputs, ask: string): string => `${asked}\n\n${ask}: ${o.title} (${inputsLine(i, o.unit)})`;
-  const saveFor = (sid: string, key: string) => (i: BlueprintInputs, d: BlueprintDetails) => saveBlueprint(sid, key, i, d, newId());
+  const saveFor = (sid: string, key: string) => async (i: BlueprintInputs, d: BlueprintDetails) => {
+    const saved = await saveBlueprint(sid, key, i, d, newId());
+    tap('blueprint_saved', key);
+    return saved;
+  };
   const crumb = (o: SelectedOpportunity): string => `${result?.profile.industry_name ?? 'Your business'} / ${o.title}`;
 
   const onTile = (key: OfferingKey, from: HTMLButtonElement): void => {
+    tap('tile_open', key);
     if (key === 'business') { askRef.current?.focus(); askRef.current?.scrollIntoView({ block: 'center' }); return; }
     open(key, from);
   };
@@ -142,6 +154,7 @@ export default function AliCardPage(): React.ReactElement {
   const id = card.identity;
   const bp = picked?.opportunity ?? null;
   return (
+    <CardTapContext.Provider value={tap}>
     <div className="ali-card">
       <header className="ac-bar">
         <img src="/colaberry-logo-transparent.png" alt="Colaberry" />
@@ -158,8 +171,8 @@ export default function AliCardPage(): React.ReactElement {
           {bp ? (
             <AiBlueprint key={`${picked.card.tag}:${picked.card.key ?? picked.card.title}`} opportunity={bp} crumb={crumb(bp)}
               onSave={picked.card.key && sessionId ? saveFor(sessionId, picked.card.key) : undefined}
-              onGetBlueprint={(i) => toAli(aboutPick(bp, i, 'Please send me my AI Blueprint for'))}
-              onBuild={(i) => toAli(aboutPick(bp, i, 'I would like to build this with Ali'))}
+              onGetBlueprint={(i) => { tap('blueprint_get'); toAli(aboutPick(bp, i, 'Please send me my AI Blueprint for')); }}
+              onBuild={(i) => { tap('build_with_ali'); toAli(aboutPick(bp, i, 'I would like to build this with Ali')); }}
               onOthers={toOthers} />
           ) : (
             <section className="ac-main" aria-label="Your AI Blueprint" aria-busy={!picked.error}>
@@ -182,12 +195,13 @@ export default function AliCardPage(): React.ReactElement {
         </div>
         <p className="ac-pitch">{id.statement}</p>
         <div className="ac-acts">
-          <a className="ac-btn" href={VCARD_HREF}><i className="ri-contacts-book-line" aria-hidden="true" />Save</a>
-          <a className="ac-btn" href={id.linkedin_url} target="_blank" rel="noopener noreferrer"><i className="ri-linkedin-box-line" aria-hidden="true" />LinkedIn</a>
-          <button type="button" className="ac-btn" onClick={(e) => open('exchange', e.currentTarget)}><i className="ri-arrow-left-right-line" aria-hidden="true" />Exchange</button>
+          <a className="ac-btn" href={VCARD_HREF} onClick={() => tap('save_contact')}><i className="ri-contacts-book-line" aria-hidden="true" />Save</a>
+          <a className="ac-btn" href={id.linkedin_url} target="_blank" rel="noopener noreferrer" onClick={() => tap('linkedin_open')}><i className="ri-linkedin-box-line" aria-hidden="true" />LinkedIn</a>
+          <button type="button" className="ac-btn" onClick={(e) => { tap('exchange_open'); open('exchange', e.currentTarget); }}><i className="ri-arrow-left-right-line" aria-hidden="true" />Exchange</button>
         </div>
         <h2 className="ac-h">{card.tiles_heading}</h2>
         <OfferingTiles tiles={card.tiles} onSelect={onTile} />
+        <p className="ac-fine ac-tapnotice">{TAP_NOTICE}</p>
         <BusinessQuestion question={card.question} value={answer} onChange={setAnswer} onSubmit={() => { void ask(answer.trim()); }}
           askRef={askRef} />
         <p className="ac-powered">{card.powered_by}</p>
@@ -198,5 +212,6 @@ export default function AliCardPage(): React.ReactElement {
           onInquire={(i) => open('exchange', null, i)} onClose={close} />
       )}
     </div>
+    </CardTapContext.Provider>
   );
 }

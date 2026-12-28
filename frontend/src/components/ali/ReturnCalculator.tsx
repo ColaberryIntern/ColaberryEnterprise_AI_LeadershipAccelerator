@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { BlueprintInputs } from '../../services/aliCardApi';
 import { CAPACITY_LINE, clampInput, recoveryPercent, tableRows } from '../../pages/ali/blueprintView';
 import { RETURN_LIMITS, type ReturnFigures } from '../../pages/ali/returnModel';
+import { useTap } from './cardTaps';
 
 /**
  * SC4.2: "Adjust your numbers": four native range sliders (so arrow keys, Page Up/Down and Home/End work with no
@@ -17,7 +18,13 @@ interface Props {
 type Field = keyof typeof RETURN_LIMITS;
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
+export const SLIDER_SETTLE_MS = 800;
+
 export default function ReturnCalculator({ inputs, unitWord, figures, onChange }: Props): React.ReactElement {
+  const tap = useTap();
+  // A drag fires many input events: one tap per slider once it has been still for a moment.
+  const settle = useRef<Partial<Record<Field, ReturnType<typeof setTimeout>>>>({});
+  useEffect(() => () => { Object.values(settle.current).forEach((t) => t && clearTimeout(t)); }, []);
   const pct = recoveryPercent(inputs);
   const sliders: Array<{ field: Field; label: string; value: number; shown: string; spoken: string }> = [
     { field: 'perWeek', label: `${cap(unitWord)} per week`, value: inputs.perWeek, shown: String(inputs.perWeek), spoken: `${inputs.perWeek} ${unitWord} a week` },
@@ -27,6 +34,9 @@ export default function ReturnCalculator({ inputs, unitWord, figures, onChange }
   ];
   const set = (field: Field, raw: number): void => {
     const v = clampInput(field, raw);
+    const pending = settle.current[field];
+    if (pending) clearTimeout(pending);
+    settle.current[field] = setTimeout(() => { settle.current[field] = undefined; tap('slider_change', field); }, SLIDER_SETTLE_MS);
     onChange(field === 'recoveryPercent' ? { ...inputs, recovery: v / 100 } : { ...inputs, [field]: v });
   };
   return (

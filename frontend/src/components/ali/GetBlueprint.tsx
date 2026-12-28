@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import type { BlueprintDetails, BlueprintInputs, SavedLink } from '../../services/aliCardApi';
 import { errorMessageOf } from '../../services/aliCardApi';
 import { detailsOf, detailsProblem, EMAIL_LINES, fullLink, sameInputs, SAVE_LINE, untilLabel } from '../../pages/ali/blueprintLinkView';
+import { useTap } from './cardTaps';
 
 /**
  * SC4.4 "Get my AI Blueprint": save the blueprint to a private link, optionally emailed (kit PC-10). Opens under the
@@ -21,6 +22,7 @@ interface Saved { link: SavedLink; inputs: BlueprintInputs; details: BlueprintDe
 const FAILED = 'That did not go through. Try again.';
 
 export default function GetBlueprint({ inputs, onSave, origin = window.location.origin }: Props): React.ReactElement {
+  const tap = useTap();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
@@ -49,6 +51,7 @@ export default function GetBlueprint({ inputs, onSave, origin = window.location.
   };
 
   const copy = async (url: string): Promise<void> => {
+    tap('copy_link');
     try { await navigator.clipboard.writeText(url); setCopied(true); } catch { setError('Copy did not work here. Press and hold the link to copy it.'); }
   };
 

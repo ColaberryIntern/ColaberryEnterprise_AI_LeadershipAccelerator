@@ -38,7 +38,8 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
    - `synapse_connect_blueprint_saved`, then `synapse_connect_blueprint_answered`
    - with an email: `synapse_connect_lead_created` or `synapse_connect_lead_attached`, then `synapse_connect_blueprint_email_sent`, `synapse_connect_blueprint_email_skipped` (kill switch, dev, Mandrill unset) or `synapse_connect_blueprint_email_failed` (with its error class)
    - opening the link: `synapse_connect_blueprint_viewed`; an unknown or lapsed link logs `synapse_connect_blueprint_link_missing` and the page shows the standard card
-7. **Ali reviews** in Admin leads. "Where Ali met them" filters to one source: the leads the card created there plus anyone who was already a lead and exchanged there (linked through `connect_sessions.lead_id`; their original source is kept). Leads the card created carry a badge. The lead page shows the source name, kind, date and how the person arrived ("Already a lead, met through the card" for the second kind).
+7. **Every tap is recorded for the visit** (Release 5, SC8.2): the card batches its taps (tile, Save, LinkedIn, Exchange, the answer button, an opportunity, the sliders, Watch them work, Get my AI Blueprint, a story) to `POST /api/ali/session/:id/events`, keyed by the visit id, and says so in one line under the tiles: "This card records what you open so Ali can follow up usefully." Only names from the allowlist and key-like targets (an opportunity key, a tile key, a story slug); typed text is never sent or stored. Signals: `synapse_connect_events_recorded`; a bad body logs `synapse_connect_events_invalid` with field names only. When Exchange or the blueprint email links the visit to a lead, one Activity row summarizes the visit's taps (`metadata.subtype` `synapse_connect_taps`).
+8. **Ali reviews** in Admin leads. "Where Ali met them" filters to one source: the leads the card created there plus anyone who was already a lead and exchanged there (linked through `connect_sessions.lead_id`; their original source is kept). Leads the card created carry a badge. The lead page shows the source name, kind, date and how the person arrived ("Already a lead, met through the card" for the second kind). "Explored on the card" lists each linked visit's taps in order, labelled "email not yet confirmed" until the person signs in and claims the visit (SC8.3).
 
 ## 4. Outputs
 - Rows:
@@ -46,6 +47,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
   - `leads`, with `source` `synapse_connect`, `form_type` `card_exchange`, `utm_source` `business_card`, `utm_medium` `in_person` and `utm_campaign` = the source slug. A new lead also gets `source_id`, `entry_point_id` and `linkedin_url` when given.
   - one `activities` row per request, with `metadata.subtype` `synapse_connect`, the interests and the `correlation_id`
   - a saved blueprint: `connect_sessions.blueprint_token` and `blueprint_expires_at` (one live token per session), with the pick and inputs on `selected_key` and `inputs`
+  - card taps: `connect_events` rows (session, seq, name, target), at most 2,000 a visit; a replayed batch adds nothing (UNIQUE session_id + seq)
   - an emailed blueprint link: one `email_send_ledger` row keyed on (recipient, "Your AI Blueprint", `synapse-connect-blueprint-<token>`)
 - Structured JSON log lines named in section 8, each with a `correlation_id`.
 - Nothing else: no intake, no Basecamp, no calendar, no enrollment, and no email except the one a visitor asks for with "Get my AI Blueprint" (section 7).
@@ -87,6 +89,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
 - **Get my AI Blueprint twice with the same email:** one lead and one email; the link stays the same. A save after the link lapsed gets a new link (and its own one email).
 - **The blueprint email fails:** the link still works and the visitor is told the email did not go; `synapse_connect_blueprint_email_failed` carries the error class. Tapping again retries, and the email ledger sends it at most once.
 - **The visitor's own problem** (no library key) has no saved link yet; its "Get my AI Blueprint" reaches Ali through Exchange.
+- **Card taps:** 1 to 50 a batch (0 or 51 is a 400). Past 2,000 in one visit the route still answers 200 and drops the rest, with one `synapse_connect_events_capped` warning. 30 batches a minute per IP plus visit and 300 a minute per IP, then 429 (the card sends at most one every 3 seconds). The card retries a failed batch once, then drops it: taps are best effort and never block the card. A store error is a 500 with `synapse_connect_events_failed` and its class. A failed Activity summary logs `synapse_connect_taps_summary_failed` and never undoes the lead.
 - **A database error on Exchange:** a plain 500 and `synapse_connect_exchange_failed` with its error class. The visitor taps again, which is safe.
 
 ## 7. Safety constraints
@@ -97,6 +100,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
 - **The return figure (M0 C2, the stated exception).** The return figure is shown on the card only, as staff time recovered, computed from inputs on the same screen. It never appears in email (the blueprint email is guarded by `blueprintEmail.ts`, which refuses any dollar amount, hours, percent or workdays), and it is never shown as cash savings or revenue. It arrives with Release 2.
 - **Saved links are private pages.** `/ali/b/` is noindex at nginx (`location ^~ /ali/b/`, pinned by `aliBlueprint.nginx.test.ts`) and at the API, and a token is 24 random bytes.
 - **Copy:** no em dashes, no emojis, nothing offered as no-cost or a giveaway, American spelling, Central times with the zone written out, no client names or deal terms (the repo is public).
+- **Taps are first-party and minimal.** No fingerprint, no third-party script, no typed text (the target pattern refuses spaces); keyed only by the visit id the server issued. Deleting a visit deletes its taps (ON DELETE CASCADE). Retention is not set in Release 5 (watch item W1: revisit at 100k rows).
 - **Idempotency:** a contact on lowercased email, a source on slug, the activity on correlation id, and the session's lead set once.
 - **Retention (kit NF-7).** Release 1 stores no card photos, voice audio or transcripts. Sessions hold no identity until Exchange, and a lead follows the normal lead retention. The retention period and delete path for photos, audio and transcripts are written here when they ship (the SC7.7a retention job).
 - **Rollback.** Set the line to `ENABLE_SYNAPSE_CONNECT=false` (never delete it), then run `DEPLOY_MODE=restart EXPECT_ENV=ENABLE_SYNAPSE_CONNECT=false bash scripts/deploy-prod.sh backend`. Every Synapse Connect route then answers like a route that does not exist (the card, the capture page and the two Admin leads lookups; on production an unsigned caller gets the same 401 as any unknown /api path, a signed-in admin gets 404), Admin leads drops the filter, card, row badge, card form types and the "Synapse Connect" Website group (also out of the sales default and saved views), and rows stay untouched. Card leads already captured stay in Admin leads with source synapse_connect, outside every Website group (not under Other), until the switch is back on. The schema adds only, so a code revert needs no database step.
@@ -115,6 +119,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
   - `synapse_connect_operator_refused`
 - Card:
   - `synapse_connect_session_started`
+  - `synapse_connect_events_recorded`, `synapse_connect_events_invalid`, `synapse_connect_events_capped`, `synapse_connect_events_failed`, `synapse_connect_taps_summary_failed`
   - `synapse_connect_card_served`, `synapse_connect_card_failed`
   - `synapse_connect_vcard_served`
   - `synapse_connect_stories_served`, `synapse_connect_stories_failed`

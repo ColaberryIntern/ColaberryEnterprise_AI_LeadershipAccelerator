@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { CardContent, Interest, PanelAction, SheetKey } from '../../services/aliCardApi';
 import { OpenHouseLine, StoryList } from './CardLiveContent';
 import ExchangeSheet from './ExchangeSheet';
+import { useTap } from './cardTaps';
 
 /**
  * One offering panel over the card (SC2.1). No panel asks for the visitor's contact details: an inquiry action hands
@@ -23,15 +24,16 @@ interface Props {
 }
 
 function Actions({ actions, onInquire }: { actions: PanelAction[]; onInquire: (i: Interest) => void }): React.ReactElement {
+  const tap = useTap();
   return (
     <>
       {actions.map((a) => {
         const cls = a.primary ? 'ac-primary' : 'ac-btn';
         if (a.href) {
           const external = /^https:/.test(a.href);
-          return <a key={a.label} className={cls} href={a.href} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{a.label}</a>;
+          return <a key={a.label} className={cls} href={a.href} onClick={() => tap('offering_action', a.interest)} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{a.label}</a>;
         }
-        return <button key={a.label} type="button" className={cls} onClick={() => a.interest && onInquire(a.interest)}>{a.label}</button>;
+        return <button key={a.label} type="button" className={cls} onClick={() => { tap('offering_action', a.interest); if (a.interest) onInquire(a.interest); }}>{a.label}</button>;
       })}
     </>
   );
@@ -81,6 +83,7 @@ function Body({ sheet, card, interest, sessionId, message, vcardHref, onInquire 
 
 export default function OfferingSheet(props: Props): React.ReactElement {
   const { sheet, card, onClose } = props;
+  const tap = useTap();
   const closeRef = useRef<HTMLButtonElement>(null);
   const head = sheet === 'exchange' ? card.panels.exchange : card.panels[sheet];
 
@@ -95,7 +98,7 @@ export default function OfferingSheet(props: Props): React.ReactElement {
     <div className="ac-sheet" role="dialog" aria-modal="true" aria-labelledby="ac-sheet-title" data-sheet={sheet}>
       <button type="button" className="ac-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
       <div className="ac-panel">
-        <button ref={closeRef} type="button" className="ac-close" aria-label="Close" onClick={onClose}><i className="ri-close-line" aria-hidden="true" /></button>
+        <button ref={closeRef} type="button" className="ac-close" aria-label="Close" onClick={() => { tap('sheet_close', sheet); onClose(); }}><i className="ri-close-line" aria-hidden="true" /></button>
         <h2 id="ac-sheet-title">{head.title}</h2>
         <p className="ac-sub">{head.sub}</p>
         <Body key={sheet} {...props} />
