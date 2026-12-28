@@ -78,7 +78,13 @@ const ALWAYS_ALLOWED = ['I', 'AI', 'Colaberry', 'Monday', 'Tuesday', 'Wednesday'
 export const OPENERS = ['I', "I'm", "I've", "I'd", "I'll", 'The', 'We', "We're", 'You', 'Your', "You're", 'It', "It's", 'This', 'That', 'These',
   'Our', 'My', "Let's", 'Hello', 'Hi', 'Great', 'Thanks', 'Thank', 'Looking', 'Hope', 'Glad', 'Happy', 'Here', 'There', 'If', 'When', 'As',
   'And', 'But', 'So', 'Please', 'Would', 'Could', 'Can', 'Just', 'Also', 'Again', 'Good', 'Nice', 'What', 'How', 'Why', 'Feel', 'Have',
-  'After', 'Before', 'Since', 'Either', 'Whenever', 'Enjoyed', 'Really', 'Talk', 'Speak', 'All', 'Some', 'Any', 'Each', 'Every', 'A', 'An', 'Three'];
+  'After', 'Before', 'Since', 'Either', 'Whenever', 'Enjoyed', 'Really', 'Talk', 'Speak', 'All', 'Some', 'Any', 'Each', 'Every', 'A', 'An', 'Three',
+  // SC6.3 (verifier SC6.2 follow-up): ordinary openers Ali types when he edits a draft.
+  'Let', 'No', 'Yes', 'Once', 'Next', 'Sure', 'In', 'On', 'Best', 'Cheers', 'Wanted', 'Not', 'Now'];
+/** A phone types curly apostrophes; the checks read them as straight ones ("Let’s" is "Let's"). */
+const straight = (s: string): string => s.replace(/[\u2018\u2019]/g, "'");
+/** "AI-powered", "AI-ready": a compound on AI is ordinary prose, not a specific. */
+const AI_COMPOUND = /^AI-[A-Za-z]+(-[A-Za-z]+)*$/;
 /**
  * Figures written as words (verifier SC6.2: "forty hours", "twenty percent", "a million dollars"). "one" is left out
  * (it is ordinary prose: "one of", "no one"); the subject's "three ideas" is the card's own count of opportunities, so "Three" may open the no-name subject.
@@ -92,7 +98,7 @@ export interface CheckContext { card: RecipientCard; link: string }
 export function checkDraft(draft: FollowUpDraft, ctx: CheckContext): string[] {
   const out: string[] = [];
   const all = `${draft.subject}\n${draft.body}`;
-  const copy = all.split(ctx.link).join(' ');
+  const copy = straight(all.split(ctx.link).join(' '));
   if (/\u2014/.test(all)) out.push('em dash');
   if (/\bfree\b/i.test(all)) out.push(BANNED_WORD);
   const links = draft.body.split(ctx.link).length - 1;
@@ -104,7 +110,7 @@ export function checkDraft(draft: FollowUpDraft, ctx: CheckContext): string[] {
   const unknown = new Set<string>();
   for (const s of sentences) {
     words(s).forEach((w, i) => {
-      if (/^[A-Z]/.test(w) && !known.has(w) && !(i === 0 && opener.has(w))) unknown.add(w);
+      if (/^[A-Z]/.test(w) && !known.has(w) && !AI_COMPOUND.test(w) && !(i === 0 && opener.has(w))) unknown.add(w);
     });
   }
   if (unknown.size) out.push(`a name or specific not from the card: ${Array.from(unknown).join(', ')}`);

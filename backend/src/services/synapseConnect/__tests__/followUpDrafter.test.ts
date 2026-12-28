@@ -108,6 +108,30 @@ describe('checkDraft: an invented specific or a broken copy rule fails', () => {
     expect(d.subject).toContain('three ideas');
   });
 
+  it.each([
+    ['Let', 'Let me know what you think.'], ['No', 'No pressure at all.'], ['Yes', 'Yes, it is short.'], ['Once', 'Once you look, tell me.'],
+    ['Next', 'Next time we can go deeper.'], ['Sure', 'Sure thing.'], ['In', 'In short, it is quick.'], ['On', 'On your phone it works too.'],
+    ['Best', 'Best of luck with the season.'], ['Cheers', 'Cheers to the busy season.'], ['Wanted', 'Wanted to follow up.'], ['Not', 'Not urgent.'], ['Now', 'Now is a good time.'],
+  ])('SC6.3: an edit whose line opens with "%s" passes', (_w, line) => {
+    expect(checkDraft(withBody(`${d.body}\n\n${line}`), ctx)).toEqual([]);
+  });
+
+  it('SC6.3: "Best," or "Cheers," as a sign-off is still refused (the real signature is added once)', () => {
+    expect(checkDraft(withBody(`${d.body}\n\nBest,`), ctx)).toEqual(['style: no-double-signoff']);
+    expect(checkDraft(withBody(`${d.body}\n\nCheers,`), ctx)).toEqual(['style: no-double-signoff']);
+  });
+
+  it('SC6.3: a phone\'s curly apostrophe reads as a straight one', () => {
+    expect(checkDraft(withBody(d.body.replace("Let's", 'Let\u2019s')), ctx)).toEqual([]);
+    expect(checkDraft(withBody(`${d.body}\n\nI\u2019d like that.`), ctx)).toEqual([]);
+  });
+
+  it('SC6.3: an AI- compound passes; a name beside it still fails', () => {
+    expect(checkDraft(withBody(d.body.replace('your team.', 'your team with AI-powered estimating.')), ctx)).toEqual([]);
+    expect(checkDraft(withBody(d.body.replace('your team.', 'your team with AI-ready Procore.')), ctx).join(' | ')).toMatch(/specific not from the card: Procore$/);
+    expect(checkDraft(withBody(d.body.replace('your team.', 'your team. Procore-powered too.')), ctx).join(' | ')).toMatch(/Procore-powered/);
+  });
+
   it('names from the card, the event and the company are allowed', () => {
     expect(checkDraft(withBody(d.body.replace('your team.', 'Richardson Construction Group.')), ctx)).toEqual([]);
   });

@@ -1,0 +1,115 @@
+/**
+ * SC6.3 integration tier: sequelizeReviewStore against real Postgres. What the memory store cannot prove: that an edit or
+ * an approval writes only at the revision on screen, only while the contact is ready and the card unsent, that ten taps
+ * at once record one approval, and that the table's own check refuses an approval ahead of the revision.
+ *
+ * Running it: CI's integration tier gives this suite its own database. Locally:
+ *   DATABASE_URL=postgres://postgres:pw@localhost:55455/postgres npx jest reviewStore.integration
+ * With no DATABASE_URL the suite SKIPS and says so. Never point it at production: it creates tables and rows.
+ */
+import { QueryTypes } from 'sequelize';
+import { preparedReview } from './memoryReviewStore';
+
+jest.setTimeout(120_000);
+
+const HAS_DB = Boolean(process.env.DATABASE_URL);
+const describeIfDb = HAS_DB ? describe : describe.skip;
+if (!HAS_DB) {
+  // eslint-disable-next-line no-console
+  console.warn('[reviewStore.integration] SKIPPED: no DATABASE_URL. It is NOT evidence the review writes are guarded unless it ran.');
+}
+
+const SOURCE = '0f1e0000-0000-4000-8000-0000000000b2';
+const APPROVER = '11111111-1111-4111-8111-111111111111';
+
+describeIfDb('sequelizeReviewStore against real Postgres', () => {
+  let sequelize: import('sequelize').Sequelize;
+  let store: typeof import('../reviewStore').sequelizeReviewStore;
+  let seq = 0;
+
+  beforeAll(async () => {
+    ({ sequelize } = await import('../../../config/database'));
+    ({ sequelizeReviewStore: store } = await import('../reviewStore'));
+    const { SYNAPSE_CONNECT_SCHEMA_STATEMENTS } = await import('../../../db/ensureSynapseConnectSchema');
+    await sequelize.query('CREATE EXTENSION IF NOT EXISTS pgcrypto');
+    for (const q of SYNAPSE_CONNECT_SCHEMA_STATEMENTS) await sequelize.query(q);
+    await sequelize.query(
+      `INSERT INTO field_lead_sources (id, slug, code, name, kind, lead_source_id, is_default, is_active, created_at, updated_at)
+       VALUES (:id, 'review-breakfast', 'rv01', 'the Plano Builders Breakfast', 'event', gen_random_uuid(), false, true, NOW(), NOW())`, { replacements: { id: SOURCE } });
+  });
+  afterAll(async () => { await sequelize.close(); });
+
+  /** A ready contact with a prepared card, from the same fixture the unit tests use. */
+  async function prepared(status = 'ready'): Promise<{ id: string; revision: number; subject: string; body: string }> {
+    seq += 1;
+    const id = `c0de0000-0000-4000-8000-${String(100 + seq).padStart(12, '0')}`;
+    const r = preparedReview();
+    const k = r.card!;
+    await sequelize.query(
+      `INSERT INTO connect_contacts (id, capture_id, field_lead_source_id, capture_method, correlation_id, name, company, email, industry_id, interests, fit, status)
+       VALUES (:id, :cap, :src, 'manual', gen_random_uuid(), :name, :company, :email, 'construction', '["training"]', CAST(:fit AS JSONB), :status)`,
+      { replacements: { id, cap: `cap-rv-${seq}`, src: SOURCE, name: r.name, company: r.company, email: `jordan${seq}@brightline.example`, fit: JSON.stringify(r.fit), status } });
+    await sequelize.query(
+      `INSERT INTO connect_cards (contact_id, token, greeting, met_at, recipient, research, content_hash, followup_subject, followup_body, revision, expires_at)
+       VALUES (:id, :token, :greeting, :met, CAST(:recipient AS JSONB), CAST(:research AS JSONB), :hash, :subject, :body, :rev, :exp)`,
+      { replacements: { id, token: `${k.token.slice(0, 18)}${String(seq).padStart(4, '0')}`, greeting: k.recipient.greeting, met: k.recipient.metAt, recipient: JSON.stringify(k.recipient),
+        research: JSON.stringify({ statements: k.statements, website: k.website, reason: null }), hash: k.content_hash, subject: k.subject, body: k.body, rev: k.revision, exp: k.expires_at } });
+    return { id, revision: k.revision, subject: k.subject, body: k.body };
+  }
+  const card = async (id: string) => ((await sequelize.query('SELECT revision, approved_revision, approved_by, approved_at, followup_body FROM connect_cards WHERE contact_id = :id',
+    { replacements: { id }, type: QueryTypes.SELECT })) as Array<Record<string, unknown>>)[0];
+
+  it('load returns the contact, the fit, the frozen recipient card and the labelled research', async () => {
+    const p = await prepared();
+    const r = await store.load(p.id);
+    expect(r).toMatchObject({ id: p.id, name: 'Jordan Reyes', status: 'ready', card: { revision: 1, approved_revision: null, sent_at: null, subject: p.subject } });
+    expect(r!.card!.recipient.firstName).toBe('Jordan');
+    expect(r!.card!.statements.map((s) => s.label)).toEqual(['They told you', 'From the card', 'From their website', 'Assumption']);
+    expect(r!.fit!.ratings.length).toBeGreaterThan(0);
+    expect(await store.load('c0de0000-0000-4000-8000-999999999999')).toBeNull();
+  });
+
+  it('saveDraft writes only at the revision on screen; a stale screen writes nothing', async () => {
+    const p = await prepared();
+    expect(await store.saveDraft(p.id, 1, { subject: p.subject, body: `${p.body}\nLet me know.`, revision: 2, content_hash: 'h'.repeat(64) })).toBe(true);
+    expect(await store.saveDraft(p.id, 1, { subject: p.subject, body: 'overwrite', revision: 2, content_hash: 'i'.repeat(64) })).toBe(false);
+    expect(await card(p.id)).toMatchObject({ revision: 2, followup_body: `${p.body}\nLet me know.` });
+  });
+
+  it('approve records the approver and keeps the first approval time on a repeat; an edit then clears it by moving the revision', async () => {
+    const p = await prepared();
+    expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
+    const first = await card(p.id);
+    expect(first).toMatchObject({ approved_revision: 1, approved_by: APPROVER });
+    expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
+    expect((await card(p.id)).approved_at).toEqual(first.approved_at);
+    expect(await store.saveDraft(p.id, 1, { subject: p.subject, body: `${p.body} `, revision: 2, content_hash: 'j'.repeat(64) })).toBe(true);
+    expect((await store.load(p.id))!.card).toMatchObject({ revision: 2, approved_revision: 1 });
+    expect(await store.approve(p.id, 1, APPROVER)).toBe(false);
+  });
+
+  it('ten approve taps at once on one revision: every one sees the same single approval', async () => {
+    const p = await prepared();
+    const outcomes = await Promise.all(Array.from({ length: 10 }, () => store.approve(p.id, 1, APPROVER)));
+    expect(outcomes.every(Boolean)).toBe(true);
+    expect(await card(p.id)).toMatchObject({ revision: 1, approved_revision: 1 });
+  });
+
+  it('nothing is written while the contact is not ready, or once the card was sent; a non-UUID approver is stored as null', async () => {
+    const preparing = await prepared('preparing');
+    expect(await store.saveDraft(preparing.id, 1, { subject: 's', body: 'b', revision: 2, content_hash: 'k'.repeat(64) })).toBe(false);
+    expect(await store.approve(preparing.id, 1, APPROVER)).toBe(false);
+    const sent = await prepared();
+    await sequelize.query('UPDATE connect_cards SET sent_at = NOW() WHERE contact_id = :id', { replacements: { id: sent.id } });
+    expect(await store.approve(sent.id, 1, APPROVER)).toBe(false);
+    expect(await store.saveDraft(sent.id, 1, { subject: 's', body: 'b', revision: 2, content_hash: 'l'.repeat(64) })).toBe(false);
+    const p = await prepared();
+    expect(await store.approve(p.id, 1, 'not-a-uuid')).toBe(true);
+    expect((await card(p.id)).approved_by).toBeNull();
+  });
+
+  it('the table itself refuses an approval ahead of the revision', async () => {
+    const p = await prepared();
+    await expect(sequelize.query('UPDATE connect_cards SET approved_revision = 5 WHERE contact_id = :id', { replacements: { id: p.id } })).rejects.toThrow(/connect_cards_revision_check/);
+  });
+});
