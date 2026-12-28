@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ClientLayout, { TRAINING_HOME } from './ClientLayout';
 import DemoPreview from './portal/DemoPreview';
+import ClientIntake from './ClientIntake';
 import { card, h2, muted, pillBtn, sub, inputStyle } from '../portal/company/companyUi';
 import { getOrgClientOverview, OrgClientOverview, ClientStep, inviteMembers } from '../../services/orgApi';
 
@@ -85,20 +86,23 @@ const ClientPage: React.FC = () => {
   const [state, setState] = useState<'loading' | 'ready' | 'none' | 'error'>('loading');
   const [o, setO] = useState<OrgClientOverview | null>(null);
 
-  useEffect(() => {
-    let live = true;
+  const live = React.useRef(true);
+  const load = useCallback(() => {
     getOrgClientOverview()
-      .then((v) => { if (!live) return; setO(v); setState(v ? 'ready' : 'none'); })
-      .catch(() => { if (live) setState('error'); });
-    return () => { live = false; };
+      .then((v) => { if (!live.current) return; setO(v); setState(v ? 'ready' : 'none'); })
+      .catch(() => { if (live.current) setState('error'); });
   }, []);
+  useEffect(() => {
+    live.current = true;
+    load();
+    return () => { live.current = false; };
+  }, [load]);
 
   if (state === 'loading') {
     return <ClientLayout><div style={{ ...muted, padding: 'var(--space-8)', textAlign: 'center' }}>Loading your AI project…</div></ClientLayout>;
   }
   if (state !== 'ready' || !o) {
-    return (
-      <ClientLayout>
+    const noProject = (
         <div data-testid="client-none" style={{ ...card, maxWidth: 560, margin: 'var(--space-8) auto', textAlign: 'center' }}>
           <h1 style={h2}>{state === 'error' ? 'We couldn’t load your AI project' : 'No AI project on this account'}</h1>
           <p style={{ ...muted, marginBottom: 'var(--space-4)' }}>
@@ -106,8 +110,10 @@ const ClientPage: React.FC = () => {
           </p>
           <Link to={TRAINING_HOME} style={linkBtn}>Go to your training</Link>
         </div>
-      </ClientLayout>
     );
+    // SC9.2: no AI project yet. Someone who signed up on Ali's card has a draft intake to finish here; anyone else
+    // (or when the draft cannot be read, or Synapse Connect is off) sees the card above, as before.
+    return <ClientLayout>{state === 'none' ? <ClientIntake fallback={noProject} onSent={load} /> : noProject}</ClientLayout>;
   }
 
   const { client, demo, meeting, steps } = o;

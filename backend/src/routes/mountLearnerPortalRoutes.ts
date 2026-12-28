@@ -22,6 +22,7 @@ import clientPortalIssueRoutes from './clientPortalIssueRoutes';
 import clientPortalBillingRoutes from './clientPortalBillingRoutes';
 import clientPortalTrainingRoutes from './clientPortalTrainingRoutes';
 import clientPortalBuildsRoutes from './clientPortalBuildsRoutes';
+import clientIntakeDraftRoutes from './clientIntakeDraftRoutes';
 
 /**
  * The learner-portal mounts, out of `server.ts` (Phase 5 T514).
@@ -80,4 +81,6 @@ export function mountLearnerPortalRoutes(app: Express): void {
   app.use(clientPortalBillingRoutes); // EP3.1 Contract and billing (same guards)
   app.use(clientPortalTrainingRoutes); // EP3.2 AI training seats (same guards)
   app.use(clientPortalBuildsRoutes); // EV1.3 a Guide client's team builds (same guards + the builds screen)
+  // SC9.2 the draft intake on the client site (participant + org manager; 404 while ENABLE_SYNAPSE_CONNECT is off).
+  app.use(clientIntakeDraftRoutes);
 }

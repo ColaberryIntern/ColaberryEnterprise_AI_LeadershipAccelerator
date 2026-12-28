@@ -159,4 +159,19 @@ describeIfDb('draft intake and promotion against real Postgres', () => {
     expect(await draft.promoteDraft(id, 'c', deps())).toEqual({ outcome: 'capped' });
     expect(await EnterpriseIntake.count()).toBe(0);
   });
+
+  it('SC9.2 the client-site save: one step merges into the stored answers, twice leaves one state, refused once sent', async () => {
+    const { sequelizeDraftPortalStore: portal } = await import('../intakeDraftPortalStore');
+    const id = await newDraft({ fullName: 'Dana Reyes', email: 'dana@example.com', company: 'Reyes Builders', process: 'Estimates' });
+    const enrollment = String((await draftRow(id)).enrollment_id);
+    expect(await portal.saveSlice(id, { phone: '214-555-0100', callConsent: false, consentContact: true })).toBe(true);
+    const once = await portal.findByEnrollment(enrollment);
+    expect(once!.answers).toEqual({ ...COMPLETE, callConsent: false });
+    expect(await portal.saveSlice(id, { phone: '214-555-0100', callConsent: false, consentContact: true })).toBe(true);
+    expect((await portal.findByEnrollment(enrollment))!.answers).toEqual(once!.answers);
+    expect(await draft.promoteDraft(id, 'corr-sc92-int-01', deps())).toMatchObject({ outcome: 'promoted' });
+    expect(await portal.saveSlice(id, { process: 'Changed after sending' })).toBe(false);
+    expect((await portal.findByEnrollment(enrollment))!.answers.process).toBe('Estimates');
+    expect(await portal.findByEnrollment('e9999999-0000-4000-8000-000000000999')).toBeNull();
+  });
 });
