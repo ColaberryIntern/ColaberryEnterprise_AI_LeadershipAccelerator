@@ -68,11 +68,13 @@ describe('POST /api/portal/org/claim-card-session handler', () => {
   beforeEach(() => { spies = (['log', 'warn', 'error'] as const).map((m) => jest.spyOn(console, m).mockImplementation(() => undefined)); });
   afterEach(() => spies.forEach((s) => s.mockRestore()));
 
-  const app = (opts: { enabled?: boolean; participant?: { sub: string; email: string } | null; store?: ClaimStore }) => {
+  let afterClaim: jest.Mock;
+  beforeEach(() => { afterClaim = jest.fn(async () => 'created'); });
+  const app = (opts: { enabled?: boolean; participant?: { sub: string; email: string } | null; store?: ClaimStore; afterClaim?: jest.Mock }) => {
     const a = express();
     a.use(express.json());
     a.post('/claim', (req, _res, next) => { if (opts.participant) (req as unknown as { participant: unknown }).participant = opts.participant; next(); },
-      makeClaimCardSessionHandler({ enabled: () => opts.enabled ?? true, store: opts.store }));
+      makeClaimCardSessionHandler({ enabled: () => opts.enabled ?? true, store: opts.store, afterClaim: opts.afterClaim ?? afterClaim }));
     return a;
   };
   const fresh = () => memoryClaims({ [SID]: { signup_email: 'dana@example.com', enrollment_id: null } });
@@ -83,6 +85,32 @@ describe('POST /api/portal/org/claim-card-session handler', () => {
     const a = app({ participant: dana, store });
     expect((await request(a).post('/claim').send({ session_id: SID })).body).toEqual({ claimed: true });
     expect((await request(a).post('/claim').send({ session_id: SID })).status).toBe(200);
+  });
+
+  it('SC9.1: a 200 claim makes the draft intake (once per request, with the visit, enrollment and correlation id)', async () => {
+    const cid = '7c0e0000-0000-4000-8000-0000000000bb';
+    const store = fresh();
+    const a = app({ participant: dana, store });
+    await request(a).post('/claim').set('X-Correlation-ID', cid).send({ session_id: SID });
+    await request(a).post('/claim').send({ session_id: SID }); // already_yours: still 200, the draft call is idempotent
+    expect(afterClaim).toHaveBeenCalledTimes(2);
+    expect(afterClaim.mock.calls[0][0]).toEqual({ sessionId: SID, enrollmentId: ME, correlationId: cid });
+  });
+
+  it('SC9.1: no draft for a refused claim (403, 409, 404)', async () => {
+    await request(app({ participant: { sub: ME, email: 'other@example.com' }, store: fresh() })).post('/claim').send({ session_id: SID });
+    await request(app({ participant: dana, store: memoryClaims({ [SID]: { signup_email: 'dana@example.com', enrollment_id: OTHER } }) })).post('/claim').send({ session_id: SID });
+    await request(app({ participant: dana, store: memoryClaims({}) })).post('/claim').send({ session_id: SID });
+    expect(afterClaim).not.toHaveBeenCalled();
+  });
+
+  it('SC9.1: a failing draft never fails the claim: still 200, the failure logged with its class', async () => {
+    const boom = jest.fn(async () => { throw Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' }); });
+    const res = await request(app({ participant: dana, store: fresh(), afterClaim: boom })).post('/claim').send({ session_id: SID });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ claimed: true });
+    const line = spies[2].mock.calls.map((c) => String(c[0])).find((l) => l.includes('synapse_connect_draft_create_failed'));
+    expect(JSON.parse(line as string)).toMatchObject({ error_class: 'SequelizeConnectionError', outcome: 'partial' });
   });
 
   it('carries the caller\'s correlation id (echoed back), or mints one', async () => {

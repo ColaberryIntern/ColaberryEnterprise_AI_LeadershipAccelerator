@@ -9,7 +9,7 @@ import {
   SYNAPSE_CONNECT_SCHEMA_STATEMENTS,
   ensureSynapseConnectSchema,
 } from '../ensureSynapseConnectSchema';
-import { ConnectCard, ConnectContact, ConnectEvent, ConnectSession, FieldLeadSource } from '../../models/synapseConnectModels';
+import { ConnectCard, ConnectContact, ConnectEvent, ConnectSession, EnterpriseIntakeDraft, FieldLeadSource } from '../../models/synapseConnectModels';
 import { ddlColumns as fakeDdlColumns, fakeDb } from './synapseConnectFakeDb';
 
 /**
@@ -45,6 +45,8 @@ const CARDS = ['id', 'contact_id', 'token', 'greeting', 'met_at', 'opportunities
   'followup_body', 'revision', 'approved_revision', 'approved_by', 'approved_at', 'send_claim', 'sent_at', 'send_error', 'expires_at',
   'share_engagement', 'first_opened_at', 'last_opened_at', 'created_at', 'updated_at'];
 const EVENTS = ['id', 'session_id', 'seq', 'name', 'target', 'correlation_id', 'created_at'];
+const DRAFTS = ['id', 'enrollment_id', 'org_id', 'lead_id', 'answers', 'source_session_id', 'promoted_intake_id', 'promoting_at',
+  'promote_attempts', 'created_at', 'updated_at'];
 
 const TABLES: Array<[string, string[], { getAttributes(): Record<string, { field?: string }>; getTableName(): unknown }]> = [
   ['field_lead_sources', SOURCES, FieldLeadSource],
@@ -52,6 +54,7 @@ const TABLES: Array<[string, string[], { getAttributes(): Record<string, { field
   ['connect_contacts', CONTACTS, ConnectContact],
   ['connect_cards', CARDS, ConnectCard],
   ['connect_events', EVENTS, ConnectEvent],
+  ['enterprise_intake_drafts', DRAFTS, EnterpriseIntakeDraft],
 ];
 
 const sorted = (a: string[]): string[] => [...a].sort();
@@ -72,6 +75,16 @@ describe('Synapse Connect DDL and model parity', () => {
       const cols = ddlColumns(table);
       for (const c of required) expect(cols).toContain(c);
     }
+  });
+
+  it('the draft intake (SC9.1) is one per account, starts empty, and its visit link survives the visit being deleted', () => {
+    expect(columnLine('enterprise_intake_drafts', 'enrollment_id')).toMatch(/enrollment_id UUID NOT NULL/);
+    expect(DDL).toMatch(/uq_enterprise_intake_drafts_enrollment ON enterprise_intake_drafts \(enrollment_id\)/);
+    expect(columnLine('enterprise_intake_drafts', 'answers')).toMatch(/JSONB NOT NULL DEFAULT '\{\}'::jsonb/);
+    expect(columnLine('enterprise_intake_drafts', 'source_session_id')).toMatch(/REFERENCES connect_sessions\(id\) ON DELETE SET NULL/);
+    expect(columnLine('enterprise_intake_drafts', 'promote_attempts')).toMatch(/INTEGER NOT NULL DEFAULT 0/);
+    // Never a column of enterprise_intakes: nothing in the statements touches that table.
+    expect(DDL).not.toMatch(/\benterprise_intakes\b/);
   });
 
   it('brand_event_id is nullable with no foreign key, and unique where set', () => {
@@ -124,6 +137,7 @@ describe('Synapse Connect schema is additive and idempotent', () => {
       'uq_field_lead_sources_one_active', 'uq_field_lead_sources_brand_event', 'uq_connect_sessions_blueprint_token',
       'uq_connect_sessions_handoff_ref', 'uq_connect_contacts_capture_id', 'uq_connect_contacts_source_email',
       'uq_connect_cards_token', 'uq_connect_cards_contact', 'uq_connect_events_session_seq',
+      'uq_enterprise_intake_drafts_enrollment',
     ]));
   });
 
@@ -145,7 +159,7 @@ describe('Synapse Connect schema is additive and idempotent', () => {
     expect(first).toEqual({ ok: true, missing: [], missingIndexes: [], missingSeeds: [] });
     expect(second).toEqual(first);
     expect({ tables: [...db.tables.keys()].sort(), indexes: [...db.indexes].sort() }).toEqual(snapshot);
-    expect(snapshot.tables).toEqual(['connect_cards', 'connect_contacts', 'connect_events', 'connect_sessions', 'field_lead_sources']);
+    expect(snapshot.tables).toEqual(['connect_cards', 'connect_contacts', 'connect_events', 'connect_sessions', 'enterprise_intake_drafts', 'field_lead_sources']);
     expect(db.executed).toHaveLength(SYNAPSE_CONNECT_SCHEMA_STATEMENTS.length * 2);
     expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 6, 2]);
     expect(errSpy).not.toHaveBeenCalled();

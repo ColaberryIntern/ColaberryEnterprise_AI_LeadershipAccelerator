@@ -248,3 +248,31 @@ ConnectEvent.init({
   correlation_id: { type: DataTypes.STRING(64), allowNull: false },
   created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
 }, { sequelize, tableName: 'connect_events', timestamps: true, createdAt: 'created_at', updatedAt: false });
+
+/** SC9.1: a card signup's draft intake (D4). Never read by an intake scheduler; promoted once into enterprise_intakes. */
+export class EnterpriseIntakeDraft extends Model {
+  declare id: string;
+  declare enrollment_id: string;
+  declare org_id: string | null;
+  declare lead_id: number | null;
+  declare answers: Record<string, unknown>;
+  declare source_session_id: string | null;
+  declare promoted_intake_id: string | null;
+  declare promoting_at: Date | null;
+  declare promote_attempts: number;
+  declare created_at: Date;
+  declare updated_at: Date;
+}
+
+EnterpriseIntakeDraft.init({
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  enrollment_id: { type: DataTypes.UUID, allowNull: false },
+  org_id: { type: DataTypes.UUID, allowNull: true },
+  lead_id: { type: DataTypes.INTEGER, allowNull: true },
+  answers: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
+  source_session_id: { type: DataTypes.UUID, allowNull: true },
+  promoted_intake_id: { type: DataTypes.UUID, allowNull: true },
+  promoting_at: { type: DataTypes.DATE, allowNull: true },
+  promote_attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  ...stamps,
+}, opts('enterprise_intake_drafts'));

@@ -155,6 +155,23 @@ CREATE TABLE IF NOT EXISTS connect_events (
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_events_session_seq ON connect_events (session_id, seq);
 
+-- SC9.1: the card signup's draft intake, outside enterprise_intakes until promoted (add-only).
+CREATE TABLE IF NOT EXISTS enterprise_intake_drafts (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     enrollment_id UUID NOT NULL,
+     org_id UUID,
+     lead_id INTEGER,
+     answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+     source_session_id UUID REFERENCES connect_sessions(id) ON DELETE SET NULL,
+     promoted_intake_id UUID,
+     promoting_at TIMESTAMPTZ,
+     promote_attempts INTEGER NOT NULL DEFAULT 0,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_enterprise_intake_drafts_enrollment ON enterprise_intake_drafts (enrollment_id);
+
 -- SC8.3: the card signup's email and the claiming enrollment (add-only, nullable).
 ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS signup_email VARCHAR(255);
 

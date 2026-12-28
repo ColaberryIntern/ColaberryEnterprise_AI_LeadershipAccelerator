@@ -24,8 +24,18 @@ const MESSAGE: Partial<Record<ClaimResult, string>> = {
   claimed_by_other: 'This visit is already joined to another account.',
 };
 
-export function makeClaimCardSessionHandler(opts: { enabled?: () => boolean; store?: ClaimStore } = {}) {
+type AfterClaim = (input: { sessionId: string; enrollmentId: string; correlationId: string }) => Promise<unknown>;
+
+/** SC9.1: the draft intake, made once the claim proves the email (D4). Loaded lazily; never fails the claim. */
+const createDraft: AfterClaim = async (input) => {
+  const [{ createDraftAtClaim }, { defaultDraftDeps }] = await Promise.all([
+    import('../services/synapseConnect/intakeDraft'), import('../services/synapseConnect/intakeDraftDeps')]);
+  return createDraftAtClaim(input, defaultDraftDeps);
+};
+
+export function makeClaimCardSessionHandler(opts: { enabled?: () => boolean; store?: ClaimStore; afterClaim?: AfterClaim } = {}) {
   const enabled = opts.enabled ?? (() => FLAGS.synapseConnect);
+  const afterClaim = opts.afterClaim ?? createDraft;
   return async (req: Request, res: Response): Promise<void> => {
     if (!enabled()) { res.status(404).json({ error: 'Not found' }); return; }
     // The caller's X-Correlation-ID when it is a UUID, else a new one; echoed back so a support trace can follow it.
@@ -42,7 +52,16 @@ export function makeClaimCardSessionHandler(opts: { enabled?: () => boolean; sto
         outcome: STATUS[result] === 200 ? 'success' : 'failure', errorClass: STATUS[result] === 200 ? undefined : `Claim_${result}`,
         context: { session_id: body.data.session_id.slice(0, 64), enrollment_id: participant.sub, result },
       });
-      if (STATUS[result] === 200) { sendValidated(res, ClaimResponse, { claimed: true }, 'synapse_connect_card_claim'); return; }
+      if (STATUS[result] === 200) {
+        // Idempotent (one draft per account), so a repeated claim simply finds the draft there.
+        try {
+          await afterClaim({ sessionId: body.data.session_id, enrollmentId: participant.sub, correlationId });
+        } catch (err) {
+          logConnect({ level: 'error', event: 'synapse_connect_draft_create_failed', correlationId, outcome: 'partial', errorClass: (err as Error)?.name || 'UnknownError', context: { session_id: body.data.session_id.slice(0, 64), message: (err as Error)?.message?.slice(0, 200) } });
+        }
+        sendValidated(res, ClaimResponse, { claimed: true }, 'synapse_connect_card_claim');
+        return;
+      }
       res.status(STATUS[result]).json({ error: MESSAGE[result] });
     } catch (err) {
       logConnect({ level: 'error', event: 'synapse_connect_card_claim_failed', correlationId, outcome: 'failure', errorClass: (err as Error)?.name || 'UnknownError', context: { message: (err as Error)?.message?.slice(0, 200) } });
