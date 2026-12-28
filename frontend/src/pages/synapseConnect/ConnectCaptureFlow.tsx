@@ -27,6 +27,7 @@ function leadLine(contact: ContactView, lead: LeadResult): string {
   if (contact.cannot_be_lead_reason) return contact.cannot_be_lead_reason;
   if (lead?.outcome === 'attached') return 'Saved. They were already a lead, so this was added to that lead.';
   if (lead?.outcome === 'refused') return lead.reason;
+  if (!lead && !contact.lead_id) return 'Saved.';
   return 'Saved as a lead under the active source.';
 }
 

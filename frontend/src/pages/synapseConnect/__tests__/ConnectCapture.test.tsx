@@ -111,6 +111,7 @@ describe('Scan business card', () => {
     await photograph();
     const confirm = button('Confirm');
     await click(confirm);
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
     await click(confirm);
     await act(async () => { save.resolve({ contact: view({ status: 'captured' }), created: true, duplicates: NODUPS }); });
     expect(mockSave).toHaveBeenCalledTimes(1);
@@ -134,7 +135,7 @@ describe('Scan business card', () => {
   it('a card with no email is saved and says why it is not a lead', async () => {
     mockUpload.mockResolvedValueOnce({ mode: 'card', file_ref: 'photos/x.jpg', extraction: { ...EXTRACTION, fields: { ...EXTRACTION.fields, email: rf(null, 0) } } });
     mockSave.mockResolvedValue({ contact: view({ email: null, status: 'captured' }), created: true, duplicates: NODUPS });
-    mockConfirm.mockResolvedValue({ contact: view({ email: null, lead_id: null, cannot_be_lead_reason: NO_EMAIL }), lead: { outcome: 'refused', reason: NO_EMAIL } });
+    mockConfirm.mockResolvedValue({ contact: view({ email: null, lead_id: null, cannot_be_lead_reason: NO_EMAIL }), lead: null });
     await render('card');
     await photograph();
     expect(container.querySelector('[data-field="email"]')?.textContent).toContain('Not found');
@@ -212,6 +213,77 @@ describe('Add contact and Record meeting notes', () => {
     await render('voice');
     await click(button('Start recording'));
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('This browser cannot record here. Type instead.');
+  });
+});
+
+describe('with a working microphone (MediaRecorder mocked)', () => {
+  const stopTrack = jest.fn();
+  class FakeRecorder {
+    static isTypeSupported = () => true;
+    mimeType = 'audio/webm';
+    ondataavailable: ((e: { data: Blob }) => void) | null = null;
+    onstop: (() => void) | null = null;
+    start(): void { /* recording */ }
+    stop(): void { this.ondataavailable?.({ data: new Blob(['audio'], { type: 'audio/webm' }) }); this.onstop?.(); }
+  }
+  beforeEach(() => {
+    (window as unknown as { MediaRecorder: unknown }).MediaRecorder = FakeRecorder;
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true,
+      value: { getUserMedia: jest.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] }) } });
+  });
+  afterEach(() => {
+    delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
+    delete (navigator as unknown as { mediaDevices?: unknown }).mediaDevices;
+  });
+
+  it('Record meeting notes: one voice note fills the fields (ambiguous marked) and the note, saved as voice with its audio', async () => {
+    const AUDIO = `audio/${'b'.repeat(8)}-bbbb-bbbb-bbbb-${'b'.repeat(12)}/note.webm`;
+    mockUpload.mockResolvedValue({ mode: 'voice', file_ref: AUDIO, note: { kind: 'transcript', text: 'Met Lee Wong from Acme, wants a pilot.', seconds: 9, editable: true },
+      contact: { fields: { ...EXTRACTION.fields, name: rf('Lee Wong'), company: rf('Acme'), email: rf(null, 0), phone: rf(null, 0) }, missing: ['email', 'phone'], ambiguous: ['name'],
+        industry: { value: null, inferred: true }, city: { value: null, inferred: true }, reason: null } });
+    mockSave.mockResolvedValue({ contact: view({ method: 'voice', email: null, status: 'captured' }), created: true, duplicates: NODUPS });
+    mockConfirm.mockResolvedValue({ contact: view({ method: 'voice', email: null, lead_id: null, cannot_be_lead_reason: NO_EMAIL }), lead: null });
+    await render('voice');
+    await click(button('Start recording'));
+    await click(button('Stop and read it'));
+    expect(mockUpload).toHaveBeenCalledWith(expect.any(Blob), 'voice', 'note.webm');
+    expect(stopTrack).toHaveBeenCalled();
+    expect(container.querySelector('[data-field="name"]')?.getAttribute('data-low')).toBe('true');
+    expect((container.querySelector('#sc-f-name') as HTMLInputElement).value).toBe('Lee Wong');
+    await click(button('Confirm'));
+    expect(mockSave.mock.calls[0][0]).toMatchObject({ method: 'voice', audio_path: AUDIO, photo_path: null, private_note: 'Met Lee Wong from Acme, wants a pilot.' });
+    expect(container.querySelector('textarea')?.value).toBe('Met Lee Wong from Acme, wants a pilot.');
+    expect(container.querySelector('.sc-warn')?.textContent).toBe(NO_EMAIL);
+  });
+
+  it('the mic in "What did you discuss?" adds the words to what was typed', async () => {
+    mockUpload.mockResolvedValueOnce({ mode: 'card', file_ref: 'photos/x.jpg', extraction: EXTRACTION })
+      .mockResolvedValueOnce({ mode: 'note', file_ref: 'audio/x/note.webm', note: { kind: 'transcript', text: 'Asked about routing.', seconds: 4, editable: true } });
+    mockSave.mockResolvedValue({ contact: view({ status: 'captured' }), created: true, duplicates: NODUPS });
+    mockConfirm.mockResolvedValue({ contact: view(), lead: { outcome: 'created', leadId: 7 } });
+    await render('card');
+    await photograph();
+    await click(button('Confirm'));
+    typeInto(container.querySelector('textarea'), 'Met at the booth.');
+    await click(container.querySelector('[aria-label="Record a private voice note"]'));
+    await click(container.querySelector('[aria-label="Stop recording"]'));
+    expect(mockUpload).toHaveBeenLastCalledWith(expect.any(Blob), 'note', 'note.webm');
+    expect(container.querySelector('textarea')?.value).toBe('Met at the booth.\nAsked about routing.');
+  });
+
+  it('a recording that could not be written out keeps the typed note and says why', async () => {
+    mockUpload.mockResolvedValueOnce({ mode: 'card', file_ref: 'photos/x.jpg', extraction: EXTRACTION })
+      .mockResolvedValueOnce({ mode: 'note', file_ref: 'audio/x/note.webm', note: { kind: 'text_box', reason: 'daily_cap', audioKept: true } });
+    mockSave.mockResolvedValue({ contact: view({ status: 'captured' }), created: true, duplicates: NODUPS });
+    mockConfirm.mockResolvedValue({ contact: view(), lead: { outcome: 'created', leadId: 7 } });
+    await render('card');
+    await photograph();
+    await click(button('Confirm'));
+    typeInto(container.querySelector('textarea'), 'Met at the booth.');
+    await click(container.querySelector('[aria-label="Record a private voice note"]'));
+    await click(container.querySelector('[aria-label="Stop recording"]'));
+    expect(container.querySelector('textarea')?.value).toBe('Met at the booth.');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Your recording is kept');
   });
 });
 
