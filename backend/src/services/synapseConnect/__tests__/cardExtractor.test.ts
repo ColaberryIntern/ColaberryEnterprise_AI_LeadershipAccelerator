@@ -5,9 +5,17 @@ import sharp from 'sharp';
 
 const logs: Array<Record<string, unknown>> = [];
 jest.mock('../connectLog', () => ({ logConnect: (e: Record<string, unknown>) => { logs.push(e); } }));
+const instrumented: Array<{ opts: unknown; create: jest.Mock }> = [];
+jest.mock('../../openaiInstrumented', () => ({
+  getInstrumentedOpenAI: (opts: unknown) => {
+    const create = jest.fn(async () => ({ choices: [{ message: { content: '{"readable":false}' } }] }));
+    instrumented.push({ opts, create });
+    return { chat: { completions: { create } } };
+  },
+}));
 
 import {
-  CARD_FIELDS, IMAGE_EDGE, LOW_CONFIDENCE, SYSTEM, acceptCardReply, cleanField, extractCard, photoDataUrl,
+  CARD_FIELDS, IMAGE_EDGE, LOW_CONFIDENCE, SYSTEM, WORKFLOW_ID, acceptCardReply, cleanField, defaultCardDeps, extractCard, photoDataUrl,
   type CardExtractorDeps, type VisionFn,
 } from '../cardExtractor';
 
@@ -165,6 +173,23 @@ describe('cleanField and acceptCardReply (pure)', () => {
     const r = JSON.parse(reply());
     expect(acceptCardReply(JSON.stringify({ ...r, fields: { ...r.fields, name: field('x'.repeat(201)) } }))).toBeNull();
     expect(acceptCardReply(JSON.stringify({ ...r, fields: { ...r.fields, name: field('Dana', 1.5) } }))).toBeNull();
+  });
+});
+
+describe('defaultCardDeps (production wiring)', () => {
+  it('calls the model through the instrumented client tagged synapse_connect_card, one image, no retries, the abort signal passed on', async () => {
+    instrumented.length = 0;
+    const d = defaultCardDeps();
+    expect(instrumented).toHaveLength(1);
+    expect(instrumented[0].opts).toMatchObject({ workflow_id: WORKFLOW_ID });
+    expect(WORKFLOW_ID).toBe('synapse_connect_card');
+    const signal = new AbortController().signal;
+    const out = await d.complete({ model: 'gpt-4o', system: SYSTEM, imageDataUrl: 'data:image/jpeg;base64,AAAA', maxTokens: 350 }, signal);
+    expect(out).toBe('{"readable":false}');
+    const [body, opts] = instrumented[0].create.mock.calls[0] as unknown as [{ messages: Array<{ role: string; content: unknown }> }, { signal: AbortSignal; maxRetries: number }];
+    expect(body.messages[0]).toEqual({ role: 'system', content: SYSTEM });
+    expect(body.messages[1].content).toEqual([{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAAA' } }]);
+    expect(opts).toMatchObject({ signal, maxRetries: 0 });
   });
 });
 
