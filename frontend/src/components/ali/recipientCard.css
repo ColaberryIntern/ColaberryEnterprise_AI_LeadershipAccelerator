@@ -16,3 +16,7 @@
 .rc-ways li { border-bottom: 1px solid #e2e8f0; padding: 6px 0; }
 .rc-ways i { color: #2f5d14; font-style: normal; font-size: 13px; }
 .rc-by { font-size: 12px; color: #4a5568; }
+/* SC6.5: an opportunity the contact can open (their own page); the whole row is the button. */
+.rc-open { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
+.rc-open:focus-visible { outline: 2px solid #367895; outline-offset: 4px; border-radius: 6px; }
+.rc-go { font-size: 13px; color: #1f5068; font-weight: 500; display: inline-flex; gap: 4px; align-items: center; }

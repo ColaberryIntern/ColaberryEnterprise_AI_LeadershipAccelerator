@@ -229,3 +229,12 @@
 .ali-card .ac-photo-note { text-align: left; }
 .ali-card .ac-form .ac-unsure { color: var(--ac-amber); font-weight: 400; margin-left: 8px; display: inline-flex; gap: 4px; align-items: center; }
 .ali-card .ac-form .ac-unsure-row input { border-color: var(--ac-amber); }
+
+/* SC6.5 the personalized card page: the disclosure and its switch (a native checkbox with role=switch, the word On/Off
+   always printed so the state never rests on color). */
+.ali-card .ac-personal { gap: 14px; }
+.ali-card .ac-disclose { border: 1px solid var(--ac-line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.ali-card .ac-disclose p { margin: 0; font-size: 14px; }
+.ali-card .ac-switch { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
+.ali-card .ac-switch input { width: 20px; height: 20px; accent-color: var(--ac-berry); }
+.ali-card .ac-switch b { margin-left: auto; font-weight: 500; }

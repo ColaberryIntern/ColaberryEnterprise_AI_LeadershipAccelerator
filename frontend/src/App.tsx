@@ -53,6 +53,7 @@ const AliCardPage = React.lazy(() => import('./pages/ali/AliCardPage'));
 const AliQrPage = React.lazy(() => import('./pages/ali/AliQrPage'));
 // SC4.4: a visitor's saved AI Blueprint (private link, noindex at nginx and the API).
 const AliBlueprintPage = React.lazy(() => import('./pages/ali/AliBlueprintPage'));
+const AliPersonalCardPage = React.lazy(() => import('./pages/ali/AliPersonalCardPage'));
 
 function App() {
   return (
@@ -100,6 +101,7 @@ function App() {
           <Route path="/ali" element={<AliCardPage />} />
           {/* SC4.4: a saved blueprint; an unknown or lapsed link shows the standard card. Standalone, like /ali. */}
           <Route path="/ali/b/:token" element={<AliBlueprintPage />} />
+          <Route path="/ali/p/:token" element={<AliPersonalCardPage />} />
           {adminRoutes}
           {/* W48: the Enterprise Client site, outside the portal (training) tree. */}
           {clientRoutes}

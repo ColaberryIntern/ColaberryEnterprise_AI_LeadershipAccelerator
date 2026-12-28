@@ -15,6 +15,8 @@ import type { ExchangeDeps } from '../services/synapseConnect/cardExchange';
 import { createAliSessionRouter } from './aliSessionRoutes';
 import type { AnswerDeps } from '../services/synapseConnect/connectAnswerService';
 import { createAliBlueprintRouter } from './aliBlueprintRoutes';
+import { createAliPersonalCardRouter } from './aliPersonalCardRoutes';
+import type { PersonalCardDeps } from '../services/synapseConnect/personalCardService';
 import type { BlueprintDeps } from '../services/synapseConnect/connectBlueprint';
 import { createAliEventRouter } from './aliEventRoutes';
 import type { EventDeps } from '../services/synapseConnect/connectEvents';
@@ -111,6 +113,7 @@ export const PHONE_QR_CODE = 'phone';
 export interface AliPublicDeps {
   sessions?: SessionDeps; content?: CardContent; stories?: StoryDeps; openHouse?: OpenHouseDeps; vcard?: VCardConfig;
   exchange?: ExchangeDeps; cardPhoto?: CardPhotoDeps; answers?: AnswerDeps; blueprint?: BlueprintDeps; events?: EventDeps; signup?: SignupDeps;
+  personal?: PersonalCardDeps;
 }
 
 export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
@@ -201,6 +204,7 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
   router.use(createAliCardPhotoRouter(ALI_PUBLIC_BASE, deps.cardPhoto));
   router.use(createAliSessionRouter(ALI_PUBLIC_BASE, deps.answers));
   router.use(createAliBlueprintRouter(ALI_PUBLIC_BASE, deps.blueprint));
+  router.use(createAliPersonalCardRouter(ALI_PUBLIC_BASE, deps.personal));
   router.use(createAliEventRouter(ALI_PUBLIC_BASE, deps.events));
   router.use(createAliSignupRouter(ALI_PUBLIC_BASE, deps.signup));
 

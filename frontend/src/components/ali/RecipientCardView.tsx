@@ -6,9 +6,14 @@ import './recipientCard.css';
  * The personalized card a contact sees (SC6.3 Preview; SC6.5's /ali/p/:token page renders the same component). It takes
  * only the frozen recipient payload, so what Ali previews is what the contact opens. Tags are words, never color alone.
  */
-interface Props { card: RecipientCard; preview?: boolean }
+interface Props {
+  card: RecipientCard;
+  preview?: boolean;
+  /** SC6.5: on the contact's page each opportunity opens its blueprint. Left out (Preview), the titles are plain text. */
+  onOpen?: (key: string) => void;
+}
 
-export default function RecipientCardView({ card, preview = false }: Props): React.ReactElement {
+export default function RecipientCardView({ card, preview = false, onOpen }: Props): React.ReactElement {
   return (
     <article className="rc-card" aria-label={preview ? 'Preview of their card' : 'Your card from Ali Muwwakkil'}>
       <header className="rc-head">
@@ -22,8 +27,17 @@ export default function RecipientCardView({ card, preview = false }: Props): Rea
             {card.opportunities.map((o) => (
               <li key={o.key}>
                 <span className={`rc-tag ${o.tag === 'We talked about this' ? 'rc-tag-talked' : 'rc-tag-common'}`}>{o.tag}</span>
-                <b>{o.title}</b>
-                <span className="rc-blurb">{o.blurb}</span>
+                {onOpen ? (
+                  <button type="button" className="rc-open" onClick={() => onOpen(o.key)}>
+                    <b>{o.title}</b><span className="rc-blurb">{o.blurb}</span>
+                    <span className="rc-go">See how it works<i className="ri-arrow-right-line" aria-hidden="true" /></span>
+                  </button>
+                ) : (
+                  <>
+                    <b>{o.title}</b>
+                    <span className="rc-blurb">{o.blurb}</span>
+                  </>
+                )}
               </li>
             ))}
           </ul>
