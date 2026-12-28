@@ -25,11 +25,9 @@ describeIfDb('Needs you counters against Postgres', () => {
   let COUNTERS: typeof import('../needsYouCounters').COUNTERS;
   const n = async (sql: string): Promise<number> => Number(((await sequelize.query(sql))[0] as Array<{ n: string }>)[0].n);
   const OWNER = { sub: 'o', email: 'owner@example.test', role: 'admin', mgmt_role: 'owner' } as never;
-  // A reviewer with no grants, which the list scopes to `[]` (careerMentorScopeService.visibleEnrollmentIds). Not
-  // role 'admin': reviewerKind treats ANY role-admin token as unscoped, mgmt_role 'mentor' included, so a real mentor
-  // token (scoped staff all carry role 'admin', authMiddleware.ts) gets the unscoped list. The counter mirrors the list
-  // either way; a mentor never reaches this row, because the section gate refuses /api/admin/career to mentors
-  // (needsYouRowGate.test.ts). The unscoped-mentor rule is pre-existing and flagged for Ali (M2), not changed here.
+  // A reviewer with no grants, which the list scopes to `[]` (careerMentorScopeService.visibleEnrollmentIds). Since
+  // 2026-12-27 a real role-admin mentor token is scoped the same way (see the role-admin mentor test below), and the
+  // section gate lets mentors reach /api/admin/career's review routes (needsYouRowGate.test.ts).
   const MENTOR_NO_ENROLLMENT = { sub: 'm', email: 'm@example.test', role: 'mentor', mgmt_role: 'mentor' } as never;
 
   beforeAll(async () => {
@@ -114,12 +112,13 @@ describeIfDb('Needs you counters against Postgres', () => {
     expect(await COUNTERS.portfolio_reviews(MENTOR_NO_ENROLLMENT)).toBe(0);
   });
 
-  it('a role-admin mentor token counts exactly what its own list scope gives (the pre-existing unscoped rule, mirrored)', async () => {
-    const { visibleEnrollmentIds } = await import('../../career/careerMentorScopeService');
+  it('a real mentor token (role admin, no grants) is scoped: it counts 0, not every learner', async () => {
+    // 2026-12-27: reviewerKind reads mgmt_role before role, and the enrollment comes from sub, so a mentor token
+    // is narrowed to its own grants. This test used to pin the old unscoped rule (59).
+    const { visibleEnrollmentIds, reviewerIdentity } = await import('../../career/careerMentorScopeService');
     const token = { sub: 'm2', email: 'm2@example.test', role: 'admin', mgmt_role: 'mentor' };
-    const scope = await visibleEnrollmentIds({ ...token, enrollmentId: null });
-    expect(scope).toBeNull();
-    expect(await COUNTERS.portfolio_reviews(token as never)).toBe(59);
+    expect(await visibleEnrollmentIds(reviewerIdentity(token))).toEqual([]);
+    expect(await COUNTERS.portfolio_reviews(token as never)).toBe(0);
   });
 
   it('Content queue equals a direct COUNT of the human-posted filter, past the list cap of 100', async () => {
