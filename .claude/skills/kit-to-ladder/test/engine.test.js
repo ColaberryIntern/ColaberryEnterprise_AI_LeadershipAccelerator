@@ -58,6 +58,9 @@ test('close-out refuses anything it cannot check', () => {
   assert.equal(parseArgs(ok).code, 'VS1.3'); assert.equal(parseArgs([...ok, '--dry']).dry, true); assert.equal(parseArgs(ok).bucket, '7463955');
   const swap = (k, v2) => { const a = [...ok]; a[a.indexOf(k) + 1] = v2; return a; };
   assert.throws(() => parseArgs(swap('--code', 'vs1.3; rm')), /code/);
+  assert.equal(parseArgs(swap('--code', 'SC8.3a')).code, 'SC8.3a'); // a lettered follow-up ticket
+  assert.throws(() => parseArgs(swap('--code', 'SC8.3ab')), /code/);
+  assert.throws(() => parseArgs(swap('--code', 'SC8.3A')), /code/);
   assert.throws(() => parseArgs(swap('--list', 'x')), /list/);
   assert.throws(() => parseArgs(swap('--visual', path.join(d, 'nope.html'))), /visual/);
   assert.throws(() => parseArgs(swap('--doc', v)), /two different pages/);

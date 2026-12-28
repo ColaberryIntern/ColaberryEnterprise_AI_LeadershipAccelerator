@@ -36,7 +36,8 @@ function parseArgs(argv) {
   const opt = (f) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : undefined; };
   const a = { code: opt('--code'), list: opt('--list'), vault: opt('--vault'), artifacts: opt('--artifacts'), visual: opt('--visual'), doc: opt('--doc'),
     takeaway: opt('--takeaway'), bucket: opt('--bucket') || '7463955', dry: argv.includes('--dry') };
-  if (!/^[A-Z]{1,4}\d+(\.\d+)?$/.test(a.code || '')) throw new Error('--code must look like VS1.3');
+  // A lettered follow-up ticket (SC8.3a, inserted after a plan audit) is a ticket code too.
+  if (!/^[A-Z]{1,4}\d+(\.\d+[a-z]?)?$/.test(a.code || '')) throw new Error('--code must look like VS1.3 or SC8.3a');
   for (const k of ['list', 'vault', 'bucket']) if (!/^\d+$/.test(a[k] || '')) throw new Error(`--${k} must be a number`);
   if (!a.artifacts || /["`$\\]/.test(a.artifacts)) throw new Error('--artifacts must be the sub-folder title');
   for (const k of ['visual', 'doc']) if (!a[k] || !/\.html?$/i.test(a[k]) || !fs.existsSync(a[k])) throw new Error(`--${k} must be an existing .html file`);
@@ -146,7 +147,7 @@ async function main() {
 /** Remove the staging copies on the host and in the container (they hold the ticket's pages). */
 function cleanup(code) {
   const rdir = `/tmp/closeout-${String(code).replace('.', '-')}`;
-  if (!/^\/tmp\/closeout-[A-Z]{1,4}\d+(-\d+)?$/.test(rdir)) return;
+  if (!/^\/tmp\/closeout-[A-Z]{1,4}\d+(-\d+[a-z]?)?$/.test(rdir)) return;
   spawnSync('ssh', ['-o', 'BatchMode=yes', HOST, `rm -rf ${rdir}; docker exec ${CONTAINER} rm -rf ${rdir}`], { timeout: 60000, windowsHide: true });
 }
 
