@@ -47,6 +47,10 @@ describe('leadStages (the lead page)', () => {
   it('a lead with nothing: every stage open', async () => {
     expect(await line(reads())).toEqual(['-Opened the card', '-Signed up', '-Intake not started', '-Demo not started']);
   });
+  it('visited the card but never signed up: only the first stage is done', async () => {
+    expect(await line(reads({ visited: async () => true })))
+      .toEqual(['+Opened the card', '-Signed up', '-Intake not started', '-Demo not started']);
+  });
   it('visited and signed up with a draft at 3 of 4', async () => {
     expect(await line(reads({ visited: async () => true, signedUp: async () => true,
       latestDraft: async () => ({ answers: { fullName: 'D', email: 'd@example.com', company: 'R', process: 'P' }, promoted_intake_id: null }) })))
