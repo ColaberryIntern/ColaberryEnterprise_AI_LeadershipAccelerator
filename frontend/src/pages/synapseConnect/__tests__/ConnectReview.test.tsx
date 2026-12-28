@@ -25,7 +25,7 @@ jest.mock('../../../services/connectReviewApi', () => ({
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
-import ConnectReview, { MAX_POLLS, POLL_MS, PROGRESS } from '../ConnectReview';
+import ConnectReview, { MAX_POLLS, POLL_MS, PROGRESS, sentAt } from '../ConnectReview';
 import type { Review } from '../../../services/connectReviewApi';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -266,6 +266,13 @@ describe('edit and Save for later', () => {
 
 describe('Approve and send', () => {
   const SENT_REVIEW: Review = { ...REVIEW, approved: true, sent_at: '2027-02-18T21:05:00.000Z', contact: { ...REVIEW.contact, status: 'sent' } };
+
+  it('the time sent is always said in Central, whatever zone the browser is in', () => {
+    const spy = jest.spyOn(Date.prototype, 'toLocaleString');
+    sentAt('2027-07-01T17:00:00.000Z');
+    expect(spy).toHaveBeenCalledWith('en-US', expect.objectContaining({ timeZone: 'America/Chicago' }));
+    spy.mockRestore();
+  });
 
   it('says before the tap that it goes out right away and once', async () => {
     await ready();

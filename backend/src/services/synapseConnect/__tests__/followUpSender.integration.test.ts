@@ -167,12 +167,15 @@ describeIfDb('followUpSender against real Postgres', () => {
     expect(await row(id)).toMatchObject({ status: 'sent', send_claim: null });
   });
 
-  it('nothing is claimed for an unapproved, expired, or not-ready card', async () => {
+  it('nothing is claimed for an unapproved, expired, already sent, or not-ready card', async () => {
     const unapproved = await prepared(false);
     expect(await store.claimSend(unapproved, 1, 'a', 10)).toBe(false);
     const expired = await prepared();
     await sequelize.query(`UPDATE connect_cards SET expires_at = NOW() - interval '1 minute' WHERE contact_id = :id`, { replacements: { id: expired } });
     expect(await store.claimSend(expired, 1, 'b', 10)).toBe(false);
+    const sentReady = await prepared();
+    await sequelize.query('UPDATE connect_cards SET sent_at = NOW() WHERE contact_id = :id', { replacements: { id: sentReady } });
+    expect(await store.claimSend(sentReady, 1, 'd', 10)).toBe(false);
     const notReady = await prepared();
     await sequelize.query(`UPDATE connect_contacts SET status = 'preparing' WHERE id = :id`, { replacements: { id: notReady } });
     expect(await store.claimSend(notReady, 1, 'c', 10)).toBe(false);
