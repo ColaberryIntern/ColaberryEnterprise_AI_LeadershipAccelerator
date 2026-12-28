@@ -375,3 +375,10 @@ Every ticket from here on: loop-task-verifier PASS (11/12, no zero), a commit wi
   - Verification: commit 3f572fab5; connectUpload.test.ts 12 and connectUpload.nginx.test.ts 4 pass; with nginxUploadLimits contract and the other nginx pins 6 suites, 76 tests pass; backend tsc exit 0; test typecheck matched exactly; route-auth, secret-scan, bc-close, explorer-copy exit 0; mutants 10/10 caught over a green baseline (sc96/mut_sc51.out).
   - Notes: the nginx change is flagged for Ali's explicit OK in the Release 3 PR (same as the R2 /ali/b/ block). sharp and multer are existing dependencies.
 
+- [x] SC5.2 cardExtractor: card photo to a contact with per-field confidence (built and tested; ships with the Release 3 PR)
+  - Date: 2026-12-28
+  - Session: CC-20261210-86k5
+  - What changed: backend/src/services/synapseConnect/cardExtractor.ts (one vision call through getInstrumentedOpenAI tagged synapse_connect_card, photo scaled to 1024 px; strict reply schema, any extra key refuses the whole reply; per-field shape check and instruction-word check empty a bad value; confidence under 0.6 or an empty value is marked low; industry and city marked inferred; the daily cap and a spend read checked before the call, failing closed; 20 s timeout aborts the call; every fallback returns the photo with empty fields and a reason) and its test file.
+  - Verification: commits eda898056 and f8d322558; cardExtractor.test.ts `Tests:       16 passed, 16 total` (invented cards, fake vision client); backend tsc exit 0 at eda898056 (the second commit touches only the test file); test typecheck matched exactly, in both directions; lint-route-auth.js exit 0, secret-scan.js exit 0, lint-bc-close.js exit 0, lint-explorer-copy.js exit 0; mutants 12/12 caught over a green baseline at f8d322558 (sc52/mut_sc52.out).
+  - Notes: nothing is saved (SC5.4 confirms and saves). A photo cannot be fenced like text, so the injection guard is the system rule plus the strict schema plus the per-field checks.
+
