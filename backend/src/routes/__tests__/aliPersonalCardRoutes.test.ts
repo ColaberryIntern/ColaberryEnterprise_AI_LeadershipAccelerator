@@ -81,11 +81,17 @@ describe('GET /api/ali/p/:token', () => {
     expect(spies[2].mock.calls.map((c) => String(c[0])).join('\n')).toMatch(/ContractViolation/);
   });
 
-  it('a field added to the stored card that the response does not declare is not served', async () => {
-    const extra = sentRow();
-    (extra.recipient as unknown as Record<string, unknown>).footnote = 'extra';
-    const r = await request(appWith({ [TOKEN]: extra }).app).get(url());
-    expect(JSON.stringify(r.body)).not.toMatch(/footnote/);
+  it.each(['test', 'production'])('a field the response does not declare is refused with 500, not served (NODE_ENV=%s)', async (envName) => {
+    const was = process.env.NODE_ENV;
+    process.env.NODE_ENV = envName;
+    try {
+      const extra = sentRow();
+      (extra.recipient as unknown as Record<string, unknown>).footnote = 'extra';
+      const r = await request(appWith({ [TOKEN]: extra }).app).get(url());
+      expect(r.status).toBe(500);
+      expect(JSON.stringify(r.body)).not.toMatch(/footnote|extra/);
+      expect(spies[2].mock.calls.map((c) => String(c[0])).join('\n')).toMatch(/synapse_connect_personal_card_contract_violation/);
+    } finally { process.env.NODE_ENV = was; }
   });
 
   it('a malformed token never reaches the store', async () => {

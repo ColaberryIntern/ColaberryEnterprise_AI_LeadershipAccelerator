@@ -34,7 +34,10 @@ const Blueprint = z.object({
   inputs: z.object({ perWeek: z.number(), minutesEach: z.number(), hourlyRate: z.number(), recovery: z.number() }).strict(),
   figures: z.object({ hoursAll: z.number(), current: z.number(), recovered: z.number(), remaining: z.number(), hours: z.number(), workdays: z.number(), perWeek: z.number() }).strict(),
 }).strict();
-/** Strict, so a field added to the stored payload can never ride out to the contact without a change here. */
+/**
+ * Strict, and checked fail-closed in every environment (not through sendValidated, which only logs in production): a
+ * field the stored payload gains that this schema does not declare answers 500 instead of reaching the contact.
+ */
 const ReadResponse = z.object({
   card: z.object({
     firstName: z.string().nullable(), greeting: z.string(), intro: z.string(), company: z.string().nullable(), metAt: z.string().nullable(),
@@ -66,7 +69,14 @@ export function createAliPersonalCardRouter(base: string, given?: PersonalCardDe
     try {
       const view = await readPersonalCard(String(req.params.token ?? ''), deps);
       if (!view) { res.status(404).json(GONE); return; }
-      sendValidated(res, ReadResponse, view, 'synapse_connect_personal_card');
+      const checked = ReadResponse.safeParse(view);
+      if (!checked.success) {
+        logConnect({ level: 'error', event: 'synapse_connect_personal_card_contract_violation', correlationId: correlationIdOf(res),
+          outcome: 'failure', errorClass: 'ContractViolation', context: { issues: checked.error.issues.length } });
+        res.status(500).json({ error: 'Something went wrong. Please try again.' });
+        return;
+      }
+      res.json(checked.data);
     } catch (err) { fail(res, 'synapse_connect_personal_card_failed', err); }
   });
 
