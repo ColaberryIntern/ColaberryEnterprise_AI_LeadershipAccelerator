@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 335,
+ "total": 336,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -8,7 +8,7 @@
   "CALLER": 12,
   "CONFIG": 20,
   "UI": 38,
-  "CONSUMER": 96,
+  "CONSUMER": 97,
   "MENTION": 157
  },
  "rows": [
@@ -1285,6 +1285,14 @@
    "role": "MENTION",
    "callTypes": [],
    "envVars": []
+  },
+  {
+   "path": "backend/src/services/synapseConnect/noteTranscriber.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_WORKFLOW_ID"
+   ]
   },
   {
    "path": "backend/src/services/synthflowPostCallSms.ts",
