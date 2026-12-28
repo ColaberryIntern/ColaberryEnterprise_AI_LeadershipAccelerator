@@ -93,6 +93,7 @@ describe('checkDraft: an invented specific or a broken copy rule fails', () => {
     ['a person starting a line', d.body.replace("My contact details", "Sarah sends her best.\n\nMy contact details"), /not from the card: Sarah/],
     ['a place starting a sentence', d.body.replace('your team.', 'your team. Dallas was a great venue.'), /not from the card: Dallas/],
     ['a name after a colon', d.body.replace('your team.', 'your team: Procore.'), /not from the card: Procore/],
+    ['a name that is also an opener word, after a comma', d.body.replace('change orders and estimating.', 'change orders and estimating, Hope included.'), /not from the card: Hope/],
     ['forty hours', d.body.replace('your team.', 'your team get forty hours a week back.'), /number or figure/],
     ['twenty percent', d.body.replace('your team.', 'your team by twenty percent.'), /number or figure/],
     ['a million dollars', d.body.replace('your team.', 'your team keep a million dollars.'), /number or figure/],
