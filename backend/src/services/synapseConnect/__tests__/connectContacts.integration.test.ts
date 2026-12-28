@@ -171,4 +171,24 @@ describeIfDb('connect contacts against real Postgres', () => {
     await expect(svc.editContact(b.id, { email: 'marisol@example.com' }, deps)).rejects.toMatchObject({ status: 409 });
     expect((await deps.byId(b.id))?.email).toBe('kai@example.com');
   });
+
+  it('SC5.5 today: counts this source since Central midnight, a duplicate is not a new connection, sent includes opened', async () => {
+    const { defaultCaptureDeps } = await import('../../../routes/admin/connectCaptureRoutes');
+    const save = async (id: string, name: string, email: string) => (await svc.saveCapture(capture({ capture_id: id, fields: { name, email } }), ALI, deps)).contact;
+    const a = await save('cap-int-t001', 'Ana Ruiz', 'ana@example.com');
+    const b = await save('cap-int-t002', 'Ben Cole', 'ben@example.com');
+    const c = await save('cap-int-t003', 'Cam Diaz', 'cam@example.com');
+    const d = await save('cap-int-t004', 'Dee Park', 'dee@example.com');
+    const old = await save('cap-int-t005', 'Eli Moss', 'eli@example.com');
+    await sequelize.query("UPDATE connect_contacts SET status = 'sent' WHERE id = :id", { replacements: { id: a.id } });
+    await sequelize.query("UPDATE connect_contacts SET status = 'opened' WHERE id = :id", { replacements: { id: b.id } });
+    await sequelize.query('UPDATE connect_contacts SET duplicate_of = :of WHERE id = :id', { replacements: { of: c.id, id: d.id } });
+    await sequelize.query("UPDATE connect_contacts SET created_at = NOW() - interval '2 days', status = 'opened' WHERE id = :id", { replacements: { id: old.id } });
+    expect(await defaultCaptureDeps.today(ALI)).toEqual({ source: 'Expo hall', connections: 3, sent: 2, interested: 1 });
+  });
+
+  it('SC5.5 today: a source with nothing today is all zeros', async () => {
+    const { defaultCaptureDeps } = await import('../../../routes/admin/connectCaptureRoutes');
+    expect(await defaultCaptureDeps.today(ALI)).toEqual({ source: 'Expo hall', connections: 0, sent: 0, interested: 0 });
+  });
 });
