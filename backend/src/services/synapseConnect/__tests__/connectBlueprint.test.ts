@@ -77,6 +77,17 @@ describe('saveBlueprint: the email', () => {
     expect(mail.body).not.toMatch(/\$|42,120|1,404|hours|%|workday/i);
   });
 
+  it('SC8.2: with an email, the visit\'s taps are summarized for the linked lead; link only summarizes nothing', async () => {
+    const w = world();
+    await answered(w);
+    const summarizeTaps = jest.fn(async () => undefined);
+    await saveBlueprint(SID, body(), 'c-link', { ...w.deps, summarizeTaps });
+    expect(summarizeTaps).not.toHaveBeenCalled();
+    await saveBlueprint(SID, body({ name: 'Dana Reyes', email: 'dana@example.com' }), 'c-mail', { ...w.deps, summarizeTaps });
+    expect(summarizeTaps).toHaveBeenCalledTimes(1);
+    expect(summarizeTaps).toHaveBeenCalledWith(SID, 'c-mail');
+  });
+
   it('twice with the same email: one lead and one email', async () => {
     const w = world();
     await answered(w);

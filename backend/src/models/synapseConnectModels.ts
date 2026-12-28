@@ -221,3 +221,24 @@ ConnectCard.init({
   last_opened_at: { type: DataTypes.DATE, allowNull: true },
   ...stamps,
 }, opts('connect_cards'));
+
+/** SC8.2: one tap on the card. Append-only; created_at only (no updated_at). */
+export class ConnectEvent extends Model {
+  declare id: string;
+  declare session_id: string;
+  declare seq: number;
+  declare name: string;
+  declare target: string | null;
+  declare correlation_id: string;
+  declare created_at: Date;
+}
+
+ConnectEvent.init({
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  session_id: { type: DataTypes.UUID, allowNull: false },
+  seq: { type: DataTypes.INTEGER, allowNull: false },
+  name: { type: DataTypes.STRING(40), allowNull: false },
+  target: { type: DataTypes.STRING(120), allowNull: true },
+  correlation_id: { type: DataTypes.STRING(64), allowNull: false },
+  created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+}, { sequelize, tableName: 'connect_events', timestamps: true, createdAt: 'created_at', updatedAt: false });

@@ -139,4 +139,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_cards_token ON connect_cards (token
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_cards_contact ON connect_cards (contact_id);
 
+-- SC8.2: one row per tap on the card (add-only).
+CREATE TABLE IF NOT EXISTS connect_events (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     session_id UUID NOT NULL REFERENCES connect_sessions(id) ON DELETE CASCADE,
+     seq INTEGER NOT NULL,
+     name VARCHAR(40) NOT NULL,
+     target VARCHAR(120),
+     correlation_id VARCHAR(64) NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_events_session_seq ON connect_events (session_id, seq);
+
 COMMIT;

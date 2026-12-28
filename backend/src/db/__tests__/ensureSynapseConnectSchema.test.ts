@@ -9,11 +9,11 @@ import {
   SYNAPSE_CONNECT_SCHEMA_STATEMENTS,
   ensureSynapseConnectSchema,
 } from '../ensureSynapseConnectSchema';
-import { ConnectCard, ConnectContact, ConnectSession, FieldLeadSource } from '../../models/synapseConnectModels';
+import { ConnectCard, ConnectContact, ConnectEvent, ConnectSession, FieldLeadSource } from '../../models/synapseConnectModels';
 import { ddlColumns as fakeDdlColumns, fakeDb } from './synapseConnectFakeDb';
 
 /**
- * SC1.1: DDL and model parity for the four Synapse Connect tables, idempotency of the boot ensure, the postcondition,
+ * SC1.1 (SC8.2 adds connect_events): DDL and model parity for the five Synapse Connect tables, idempotency of the boot ensure, the postcondition,
  * the boot wiring and the migration file. Column lists are written out literally (never derived from the model, which
  * would only prove the code equals itself) and compared as sets against both the DDL and the Sequelize model.
  */
@@ -44,12 +44,14 @@ const CONTACTS = ['id', 'capture_id', 'field_lead_source_id', 'session_id', 'cap
 const CARDS = ['id', 'contact_id', 'token', 'greeting', 'met_at', 'opportunities', 'more_ways', 'research', 'followup_subject',
   'followup_body', 'revision', 'approved_revision', 'approved_by', 'approved_at', 'send_claim', 'sent_at', 'send_error', 'expires_at',
   'share_engagement', 'first_opened_at', 'last_opened_at', 'created_at', 'updated_at'];
+const EVENTS = ['id', 'session_id', 'seq', 'name', 'target', 'correlation_id', 'created_at'];
 
 const TABLES: Array<[string, string[], { getAttributes(): Record<string, { field?: string }>; getTableName(): unknown }]> = [
   ['field_lead_sources', SOURCES, FieldLeadSource],
   ['connect_sessions', SESSIONS, ConnectSession],
   ['connect_contacts', CONTACTS, ConnectContact],
   ['connect_cards', CARDS, ConnectCard],
+  ['connect_events', EVENTS, ConnectEvent],
 ];
 
 const sorted = (a: string[]): string[] => [...a].sort();
@@ -87,7 +89,7 @@ describe('Synapse Connect DDL and model parity', () => {
     expect(columnLine('connect_contacts', 'status')).toContain(inList(CONTACT_STATUSES));
   });
 
-  it('foreign keys point only inside the four Synapse Connect tables', () => {
+  it('foreign keys point only inside the Synapse Connect tables', () => {
     const refs = [...DDL.matchAll(/REFERENCES (\w+)/g)].map((m) => m[1]);
     expect(refs.length).toBeGreaterThan(0);
     for (const r of refs) expect(['field_lead_sources', 'connect_sessions', 'connect_contacts', 'connect_cards']).toContain(r);
@@ -107,7 +109,7 @@ describe('Synapse Connect schema is additive and idempotent', () => {
       'uq_field_lead_sources_slug', 'uq_field_lead_sources_code', 'uq_field_lead_sources_one_default',
       'uq_field_lead_sources_one_active', 'uq_field_lead_sources_brand_event', 'uq_connect_sessions_blueprint_token',
       'uq_connect_sessions_handoff_ref', 'uq_connect_contacts_capture_id', 'uq_connect_contacts_source_email',
-      'uq_connect_cards_token', 'uq_connect_cards_contact',
+      'uq_connect_cards_token', 'uq_connect_cards_contact', 'uq_connect_events_session_seq',
     ]));
   });
 
@@ -129,7 +131,7 @@ describe('Synapse Connect schema is additive and idempotent', () => {
     expect(first).toEqual({ ok: true, missing: [], missingIndexes: [], missingSeeds: [] });
     expect(second).toEqual(first);
     expect({ tables: [...db.tables.keys()].sort(), indexes: [...db.indexes].sort() }).toEqual(snapshot);
-    expect(snapshot.tables).toEqual(['connect_cards', 'connect_contacts', 'connect_sessions', 'field_lead_sources']);
+    expect(snapshot.tables).toEqual(['connect_cards', 'connect_contacts', 'connect_events', 'connect_sessions', 'field_lead_sources']);
     expect(db.executed).toHaveLength(SYNAPSE_CONNECT_SCHEMA_STATEMENTS.length * 2);
     expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 5, 1]);
     expect(errSpy).not.toHaveBeenCalled();

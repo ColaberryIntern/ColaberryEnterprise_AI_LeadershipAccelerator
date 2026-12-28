@@ -160,6 +160,18 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_cards_token ON connect_cards (token)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_cards_contact ON connect_cards (contact_id)`,
+
+  // SC8.2: one row per tap on the card, keyed by the server-issued visit. A replayed batch adds nothing.
+  `CREATE TABLE IF NOT EXISTS connect_events (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     session_id UUID NOT NULL REFERENCES connect_sessions(id) ON DELETE CASCADE,
+     seq INTEGER NOT NULL,
+     name VARCHAR(40) NOT NULL,
+     target VARCHAR(120),
+     correlation_id VARCHAR(64) NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_events_session_seq ON connect_events (session_id, seq)`,
 ];
 
 /** Columns every boot checks are present (the postcondition). */
@@ -168,6 +180,7 @@ export const REQUIRED_COLUMNS: Record<string, string[]> = {
   connect_sessions: ['id', 'field_lead_source_id', 'correlation_id', 'lead_id', 'blueprint_token', 'handoff_ref'],
   connect_contacts: ['id', 'capture_id', 'field_lead_source_id', 'email', 'status', 'lead_id', 'prepare_claimed_at'],
   connect_cards: ['id', 'contact_id', 'token', 'revision', 'approved_revision', 'send_claim', 'expires_at', 'share_engagement'],
+  connect_events: ['id', 'session_id', 'seq', 'name', 'target', 'correlation_id', 'created_at'],
 };
 
 /** Every unique index, read from the statements, so a new idempotency key is checked at boot automatically. */

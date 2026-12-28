@@ -18,7 +18,7 @@ jest.setTimeout(120_000);
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 const describeIfDb = HAS_DB ? describe : describe.skip;
-const OWN_TABLES = ['field_lead_sources', 'connect_sessions', 'connect_contacts', 'connect_cards'];
+const OWN_TABLES = ['field_lead_sources', 'connect_sessions', 'connect_contacts', 'connect_cards', 'connect_events'];
 const ALL_TABLES = [...OWN_TABLES, 'lead_sources', 'entry_points'];
 
 if (!HAS_DB) {
@@ -75,7 +75,7 @@ describeIfDb('ensureSynapseConnectSchema against real Postgres', () => {
 
   afterAll(async () => { await sequelize?.close(); });
 
-  it('first run creates the four tables, every required index and the seeds', async () => {
+  it('first run creates the five tables, every required index and the seeds', async () => {
     const result = await ensure();
     expect(result).toEqual({ ok: true, missing: [], missingIndexes: [], missingSeeds: [] });
     const snap = await snapshot();

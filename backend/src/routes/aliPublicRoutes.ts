@@ -15,6 +15,8 @@ import { createAliSessionRouter } from './aliSessionRoutes';
 import type { AnswerDeps } from '../services/synapseConnect/connectAnswerService';
 import { createAliBlueprintRouter } from './aliBlueprintRoutes';
 import type { BlueprintDeps } from '../services/synapseConnect/connectBlueprint';
+import { createAliEventRouter } from './aliEventRoutes';
+import type { EventDeps } from '../services/synapseConnect/connectEvents';
 
 /**
  * Public Synapse Connect routes under /api/ali (SC2.1, R0_DESIGN_NOTE.md section 12). Mounted through
@@ -104,7 +106,7 @@ export const PHONE_QR_CODE = 'phone';
 
 export interface AliPublicDeps {
   sessions?: SessionDeps; content?: CardContent; stories?: StoryDeps; openHouse?: OpenHouseDeps; vcard?: VCardConfig;
-  exchange?: ExchangeDeps; answers?: AnswerDeps; blueprint?: BlueprintDeps;
+  exchange?: ExchangeDeps; answers?: AnswerDeps; blueprint?: BlueprintDeps; events?: EventDeps;
 }
 
 export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
@@ -194,6 +196,7 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
   router.use(createAliExchangeRouter(ALI_PUBLIC_BASE, deps.exchange));
   router.use(createAliSessionRouter(ALI_PUBLIC_BASE, deps.answers));
   router.use(createAliBlueprintRouter(ALI_PUBLIC_BASE, deps.blueprint));
+  router.use(createAliEventRouter(ALI_PUBLIC_BASE, deps.events));
 
   return router;
 }
