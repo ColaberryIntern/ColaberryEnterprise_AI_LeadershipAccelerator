@@ -68,6 +68,10 @@ describe('matching', () => {
     ['Chief Operating Officer', 'Lund Labs', 'Operations director'],
     ['Investor Relations Manager', 'Lund Labs', null],
     ['University Recruiter', 'Lund Labs', 'HR director'],
+    ['Partner Account Manager', 'Ventures Electric', null],
+    ['Principal Consultant', 'Accenture', null],
+    ['Senior Associate', 'Granite Ridge Capital', 'Investor'],
+    ['Founder, Lund Consulting', null, 'Consulting firm owner'],
     ['Program Coordinator', 'Orange County Choppers', null],
     ['Program Coordinator', 'Dallas County', 'Government official'],
   ] as Array<[string, string | null, string | null]>)('%s at %s is the %s row, whatever the company name says', (title, company, role) => {
