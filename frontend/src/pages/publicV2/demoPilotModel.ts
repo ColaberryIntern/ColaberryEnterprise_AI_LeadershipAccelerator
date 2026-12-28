@@ -134,8 +134,52 @@ export function figure(raw: string): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+/**
+ * 2026-12-28: the longest answer POST /api/enterprise/intake accepts for each free-text field
+ * (intakeFormSchema in backend enterpriseIntakeService.ts). Kept equal to the server's numbers so
+ * the form says "too long" before sending instead of the server refusing with a reason the page
+ * never showed. A buyer (William, 28 Dec) was refused four times for a process over 5,000
+ * characters and only saw "That did not send".
+ */
+export const FIELD_LIMITS: Partial<Record<keyof PilotForm, number>> = {
+  fullName: 255,
+  email: 255,
+  company: 255,
+  role: 100,
+  website: 255,
+  process: 5000,
+  requiredReturn: 500,
+  otherDeciders: 500,
+};
+
+/** What each field is called on the page, for an error that has to name it. */
+export const FIELD_LABELS: Partial<Record<keyof PilotForm, string>> = {
+  fullName: 'Your name',
+  email: 'Work email',
+  company: 'Company',
+  role: 'Your role',
+  phone: 'Mobile number',
+  website: 'Company website',
+  service: 'What you need',
+  department: 'Department',
+  process: 'The process you would start with',
+  peopleCount: 'People who do it',
+  hoursPerWeek: 'Hours a week',
+  requiredReturn: 'What AI has to return',
+  startTiming: 'When you would start',
+  otherDeciders: 'Who else decides',
+  consentContact: 'Agreement to be contacted',
+};
+
+export const tooLongText = (limit: number, length: number): string =>
+  `Please keep this under ${limit.toLocaleString('en-US')} characters (it is ${length.toLocaleString('en-US')} now). The short version is enough here; the AI interview after this form is where the detail goes.`;
+
 export function validate(f: PilotForm): Record<string, string> {
   const e: Record<string, string> = {};
+  for (const [name, limit] of Object.entries(FIELD_LIMITS) as [keyof PilotForm, number][]) {
+    const length = String(f[name] ?? '').trim().length;
+    if (length > limit) e[name] = tooLongText(limit, length);
+  }
   if (!f.fullName.trim()) e.fullName = 'Please tell us your name';
   if (!f.email.trim()) e.email = 'Please give us a work email';
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) e.email = 'That does not look like an email address';

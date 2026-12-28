@@ -4,12 +4,13 @@
  *
  * Ali: "if they have done research themselves, they can upload that as well."
  *
- * PDF, Word (.docx), PowerPoint (.pptx) and plain text. 25 MB each (Ali chose 25 MB; nginx
- * raises only this exact path to 26m), ONE file per request, at most five per intake (counted
- * by the service). The filter here is by extension only; the service then checks the bytes
+ * PDF, Word (.docx), PowerPoint (.pptx) and plain text. 95 MB each (2026-12-28, Ali: "allow wayyyy
+ * more than 25mb", whole spec documents; Cloudflare refuses a request over 100 MB, so 95 MB leaves
+ * room for the multipart envelope; nginx raises only this exact path to 100m), ONE file per request,
+ * at most ten per intake (counted by the service). The filter here is by extension only; the service then checks the bytes
  * (magic numbers), because a public upload must not trust a name.
  *
- * Disk storage into the OS temp directory, so a 25 MB file is never held in the heap. The
+ * Disk storage into the OS temp directory, so a 95 MB file is never held in the heap. The
  * service moves an accepted file to the uploads volume and always deletes the temp copy.
  */
 import crypto from 'crypto';
@@ -18,7 +19,7 @@ import os from 'os';
 import path from 'path';
 import multer from 'multer';
 
-export const CLIENT_FILE_MAX_BYTES = 25 * 1024 * 1024;
+export const CLIENT_FILE_MAX_BYTES = 95 * 1024 * 1024;
 export const CLIENT_FILE_EXTENSIONS = ['.pdf', '.docx', '.pptx', '.txt'] as const;
 export type ClientFileExt = (typeof CLIENT_FILE_EXTENSIONS)[number];
 export const CLIENT_FILE_TMP_DIR = path.join(os.tmpdir(), 'enterprise-intake-uploads');
