@@ -83,6 +83,22 @@ describe('card taps (SC8.2)', () => {
     expect(names()).toEqual(expect.arrayContaining([['tile_open', key], ['save_contact', undefined], ['linkedin_open', undefined]]));
   });
 
+  it('every way out of a sheet reports sheet_close: the X, the scrim and Escape', async () => {
+    await render();
+    const tile = container.querySelector('[data-offering]:not([data-offering="business"])') as HTMLElement;
+    const closes = (): number => mockTap.mock.calls.filter((c) => c[0] === 'sheet_close').length;
+    await click(tile);
+    await click(container.querySelector('.ac-sheet .ac-close'));
+    expect(closes()).toBe(1);
+    await click(tile);
+    await click(container.querySelector('.ac-sheet .ac-scrim'));
+    expect(closes()).toBe(2);
+    await click(tile);
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(closes()).toBe(3);
+    expect(container.querySelector('.ac-sheet')).toBeNull();
+  });
+
   it('the answer is reported as answer_sent with no text attached', async () => {
     mockSubmitAnswer.mockReturnValue(new Promise(() => undefined));
     await render();

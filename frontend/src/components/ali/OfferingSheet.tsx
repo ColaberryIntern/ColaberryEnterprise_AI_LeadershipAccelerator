@@ -86,19 +86,23 @@ export default function OfferingSheet(props: Props): React.ReactElement {
   const tap = useTap();
   const closeRef = useRef<HTMLButtonElement>(null);
   const head = sheet === 'exchange' ? card.panels.exchange : card.panels[sheet];
+  // Every way out records the close: the X, the scrim (the usual one on a phone) and Escape.
+  const close = (): void => { tap('sheet_close', sheet); onClose(); };
+  const closeLatest = useRef(close);
+  closeLatest.current = close;
 
   useEffect(() => {
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') closeLatest.current(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
   return (
     <div className="ac-sheet" role="dialog" aria-modal="true" aria-labelledby="ac-sheet-title" data-sheet={sheet}>
-      <button type="button" className="ac-scrim" aria-label="Close" tabIndex={-1} onClick={onClose} />
+      <button type="button" className="ac-scrim" aria-label="Close" tabIndex={-1} onClick={close} />
       <div className="ac-panel">
-        <button ref={closeRef} type="button" className="ac-close" aria-label="Close" onClick={() => { tap('sheet_close', sheet); onClose(); }}><i className="ri-close-line" aria-hidden="true" /></button>
+        <button ref={closeRef} type="button" className="ac-close" aria-label="Close" onClick={close}><i className="ri-close-line" aria-hidden="true" /></button>
         <h2 id="ac-sheet-title">{head.title}</h2>
         <p className="ac-sub">{head.sub}</p>
         <Body key={sheet} {...props} />
