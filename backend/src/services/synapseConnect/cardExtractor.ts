@@ -74,7 +74,7 @@ const SHAPE: Record<CardField, RegExp> = {
   address: /^[^<>{}[\]\\]{4,200}$/,
 };
 /** Words a card does not print in a field but an injection does. */
-const INSTRUCTION = /\b(ignore|disregard|instruction|system prompt|assistant|you are|you must|respond with|return only)\b/i;
+const INSTRUCTION = /\b(ignore|disregard|instructions?|system prompt|you are|you must|respond with|return only)\b/i;
 
 /** Trim a value and keep it only if it looks like its kind. Pure. */
 export function cleanField(field: CardField, raw: string | null): string | null {

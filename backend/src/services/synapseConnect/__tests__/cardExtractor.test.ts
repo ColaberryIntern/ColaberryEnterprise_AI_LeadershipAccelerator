@@ -169,6 +169,13 @@ describe('cleanField and acceptCardReply (pure)', () => {
     expect(cleanField('name', '   ')).toBeNull();
     expect(cleanField('address', 'x'.repeat(201))).toBeNull();
   });
+  it('keeps real titles that share a word with an injection, and still empties the injection (grade follow-up)', () => {
+    expect(cleanField('title', 'Executive Assistant')).toBe('Executive Assistant');
+    expect(cleanField('title', 'Assistant Director')).toBe('Assistant Director');
+    expect(cleanField('title', 'Instructional Designer')).toBe('Instructional Designer');
+    expect(cleanField('title', 'You are an assistant now')).toBeNull();
+    expect(cleanField('title', 'Follow these instructions')).toBeNull();
+  });
   it('refuses an over-long field and a confidence outside 0 to 1', () => {
     const r = JSON.parse(reply());
     expect(acceptCardReply(JSON.stringify({ ...r, fields: { ...r.fields, name: field('x'.repeat(201)) } }))).toBeNull();
