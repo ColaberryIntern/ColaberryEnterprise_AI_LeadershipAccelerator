@@ -34,15 +34,21 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
    - `synapse_connect_exchange_shared`
    - `synapse_connect_lead_created` or `synapse_connect_lead_attached`
    - a bad body logs `synapse_connect_exchange_invalid` with field names only
-6. **Ali reviews** in Admin leads. "Where Ali met them" filters to one source: the leads the card created there plus anyone who was already a lead and exchanged there (linked through `connect_sessions.lead_id`; their original source is kept). Leads the card created carry a badge. The lead page shows the source name, kind, date and how the person arrived ("Already a lead, met through the card" for the second kind).
+6. **The visitor taps "Get my AI Blueprint"** on a library opportunity (Release 2, SC4.4). The blueprint is saved to a private link, `/ali/b/<token>`, live for 90 days. With an email (and a name), the visitor becomes a Lead (`form_type` `card_blueprint`) and the link is emailed to them, link only. Signals:
+   - `synapse_connect_blueprint_saved`, then `synapse_connect_blueprint_answered`
+   - with an email: `synapse_connect_lead_created` or `synapse_connect_lead_attached`, then `synapse_connect_blueprint_email_sent`, `synapse_connect_blueprint_email_skipped` (kill switch, dev, Mandrill unset) or `synapse_connect_blueprint_email_failed` (with its error class)
+   - opening the link: `synapse_connect_blueprint_viewed`; an unknown or lapsed link logs `synapse_connect_blueprint_link_missing` and the page shows the standard card
+7. **Ali reviews** in Admin leads. "Where Ali met them" filters to one source: the leads the card created there plus anyone who was already a lead and exchanged there (linked through `connect_sessions.lead_id`; their original source is kept). Leads the card created carry a badge. The lead page shows the source name, kind, date and how the person arrived ("Already a lead, met through the card" for the second kind).
 
 ## 4. Outputs
 - Rows:
   - `field_lead_sources` and `connect_sessions` (the session's `lead_id` is set once, to the first lead)
   - `leads`, with `source` `synapse_connect`, `form_type` `card_exchange`, `utm_source` `business_card`, `utm_medium` `in_person` and `utm_campaign` = the source slug. A new lead also gets `source_id`, `entry_point_id` and `linkedin_url` when given.
   - one `activities` row per request, with `metadata.subtype` `synapse_connect`, the interests and the `correlation_id`
+  - a saved blueprint: `connect_sessions.blueprint_token` and `blueprint_expires_at` (one live token per session), with the pick and inputs on `selected_key` and `inputs`
+  - an emailed blueprint link: one `email_send_ledger` row keyed on (recipient, "Your AI Blueprint", `synapse-connect-blueprint-<token>`)
 - Structured JSON log lines named in section 8, each with a `correlation_id`.
-- Nothing else: no email, no intake, no Basecamp, no calendar, no enrollment.
+- Nothing else: no intake, no Basecamp, no calendar, no enrollment, and no email except the one a visitor asks for with "Get my AI Blueprint" (section 7).
 
 ## 5. Verification
 - Flag off: `curl -s -o /dev/null -w "%{http_code}" https://enterprise.colaberry.ai/api/ali/card` prints `404`.
@@ -56,9 +62,13 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
   - zero `enterprise_intakes` rows for that lead
   - zero campaign enrollments for that lead
   - one `synapse_connect` activity per request
+- Get my AI Blueprint (Release 2), on a session that has answered and selected:
+  - `POST /api/ali/session/<session_id>/blueprint` with `{"key":"<offered key>"}` answers `{"path":"/ali/b/<token>","expires_at":"...","email":"none"}`
+  - `curl -sI https://enterprise.colaberry.ai/ali/b/<token>` shows `X-Robots-Tag: noindex, nofollow`; so does `GET /api/ali/b/<token>`
+  - a made-up token answers 404 from the API, and the page shows the standard card
 - Admin leads with `?field_source=<slug>` lists only that source's leads. `?field_source=bad%20slug` answers 400.
 - Tests:
-  - `cd backend && npx jest synapseConnect aliCard aliExchange leadFieldSourceFilter everyPhoneFormAsksPermission`
+  - `cd backend && npx jest synapseConnect aliCard aliExchange aliBlueprint connectBlueprint leadFieldSourceFilter everyPhoneFormAsksPermission`
   - `cd frontend && npx react-scripts test --watchAll=false src/pages/ali src/components/ali LeadFieldSource`
   - The Postgres suites (`*.integration.test.ts`) run in CI's integration tier.
 
@@ -74,17 +84,22 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
 - **The Open House schedule is down or slow** (5 s timeout): the date line hides and the card still loads.
 - **A missing registry entry point:** the lead is still made, its stamps are skipped, and `synapse_connect_entry_point_missing` warns. Re-run boot to reseed.
 - **The schema or a seed fails at boot:** the server still starts, and the failed step is logged (`synapse_connect_schema_stmt_skipped`, `synapse_connect_seed_failed`, `synapse_connect_seed_run_failed`, `synapse_connect_schema_verify_failed`, or `SchemaInvariantViolation` naming the missing columns or indexes). `synapse_connect_schema_ensured` then reports `outcome` `partial`. Fix the cause, then restart the backend: every step is create-if-missing, so a re-run is safe.
+- **Get my AI Blueprint twice with the same email:** one lead and one email; the link stays the same. A save after the link lapsed gets a new link (and its own one email).
+- **The blueprint email fails:** the link still works and the visitor is told the email did not go; `synapse_connect_blueprint_email_failed` carries the error class. Tapping again retries, and the email ledger sends it at most once.
+- **The visitor's own problem** (no library key) has no saved link yet; its "Get my AI Blueprint" reaches Ali through Exchange.
 - **A database error on Exchange:** a plain 500 and `synapse_connect_exchange_failed` with its error class. The visitor taps again, which is safe.
 
 ## 7. Safety constraints
 - **Approval.** A card lead triggers no `enterprise_intakes` row, Basecamp list, calendar event, project, campaign enrollment or email without Ali's approval. `synapse_connect` is in the lead service's external sources, so warm nurture never enrolls these leads. A test proves this at every release.
+- **The one visitor-requested email (Release 2, stated exception to the approval rule above).** "Get my AI Blueprint" with an email sends that visitor the link they asked for: a fixed template, link only, from Ali with Ali on BCC, through `sendFirstContactAsAli` (kill switch, style lint, email ledger). No other card email goes out without Ali's approval. Called out in the Release 2 PR for Ali's explicit OK.
 - **Private stays private.** A visitor's details are stored only when they tap Exchange. The updates box is separate and starts unticked, and it alone sets `consent_contact`. Panels never ask for details. Log lines carry field names, never emails, phones or notes.
 - **No phone on Exchange** until the shared phone-consent checkbox is wired: `backend/src/services/consent/__tests__/everyPhoneFormAsksPermission.test.ts` blocks a public phone field without it, and the server refuses a phone.
-- **The return figure (M0 C2, the stated exception).** The return figure is shown on the card only, as staff time recovered, computed from inputs on the same screen. It never appears in email, and it is never shown as cash savings or revenue. It arrives with Release 2.
+- **The return figure (M0 C2, the stated exception).** The return figure is shown on the card only, as staff time recovered, computed from inputs on the same screen. It never appears in email (the blueprint email is guarded by `blueprintEmail.ts`, which refuses any dollar amount, hours, percent or workdays), and it is never shown as cash savings or revenue. It arrives with Release 2.
+- **Saved links are private pages.** `/ali/b/` is noindex at nginx (`location ^~ /ali/b/`, pinned by `aliBlueprint.nginx.test.ts`) and at the API, and a token is 24 random bytes.
 - **Copy:** no em dashes, no emojis, nothing offered as no-cost or a giveaway, American spelling, Central times with the zone written out, no client names or deal terms (the repo is public).
 - **Idempotency:** a contact on lowercased email, a source on slug, the activity on correlation id, and the session's lead set once.
 - **Retention (kit NF-7).** Release 1 stores no card photos, voice audio or transcripts. Sessions hold no identity until Exchange, and a lead follows the normal lead retention. The retention period and delete path for photos, audio and transcripts are written here when they ship (the SC7.7a retention job).
-- **Rollback.** Set the line to `ENABLE_SYNAPSE_CONNECT=false` (never delete it), then run `DEPLOY_MODE=restart EXPECT_ENV=ENABLE_SYNAPSE_CONNECT=false bash scripts/deploy-prod.sh backend`. Every Synapse Connect route then answers 404 (the card, the capture page and the two Admin leads lookups), Admin leads drops the filter, card, row badge, card form types and the "Synapse Connect" Website group (also out of the sales default and saved views), and rows stay untouched. The schema adds only, so a code revert needs no database step.
+- **Rollback.** Set the line to `ENABLE_SYNAPSE_CONNECT=false` (never delete it), then run `DEPLOY_MODE=restart EXPECT_ENV=ENABLE_SYNAPSE_CONNECT=false bash scripts/deploy-prod.sh backend`. Every Synapse Connect route then answers like a route that does not exist (the card, the capture page and the two Admin leads lookups; on production an unsigned caller gets the same 401 as any unknown /api path, a signed-in admin gets 404), Admin leads drops the filter, card, row badge, card form types and the "Synapse Connect" Website group (also out of the sales default and saved views), and rows stay untouched. Card leads already captured stay in Admin leads with source synapse_connect, outside every Website group (not under Other), until the switch is back on. The schema adds only, so a code revert needs no database step.
 
 ## 8. Log line names
 - Boot and sources:
@@ -111,3 +126,8 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
   - `synapse_connect_exchange_failed`
   - `synapse_connect_lead_created`, `synapse_connect_lead_attached`, `synapse_connect_lead_refused`
   - `synapse_connect_entry_point_missing`
+- Get my AI Blueprint:
+  - `synapse_connect_blueprint_saved`, `synapse_connect_blueprint_answered`
+  - `synapse_connect_blueprint_invalid`, `synapse_connect_blueprint_refused`, `synapse_connect_blueprint_failed`
+  - `synapse_connect_blueprint_email_sent`, `synapse_connect_blueprint_email_skipped`, `synapse_connect_blueprint_email_failed`
+  - `synapse_connect_blueprint_viewed`, `synapse_connect_blueprint_link_missing`, `synapse_connect_blueprint_read_failed`

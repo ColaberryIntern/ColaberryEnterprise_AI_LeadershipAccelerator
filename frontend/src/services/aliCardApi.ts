@@ -23,9 +23,10 @@ export interface CardContent {
     partner: { title: string; sub: string; kinds: string[]; actions: PanelAction[] };
     exchange: { title: string; sub: string };
   };
-  question: { title: string; sub: string; placeholder: string; samples_label: string; button: string };
+  question: { title: string; sub: string; placeholder: string; samples_label: string; samples: CardSample[]; button: string };
   powered_by: string;
 }
+export interface CardSample { label: string; text: string }
 export interface CardResponse { session_id: string; card: CardContent }
 
 const SESSION_KEY = 'ali_card_session';
@@ -72,6 +73,57 @@ export interface ExchangeRequest {
 }
 export async function submitExchange(sessionId: string, body: ExchangeRequest, correlationId: string): Promise<void> {
   await api.post(`/api/ali/session/${encodeURIComponent(sessionId)}/exchange`, body, { headers: { 'X-Correlation-ID': correlationId }, quiet: true });
+}
+
+/**
+ * SC4.1: the business question. POST /api/ali/session/:id/answer reads the visitor's sentence (the model, or the
+ * keyword matcher when the model is slow, capped or down) and returns three ranked opportunities. Mirrors the backend's
+ * AnswerResponse (routes/aliSessionRoutes.ts). `range` is null on a custom problem: there is no library default to size.
+ */
+export type OpportunityTag = 'mentioned' | 'common';
+export interface OpportunityCard {
+  rank: number; key: string | null; title: string; blurb: string | null; tag: OpportunityTag; tag_label: string;
+  quote: string | null; range: { low: number; high: number } | null; unit: string | null;
+}
+export interface AnswerProfile { industry_id: string; industry_name: string | null; size: string | null; place: string | null }
+export interface AnswerResponse { profile: AnswerProfile; opportunities: OpportunityCard[] }
+/** The server's own limit (expressMatcher MAX_ANSWER_CHARS); the box stops there so a long answer is never refused. */
+export const MAX_ANSWER_CHARS = 2000;
+export async function submitAnswer(sessionId: string, answer: string, correlationId: string): Promise<AnswerResponse> {
+  const res = await api.post<AnswerResponse>(`/api/ali/session/${encodeURIComponent(sessionId)}/answer`, { answer }, { headers: { 'X-Correlation-ID': correlationId }, quiet: true });
+  return res.data;
+}
+
+/**
+ * SC4.2: opening an opportunity. POST /api/ali/session/:id/select takes one of the session's three library keys and
+ * returns its workflow (roles, verbs, outputs, the two human gates) and the library's starting numbers with their
+ * figures (backend aliSessionRoutes.ts SelectResponse). Figures on screen are recomputed locally as sliders move.
+ */
+export interface BlueprintInputs { perWeek: number; minutesEach: number; hourlyRate: number; recovery: number }
+export interface SelectedOpportunity {
+  key: string; title: string; unit: string; blurb: string; incoming: string;
+  ai_roles: string[]; ai_verbs: string[]; outputs: string[]; human_gates: string[];
+  inputs: BlueprintInputs;
+}
+export async function selectOpportunity(sessionId: string, key: string, correlationId: string): Promise<SelectedOpportunity> {
+  const res = await api.post<{ selected: SelectedOpportunity }>(`/api/ali/session/${encodeURIComponent(sessionId)}/select`, { key }, { headers: { 'X-Correlation-ID': correlationId }, quiet: true });
+  return res.data.selected;
+}
+
+/** SC4.4 Get my AI Blueprint. Email is optional for the link and required for the email; a name goes with an email. */
+export interface BlueprintDetails { name?: string; email?: string }
+export type BlueprintEmailState = 'none' | 'sent' | 'not_sent';
+export interface SavedLink { path: string; expires_at: string; email: BlueprintEmailState }
+export async function saveBlueprint(sessionId: string, key: string, inputs: BlueprintInputs, details: BlueprintDetails, correlationId: string): Promise<SavedLink> {
+  const res = await api.post<SavedLink>(`/api/ali/session/${encodeURIComponent(sessionId)}/blueprint`, { key, inputs, ...details }, { headers: { 'X-Correlation-ID': correlationId }, quiet: true });
+  return res.data;
+}
+
+/** A saved blueprint behind /ali/b/:token. A 404 (unknown or lapsed) rejects; the page then shows the standard card. */
+export interface SavedBlueprint { industry_name: string | null; expires_at: string; selected: SelectedOpportunity }
+export async function fetchSavedBlueprint(token: string): Promise<SavedBlueprint> {
+  const res = await api.get<{ blueprint: SavedBlueprint }>(`/api/ali/b/${encodeURIComponent(token)}`, { quiet: true });
+  return res.data.blueprint;
 }
 
 /** The server's own message for a failed request (400, 404, 429, 500), or null when it sent none. */

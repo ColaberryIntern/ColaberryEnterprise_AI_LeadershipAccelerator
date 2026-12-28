@@ -103,6 +103,105 @@
 .ali-card .ac-primary:disabled { opacity: .6; }
 .ali-card .ac-state { min-height: 70vh; display: grid; place-content: center; gap: 12px; text-align: center; padding: 24px; }
 
+/* SC4.1: the question box (mic hint, examples row) and "Your opportunities" */
+.ali-card .ac-askbox { position: relative; }
+.ali-card .ac-askbox textarea { padding-right: 54px; }
+.ali-card .ac-mic { position: absolute; right: 8px; top: 8px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--ac-berry); background: var(--ac-deep); font-size: 18px; color: var(--ac-berry); }
+.ali-card .ac-ask .ac-hint { margin-top: -4px; font-size: 13px; color: var(--ac-paper); }
+.ali-card .ac-samples { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+.ali-card .ac-samples > * { flex: none; }
+.ali-card .ac-samples span { font-size: 12.5px; color: var(--ac-muted); margin-right: 2px; }
+.ali-card .ac-back { align-self: flex-start; border: 0; background: transparent; padding: 4px 0; font-size: 14px; color: var(--ac-muted); display: inline-flex; gap: 6px; align-items: center; }
+.ali-card .ac-heard { margin: 0; border-left: 2px solid var(--ac-berry); padding: 2px 0 2px 12px; font: 400 15px/1.5 var(--ac-display); color: #c9dde6; overflow-wrap: anywhere; }
+.ali-card .ac-heard mark { background: #5db4d833; color: var(--ac-paper); border-radius: 3px; padding: 0 2px; }
+.ali-card .ac-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; }
+.ali-card .ac-fact { border: 1px solid var(--ac-line); border-radius: 6px; padding: 4px 9px; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; animation: ac-in .3s ease; }
+.ali-card .ac-fact i { color: var(--ac-berry); }
+@keyframes ac-in { from { opacity: 0; transform: translateY(6px); } }
+.ali-card .ac-found h2 { font: 500 26px/1.12 var(--ac-display); letter-spacing: -.01em; }
+.ali-card .ac-found p { color: var(--ac-muted); font-size: 14px; margin-top: 4px; }
+.ali-card .ac-opps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ali-card .ac-opp { width: 100%; text-align: left; border: 1px solid var(--ac-line); background: var(--ac-panel); border-radius: 12px; padding: 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; animation: ac-in .35s ease; }
+.ali-card .ac-opp:hover, .ali-card .ac-opp:focus-visible { border-color: var(--ac-berry); outline: none; }
+.ali-card .ac-rk { font: 500 13px 'Roboto Mono', ui-monospace, monospace; color: var(--ac-muted); padding-top: 3px; }
+.ali-card .ac-opp b { font: 500 18px/1.2 var(--ac-display); }
+.ali-card .ac-go { font-size: 20px; color: var(--ac-berry); align-self: center; grid-row: span 3; }
+.ali-card .ac-why { grid-column: 2; font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+.ali-card .ac-why::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.ali-card .ac-why-mentioned { color: var(--ac-leaf); }
+.ali-card .ac-why-common { color: var(--ac-berry); }
+.ali-card .ac-why-own { color: var(--ac-amber); }
+.ali-card .ac-blurb { grid-column: 2; color: #c2d5de; font-size: 14px; line-height: 1.4; }
+.ali-card .ac-val { grid-column: 2; margin-top: 6px; font-size: 12.5px; color: var(--ac-muted); }
+.ali-card .ac-val strong { font: 500 17px 'Roboto Mono', ui-monospace, monospace; color: var(--ac-leaf); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.ali-card .ac-otherbox { display: flex; gap: 8px; }
+.ali-card .ac-otherbox input { flex: 1; min-width: 0; border-radius: 8px; border: 1px solid var(--ac-line); background: var(--ac-ink); color: var(--ac-paper); padding: 10px 12px; font: inherit; }
+.ali-card .ac-otherbox input:focus { outline: none; border-color: var(--ac-berry); }
+.ali-card .ac-opps-error { display: flex; flex-direction: column; gap: 10px; }
+
+/* SC4.2: "Your AI Blueprint" */
+.ali-card .ac-crumb { font-size: 13px; color: var(--ac-muted); display: flex; gap: 8px; align-items: center; }
+.ali-card .ac-crumb i { color: var(--ac-berry); font-size: 16px; }
+.ali-card .ac-hero { border-bottom: 1px solid var(--ac-line); padding-bottom: 16px; }
+.ali-card .ac-big { font: 500 60px/1 var(--ac-display); letter-spacing: -.03em; color: var(--ac-leaf); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ali-card .ac-biglab { margin-top: 8px; font-size: 15px; }
+.ali-card .ac-bigsub { color: var(--ac-muted); font-size: 13px; }
+.ali-card .ac-seg { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--ac-line); border-radius: 8px; overflow: hidden; margin-top: 14px; }
+.ali-card .ac-seg button { background: transparent; border: 0; border-left: 1px solid var(--ac-line); padding: 8px 2px; font-size: 12.5px; color: var(--ac-muted); }
+.ali-card .ac-seg button:first-child { border-left: 0; }
+.ali-card .ac-seg button[aria-pressed="true"] { background: var(--ac-panel); color: var(--ac-paper); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.ali-card .ac-seg button:focus-visible { outline: 2px solid var(--ac-berry); outline-offset: -2px; }
+.ali-card .ac-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ali-card .ac-stat { border-left: 2px solid var(--ac-line); padding-left: 10px; }
+.ali-card .ac-stat b { font: 500 24px/1.1 'Roboto Mono', ui-monospace, monospace; display: block; font-variant-numeric: tabular-nums; }
+.ali-card .ac-stat span { font-size: 12px; color: var(--ac-muted); line-height: 1.3; display: block; margin-top: 3px; }
+.ali-card .ac-stat-time { border-color: var(--ac-leaf); } .ali-card .ac-stat-ai { border-color: var(--ac-berry); } .ali-card .ac-stat-human { border-color: var(--ac-amber); }
+.ali-card .ac-split { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--ac-line); border-radius: 12px; overflow: hidden; margin-top: 10px; }
+.ali-card .ac-split > div { padding: 12px; }
+.ali-card .ac-split-human { border-left: 1px solid var(--ac-line); background: #f0a63a0d; }
+.ali-card .ac-split h3 { margin: 0 0 8px; font-size: 13px; font-weight: 500; display: flex; gap: 6px; align-items: center; }
+.ali-card .ac-split-ai h3 { color: var(--ac-berry); } .ali-card .ac-split-human h3 { color: var(--ac-amber); }
+.ali-card .ac-split ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; line-height: 1.3; }
+.ali-card .ac-calc { border: 1px solid var(--ac-line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px; background: var(--ac-panel); margin-top: 10px; }
+.ali-card .ac-sl { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 13.5px; }
+.ali-card .ac-sl output { font: 500 14px 'Roboto Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.ali-card .ac-sl input { grid-column: 1 / -1; width: 100%; accent-color: var(--ac-berry); min-height: 28px; }
+.ali-card .ac-tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.ali-card .ac-tbl th { text-align: left; font-weight: 400; padding: 7px 0; border-top: 1px solid var(--ac-line); }
+.ali-card .ac-tbl td { padding: 7px 0; border-top: 1px solid var(--ac-line); text-align: right; font: 500 14px 'Roboto Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.ali-card .ac-tbl tr.ac-key th, .ali-card .ac-tbl tr.ac-key td { color: var(--ac-leaf); font-weight: 700; }
+.ali-card .ac-ctas { display: flex; flex-direction: column; gap: 8px; }
+.ali-card .ac-quiet { border-color: transparent; background: transparent; color: var(--ac-muted); }
+
+/* SC4.3: "Watch them work" */
+.ali-card .ac-wf-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ali-card .ac-watch { background: var(--ac-cherry); border: 0; color: #fff; border-radius: 99px; padding: 10px 16px; font-weight: 700; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.ali-card .ac-watch:disabled { opacity: .55; cursor: default; }
+.ali-card .ac-pl { list-style: none; margin: 10px 0 0; padding: 0; }
+.ali-card .ac-node { display: grid; grid-template-columns: 40px 1fr; gap: 12px; position: relative; padding-bottom: 16px; min-height: 58px; }
+.ali-card .ac-node::before { content: ""; position: absolute; left: 19px; top: 40px; bottom: 0; width: 2px; background: var(--ac-line); }
+.ali-card .ac-node.ac-run-done::before { background: var(--ac-leaf); }
+.ali-card .ac-node:last-child::before { display: none; }
+.ali-card .ac-nd { width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--ac-line); display: grid; place-items: center; font-size: 18px; background: var(--ac-deep); color: var(--ac-muted); z-index: 1; transition: background .3s, border-color .3s; }
+.ali-card .ac-node-ai .ac-nd { border-color: #5db4d877; color: var(--ac-berry); }
+.ali-card .ac-node-hu .ac-nd { border: 1.5px dashed var(--ac-amber); color: var(--ac-amber); border-radius: 10px; }
+.ali-card .ac-node.ac-run-active .ac-nd { background: var(--ac-berry); color: var(--ac-ink); border-color: var(--ac-berry); box-shadow: 0 0 0 6px #5db4d82b; }
+.ali-card .ac-node-hu.ac-run-active .ac-nd { background: var(--ac-amber); border-color: var(--ac-amber); box-shadow: 0 0 0 6px #f0a63a2b; }
+.ali-card .ac-node.ac-run-done .ac-nd { background: var(--ac-leaf); border-color: var(--ac-leaf); color: var(--ac-ink); }
+.ali-card .ac-node-hu.ac-run-done .ac-nd { background: var(--ac-amber); border-color: var(--ac-amber); border-style: dashed; }
+.ali-card .ac-node b { font-weight: 500; font-size: 15px; display: block; line-height: 1.3; padding-top: 2px; }
+.ali-card .ac-who { font-size: 11.5px; font-weight: 500; color: var(--ac-berry); }
+.ali-card .ac-node-hu .ac-who { color: var(--ac-amber); }
+.ali-card .ac-st { font-size: 13.5px; color: var(--ac-muted); line-height: 1.35; display: block; }
+.ali-card .ac-node.ac-run-done .ac-st { color: var(--ac-paper); }
+.ali-card .ac-approve { margin-top: 8px; background: var(--ac-amber); color: #1b1200; border: 0; border-radius: 8px; padding: 9px 16px; font-weight: 700; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; animation: ac-ping3 1.2s infinite; }
+.ali-card .ac-approve:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@keyframes ac-ping3 { 0% { box-shadow: 0 0 0 0 #f0a63aaa; } 100% { box-shadow: 0 0 0 10px #f0a63a00; } }
+.ali-card .ac-runres { border: 1px solid var(--ac-leaf); border-radius: 10px; padding: 12px 14px; font-size: 14px; background: #8ac75914; }
+.ali-card .ac-runres strong { color: var(--ac-leaf); font-family: 'Roboto Mono', ui-monospace, monospace; font-weight: 500; }
+.ali-card .ac-pulse { animation: ac-pulse .9s ease; }
+@keyframes ac-pulse { 30% { transform: scale(1.05); text-shadow: 0 0 28px #8ac75988; } }
+
 @media (prefers-reduced-motion: reduce) {
   .ali-card *, .ali-card *::before, .ali-card *::after { animation: none !important; transition: none !important; }
 }
@@ -115,3 +214,10 @@
 .ali-card .ac-qrbox img { width: 100%; height: 100%; image-rendering: pixelated; }
 .ali-card .ac-qrline { font: 400 19px var(--ac-display); margin-top: 8px; }
 .ali-card .ac-qrurl { color: var(--ac-muted); font-size: 13px; }
+/* SC4.4 Get my AI Blueprint: the save panel under the actions, and the saved page's note. */
+.ali-card .ac-getbp { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.ali-card .ac-getbp .ac-done > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ali-card .ac-bplink { color: var(--ac-berry); font-weight: 600; overflow-wrap: anywhere; }
+.ali-card .ac-getbp .ac-fine, .ali-card .ac-getbp .ac-error { text-align: left; }
+.ali-card .ac-savednote { display: flex; gap: 6px; align-items: flex-start; justify-content: flex-start; text-align: left; margin: 0 0 6px; }
+.ali-card .ac-savednote i { color: var(--ac-leaf); }

@@ -7,8 +7,15 @@ const mockFetchCard = jest.fn();
 const mockFetchStories = jest.fn();
 const mockFetchOpenHouse = jest.fn();
 const mockSubmitExchange = jest.fn();
+const mockSubmitAnswer = jest.fn();
+const mockSelect = jest.fn();
+const mockSave = jest.fn();
 jest.mock('../../../services/aliCardApi', () => ({
   submitExchange: (...a: unknown[]) => mockSubmitExchange(...a),
+  submitAnswer: (...a: unknown[]) => mockSubmitAnswer(...a),
+  selectOpportunity: (...a: unknown[]) => mockSelect(...a),
+  saveBlueprint: (...a: unknown[]) => mockSave(...a),
+  MAX_ANSWER_CHARS: 2000,
   errorMessageOf: () => null,
   fetchCard: (...a: unknown[]) => mockFetchCard(...a),
   fetchStories: (...a: unknown[]) => mockFetchStories(...a),
@@ -24,30 +31,7 @@ import AliCardPage from '../AliCardPage';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const action = (label: string, extra: Record<string, unknown>) => ({ label, primary: true, ...extra });
-const CARD = {
-  identity: { name: 'Ali Muwwakkil', initials: 'AM', role: 'Managing Director and Forward Deployed Engineer', statement: 'I build AI systems.', linkedin_url: 'https://www.linkedin.com/in/ali-muwwakkil-6278992b/', portrait_url: null },
-  status: 'AI systems online',
-  tiles_heading: 'How can I help you?',
-  tiles: [
-    { key: 'business', icon: 'ri-building-line', label: 'AI for your business', hint: 'h' },
-    { key: 'fde', icon: 'ri-graduation-cap-line', label: 'Become an FDE', hint: 'h' },
-    { key: 'speak', icon: 'ri-mic-2-line', label: 'Book me to speak', hint: 'h' },
-    { key: 'train', icon: 'ri-team-line', label: 'Train your team', hint: 'h' },
-    { key: 'built', icon: 'ri-stack-line', label: "See what we've built", hint: 'h' },
-    { key: 'partner', icon: 'ri-shake-hands-line', label: 'Partner with me', hint: 'h' },
-  ],
-  panels: {
-    fde: { title: 'Become a Forward Deployed Engineer', sub: 's', path: ['Open House', 'Live AI build'], actions: [action('Reserve my seat', { href: '/open-house?utm_source=business_card' }), { label: 'Explore FDE training', primary: false, href: 'https://training.colaberry.com/' }] },
-    speak: { title: 'Book Ali to speak', sub: 's', formats: ['Keynotes', 'Panels', 'Workshops'], talks: [{ title: 'Get Your Mondays Back', audience: 'Professionals' }], actions: [action('Invite Ali to speak', { interest: 'speaking' })] },
-    train: { title: 'Train your team', sub: 's', programs: ['Executive AI strategy'], actions: [action('Design training for my team', { interest: 'training' })] },
-    built: { title: "See what we've built", sub: 's', actions: [{ label: 'Browse all stories', primary: false, href: '/proof' }] },
-    partner: { title: 'Partner with me', sub: 's', kinds: ['Joint ventures', 'Government contracting'], actions: [action('Start the conversation', { interest: 'partnership' })] },
-    exchange: { title: "Let's stay connected", sub: 's' },
-  },
-  question: { title: 'What could AI do for your business?', sub: 's', placeholder: 'p', samples_label: 'Or try one:', button: 'Show my opportunities' },
-  powered_by: 'Powered by Synapse',
-};
+import { CARD } from '../__fixtures__/aliCard';
 
 let container: HTMLDivElement;
 let root: Root | null = null;
@@ -175,19 +159,6 @@ describe('panels', () => {
     expect(pressed).toEqual(['Public speaking']);
   });
 
-  it('"Show my opportunities" opens Exchange about AI for your business (the engine arrives in Release 2)', async () => {
-    await render();
-    await act(async () => {
-      const ta = container.querySelector('.ac-ask textarea') as HTMLTextAreaElement;
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(ta, 'We run 50 trucks.');
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await click(byText('.ac-ask button', 'Show my opportunities'));
-    const pressed = Array.from(sheet()?.querySelectorAll('.ac-chip[aria-pressed="true"]') ?? []).map((b) => b.textContent);
-    expect(pressed).toEqual(['AI for my business']);
-    expect((sheet()?.querySelector('.ac-form textarea') as HTMLTextAreaElement).value).toBe('We run 50 trucks.');
-  });
-
   it('link actions keep visitors on known pages; the external one opens a new tab', async () => {
     await render();
     await click(tile('fde'));
@@ -301,5 +272,112 @@ describe('live panel content (SC2.1a)', () => {
     expect(sheet()).toBeNull();
     expect(err.mock.calls.some((c) => String(c[0]).includes('unmounted'))).toBe(false);
     err.mockRestore();
+  });
+});
+
+describe('SC4.1: the business question and "Your opportunities"', () => {
+  const SID = '5e550000-0000-4000-8000-000000000001';
+  const opp = (rank: number, title: string, tag: 'mentioned' | 'common') => ({
+    rank, key: `logistics.k${rank}`, title, blurb: 'b', tag, tag_label: tag === 'mentioned' ? 'You mentioned this' : 'Common in your industry',
+    quote: tag === 'mentioned' ? '50 trucks' : null, range: { low: 27000, high: 53000 }, unit: 'loads',
+  });
+  const RESULT = {
+    profile: { industry_id: 'logistics', industry_name: 'Logistics', size: '50 trucks', place: null },
+    opportunities: [opp(1, 'Dispatch', 'mentioned'), opp(2, 'Proof of delivery', 'common'), opp(3, 'Driver logs', 'common')],
+  };
+  beforeEach(() => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q })) as unknown as typeof window.matchMedia;
+  });
+  async function askWith(text: string): Promise<void> {
+    await act(async () => {
+      const ta = container.querySelector('.ac-ask textarea') as HTMLTextAreaElement;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(ta, text);
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(byText('.ac-ask button', 'Show my opportunities'));
+  }
+  const cardMain = () => container.querySelector('main.ac-main') as HTMLElement;
+
+  it('sends the trimmed words with this visit\'s session and shows three opportunities in place of the card', async () => {
+    mockSubmitAnswer.mockResolvedValue(RESULT);
+    await render();
+    await askWith('  We run 50 trucks.  ');
+    expect(mockSubmitAnswer).toHaveBeenCalledTimes(1);
+    expect(mockSubmitAnswer.mock.calls[0][0]).toBe(SID);
+    expect(mockSubmitAnswer.mock.calls[0][1]).toBe('We run 50 trucks.');
+    expect(typeof mockSubmitAnswer.mock.calls[0][2]).toBe('string');
+    expect(cardMain().hidden).toBe(true);
+    expect(Array.from(container.querySelectorAll('.ac-opp b')).map((b) => b.textContent)).toEqual(['Dispatch', 'Proof of delivery', 'Driver logs']);
+    expect(container.querySelector('.ac-heard mark')?.textContent).toBe('50 trucks');
+    expect(sheet()).toBeNull();
+  });
+
+  it('an empty box sends nothing', async () => {
+    await render();
+    await askWith('   ');
+    expect(mockSubmitAnswer).not.toHaveBeenCalled();
+    expect(cardMain().hidden).toBe(false);
+  });
+
+  it('Back returns to the card with the words still in the box', async () => {
+    mockSubmitAnswer.mockResolvedValue(RESULT);
+    await render();
+    await askWith('We run 50 trucks.');
+    await click(byText('button', 'Back'));
+    expect(cardMain().hidden).toBe(false);
+    expect(container.querySelector('.ac-opps-view')).toBeNull();
+    expect((container.querySelector('.ac-ask textarea') as HTMLTextAreaElement).value).toBe('We run 50 trucks.');
+    expect(document.activeElement).toBe(container.querySelector('.ac-ask textarea'));
+  });
+
+  it('a failed read offers Try again, and "Send it to Ali instead" opens Exchange carrying the words', async () => {
+    mockSubmitAnswer.mockRejectedValueOnce({ response: { status: 500 } }).mockResolvedValueOnce(RESULT);
+    await render();
+    await askWith('We run 50 trucks.');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('That did not go through. Try again.');
+    await click(byText('button', 'Send it to Ali instead'));
+    const pressed = Array.from(sheet()?.querySelectorAll('.ac-chip[aria-pressed="true"]') ?? []).map((b) => b.textContent);
+    expect(pressed).toEqual(['AI for my business']);
+    expect((sheet()?.querySelector('.ac-form textarea') as HTMLTextAreaElement).value).toBe('We run 50 trucks.');
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await click(byText('button', 'Try again'));
+    expect(mockSubmitAnswer).toHaveBeenCalledTimes(2);
+    expect(mockSubmitAnswer.mock.calls[1][1]).toBe('We run 50 trucks.');
+    expect(container.querySelectorAll('.ac-opp')).toHaveLength(3);
+  });
+
+  it('a late reply to the first question never shows under the second', async () => {
+    const resolvers: Array<(v: unknown) => void> = [];
+    mockSubmitAnswer.mockImplementation(() => new Promise((r) => { resolvers.push(r); }));
+    const SECOND = { ...RESULT, opportunities: [opp(1, 'Second A', 'mentioned'), opp(2, 'Second B', 'common'), opp(3, 'Second C', 'common')] };
+    await render();
+    await askWith('We run 50 trucks.');
+    await click(byText('button', 'Back'));
+    await askWith('We run 80 trucks.');
+    await act(async () => { resolvers[0](RESULT); });
+    expect(container.querySelector('.ac-opp')).toBeNull();
+    expect(container.querySelector('.ac-found h2')?.textContent).toBe('Reading your business');
+    expect(container.querySelector('.ac-heard')?.textContent).toBe('We run 80 trucks.');
+    await act(async () => { resolvers[1](SECOND); });
+    expect(Array.from(container.querySelectorAll('.ac-opp b')).map((b) => b.textContent)).toEqual(['Second A', 'Second B', 'Second C']);
+  });
+
+  it('a late failure of the first question never shows an error under the second', async () => {
+    const settle: Array<{ ok: (v: unknown) => void; fail: (e: unknown) => void }> = [];
+    mockSubmitAnswer.mockImplementation(() => new Promise((ok, fail) => { settle.push({ ok, fail }); }));
+    await render();
+    await askWith('We run 50 trucks.');
+    await click(byText('button', 'Back'));
+    await askWith('We run 80 trucks.');
+    await act(async () => { settle[0].fail({ response: { status: 500 } }); });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await act(async () => { settle[1].ok(RESULT); });
+    expect(container.querySelectorAll('.ac-opp')).toHaveLength(3);
+  });
+
+  it('the examples row fills the box', async () => {
+    await render();
+    await click(byText('.ac-samples .ac-chip', 'Logistics'));
+    expect((container.querySelector('.ac-ask textarea') as HTMLTextAreaElement).value).toBe('We run 50 trucks.');
   });
 });
