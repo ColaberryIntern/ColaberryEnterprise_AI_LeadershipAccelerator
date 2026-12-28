@@ -140,6 +140,28 @@ describe('ClientIntake', () => {
     expect(onSent).toHaveBeenCalledTimes(1);
   });
 
+  it('SC9.3: after sending, the stage line is the server\'s fresh one ("Intake sent"), never the stale pre-send line', async () => {
+    const sentDraft = draft(['process', 'figures', 'about', 'reach'], ANSWERS, { promoted: true,
+      stages: [{ key: 'card', label: 'Opened the card', done: true }, { key: 'signup', label: 'Signed up', done: true },
+        { key: 'intake', label: 'Intake sent', done: true }, { key: 'demo', label: 'Demo not started', done: false }] });
+    mockGetDraft.mockResolvedValueOnce(draft(['process', 'figures', 'about', 'reach'])).mockResolvedValueOnce(sentDraft);
+    mockPromote.mockResolvedValue('intake-1');
+    await render();
+    await act(async () => { (Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Send my intake') as HTMLButtonElement).click(); });
+    await flush();
+    expect(q('[data-testid="client-intake-sent"] [data-testid="stage-line"]')!.textContent).toContain('Intake sent');
+  });
+
+  it('SC9.3: if the read after sending fails, the sent view shows no stage line (and still says it is in)', async () => {
+    mockGetDraft.mockResolvedValueOnce(draft(['process', 'figures', 'about', 'reach'])).mockRejectedValueOnce(new Error('500'));
+    mockPromote.mockResolvedValue('intake-1');
+    await render();
+    await act(async () => { (Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Send my intake') as HTMLButtonElement).click(); });
+    await flush();
+    expect(q('[data-testid="client-intake-sent"]')!.textContent).toContain('Your intake is in.');
+    expect(q('[data-testid="stage-line"]')).toBeNull();
+  });
+
   it('at 390 px a failed send keeps every answer, says "That did not save. Try again.", and a retry sends once', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
     mockGetDraft.mockResolvedValue(draft(['process', 'figures', 'about', 'reach'], { ...ANSWERS, phone: '214-555-0100', consentContact: true }));

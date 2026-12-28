@@ -54,6 +54,10 @@ export default function ClientIntake({ fallback, onSent }: { fallback: React.Rea
     sending.current = true; setBusy(true); setMsg(null);
     try {
       await promoteIntakeDraft();
+      // The stage line on the sent view comes from the server's read after the send; if that read fails, no line
+      // rather than the stale pre-send one (the intake itself is sent either way).
+      const fresh = await getIntakeDraft().catch(() => null);
+      setDraft(fresh && fresh.promoted ? fresh : null);
       setState('sent');
       onSent?.();
     } catch (err) { setMsg(messageFor(err)); } finally { sending.current = false; setBusy(false); }
@@ -75,16 +79,16 @@ export default function ClientIntake({ fallback, onSent }: { fallback: React.Rea
   }, [at, values, send]);
 
   if (state === 'loading') return <div style={{ ...muted, padding: 'var(--space-8)', textAlign: 'center' }}>Loading your intake…</div>;
-  if (state === 'none' || !draft) return <>{fallback}</>;
   if (state === 'sent') {
     return (
       <section data-testid="client-intake-sent" style={{ ...card, maxWidth: 640, margin: 'var(--space-8) auto' }} aria-labelledby="ci-sent">
         <h1 id="ci-sent" style={h2}>Your intake is in.</h1>
-        {draft?.stages ? <StageLine stages={draft.stages} /> : null}
+        {draft?.promoted && draft.stages ? <StageLine stages={draft.stages} /> : null}
         <p style={muted}>We have what we need to plan your pilot. This page shows your AI project once it is set up.</p>
       </section>
     );
   }
+  if (state === 'none' || !draft) return <>{fallback}</>;
 
   const done = draft.steps.filter((s) => s.done).length;
   const set = (f: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
