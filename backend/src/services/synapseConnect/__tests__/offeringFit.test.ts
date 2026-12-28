@@ -42,9 +42,42 @@ describe('matching', () => {
     expect(roleFor('Owner', 'Lund Labs')?.role).toBe('CEO, owner, president');
   });
 
+  // Verifier SC6.1: the TITLE decides the row; a word in the company name never does (PR-4).
+  it.each([
+    ['Software Engineer', 'Capital One', 'Technology professional'],
+    ['VP of Sales', 'State Farm', 'Sales director'],
+    ['HR Director', 'Baylor University', 'HR director'],
+    ['Operations Director', 'Federal Express', 'Operations director'],
+    ['Data Analyst', 'American Cancer Society', 'Technology professional'],
+    ['HR Director', 'Texas Builders Association', 'HR director'],
+    ['Software Engineer', 'Lund Consulting', 'Technology professional'],
+    ['Event Producer', 'Lakeside Expo Group', 'Conference organizer'],
+    ['Organizer of Events', null, 'Conference organizer'],
+  ])('%s at %s is the %s row, whatever the company name says', (title, company, role) => {
+    expect(roleFor(title, company)?.role).toBe(role);
+  });
+
+  it('the organization rows still read the company for a leader or owner title', () => {
+    expect(roleFor('President', 'Springfield Chamber of Commerce')?.role).toBe('Chamber or association leader');
+    expect(roleFor('Executive Director', 'Texas Builders Association')?.role).toBe('Chamber or association leader');
+    expect(roleFor('Partner', 'Granite Ridge Capital')?.role).toBe('Investor');
+    expect(roleFor('Angel investor', null)?.role).toBe('Investor');
+    expect(roleFor('Partner', 'Okafor Consulting Group')?.role).toBe('Consulting firm owner');
+    expect(roleFor('Partner', 'Smith and Lund LLP')).toBeNull();
+  });
+
+  it('a plainly public employer makes a contact with an unmatched title a government contact, and only then', () => {
+    expect(roleFor('Program Coordinator', 'City of Springfield')?.role).toBe('Government official');
+    expect(roleFor('Program Coordinator', 'Dallas County')?.role).toBe('Government official');
+    expect(roleFor('Software Engineer', 'City of Springfield')?.role).toBe('Technology professional');
+    expect(roleFor('Program Coordinator', 'State Farm')).toBeNull();
+  });
+
   it('does not take a short word inside a company name as a role (no bare "it", no "agency")', () => {
     expect(roleFor('Owner', 'Make It Happen Agency')?.role).toBe('CEO, owner, president');
     expect(roleFor(null, 'Make It Happen Agency')).toBeNull();
+    expect(roleFor('Music Producer', null)).toBeNull();
+    expect(roleFor('Community Organizer', null)).toBeNull();
   });
 
   it('a title that matches no row: the business offering is Possible and the rest Low', () => {

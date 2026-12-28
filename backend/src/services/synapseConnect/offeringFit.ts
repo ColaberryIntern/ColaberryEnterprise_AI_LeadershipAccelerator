@@ -24,24 +24,32 @@ export interface OfferingRating { offering: Offering; rating: Rating; angle: str
 export interface FitInput { title: string | null; company: string | null; interests: readonly string[]; note: string | null }
 export interface Fit { role: string | null; ratings: OfferingRating[] }
 
-interface RoleRow { role: string; match: RegExp; lead: [Offering, string]; then: [Offering, string] }
-
 /**
- * The table, most specific first: a consulting or government owner is that row, not the CEO row, so those rows read
- * the company as well as the title. `match` runs on "title | company", lower-cased.
+ * One row of the table. The job TITLE decides the row (PR-4). Three rows are defined by the organization as much as the
+ * title, so they also accept a leader or owner title at the right kind of company: `company` must match as well as
+ * `title`, and `titleAlone` is the title wording that is enough by itself. Every other row reads the title only, so a
+ * word in a company name (Capital One, State Farm, Federal Express, Baylor University) never decides the row.
  */
+interface RoleRow { role: string; title: RegExp; company?: RegExp; titleAlone?: RegExp; lead: [Offering, string]; then: [Offering, string] }
+
+const LEADER = /\b(president|ceo|chief executive|executive director|chair(man|woman|person)?|board (member|chair))\b/;
+const OWNER = /\b(owner|founder|co-founder|principal|managing partner|partner|ceo|president|managing director)\b/;
+/** An employer that is plainly a public body: "City of X", "X County", "Department of ...". Used only when no title row matches. */
+export const PUBLIC_BODY = /^(city|town|village|county|state|commonwealth) of\b|\bcounty\b|\bdepartment of\b|\bgovernment\b|\bmunicipal/;
+
+/** The table, most specific first. The organization rows come before the title rows they would otherwise fall into. */
 export const ROLE_TABLE: RoleRow[] = [
-  { role: 'Conference organizer', match: /\b(conference|event|summit|expo)s?\b.*\b(organi[sz]er|director|manager|producer|chair)\b|\b(director|manager|head|chair)\b.*\b(conferences?|events?|summits?|expos?)\b|\b(organi[sz]er|producer)\b/, lead: ['speaking', 'Speaking'], then: ['speaking', 'Live AI demonstrations'] },
-  { role: 'Chamber or association leader', match: /\bchamber\b|\bassociation\b|\bsociety\b|\bcouncil of\b/, lead: ['speaking', 'Keynotes and workshops'], then: ['ai_for_business', 'Member AI assessments'] },
-  { role: 'Investor', match: /\binvestor\b|\bventure\b|\bcapital\b|\bangel\b|\bprivate equity\b|\bfund\b/, lead: ['partnership', 'Business model and technology'], then: ['partnership', 'Strategic partnership'] },
-  { role: 'Consulting firm owner', match: /^(?=.*\b(owner|founder|principal|managing partner|partner|ceo|president)\b)(?=.*\bconsult)/, lead: ['partnership', 'Implementation partnerships'], then: ['partnership', 'Joint delivery'] },
-  { role: 'Government official', match: /\b(city|county|state|federal|municipal|government|mayor|council ?member|commissioner|department of|public works|governor)\b/, lead: ['ai_for_business', 'Government capabilities'], then: ['training', 'Workforce training'] },
-  { role: 'College administrator', match: /\b(dean|provost|registrar|chancellor|college|university|community college|academic)\b/, lead: ['fde', 'FDE education partnerships'], then: ['speaking', 'Guest speaking'] },
-  { role: 'HR director', match: /\b(hr|human resources|people|talent|workforce|learning and development|l&d|chro)\b/, lead: ['training', 'Workforce development'], then: ['training', 'Corporate training'] },
-  { role: 'Sales director', match: /\b(sales|business development|revenue|account executive|cro|go-to-market)\b/, lead: ['ai_for_business', 'Follow-up and pipeline'], then: ['ai_for_business', 'Sales AI agents'] },
-  { role: 'Operations director', match: /\b(operations|coo|ops|plant manager|general manager|logistics|supply chain)\b/, lead: ['ai_for_business', 'Workflow automation'], then: ['training', 'Team training'] },
-  { role: 'CEO, owner, president', match: /\b(ceo|chief executive|owner|president|founder|co-founder|managing director|proprietor)\b/, lead: ['ai_for_business', 'Enterprise return'], then: ['training', 'Executive AI strategy'] },
-  { role: 'Technology professional', match: /\b(engineer|developer|programmer|data|analyst|information technology|software|devops|architect|scientist|technician|cto|cio)\b/, lead: ['fde', 'FDE career path'], then: ['fde', 'Open House'] },
+  { role: 'Conference organizer', title: /\b(conference|event|summit|expo)s?\b.*\b(organi[sz]er|director|manager|producer|chair)\b|\b(director|manager|head|chair|organi[sz]er|producer)\b.*\b(conferences?|events?|summits?|expos?)\b/, lead: ['speaking', 'Speaking'], then: ['speaking', 'Live AI demonstrations'] },
+  { role: 'Chamber or association leader', title: LEADER, company: /\bchamber\b|\bassociation\b|\bsociety\b|\bcouncil of\b/, titleAlone: /\bchamber\b|\bassociation\b/, lead: ['speaking', 'Keynotes and workshops'], then: ['ai_for_business', 'Member AI assessments'] },
+  { role: 'Investor', title: /\b(partner|principal|managing director|associate|general partner)\b/, company: /\b(capital|ventures?|fund|equity|investments?)\b/, titleAlone: /\b(investor|venture capitalist|angel|private equity)\b/, lead: ['partnership', 'Business model and technology'], then: ['partnership', 'Strategic partnership'] },
+  { role: 'Consulting firm owner', title: OWNER, company: /\bconsult/, titleAlone: /^(?=.*\b(owner|founder|principal|managing partner)\b)(?=.*\bconsult)/, lead: ['partnership', 'Implementation partnerships'], then: ['partnership', 'Joint delivery'] },
+  { role: 'Government official', title: /\b(city manager|city council|council ?member|county|mayor|commissioner|department of|public works|governor|municipal|government|alderman|state (senator|representative)|city of|town of|public sector)\b/, lead: ['ai_for_business', 'Government capabilities'], then: ['training', 'Workforce training'] },
+  { role: 'College administrator', title: /\b(dean|provost|registrar|chancellor|college|university|academic affairs)\b/, lead: ['fde', 'FDE education partnerships'], then: ['speaking', 'Guest speaking'] },
+  { role: 'HR director', title: /\b(hr|human resources|people|talent|workforce|learning and development|l&d|chro)\b/, lead: ['training', 'Workforce development'], then: ['training', 'Corporate training'] },
+  { role: 'Sales director', title: /\b(sales|business development|revenue|account executive|cro|go-to-market)\b/, lead: ['ai_for_business', 'Follow-up and pipeline'], then: ['ai_for_business', 'Sales AI agents'] },
+  { role: 'Operations director', title: /\b(operations|coo|ops|plant manager|general manager|logistics|supply chain)\b/, lead: ['ai_for_business', 'Workflow automation'], then: ['training', 'Team training'] },
+  { role: 'CEO, owner, president', title: /\b(ceo|chief executive|owner|president|founder|co-founder|managing director|proprietor)\b/, lead: ['ai_for_business', 'Enterprise return'], then: ['training', 'Executive AI strategy'] },
+  { role: 'Technology professional', title: /\b(engineer|developer|programmer|data|analyst|information technology|software|devops|architect|scientist|technician|cto|cio)\b/, lead: ['fde', 'FDE career path'], then: ['fde', 'Open House'] },
 ];
 
 /** Words in Ali's note that point at an offering. */
@@ -54,9 +62,12 @@ const NOTE_WORDS: Record<Offering, RegExp> = {
 };
 
 export function roleFor(title: string | null, company: string | null): RoleRow | null {
-  const text = `${title ?? ''} | ${company ?? ''}`.toLowerCase();
-  if (!text.replace(/[\s|]/g, '')) return null;
-  return ROLE_TABLE.find((r) => r.match.test(text)) ?? null;
+  const t = (title ?? '').toLowerCase().trim();
+  const c = (company ?? '').toLowerCase().trim();
+  const hit = t ? ROLE_TABLE.find((r) => (r.titleAlone?.test(t) ?? false) || (r.title.test(t) && (!r.company || r.company.test(c)))) : undefined;
+  if (hit) return hit;
+  // No title row: a plainly public employer still makes this a government contact.
+  return PUBLIC_BODY.test(c) ? ROLE_TABLE.find((r) => r.role === 'Government official') ?? null : null;
 }
 
 const RANK: Record<Rating, number> = { low: 0, possible: 1, high: 2 };
