@@ -124,6 +124,25 @@ describe('PATCH .../card (edit, and Save for later)', () => {
   });
 });
 
+describe('a write lost to another screen between the read and the write', () => {
+  it('an edit whose conditional write matched nothing answers 409 Stale, not saved', async () => {
+    const { app, mem } = appWith();
+    mem.store.saveDraft = async () => false;
+    const b = mem.rows.get(REVIEW_ID)!.card!;
+    const r = await patch(app, { revision: 1, subject: b.subject, body: `${b.body} More.` });
+    expect(r.status).toBe(409);
+    expect(r.body.error_class).toBe('Stale');
+  });
+
+  it('an approval whose conditional write matched nothing answers 409 Stale, not approved', async () => {
+    const { app, mem } = appWith();
+    mem.store.approve = async () => false;
+    const r = await approve(app, { revision: 1 });
+    expect(r.status).toBe(409);
+    expect(r.body.error_class).toBe('Stale');
+  });
+});
+
 describe('POST .../card/approve', () => {
   it('approves the revision on screen once; a second tap is already (idempotent)', async () => {
     const { app, mem } = appWith();

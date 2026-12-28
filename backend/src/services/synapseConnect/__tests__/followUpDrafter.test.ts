@@ -126,6 +126,14 @@ describe('checkDraft: an invented specific or a broken copy rule fails', () => {
     expect(checkDraft(withBody(`${d.body}\n\nI\u2019d like that.`), ctx)).toEqual([]);
   });
 
+  it('SC6.3: a name with an apostrophe typed curly on a phone still matches the card', () => {
+    const b = built({ name: "D'Andre Hill" });
+    const dd = draftFollowUp({ card: b.card, topics: b.topics, link: LINK });
+    const curly = { ...dd, body: dd.body.replace("D'Andre,", 'D\u2019Andre,') };
+    expect(curly.body.startsWith('D\u2019Andre,')).toBe(true);
+    expect(checkDraft(curly, { card: b.card, link: LINK })).toEqual([]);
+  });
+
   it('SC6.3: an AI- compound passes; a name beside it still fails', () => {
     expect(checkDraft(withBody(d.body.replace('your team.', 'your team with AI-powered estimating.')), ctx)).toEqual([]);
     expect(checkDraft(withBody(d.body.replace('your team.', 'your team with AI-ready Procore.')), ctx).join(' | ')).toMatch(/specific not from the card: Procore$/);
