@@ -59,8 +59,9 @@ const offsetAt = (d: Date): number => centralWall(d).asUtc - Math.floor(d.getTim
 export function centralMidnight(now: Date): Date {
   const { y, m, day } = centralWall(now);
   const dayUtc = Date.UTC(y, m - 1, day);
-  const first = new Date(dayUtc - offsetAt(now));
-  return new Date(dayUtc - offsetAt(first)); // the offset in force at midnight itself, if a change happened since
+  // The offset at UTC midnight of that date (the Central evening before) is the offset at Central midnight: US changes
+  // happen at 2 AM local, never between those two instants. Using `now`'s offset instead is wrong on change days.
+  return new Date(dayUtc - offsetAt(new Date(dayUtc)));
 }
 
 export const defaultCaptureDeps: CaptureDeps = {
