@@ -33,11 +33,13 @@ import { CARD } from '../__fixtures__/aliCard';
 let container: HTMLDivElement;
 let root: Root | null = null;
 let where: { hash: string; search: string } = { hash: '', search: '' };
+let path = '';
 let goBack: () => void = () => undefined;
 function Probe(): null {
   const l = useLocation();
   const nav = useNavigate();
   where = { hash: l.hash, search: l.search };
+  path = l.pathname;
   goBack = () => nav(-1);
   return null;
 }
@@ -96,6 +98,24 @@ describe('Share my QR code', () => {
     expect(window.scrollTo).toHaveBeenLastCalledWith(0, 420);
     expect(document.activeElement).toBe(link());
     expect(mockFetchCard).toHaveBeenCalledTimes(1);
+  });
+
+  it('Back leaves no extra step behind: one more back step leaves the card the way the visitor came', async () => {
+    await render();
+    await openQr();
+    await act(async () => { backBtn().click(); });
+    expect(path).toBe('/ali');
+    await act(async () => { goBack(); });
+    expect(path).toBe('/');
+  });
+
+  it('only #qr opens it: another hash shows the card', async () => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<MemoryRouter initialEntries={['/ali?s=card#quote']}><AliCardPage /><Probe /></MemoryRouter>);
+    });
+    expect(dialog()).toBeNull();
+    expect(main().hidden).toBe(false);
   });
 
   it("the phone's own back step closes it too", async () => {
