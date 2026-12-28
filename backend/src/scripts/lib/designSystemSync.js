@@ -59,11 +59,13 @@ const DESIGN_SYSTEMS = Object.freeze([
   {
     brandSlug: 'refactored',
     repo: 'Refactored.ai-Design-System',
-    target: 'apps/refactored-public/src/assets/design',
+    target: null,
     note:
-      'Lands but is NOT yet imported: refactored.ai is still the legacy Bootstrap 4 port ' +
-      'and links no local stylesheet. Syncing now means the tokens are current on the day ' +
-      'that site is redesigned, rather than a fresh copy being taken by hand again.',
+      'No target, on purpose (2026-12-23, at the request of Aleem, who owns the design). ' +
+      'apps/refactored-public/src/assets/design holds a hand-made design that differs from ' +
+      'the upstream repo: syncing it (PR #2342) broke 16 of 22 tokens and turned the dark ' +
+      'theme light, so that PR\'s Refactored changes were reverted. Restore a target only ' +
+      'once upstream matches the hand-made design, or the hand-made copy is retired.',
   },
   {
     brandSlug: 'colaberry-enterprise',

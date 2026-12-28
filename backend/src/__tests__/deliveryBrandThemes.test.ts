@@ -130,8 +130,8 @@ describe('the client surface theme matches the vendored design system', () => {
   });
 
   it('every Refactored token equals its value in the vendored system', () => {
-    // Light-first since 2026-12-22 (Ali followed the upstream move; it was the one dark-first
-    // system, ground #0C141B). Pinned like the rest.
+    // The only dark-first system: ground #0C141B, text #E8F0F6. Pinned like the rest - being a
+    // dark brand is not an excuse for an unpinned copy.
     const refCss = fs.readFileSync(path.join(
       REPO_ROOT, 'apps', 'refactored-public', 'src', 'assets', 'design', 'tokens', 'colors.css',
     ), 'utf8');
@@ -142,9 +142,8 @@ describe('the client surface theme matches the vendored design system', () => {
     for (const [name, value] of Object.entries(copy)) {
       expect(`${name}=${value.toUpperCase()}`).toEqual(`${name}=${(source[name] ?? '').toUpperCase()}`);
     }
-    // The flip is pinned too: a silent return to the dark ground fails here, not on a live page.
-    expect(copy['--bg'].toUpperCase()).toEqual('#F7FAFC');
-    expect(copy['--fg'].toUpperCase()).toEqual('#16222C');
+    // Its ground really is darker than its text, which is what makes it the awkward one.
+    expect(copy['--bg'].toUpperCase()).toEqual('#0C141B');
   });
 
 
