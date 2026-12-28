@@ -22,7 +22,8 @@ jest.mock('../../../services/aliCardApi', () => ({
   statusOf: (e: { response?: { status?: number } }) => e?.response?.status ?? 0,
 }));
 const mockLive = jest.fn(() => false);
-jest.mock('../../../utils/participantToken', () => ({ hasLiveParticipantSession: () => mockLive(), isReadOnlyParticipantSession: () => false }));
+const mockViewAs = jest.fn(() => false);
+jest.mock('../../../utils/participantToken', () => ({ hasLiveParticipantSession: () => mockLive(), isReadOnlyParticipantSession: () => mockViewAs() }));
 
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -243,6 +244,18 @@ describe('SC4.2: opening an opportunity', () => {
     await click(byText('button', 'Build this with Ali'));
     expect(container.querySelector('[data-testid="claim"]')).not.toBeNull();
     expect(container.querySelector('form[aria-label="Create my account"]')).toBeNull();
+  });
+
+  it('SC9.4: an admin\'s read-only View-as tab is not signed in here: the sign-up form, never the claim', async () => {
+    mockLive.mockReturnValue(true);
+    mockViewAs.mockReturnValue(true);
+    mockSelect.mockResolvedValue(SELECTED);
+    await toList(true);
+    await click(container.querySelectorAll('.ac-opp')[1]);
+    await click(byText('button', 'Build this with Ali'));
+    expect(container.querySelector('[data-testid="claim"]')).toBeNull();
+    expect(container.querySelector('form[aria-label="Create my account"]')).not.toBeNull();
+    mockViewAs.mockReturnValue(false);
   });
 
 });
