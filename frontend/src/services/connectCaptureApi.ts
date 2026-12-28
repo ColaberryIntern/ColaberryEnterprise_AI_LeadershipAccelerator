@@ -59,8 +59,16 @@ export async function confirmContact(id: string): Promise<{ contact: ContactView
 }
 
 /** Starts the research, card and follow-up drafting (the worker lands in SC6.2a). */
-export async function prepareContact(id: string): Promise<{ contact: ContactView }> {
+/** Where Prepare is for one contact (SC6.2a): error_class is the last failure's, shown beside Retry. */
+export interface PrepareState { status: string; attempts: number; max_attempts: number; error_class: string | null; running: boolean }
+
+/** Queues Prepare (202), or reports it is already preparing (200). From prepare_failed this is the Retry. */
+export async function prepareContact(id: string): Promise<{ prepare: PrepareState; outcome?: 'started' | 'already' }> {
   return (await api.post(`${BASE}/contacts/${encodeURIComponent(id)}/prepare`, {}, quiet)).data;
+}
+
+export async function getPrepareState(id: string): Promise<{ prepare: PrepareState }> {
+  return (await api.get(`${BASE}/contacts/${encodeURIComponent(id)}/prepare`, quiet)).data;
 }
 
 export async function fetchToday(): Promise<Today> {

@@ -143,6 +143,7 @@ export const TIMER_SCAN: TimerScan = {
   { file: "backend/src/services/scheduling/brandContentCrons.ts", line: 135, kind: "cron", schedule: "*/15 7-10 * * 1", reportsAs: "BrandScorecard" },
   { file: "backend/src/services/scheduling/brandContentCrons.ts", line: 143, kind: "cron", schedule: "*/15 6-10 * * 1", reportsAs: "BrandWhatsWorking" },
   { file: "backend/src/services/scheduling/chatConversationCrons.ts", line: 46, kind: "cron", schedule: null, reportsAs: "ChatCloseIdleConversations" },
+  { file: "backend/src/services/scheduling/connectPrepareCrons.ts", line: 28, kind: "cron", schedule: "* * * * *", reportsAs: "SynapseConnectPrepare" },
   { file: "backend/src/services/scheduling/explorerNightlySequence.ts", line: 103, kind: "cron", schedule: "20 7 * * *", reportsAs: null },
   { file: "backend/src/services/scheduling/fleetCoverageWatchCrons.ts", line: 29, kind: "cron", schedule: "40 5 * * *", reportsAs: "FleetCoverageSnapshot" },
   { file: "backend/src/services/scheduling/fleetCoverageWatchCrons.ts", line: 36, kind: "cron", schedule: "20 7 * * 1", reportsAs: "FleetCoverageWeeklyEmail" },

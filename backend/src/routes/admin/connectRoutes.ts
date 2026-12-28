@@ -11,6 +11,8 @@ import type { FieldSourceRow } from '../../services/synapseConnect/leadSourceSto
 import { sendValidated } from '../campusRoutes';
 import { createConnectContactRouter } from './connectContactRoutes';
 import { createConnectCaptureRouter, type CaptureDeps } from './connectCaptureRoutes';
+import { createConnectPrepareRouter } from './connectPrepareRoutes';
+import type { PrepareStore } from '../../services/synapseConnect/prepareStore';
 import type { ContactDeps } from '../../services/synapseConnect/contactService';
 
 /**
@@ -71,12 +73,14 @@ function fail(res: Response, event: string, err: unknown): void {
   res.status(500).json({ error: 'Something went wrong. Try again.' });
 }
 
-export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps, captureDeps?: CaptureDeps): Router {
+export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps, captureDeps?: CaptureDeps, prepareStore?: PrepareStore): Router {
   const router = Router();
   // SC5.4: the contacts API, same guards, same flag-gated mount.
   router.use(createConnectContactRouter(contactDeps));
   // SC5.5: photo / voice upload and today's counts.
   router.use(createConnectCaptureRouter(captureDeps));
+  // SC6.2a: queue Prepare and read its state; the SynapseConnectPrepare cron does the work.
+  router.use(createConnectPrepareRouter(prepareStore));
   const guard = [withCorrelationId, requireAdmin, requireSection('synapse_connect'), requireConnectOperator];
 
   router.get(`${CONNECT_ADMIN_BASE}/sources`, ...guard, async (req: Request, res: Response) => {

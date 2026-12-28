@@ -41,7 +41,7 @@ const CONTACTS = ['id', 'capture_id', 'field_lead_source_id', 'session_id', 'cap
   'company', 'email', 'phone', 'website', 'linkedin_url', 'industry_id', 'city', 'extraction', 'private_note', 'status', 'lead_id',
   'lead_refused_reason', 'duplicate_of', 'interests', 'fit', 'priority_score', 'priority_reasons', 'photo_path', 'audio_path',
   'transcript_confirmed_at', 'prepare_claimed_at', 'prepare_attempts', 'prepare_error', 'created_by', 'created_at', 'updated_at'];
-const CARDS = ['id', 'contact_id', 'token', 'greeting', 'met_at', 'opportunities', 'more_ways', 'research', 'followup_subject',
+const CARDS = ['id', 'contact_id', 'token', 'greeting', 'met_at', 'opportunities', 'more_ways', 'research', 'recipient', 'content_hash', 'followup_subject',
   'followup_body', 'revision', 'approved_revision', 'approved_by', 'approved_at', 'send_claim', 'sent_at', 'send_error', 'expires_at',
   'share_engagement', 'first_opened_at', 'last_opened_at', 'created_at', 'updated_at'];
 const EVENTS = ['id', 'session_id', 'seq', 'name', 'target', 'correlation_id', 'created_at'];
@@ -127,7 +127,7 @@ describe('Synapse Connect schema is additive and idempotent', () => {
 
   it('every added column is also in its CREATE TABLE, so a fresh database and production match', () => {
     const added = SYNAPSE_CONNECT_SCHEMA_STATEMENTS.map((sql) => ADD_COLUMN.exec(sql)).filter(Boolean) as RegExpExecArray[];
-    expect(added.map((m) => m[2])).toEqual(['signup_email', 'enrollment_id']);
+    expect(added.map((m) => m[2])).toEqual(['signup_email', 'enrollment_id', 'recipient', 'content_hash']);
     for (const m of added) expect(ddlColumns(m[1])).toContain(m[2]);
   });
 
@@ -222,6 +222,8 @@ describe('Synapse Connect boot wiring and migration file', () => {
     expect(alters).toEqual([
       'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS signup_email VARCHAR(255);',
       'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS enrollment_id UUID;',
+      'ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS recipient JSONB;',
+      'ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64);',
     ]);
   });
 });
