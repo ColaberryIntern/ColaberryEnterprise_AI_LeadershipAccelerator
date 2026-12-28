@@ -11,9 +11,9 @@ const mockFindByPk = jest.fn();
 const mockFindAll = jest.fn();
 
 jest.mock('../../../config/env', () => ({ env: mockEnv }));
-jest.mock('../../fileExtractionService', () => ({ extractTextDetailed: (...a: any[]) => mockExtract(...a) }));
+jest.mock('../clientFileExtract', () => ({ extractClientFileText: (...a: any[]) => mockExtract(...a) }));
 jest.mock('../../ops/basecampClient', () => ({
-  bcUploadAttachment: (...a: any[]) => mockUpload(...a),
+  bcUploadAttachmentStream: (...a: any[]) => mockUpload(...a),
   bcPost: (...a: any[]) => mockPost(...a),
   bcGet: jest.fn(),
   bcGetAll: jest.fn(),
@@ -26,6 +26,9 @@ jest.mock('../../../models/ProjectUnderstandingRecord', () => ({ __esModule: tru
 
 import {
   BC_FILE_MAX_ATTEMPTS,
+  MAX_CLIENT_FILES,
+  MAX_CLIENT_FILE_CHARS,
+  MAX_CLIENT_RESEARCH_CHARS,
   ClientFileRefused,
   FENCE,
   bytesMatch,
@@ -63,7 +66,7 @@ beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'ent-files-'));
   tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'ent-tmp-'));
   process.env.ENTERPRISE_INTAKE_UPLOAD_DIR = root;
-  mockExtract.mockResolvedValue({ text: 'Our team spends 20 hours a week on invoices.', truncated: false, extractedChars: 44 });
+  mockExtract.mockResolvedValue('Our team spends 20 hours a week on invoices.');
   mockUpload.mockResolvedValue('sgid-1');
   mockPost.mockResolvedValue({ id: 1 });
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -111,8 +114,8 @@ describe('storeClientFile', () => {
     expect(fsSync.existsSync(path.join(root, ID))).toBe(false);
   });
 
-  it('a sixth file is refused', async () => {
-    const five = Array.from({ length: 5 }, (_, n) => ({ id: `f${n}`, name: `f${n}.pdf`, size: 1 }));
+  it('an eleventh file is refused', async () => {
+    const five = Array.from({ length: MAX_CLIENT_FILES }, (_, n) => ({ id: `f${n}`, name: `f${n}.pdf`, size: 1 }));
     const t = await tmpFile('six.pdf', PDF);
     await expect(storeClientFile(intake({ client_files: five }), { tmpPath: t, originalName: 'six.pdf', size: 10 })).rejects.toMatchObject({ code: 'too_many', http: 409 });
     expect(fsSync.existsSync(t)).toBe(false);
@@ -132,12 +135,20 @@ describe('storeClientFile', () => {
     await expect(storeClientFile(intake(), { tmpPath: t, originalName: 'e.txt', size: 0 })).rejects.toBeInstanceOf(ClientFileRefused);
   });
 
-  it('caps the combined text at 60,000 characters', async () => {
-    mockExtract.mockResolvedValue({ text: 'x'.repeat(59_990), truncated: false, extractedChars: 59_990 });
-    const i = intake({ client_research: 'y'.repeat(100) });
+  it('caps the combined text at MAX_CLIENT_RESEARCH_CHARS', async () => {
+    mockExtract.mockResolvedValue('x'.repeat(MAX_CLIENT_FILE_CHARS));
+    const i = intake({ client_research: 'y'.repeat(MAX_CLIENT_RESEARCH_CHARS - 100) });
     const t = await tmpFile('a.txt', 'hello');
     await storeClientFile(i, { tmpPath: t, originalName: 'a.txt', size: 5 });
-    expect(i.client_research.length).toBe(60_000);
+    expect(i.client_research.length).toBe(MAX_CLIENT_RESEARCH_CHARS);
+  });
+
+  it('keeps a whole spec document: asks the reader for one file\'s share, not the old 60,000', async () => {
+    const t = await tmpFile('spec.txt', 'hello');
+    await storeClientFile(intake(), { tmpPath: t, originalName: 'spec.txt', size: 5 });
+    expect(mockExtract).toHaveBeenCalledWith(expect.any(String), '.txt', MAX_CLIENT_FILE_CHARS, expect.any(Number));
+    expect(MAX_CLIENT_FILE_CHARS).toBeGreaterThanOrEqual(400_000);
+    expect(MAX_CLIENT_FILES).toBe(10);
   });
 });
 
@@ -172,7 +183,8 @@ describe('Basecamp', () => {
     expect(await postFilesToList(ID)).toEqual({ posted: 1, failed: 0 });
     expect(await postFilesToList(ID)).toEqual({ posted: 0, failed: 0 });
     expect(mockUpload).toHaveBeenCalledTimes(1);
-    expect(mockUpload).toHaveBeenCalledWith('plan.pdf', expect.any(Buffer), 'application/pdf');
+    // Streamed from disk with its exact size, never read into a Buffer (a file can be 95 MB).
+    expect(mockUpload).toHaveBeenCalledWith('plan.pdf', expect.any(Number), 'application/pdf', expect.any(Function));
     expect(mockPost).toHaveBeenCalledWith('/buckets/47502609/recordings/999/comments.json', { content: expect.stringContaining('hello') });
   });
 
@@ -214,11 +226,12 @@ describe('retention', () => {
 });
 
 describe('nginx', () => {
-  it('raises ONLY the intake files path to 26m', () => {
+  it('raises ONLY the intake files path, to 100m: above a 95 MB file, at Cloudflare\'s per-request ceiling', () => {
     const conf = fsSync.readFileSync(path.resolve(__dirname, '../../../../../nginx/nginx.conf'), 'utf8');
     const block = /location ~ "\^\/api\/enterprise\/intake\/\[0-9a-f-\]\{36\}\/files\$" \{[^}]*\}/.exec(conf);
     expect(block).not.toBeNull();
-    expect(block![0]).toContain('client_max_body_size 26m;');
+    expect(block![0]).toContain('client_max_body_size 100m;');
+    expect(block![0]).toContain('proxy_send_timeout 300s;');
     expect(conf.match(/enterprise\/intake/g)).toHaveLength(2); // the comment line and the location
   });
 });

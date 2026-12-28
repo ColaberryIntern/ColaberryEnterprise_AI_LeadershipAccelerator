@@ -18,15 +18,15 @@ describe('compareTime', () => {
 });
 
 describe('fileProblem', () => {
-  it('accepts the four types up to 25 MB, five files', () => {
+  it('accepts the four types up to 95 MB, ten files', () => {
     expect(fileProblem({ name: 'Plan.PDF', size: 10 }, 0)).toBeNull();
-    expect(fileProblem({ name: 'deck.pptx', size: MAX_FILE_BYTES }, 4)).toBeNull();
+    expect(fileProblem({ name: 'deck.pptx', size: MAX_FILE_BYTES }, 9)).toBeNull();
   });
-  it('refuses other types, empty, too large, and a sixth file', () => {
+  it('refuses other types, empty, too large, and an eleventh file', () => {
     expect(fileProblem({ name: 'tool.exe', size: 10 }, 0)).toMatch(/PDF, Word, PowerPoint or text/);
     expect(fileProblem({ name: 'a.txt', size: 0 }, 0)).toMatch(/empty/);
-    expect(fileProblem({ name: 'a.pdf', size: MAX_FILE_BYTES + 1 }, 0)).toMatch(/25 MB/);
-    expect(fileProblem({ name: 'a.pdf', size: 1 }, 5)).toMatch(/up to 5/);
+    expect(fileProblem({ name: 'a.pdf', size: MAX_FILE_BYTES + 1 }, 0)).toMatch(/95 MB/);
+    expect(fileProblem({ name: 'a.pdf', size: 1 }, 10)).toMatch(/up to 10/);
   });
   it('sizes read plainly', () => {
     expect(fileSize(2048)).toBe('2 KB');
