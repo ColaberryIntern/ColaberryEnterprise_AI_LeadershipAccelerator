@@ -18,6 +18,8 @@ import { sequelizePrepareStore, type PrepareJob, type PrepareStore } from './pre
  *   with the error class (prepare_error). POST .../prepare again is the Retry: it starts over at attempt 0.
  * - Outbound calls each carry their own timeout and no hidden retries: the research model call 25 s, each page read
  *   15 s (fetchCompanyPage); retry is the claim's attempt count. The whole run is bounded by RUN_TIMEOUT_MS.
+ *   A failed attempt waits RETRY_WAIT_MINUTES times the attempts used before the next one (2, then 4 minutes), so a
+ *   short upstream outage does not spend all three attempts inside one tick.
  * - Idempotent per contact and card revision: unchanged inputs give the same card and draft, so planCard keeps the
  *   token and revision (an approval still matches); changed inputs bump the revision, which clears a stale approval.
  * - A run whose claim was taken over (it ran past the stale window) writes nothing: save and fail match zero rows.
@@ -27,6 +29,7 @@ import { sequelizePrepareStore, type PrepareJob, type PrepareStore } from './pre
 export const MAX_PREPARE_ATTEMPTS = 3;
 export const STALE_CLAIM_MINUTES = 10;
 export const JOBS_PER_TICK = 5;
+export const RETRY_WAIT_MINUTES = 2;
 export const RUN_TIMEOUT_MS = 120_000;
 export const PREPARE_WORKFLOW = 'synapse_connect_prepare';
 
@@ -124,7 +127,7 @@ export async function runPrepareTick(deps: PrepareDeps = defaultPrepareDeps(), m
   const result: TickResult = { claimed: 0, ready: 0, retry: 0, failed: 0, lost: 0, exhausted: 0 };
   result.exhausted = await deps.store.failExhausted(MAX_PREPARE_ATTEMPTS, STALE_CLAIM_MINUTES);
   for (let i = 0; i < maxJobs; i += 1) {
-    const claim = await deps.store.claimNext(MAX_PREPARE_ATTEMPTS, STALE_CLAIM_MINUTES);
+    const claim = await deps.store.claimNext(MAX_PREPARE_ATTEMPTS, STALE_CLAIM_MINUTES, RETRY_WAIT_MINUTES);
     if (!claim) break;
     result.claimed += 1;
     result[await prepareOne(claim, deps)] += 1;

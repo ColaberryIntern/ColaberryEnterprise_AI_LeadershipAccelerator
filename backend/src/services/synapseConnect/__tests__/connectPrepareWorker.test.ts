@@ -4,7 +4,7 @@ jest.mock('../../openaiInstrumented', () => ({ getInstrumentedOpenAI: jest.fn(()
 import { logConnect } from '../connectLog';
 import { ORIGIN_LABEL, type Research } from '../contactResearch';
 import {
-  buildPrepared, cardPath, defaultPrepareDeps, MAX_PREPARE_ATTEMPTS, prepareOne, PrepareTimeout, runPrepareTick, STALE_CLAIM_MINUTES, type PrepareDeps,
+  buildPrepared, cardPath, defaultPrepareDeps, MAX_PREPARE_ATTEMPTS, prepareOne, PrepareTimeout, RETRY_WAIT_MINUTES, runPrepareTick, STALE_CLAIM_MINUTES, type PrepareDeps,
 } from '../connectPrepareWorker';
 import { memoryPrepareStore } from './memoryPrepareStore';
 import type { PrepareJob } from '../prepareStore';
@@ -94,7 +94,19 @@ describe('runPrepareTick: one claimed job per contact', () => {
     const w = world({ research: async () => { calls += 1; if (calls <= 3) throw Object.assign(new Error('upstream down'), { name: 'UpstreamUnavailable' }); return research(); } });
     const id = w.add();
     await w.mem.store.request(id);
-    expect(await runPrepareTick(w.deps)).toMatchObject({ claimed: 3, retry: 2, failed: 1, ready: 0 });
+    // One attempt per tick: a failed attempt waits RETRY_WAIT_MINUTES x attempts used (2, then 4 minutes).
+    expect(await runPrepareTick(w.deps)).toMatchObject({ claimed: 1, retry: 1, failed: 0, ready: 0 });
+    expect(await w.mem.store.state(id)).toEqual({ status: 'preparing', attempts: 1, error_class: 'UpstreamUnavailable', claimed: false });
+    expect((await runPrepareTick(w.deps)).claimed).toBe(0);
+    w.minutes(RETRY_WAIT_MINUTES - 1);
+    expect((await runPrepareTick(w.deps)).claimed).toBe(0);
+    w.minutes(2);
+    expect(await runPrepareTick(w.deps)).toMatchObject({ claimed: 1, retry: 1, failed: 0 });
+    w.minutes(2 * RETRY_WAIT_MINUTES - 1);
+    expect((await runPrepareTick(w.deps)).claimed).toBe(0);
+    w.minutes(2);
+    expect(await runPrepareTick(w.deps)).toMatchObject({ claimed: 1, retry: 0, failed: 1, ready: 0 });
+    expect(calls).toBe(3);
     expect(await w.mem.store.state(id)).toEqual({ status: 'prepare_failed', attempts: 3, error_class: 'UpstreamUnavailable', claimed: false });
     expect(logConnect).toHaveBeenLastCalledWith(expect.objectContaining({ event: 'synapse_connect_prepare_failed', errorClass: 'UpstreamUnavailable', context: expect.objectContaining({ next: 'failed', attempt: 3 }) }));
     expect((await runPrepareTick(w.deps)).claimed).toBe(0);

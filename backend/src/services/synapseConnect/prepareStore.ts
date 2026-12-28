@@ -34,7 +34,11 @@ export interface PrepareStore {
   /** Marks failed every run that used its last attempt and then went silent (a crash on attempt `max`). */
   failExhausted: (max: number, staleMinutes: number) => Promise<number>;
   /** Claims the oldest waiting or stale contact; null when there is none. */
-  claimNext: (max: number, staleMinutes: number) => Promise<{ id: string; attempt: number } | null>;
+  /**
+   * Claims one queued contact. A live claim is skipped; a crashed run's claim is retaken once older than staleMinutes;
+   * a contact whose last attempt failed waits retryWaitMinutes times the attempts used (after `fail` released it).
+   */
+  claimNext: (max: number, staleMinutes: number, retryWaitMinutes?: number) => Promise<{ id: string; attempt: number } | null>;
   load: (id: string) => Promise<PrepareJob | null>;
   /** Stores the result and sets ready; false when the claim was lost. */
   save: (id: string, attempt: number, result: PreparedResult) => Promise<boolean>;
@@ -69,14 +73,16 @@ export const sequelizePrepareStore: PrepareStore = {
      WHERE status = 'preparing' AND prepare_attempts >= :max AND prepare_claimed_at < NOW() - make_interval(mins => :stale) RETURNING id`,
     { max, stale })).length,
 
-  claimNext: async (max, stale) => {
+  claimNext: async (max, stale, wait = 0) => {
     const r = await select(
       `UPDATE connect_contacts SET prepare_claimed_at = NOW(), prepare_attempts = prepare_attempts + 1, updated_at = NOW()
        WHERE id = (SELECT id FROM connect_contacts
                    WHERE status = 'preparing' AND prepare_attempts < :max
-                     AND (prepare_claimed_at IS NULL OR prepare_claimed_at < NOW() - make_interval(mins => :stale))
+                     AND (CASE WHEN prepare_claimed_at IS NOT NULL THEN prepare_claimed_at < NOW() - make_interval(mins => :stale)
+                               WHEN prepare_attempts = 0 THEN TRUE
+                               ELSE updated_at < NOW() - make_interval(mins => :wait * prepare_attempts) END)
                    ORDER BY updated_at ASC, id ASC LIMIT 1 FOR UPDATE SKIP LOCKED)
-       RETURNING id, prepare_attempts`, { max, stale });
+       RETURNING id, prepare_attempts`, { max, stale, wait });
     return r.length ? { id: String(r[0].id), attempt: Number(r[0].prepare_attempts) } : null;
   },
 

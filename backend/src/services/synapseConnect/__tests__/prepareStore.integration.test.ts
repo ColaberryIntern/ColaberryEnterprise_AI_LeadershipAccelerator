@@ -148,6 +148,25 @@ describeIfDb('sequelizePrepareStore against real Postgres', () => {
     expect(await store.save(id, 1, result('B'.repeat(22)))).toBe(true);
   });
 
+  it('a failed attempt waits 2 minutes x attempts used before it is claimed again; a fresh request does not wait', async () => {
+    await drain();
+    const id = await contact();
+    await store.request(id);
+    const ago = (m: number) => sequelize.query(`UPDATE connect_contacts SET updated_at = NOW() - make_interval(mins => ${m}) WHERE id = :id`, { replacements: { id } });
+    expect(await store.claimNext(3, 10, 2)).toEqual({ id, attempt: 1 });
+    expect(await store.fail(id, 1, 'UpstreamUnavailable', 3)).toBe('retry');
+    expect(await store.claimNext(3, 10, 2)).toBeNull();
+    await ago(1); expect(await store.claimNext(3, 10, 2)).toBeNull();
+    await ago(3); expect(await store.claimNext(3, 10, 2)).toEqual({ id, attempt: 2 });
+    expect(await store.fail(id, 2, 'UpstreamUnavailable', 3)).toBe('retry');
+    await ago(3); expect(await store.claimNext(3, 10, 2)).toBeNull();
+    await ago(5); expect(await store.claimNext(3, 10, 2)).toEqual({ id, attempt: 3 });
+    expect(await store.fail(id, 3, 'UpstreamUnavailable', 3)).toBe('failed');
+    expect(await store.request(id)).toBe('started');
+    expect(await store.claimNext(3, 10, 2)).toEqual({ id, attempt: 1 });
+    expect(await store.save(id, 1, result('D'.repeat(22)))).toBe(true);
+  });
+
   it('a third run that crashes is marked failed once its claim goes stale (StaleClaim)', async () => {
     await drain();
     const id = await contact();

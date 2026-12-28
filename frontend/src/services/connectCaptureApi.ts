@@ -58,7 +58,6 @@ export async function confirmContact(id: string): Promise<{ contact: ContactView
   return (await api.post(`${BASE}/contacts/${encodeURIComponent(id)}/confirm`, {}, quiet)).data;
 }
 
-/** Starts the research, card and follow-up drafting (the worker lands in SC6.2a). */
 /** Where Prepare is for one contact (SC6.2a): error_class is the last failure's, shown beside Retry. */
 export interface PrepareState { status: string; attempts: number; max_attempts: number; error_class: string | null; running: boolean }
 

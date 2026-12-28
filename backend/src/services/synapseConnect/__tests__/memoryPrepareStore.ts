@@ -6,7 +6,7 @@ import { PREPARE_STATUSES_START } from '../prepareStore';
  * request only from confirmed/ready/prepare_failed; claim bumps attempts and stamps the clock; a claim is stale after
  * `staleMinutes`; save and fail only for the current attempt of a preparing contact.
  */
-export interface MemoryContact { job: Omit<PrepareJob, 'card'>; status: string; attempts: number; claimedAt: number | null; error: string | null; fit?: unknown; card?: PreparedResult['card'] }
+export interface MemoryContact { job: Omit<PrepareJob, 'card'>; status: string; attempts: number; claimedAt: number | null; error: string | null; releasedAt?: number; fit?: unknown; card?: PreparedResult['card'] }
 
 export function memoryPrepareStore(clock: { now: number }) {
   const contacts = new Map<string, MemoryContact>();
@@ -32,9 +32,11 @@ export function memoryPrepareStore(clock: { now: number }) {
       }
       return n;
     },
-    claimNext: async (max, minutes) => {
+    claimNext: async (max, minutes, wait = 0) => {
+      const due = (c: MemoryContact) => (c.claimedAt !== null ? stale(c, minutes)
+        : c.attempts === 0 || (c.releasedAt ?? 0) < clock.now - wait * c.attempts * 60_000);
       for (const [id, c] of contacts) {
-        if (c.status === 'preparing' && c.attempts < max && stale(c, minutes)) {
+        if (c.status === 'preparing' && c.attempts < max && due(c)) {
           c.attempts += 1; c.claimedAt = clock.now;
           return { id, attempt: c.attempts };
         }
@@ -57,7 +59,7 @@ export function memoryPrepareStore(clock: { now: number }) {
     fail: async (id, attempt, errorClass, max) => {
       const c = contacts.get(id);
       if (!c || c.status !== 'preparing' || c.attempts !== attempt) return 'lost';
-      c.claimedAt = null; c.error = errorClass;
+      c.claimedAt = null; c.error = errorClass; c.releasedAt = clock.now;
       if (c.attempts >= max) { c.status = 'prepare_failed'; return 'failed'; }
       return 'retry';
     },
