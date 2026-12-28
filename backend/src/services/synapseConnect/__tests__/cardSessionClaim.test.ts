@@ -91,6 +91,9 @@ describe('POST /api/portal/org/claim-card-session handler', () => {
     expect(withId.headers['x-correlation-id']).toBe(cid);
     const without = await request(app({ participant: dana, store: fresh() })).post('/claim').send({ session_id: SID });
     expect(without.headers['x-correlation-id']).toMatch(/^[0-9a-f-]{36}$/);
+    // NF-6 (SC8.5): the claim's log line carries the same id the response echoed.
+    const claims = spies[0].mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"synapse_connect_card_claim"')).map((l) => JSON.parse(l));
+    expect(claims.map((l) => l.correlation_id)).toEqual([cid, without.headers['x-correlation-id']]);
   });
 
   it('403 another email, 409 claimed by another account, 404 unknown visit, 400 bad body', async () => {

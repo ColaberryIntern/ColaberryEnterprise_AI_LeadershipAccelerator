@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { sendValidated } from '../routes/campusRoutes';
 import { connectLeadViewsOn } from './adminLeadFieldSourceController';
 import { cardVisitsForLead, sequelizeTapStore, type TapStore } from '../services/synapseConnect/connectEvents';
+import { correlationIdFrom, logConnect } from '../services/synapseConnect/connectLog';
 
 /**
  * Admin leads: "Explored on the card" (SC8.2, R5_DESIGN_NOTE.md D3).
@@ -26,9 +27,18 @@ export function cardTapHandlers(store: TapStore = sequelizeTapStore, on: () => b
       if (!on()) { res.status(404).json({ error: 'Not found' }); return; }
       const id = idParam.safeParse(req.params.id);
       if (!id.success) { res.status(400).json({ error: 'Invalid lead ID' }); return; }
+      // NF-6 (SC8.5): one line per read, carrying the caller's X-Correlation-ID or a minted one (echoed).
+      const correlationId = correlationIdFrom(req.header('x-correlation-id'));
+      res.setHeader('X-Correlation-ID', correlationId);
+      const started = Date.now();
       try {
-        sendValidated(res, Response_, { visits: await cardVisitsForLead(id.data, store) }, 'admin_lead_card_taps');
-      } catch (err) { next(err); }
+        const visits = await cardVisitsForLead(id.data, store);
+        logConnect({ level: 'info', event: 'synapse_connect_admin_card_taps_read', correlationId, outcome: 'success', durationMs: Date.now() - started, context: { lead_id: id.data, visits: visits.length } });
+        sendValidated(res, Response_, { visits }, 'admin_lead_card_taps');
+      } catch (err) {
+        logConnect({ level: 'error', event: 'synapse_connect_admin_card_taps_failed', correlationId, outcome: 'failure', durationMs: Date.now() - started, errorClass: (err as Error)?.name || 'UnknownError', context: { lead_id: id.data } });
+        next(err);
+      }
     },
   };
 }

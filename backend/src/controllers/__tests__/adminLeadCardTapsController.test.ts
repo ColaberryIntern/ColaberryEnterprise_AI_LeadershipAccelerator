@@ -37,6 +37,19 @@ describe('GET /api/admin/leads/:id/card-taps', () => {
     expect((await request(await appWith(false)).get('/api/admin/leads/42/card-taps')).status).toBe(404);
   });
 
+  it('NF-6: logs the read with the caller\'s X-Correlation-ID (echoed), or a minted one', async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const res = await request(await appWith()).get('/api/admin/leads/42/card-taps').set('X-Correlation-ID', 'corr-sc85-taps-0001');
+    const minted = await request(await appWith()).get('/api/admin/leads/42/card-taps');
+    const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"synapse_connect_admin_card_taps_read"')).map((l) => JSON.parse(l));
+    log.mockRestore();
+    expect(res.headers['x-correlation-id']).toBe('corr-sc85-taps-0001');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({ correlation_id: 'corr-sc85-taps-0001', outcome: 'success', context: { lead_id: 42, visits: 1 } });
+    expect(lines[1].correlation_id).toBe(minted.headers['x-correlation-id']);
+    expect(lines[1].correlation_id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
   it('the route is mounted behind requireSalesOrAdmin, above the /:id route', () => {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const src: string = require('fs').readFileSync(require('path').join(__dirname, '../../routes/admin/leadRoutes.ts'), 'utf8');

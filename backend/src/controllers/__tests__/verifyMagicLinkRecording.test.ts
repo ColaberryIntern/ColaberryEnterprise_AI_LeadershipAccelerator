@@ -138,8 +138,8 @@ describe('NF-6: every verify logs one line with the correlation id, never the to
     expect(r.setHeader).toHaveBeenCalledWith('X-Correlation-ID', 'corr-sc85-0001');
   });
 
-  it('a refused link logs failure with a minted id when the header is missing or unsafe', async () => {
-    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  it('a refused link logs failure at warn with a minted id when the header is missing or unsafe', async () => {
+    const log = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     verifyMagicLink.mockResolvedValue(null);
     await run({}, { body: { token: VALID } }, { 'x-correlation-id': 'bad id; drop' });
     const lines = verifyLines(log);
@@ -147,8 +147,20 @@ describe('NF-6: every verify logs one line with the correlation id, never the to
     expect(lines).toHaveLength(1);
     const line = JSON.parse(lines[0]);
     expect(line.outcome).toBe('failure');
+    expect(line.level).toBe('warn');
     expect(line.error_class).toBe('SignInLinkUsedOrEnded');
     expect(line.correlation_id).toMatch(/^[0-9a-f-]{36}$/);
     expect(lines[0]).not.toContain(VALID);
+  });
+
+  it('a thrown lookup error is logged with its class and the correlation id, then passed on', async () => {
+    const log = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    verifyMagicLink.mockRejectedValue(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' }));
+    const r = await run({}, { body: { token: VALID } }, { 'x-correlation-id': 'corr-sc85-throw-01' });
+    const lines = verifyLines(log);
+    log.mockRestore();
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0])).toMatchObject({ correlation_id: 'corr-sc85-throw-01', outcome: 'failure', error_class: 'SequelizeConnectionError' });
+    expect(r.next).toHaveBeenCalledTimes(1);
   });
 });

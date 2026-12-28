@@ -95,6 +95,17 @@ describe('SC8.3 POST /session/:id/signup', () => {
     expect(lines().some((l) => l.event === 'synapse_connect_signup_sent' && l.context.lead_id === w.leads[0].id)).toBe(true);
   });
 
+  it('NF-6: the signup_sent line carries the caller\'s X-Correlation-ID, echoed in the response', async () => {
+    const w = appWith();
+    const sid = await w.newSession();
+    const res = await request(w.app).post(url(sid)).set('X-Correlation-ID', 'corr-sc85-signup-0001').send(body());
+    expect(res.status).toBe(200);
+    expect(res.headers['x-correlation-id']).toBe('corr-sc85-signup-0001');
+    const sent = lines().filter((l) => l.event === 'synapse_connect_signup_sent');
+    expect(sent).toHaveLength(1);
+    expect(sent[0].correlation_id).toBe('corr-sc85-signup-0001');
+  });
+
   it('the landing path survives the magic link sanitizer (a path segment, never a query string)', () => {
     const sid = '5e550000-0000-4000-8000-00000000abcd';
     expect(safeNextPath(signupLandingPath(sid))).toBe(`/portal/client/card/${sid}`);
