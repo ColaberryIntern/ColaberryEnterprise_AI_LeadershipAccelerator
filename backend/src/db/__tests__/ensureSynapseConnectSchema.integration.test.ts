@@ -27,8 +27,11 @@ if (!HAS_DB) {
 }
 
 describe('the Synapse Connect schema only adds', () => {
-  it('every statement is CREATE TABLE / CREATE [UNIQUE] INDEX IF NOT EXISTS on its own tables', () => {
+  it('every statement is CREATE TABLE / CREATE [UNIQUE] INDEX IF NOT EXISTS, or an add-only column, on its own tables', () => {
     for (const sql of SYNAPSE_CONNECT_SCHEMA_STATEMENTS) {
+      // SC8.3: a nullable column added if absent, on one of these tables, and nothing else.
+      const add = /^ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS \w+ [A-Z]+(\(\d+\))?$/.exec(sql.trim());
+      if (add) { expect(OWN_TABLES).toContain(add[1]); continue; }
       expect(sql.trim()).toMatch(/^CREATE (TABLE|(UNIQUE )?INDEX) IF NOT EXISTS /);
       // A second statement hidden after a semicolon, or any statement that changes what exists. ("ON DELETE SET NULL"
       // inside a foreign key is part of CREATE TABLE, so only statement-leading verbs count.)

@@ -59,7 +59,8 @@ export interface TapStore {
   /** Insert, skipping any (session_id, seq) already stored; returns how many rows were new. */
   insert(sessionId: string, taps: Tap[], correlationId: string): Promise<number>;
   listForSession(sessionId: string): Promise<TapRow[]>;
-  listForLead(leadId: number, limit: number): Promise<Array<TapRow & { session_id: string; session_started: Date }>>;
+  /** `claimed`: the visit's enrollment_id is set (SC8.3: the person signed in and claimed it). */
+  listForLead(leadId: number, limit: number): Promise<Array<TapRow & { session_id: string; session_started: Date; claimed?: boolean }>>;
 }
 
 export const sequelizeTapStore: TapStore = {
@@ -90,8 +91,8 @@ export const sequelizeTapStore: TapStore = {
     );
   },
   async listForLead(leadId, limit) {
-    return sequelize.query<TapRow & { session_id: string; session_started: Date }>(
-      `SELECT e.session_id, s.created_at AS session_started, e.name, e.target, e.seq, e.created_at
+    return sequelize.query<TapRow & { session_id: string; session_started: Date; claimed: boolean }>(
+      `SELECT e.session_id, s.created_at AS session_started, (s.enrollment_id IS NOT NULL) AS claimed, e.name, e.target, e.seq, e.created_at
          FROM connect_events e JOIN connect_sessions s ON s.id = e.session_id
         WHERE s.lead_id = :leadId
         ORDER BY s.created_at DESC, e.seq ASC LIMIT :limit`,
@@ -143,7 +144,7 @@ export const tapLabel = (name: string): string => LABELS[name as TapName] ?? nam
 export interface LeadCardVisit {
   session_id: string;
   started_at: string;
-  /** Until the SC8.3 claim a typed email attached these taps, so they are not confirmed as this person's. */
+  /** True once the person signed in and claimed the visit (SC8.3); until then a typed email attached these taps. */
   confirmed: boolean;
   taps: Array<{ name: string; label: string; target: string | null; at: string }>;
 }
@@ -154,7 +155,7 @@ export async function cardVisitsForLead(leadId: number, store: TapStore = sequel
   const rows = await store.listForLead(leadId, LEAD_TAP_LIMIT);
   const visits = new Map<string, LeadCardVisit>();
   for (const r of rows) {
-    const v = visits.get(r.session_id) ?? { session_id: r.session_id, started_at: new Date(r.session_started).toISOString(), confirmed: false, taps: [] };
+    const v = visits.get(r.session_id) ?? { session_id: r.session_id, started_at: new Date(r.session_started).toISOString(), confirmed: r.claimed === true, taps: [] };
     v.taps.push({ name: r.name, label: tapLabel(r.name), target: r.target, at: new Date(r.created_at).toISOString() });
     visits.set(r.session_id, v);
   }

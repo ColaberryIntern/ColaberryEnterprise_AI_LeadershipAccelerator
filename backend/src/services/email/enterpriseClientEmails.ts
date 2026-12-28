@@ -223,7 +223,17 @@ export function buildEnterpriseInviteHtml(d: EnterpriseInviteData, link: string)
 
 // ── Sign-in link ─────────────────────────────────────────────────────────────
 
-export interface EnterpriseSignInData { fullName: string; orgName: string }
+/** `lifetimeMs`: how long the link works, when it is not the usual 24 hours (SC8.3: 15 minutes). */
+export interface EnterpriseSignInData { fullName: string; orgName: string; lifetimeMs?: number }
+
+/** "This link works for 15 minutes." / "... for 24 hours." Whole minutes under an hour, whole hours otherwise. */
+export function linkLifetimeNote(lifetimeMs?: number): string {
+  const ms = typeof lifetimeMs === 'number' && lifetimeMs > 0 ? lifetimeMs : 24 * 60 * 60 * 1000;
+  const minutes = Math.round(ms / 60000);
+  if (minutes < 60) return `This link works for ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
+  const hours = Math.round(minutes / 60);
+  return `This link works for ${hours} ${hours === 1 ? 'hour' : 'hours'}.`;
+}
 
 export function enterpriseSignInSubject(d: EnterpriseSignInData): string {
   return `Your sign-in link for ${the(d.orgName)} AI project`;
@@ -243,7 +253,7 @@ export function buildEnterpriseSignInHtml(d: EnterpriseSignInData, link: string)
       cta: 'Open your AI project',
     }),
     holdsRow('On your AI project page'),
-    linkNoteRow(link, 'This link works for 24 hours.', 'Did not ask for it? You can safely ignore this email.'),
+    linkNoteRow(link, linkLifetimeNote(d.lifetimeMs), 'Did not ask for it? You can safely ignore this email.'),
   ].join('\n');
   return shell(enterpriseSignInSubject(d), `Your sign-in link for ${project}.`, rows);
 }

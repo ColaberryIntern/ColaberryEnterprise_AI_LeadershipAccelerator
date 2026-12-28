@@ -63,6 +63,13 @@ export interface FreeSignupInput {
    * Their own business-account welcome or invite is the one email they get.
    */
   quiet?: boolean;
+  /**
+   * SC8.3: false skips the CRM push (`syncNewLeadToGhl` with the Explorer sign-up tags) for this
+   * account. Default true, so every existing caller is unchanged. A Synapse Connect card signup
+   * passes false: the person met Ali in person, is not an Explorer sign-up, and must not be routed
+   * by GHL's "Contact Created" workflow into outbound AI calling. Their lead still exists here.
+   */
+  crmSync?: boolean;
 
   acquisition?: {
     source?: string;
@@ -211,6 +218,7 @@ async function captureGuestAsLead(
   consentContact: boolean,
   phone: string | null,
   socialProofOptIn: boolean,
+  crmSync = true,
 ): Promise<number | null> {
   try {
     const [lead] = await Lead.findOrCreate({
@@ -297,15 +305,18 @@ async function captureGuestAsLead(
      * so a training lead reaches the school account and never the dialer, and a
      * missing key withholds rather than misfiling.
      */
-    const { syncNewLeadToGhl } = await import('./ghlService');
-    // Tagged as an Explorer sign-up ON THE CREATE CALL, so the contact carries it
-    // before GHL's "Contact Created" workflow reads tags and routes the person
-    // into outbound AI calling. See `leads/explorerSignupTag.ts`.
-    syncNewLeadToGhl(lead as never, EXPLORER_SIGNUP_TAGS).catch((e: unknown) =>
-      console.error('[freeSignup] GHL sync error', {
-        error_class: e instanceof Error ? e.constructor.name : 'Unknown',
-        message: e instanceof Error ? e.message : String(e),
-      }));
+    // SC8.3: a caller can opt out (crmSync false, see FreeSignupInput); everyone else syncs as before.
+    if (crmSync) {
+      const { syncNewLeadToGhl } = await import('./ghlService');
+      // Tagged as an Explorer sign-up ON THE CREATE CALL, so the contact carries it
+      // before GHL's "Contact Created" workflow reads tags and routes the person
+      // into outbound AI calling. See `leads/explorerSignupTag.ts`.
+      syncNewLeadToGhl(lead as never, EXPLORER_SIGNUP_TAGS).catch((e: unknown) =>
+        console.error('[freeSignup] GHL sync error', {
+          error_class: e instanceof Error ? e.constructor.name : 'Unknown',
+          message: e instanceof Error ? e.message : String(e),
+        }));
+    }
 
     // Returned so the welcome's CommunicationLog row can be attached to the person
     // rather than floating with a null lead_id. Null stays null on failure: an
@@ -397,6 +408,7 @@ export async function createFreeAccount(input: FreeSignupInput): Promise<FreeSig
     // `=== true` rather than truthiness, and deliberately NOT `consented`: the email tick says
     // "Email me about Colaberry courses", which is not agreement to appear by name on a page.
     input.socialProofOptIn === true,
+    input.crmSync !== false,
   );
 
   // PH1: the number also lands on the ENROLLMENT this call created, so the portal's

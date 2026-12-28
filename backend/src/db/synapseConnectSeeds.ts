@@ -37,6 +37,7 @@ export const REGISTRY_SOURCE = {
 export const ENTRY_POINTS = [
   { slug: 'card_exchange', name: 'Card: exchange', entry_type: 'form' },
   { slug: 'card_blueprint', name: 'Card: blueprint', entry_type: 'form' },
+  { slug: 'card_signup', name: 'Card: account signup', entry_type: 'form' },
   { slug: 'card_handoff', name: 'Card: demo-pilot hand-off', entry_type: 'cta' },
   { slug: 'captured_card', name: 'Card: captured by Ali', entry_type: 'intake' },
   { slug: 'captured_voice', name: 'Voice: captured by Ali', entry_type: 'intake' },

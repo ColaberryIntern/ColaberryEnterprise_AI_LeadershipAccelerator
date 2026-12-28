@@ -107,6 +107,13 @@ describe('cardVisitsForLead', () => {
   it('a lead with no card visits has none', async () => {
     expect(await cardVisitsForLead(99, memoryTapStore())).toEqual([]);
   });
+  it('SC8.3: a visit the person signed in and claimed is confirmed; the others stay unconfirmed', async () => {
+    const store = memoryTapStore({ 'v-1': 7, 'v-2': 7 }, new Set(['v-1']));
+    await store.insert('v-1', [{ seq: 1, name: 'back' }], 'c');
+    await store.insert('v-2', [{ seq: 1, name: 'back' }], 'c');
+    const visits = await cardVisitsForLead(7, store);
+    expect(Object.fromEntries(visits.map((v) => [v.session_id, v.confirmed]))).toEqual({ 'v-1': true, 'v-2': false });
+  });
 });
 
 describe('summarizeTaps and summarizeVisitForLead', () => {

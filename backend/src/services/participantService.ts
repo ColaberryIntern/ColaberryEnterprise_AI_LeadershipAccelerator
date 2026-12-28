@@ -80,9 +80,18 @@ async function enterpriseCompanyForLink(enrollmentId: string): Promise<string | 
   }
 }
 
+/**
+ * SC8.3 options for requestMagicLink, all off by default (every existing caller is unchanged).
+ * - `fresh` / `ttlMs`: passed to ensurePortalToken (the card signup mints its own 15-minute link).
+ * - `orgName`: the business to name in the enterprise sign-in email when the person has no intake
+ *   yet (a card signup), so they get the AI project email, never the training one.
+ */
+export interface MagicLinkOptions { fresh?: boolean; ttlMs?: number; orgName?: string | null }
+
 export async function requestMagicLink(
   email: string,
   next?: unknown,
+  opts: MagicLinkOptions = {},
 ): Promise<{ success: boolean; message: string }> {
   // Deterministic: a person may hold several enrollments (e.g. a prior Explorer
   // plus a paid seat). pickBestEnrollment prefers a mgmt_role-flagged staff
@@ -122,7 +131,7 @@ export async function requestMagicLink(
   }
 
   // A link that still works is resent, not replaced: the reasons are in portalToken.ts.
-  const { token, reused: reusable } = await ensurePortalToken(enrollment);
+  const { token, reused: reusable } = await ensurePortalToken(enrollment, { fresh: opts.fresh, ttlMs: opts.ttlMs });
 
   // Observable on purpose, and never the token itself: a student reporting "the
   // link does not work" is only diagnosable if the server recorded whether this
@@ -143,7 +152,9 @@ export async function requestMagicLink(
 
   // EP5.1: someone in an Enterprise Client company (and not a paying student) gets their AI project's
   // sign-in email, landing on it unless they asked for a page. A student keeps the training email.
-  const enterpriseOrgName = (enrollment as { tier?: string }).tier === 'member' ? null : await enterpriseCompanyForLink(enrollment.id);
+  const enterpriseOrgName = (enrollment as { tier?: string }).tier === 'member'
+    ? null
+    : (await enterpriseCompanyForLink(enrollment.id)) ?? (opts.orgName || null);
   await sendPortalMagicLink({
     to: enrollment.email,
     fullName: enrollment.full_name,
@@ -151,6 +162,7 @@ export async function requestMagicLink(
     cohortName: (await (await import("../models")).Cohort.findByPk(enrollment.cohort_id))?.name || "Accelerator Program",
     next: safeNextPath(next) ?? (enterpriseOrgName ? '/portal/client' : undefined),
     enterpriseOrgName,
+    ...(opts.ttlMs ? { linkLifetimeMs: opts.ttlMs } : {}),
   });
 
   return { success: true, message: 'If an active enrollment exists for this email, a link has been sent.' };

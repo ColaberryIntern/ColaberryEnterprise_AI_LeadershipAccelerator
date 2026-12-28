@@ -53,6 +53,16 @@ export function fakeDb(opts: FakeDbOptions = {}) {
       if (!tables.has(table)) tables.set(table, ddlColumns(table));
       return [[], 0];
     }
+    // SC8.3: add-only columns. Postgres answers "column already exists, skipping" (a notice) when it is present.
+    if (sql.startsWith('ALTER TABLE')) {
+      executed.push(sql);
+      const m = /^ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS (\w+) /.exec(sql);
+      if (!m) throw new Error(`fake db: unsupported ALTER: ${sql}`);
+      const cols = tables.get(m[1]);
+      if (!cols) throw new Error(`relation "${m[1]}" does not exist`);
+      if (!cols.includes(m[2])) cols.push(m[2]);
+      return [[], 0];
+    }
     if (/^CREATE (UNIQUE )?INDEX IF NOT EXISTS/.test(sql)) {
       executed.push(sql);
       const name = /IF NOT EXISTS (\w+)/.exec(sql)![1];

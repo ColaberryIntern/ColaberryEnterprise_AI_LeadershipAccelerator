@@ -5,8 +5,8 @@ import { ensureSynapseConnectSchema } from '../ensureSynapseConnectSchema';
 import { fakeDb } from './synapseConnectFakeDb';
 
 /**
- * SC1.1a: the registry LeadSource, five EntryPoints and the standing default source are seeded idempotently by
- * natural key. Acceptance: seed twice gives exactly one LeadSource, five EntryPoint and one default source row.
+ * SC1.1a: the registry LeadSource, the EntryPoints (five, plus card_signup from SC8.3) and the standing default source are seeded idempotently by
+ * natural key. Acceptance: seed twice gives exactly one LeadSource, six EntryPoint and one default source row.
  */
 let errSpy: jest.SpyInstance;
 let warnSpy: jest.SpyInstance;
@@ -27,22 +27,22 @@ describe('seedSynapseConnect', () => {
     expect(db.leadSources).toEqual([expect.objectContaining({
       slug: 'synapse-connect', name: "Synapse Connect (Ali's card)", domain: 'enterprise.colaberry.ai', source_type: 'field', is_active: false,
     })]);
-    expect(db.entryPoints.map((e) => e.slug).sort()).toEqual(['captured_card', 'captured_voice', 'card_blueprint', 'card_exchange', 'card_handoff']);
+    expect(db.entryPoints.map((e) => e.slug).sort()).toEqual(['captured_card', 'captured_voice', 'card_blueprint', 'card_exchange', 'card_handoff', 'card_signup']);
     expect(db.entryPoints.every((e) => e.source_id === db.leadSources[0].id)).toBe(true);
     // Inactive: the public registry ingest must keep refusing source=synapse-connect (SC2.5 audit); the bridge never needs it active.
-    expect(db.entryPoints.map((e) => e.is_active)).toEqual([false, false, false, false, false]);
+    expect(db.entryPoints.map((e) => e.is_active)).toEqual([false, false, false, false, false, false]);
     expect(db.fieldSources).toEqual([expect.objectContaining({
       slug: 'printed-card', code: 'card', name: 'Printed business card', kind: 'standing', is_default: true, is_active: false,
       lead_source_id: db.leadSources[0].id,
     })]);
   });
 
-  it('seed twice gives exactly one LeadSource, five EntryPoints and one default source', async () => {
+  it('seed twice gives exactly one LeadSource, six EntryPoints and one default source', async () => {
     const db = fakeDb();
     await seedSynapseConnect(db.query);
     const snapshot = JSON.stringify([db.leadSources, db.entryPoints, db.fieldSources]);
     expect(await seedSynapseConnect(db.query)).toEqual([]);
-    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 5, 1]);
+    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 6, 1]);
     expect(JSON.stringify([db.leadSources, db.entryPoints, db.fieldSources])).toBe(snapshot);
     expect(errSpy).not.toHaveBeenCalled();
     expect(warnSpy).not.toHaveBeenCalled();
@@ -63,7 +63,7 @@ describe('seedSynapseConnect', () => {
     db.leadSources.push({ id: 'src', slug: 'synapse-connect' });
     db.entryPoints.push({ id: 'e1', source_id: 'src', slug: 'card_exchange' }, { id: 'e2', source_id: 'src', slug: 'captured_voice' });
     expect(await seedSynapseConnect(db.query)).toEqual([]);
-    expect(db.entryPoints).toHaveLength(5);
+    expect(db.entryPoints).toHaveLength(6);
     expect(db.entryPoints.filter((e) => e.slug === 'card_exchange')).toEqual([expect.objectContaining({ id: 'e1' })]);
     expect(db.fieldSources).toHaveLength(1);
   });
@@ -104,8 +104,10 @@ describe('seedSynapseConnect', () => {
     for (const sql of Object.values(SEED_SQL)) expect(sql).not.toMatch(/\b(UPDATE|DELETE|DROP|ALTER)\b|DO UPDATE/);
   });
 
-  it('constants match the design note and the kit (registry slug, five methods, printed-card default)', () => {
-    const note = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'docs', 'synapse-connect', 'R0_DESIGN_NOTE.md'), 'utf8');
+  it('constants match the design note and the kit (registry slug, the arrival methods, printed-card default)', () => {
+    // card_signup is named by the Release 5 note (D1), the rest by R0.
+    const note = ['R0_DESIGN_NOTE.md', 'R5_DESIGN_NOTE.md']
+      .map((f) => fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'docs', 'synapse-connect', f), 'utf8')).join('\n');
     expect(note).toContain(`slug \`${REGISTRY_SOURCE.slug}\``);
     expect(note).toContain(REGISTRY_SOURCE.name);
     for (const ep of ENTRY_POINTS) expect(note).toContain(`\`${ep.slug}\``);
@@ -116,13 +118,13 @@ describe('seedSynapseConnect', () => {
 });
 
 describe('ensureSynapseConnectSchema seeds at boot', () => {
-  it('boot twice: ok both times, one registry row, five entry points, one default source', async () => {
+  it('boot twice: ok both times, one registry row, six entry points, one default source', async () => {
     const db = fakeDb();
     const a = await ensureSynapseConnectSchema(db.query);
     const b = await ensureSynapseConnectSchema(db.query);
     expect(a).toEqual({ ok: true, missing: [], missingIndexes: [], missingSeeds: [] });
     expect(b).toEqual(a);
-    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 5, 1]);
+    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 6, 1]);
   });
 
   it('a seed gap makes the ensure report ok false with the gap named', async () => {

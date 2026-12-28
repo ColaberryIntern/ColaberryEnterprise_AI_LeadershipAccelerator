@@ -36,7 +36,7 @@ const SOURCES = ['id', 'slug', 'code', 'name', 'kind', 'city', 'area', 'starts_o
   'created_at', 'updated_at'];
 const SESSIONS = ['id', 'field_lead_source_id', 'visitor_id', 'correlation_id', 'answer_text', 'profile', 'opportunities',
   'selected_key', 'inputs', 'analyzer', 'model_calls', 'lead_id', 'blueprint_token', 'blueprint_expires_at', 'handoff_ref',
-  'handoff_expires_at', 'created_at', 'updated_at'];
+  'handoff_expires_at', 'signup_email', 'enrollment_id', 'created_at', 'updated_at'];
 const CONTACTS = ['id', 'capture_id', 'field_lead_source_id', 'session_id', 'capture_method', 'correlation_id', 'name', 'title',
   'company', 'email', 'phone', 'website', 'linkedin_url', 'industry_id', 'city', 'extraction', 'private_note', 'status', 'lead_id',
   'lead_refused_reason', 'duplicate_of', 'interests', 'fit', 'priority_score', 'priority_reasons', 'photo_path', 'audio_path',
@@ -97,11 +97,25 @@ describe('Synapse Connect DDL and model parity', () => {
 });
 
 describe('Synapse Connect schema is additive and idempotent', () => {
-  it('every statement is CREATE ... IF NOT EXISTS; nothing alters or drops', () => {
+  // SC8.3: the only ALTER allowed adds a nullable column, if absent, to a Synapse Connect table.
+  const ADD_COLUMN = /^ALTER TABLE (connect_\w+|field_lead_sources) ADD COLUMN IF NOT EXISTS (\w+) [A-Z]+(\(\d+\))?$/;
+
+  it('every statement is CREATE ... IF NOT EXISTS or an add-only column; nothing else alters or drops', () => {
     for (const sql of SYNAPSE_CONNECT_SCHEMA_STATEMENTS) {
+      if (sql.startsWith('ALTER')) {
+        expect(sql).toMatch(ADD_COLUMN);
+        expect(sql).not.toMatch(/\b(NOT NULL|DEFAULT|DROP|RENAME|TYPE)\b/);
+        continue;
+      }
       expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
       expect(sql.replace(/ON DELETE (CASCADE|SET NULL)/g, '')).not.toMatch(/\b(ALTER|DROP|TRUNCATE|DELETE|UPDATE)\b/);
     }
+  });
+
+  it('every added column is also in its CREATE TABLE, so a fresh database and production match', () => {
+    const added = SYNAPSE_CONNECT_SCHEMA_STATEMENTS.map((sql) => ADD_COLUMN.exec(sql)).filter(Boolean) as RegExpExecArray[];
+    expect(added.map((m) => m[2])).toEqual(['signup_email', 'enrollment_id']);
+    for (const m of added) expect(ddlColumns(m[1])).toContain(m[2]);
   });
 
   it('REQUIRED_INDEXES equals every unique index the statements create (the idempotency keys)', () => {
@@ -133,7 +147,7 @@ describe('Synapse Connect schema is additive and idempotent', () => {
     expect({ tables: [...db.tables.keys()].sort(), indexes: [...db.indexes].sort() }).toEqual(snapshot);
     expect(snapshot.tables).toEqual(['connect_cards', 'connect_contacts', 'connect_events', 'connect_sessions', 'field_lead_sources']);
     expect(db.executed).toHaveLength(SYNAPSE_CONNECT_SCHEMA_STATEMENTS.length * 2);
-    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 5, 1]);
+    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 6, 1]);
     expect(errSpy).not.toHaveBeenCalled();
   });
 
@@ -188,6 +202,12 @@ describe('Synapse Connect boot wiring and migration file', () => {
     for (const sql of SYNAPSE_CONNECT_SCHEMA_STATEMENTS) expect(MIGRATION).toContain(`${sql};`);
     expect(MIGRATION.indexOf('BEGIN;')).toBeLessThan(MIGRATION.indexOf('CREATE TABLE'));
     expect(MIGRATION.trimEnd().endsWith('COMMIT;')).toBe(true);
-    expect(MIGRATION).not.toMatch(/\b(ALTER|DROP|TRUNCATE)\b/);
+    expect(MIGRATION).not.toMatch(/\b(DROP|TRUNCATE)\b/);
+    // SC8.3: an ALTER in the migration only ever adds a nullable column, if absent.
+    const alters = MIGRATION.split('\n').filter((l) => /\bALTER\b/.test(l) && !l.startsWith('--'));
+    expect(alters).toEqual([
+      'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS signup_email VARCHAR(255);',
+      'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS enrollment_id UUID;',
+    ]);
   });
 });

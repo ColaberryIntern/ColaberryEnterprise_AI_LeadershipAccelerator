@@ -2107,6 +2107,8 @@ interface PortalMagicLinkData {
   next?: string;
   /** EP5.1: set when the person is in an Enterprise Client company and not a student: their AI project's sign-in mail. */
   enterpriseOrgName?: string | null;
+  /** SC8.3: the link's real lifetime when it is not the usual 24 h (the card signup's 15 minutes), so the email says so. */
+  linkLifetimeMs?: number;
 }
 
 export async function sendPortalMagicLink(data: PortalMagicLinkData): Promise<void> {
@@ -2129,7 +2131,9 @@ export async function sendPortalMagicLink(data: PortalMagicLinkData): Promise<vo
   // Test mode sent 35 of these to a single mailbox over 29 hours in October
   // 2026, locking 10 people out of the portal while handing their logins to
   // someone else. See resolveEmailRecipient's note on `neverRedirect`.
-  const enterprise = data.enterpriseOrgName ? { fullName: data.fullName, orgName: data.enterpriseOrgName } : null;
+  const enterprise = data.enterpriseOrgName
+    ? { fullName: data.fullName, orgName: data.enterpriseOrgName, ...(data.linkLifetimeMs ? { lifetimeMs: data.linkLifetimeMs } : {}) }
+    : null;
   const r = await resolveEmailRecipient(
     data.to,
     enterprise ? enterpriseSignInSubject(enterprise) : `[Accelerator] Your Portal Access Link`,

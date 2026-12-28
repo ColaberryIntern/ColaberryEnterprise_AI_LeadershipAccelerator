@@ -74,6 +74,10 @@ export class ConnectSession extends Model {
   declare blueprint_expires_at: Date | null;
   declare handoff_ref: string | null;
   declare handoff_expires_at: Date | null;
+  /** SC8.3: lower(email) typed at a card signup; the claim requires the signed-in email to equal it. */
+  declare signup_email: string | null;
+  /** SC8.3: the enrollment that claimed this visit after signing in (set once). */
+  declare enrollment_id: string | null;
   declare created_at: Date;
   declare updated_at: Date;
 }
@@ -95,6 +99,8 @@ ConnectSession.init({
   blueprint_expires_at: { type: DataTypes.DATE, allowNull: true },
   handoff_ref: { type: DataTypes.STRING(64), allowNull: true },
   handoff_expires_at: { type: DataTypes.DATE, allowNull: true },
+  signup_email: { type: DataTypes.STRING(255), allowNull: true },
+  enrollment_id: { type: DataTypes.UUID, allowNull: true },
   ...stamps,
 }, opts('connect_sessions'));
 

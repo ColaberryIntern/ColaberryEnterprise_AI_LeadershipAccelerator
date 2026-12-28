@@ -1,7 +1,7 @@
 import type { Tap, TapRow, TapStore } from '../connectEvents';
 
 /** In-memory connect_events for tests: UNIQUE (session_id, seq) like the table; leadOf maps a session to its lead. */
-export function memoryTapStore(leadOf: Record<string, number> = {}): TapStore & { rows: Array<TapRow & { session_id: string; correlation_id: string }> } {
+export function memoryTapStore(leadOf: Record<string, number> = {}, claimed: ReadonlySet<string> = new Set()): TapStore & { rows: Array<TapRow & { session_id: string; correlation_id: string }> } {
   const rows: Array<TapRow & { session_id: string; correlation_id: string }> = [];
   let clock = Date.UTC(2026, 11, 28, 15, 0, 0);
   return {
@@ -24,7 +24,7 @@ export function memoryTapStore(leadOf: Record<string, number> = {}): TapStore & 
         .filter((r) => leadOf[r.session_id] === leadId)
         .sort((a, b) => (a.session_id === b.session_id ? a.seq - b.seq : b.session_id.localeCompare(a.session_id)))
         .slice(0, limit)
-        .map(({ session_id, name, target, seq, created_at }) => ({ session_id, session_started: new Date(Date.UTC(2026, 11, 28, 14, 0, 0)), name, target, seq, created_at }));
+        .map(({ session_id, name, target, seq, created_at }) => ({ session_id, session_started: new Date(Date.UTC(2026, 11, 28, 14, 0, 0)), claimed: claimed.has(session_id), name, target, seq, created_at }));
     },
   };
 }

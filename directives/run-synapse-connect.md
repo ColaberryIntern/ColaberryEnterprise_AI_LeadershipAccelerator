@@ -39,6 +39,8 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
    - with an email: `synapse_connect_lead_created` or `synapse_connect_lead_attached`, then `synapse_connect_blueprint_email_sent`, `synapse_connect_blueprint_email_skipped` (kill switch, dev, Mandrill unset) or `synapse_connect_blueprint_email_failed` (with its error class)
    - opening the link: `synapse_connect_blueprint_viewed`; an unknown or lapsed link logs `synapse_connect_blueprint_link_missing` and the page shows the standard card
 7. **Every tap is recorded for the visit** (Release 5, SC8.2): the card batches its taps (tile, Save, LinkedIn, Exchange, the answer button, an opportunity, the sliders, Watch them work, Get my AI Blueprint, a story) to `POST /api/ali/session/:id/events`, keyed by the visit id, and says so in one line under the tiles: "This card records what you open so Ali can follow up usefully." Only names from the allowlist and key-like targets (an opportunity key, a tile key, a story slug); typed text is never sent or stored. Signals: `synapse_connect_events_recorded`; a bad body logs `synapse_connect_events_invalid` with field names only. When Exchange or the blueprint email links the visit to a lead, one Activity row summarizes the visit's taps (`metadata.subtype` `synapse_connect_taps`).
+7a. **Sign up on the card** (Release 5, SC8.3): `POST /api/ali/session/:id/signup` with name, email and an optional company. In order: the bridge makes or matches one lead with `form_type` `card_signup` (no updates consent); the visit stores the lead and the lowercased `signup_email`; `registerManager` makes or finds the enterprise account with no welcome email, no 30-day sign-in token, and no CRM push (`crmSync: false`, so a card signup never reaches GHL or its outbound calling tags); then exactly one email goes out, the enterprise sign-in email with a fresh 15-minute link ("This link works for 15 minutes.") that lands on `/portal/client/card/<visit id>`. No intake, campaign enrollment or Basecamp item. Signals: `synapse_connect_signup_sent`; `synapse_connect_signup_invalid` (field names only), `synapse_connect_signup_no_session`, `synapse_connect_signup_account_failed`, `synapse_connect_signup_email_failed`, `synapse_connect_signup_failed`.
+7b. **The person claims the visit** after signing in: `POST /api/portal/org/claim-card-session` (participant login) with `{ "session_id" }`. One conditional update sets `connect_sessions.enrollment_id` only when it is empty and the signed-in email equals the stored `signup_email`. Answers: 200 claimed or already theirs, 401 not signed in, 403 a different email, 404 no such signup visit, 409 claimed by another account. Signals: `synapse_connect_card_claim`, `synapse_connect_card_claim_failed`. A claimed visit shows as confirmed on the lead's 360 profile.
 8. **Ali reviews** in Admin leads. "Where Ali met them" filters to one source: the leads the card created there plus anyone who was already a lead and exchanged there (linked through `connect_sessions.lead_id`; their original source is kept). Leads the card created carry a badge. The lead's 360 profile (Acquisition tab; /admin/leads/:id redirects there) shows the source name, kind, date and how the person arrived ("Already a lead, met through the card" for the second kind). "Explored on the card" lists each linked visit's taps in order, labelled "email not yet confirmed" until the person signs in and claims the visit (SC8.3).
 
 ## 4. Outputs
@@ -70,7 +72,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
   - a made-up token answers 404 from the API, and the page shows the standard card
 - Admin leads with `?field_source=<slug>` lists only that source's leads. `?field_source=bad%20slug` answers 400.
 - Tests:
-  - `cd backend && npx jest synapseConnect aliCard aliExchange aliBlueprint connectBlueprint leadFieldSourceFilter everyPhoneFormAsksPermission`
+  - `cd backend && npx jest synapseConnect aliCard aliExchange aliBlueprint aliSignup cardSessionClaim connectBlueprint leadFieldSourceFilter everyPhoneFormAsksPermission`
   - `cd frontend && npx react-scripts test --watchAll=false src/pages/ali src/components/ali LeadFieldSource`
   - The Postgres suites (`*.integration.test.ts`) run in CI's integration tier.
 
@@ -90,6 +92,8 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
 - **The blueprint email fails:** the link still works and the visitor is told the email did not go; `synapse_connect_blueprint_email_failed` carries the error class. Tapping again retries, and the email ledger sends it at most once.
 - **The visitor's own problem** (no library key) has no saved link yet; its "Get my AI Blueprint" reaches Ali through Exchange.
 - **Card taps:** 1 to 50 a batch (0 or 51 is a 400). Past 2,000 in one visit the route still answers 200 and drops the rest, with one `synapse_connect_events_capped` warning. 30 batches a minute per IP plus visit and 300 a minute per IP, then 429 (the card sends at most one every 3 seconds). The card retries a failed batch once, then drops it: taps are best effort and never block the card. A store error is a 500 with `synapse_connect_events_failed` and its class. A failed Activity summary logs `synapse_connect_taps_summary_failed` and never undoes the lead.
+- **Card signup fails part way.** The lead stays (it is the same lead on a retry). An account failure is a 502 "That did not go through. Try again."; an email failure (or portal access disabled) is a 502 "We could not send the email. Try again."; a refused bridge is a 400 "Check your details and try again." and nothing else happens. Retrying is safe: one lead, one account, a fresh link each time (each email is its own request). The signup shares Exchange's limits (5 per 15 minutes per IP plus visit), keyed `signup:`.
+- **Two accounts claim one visit at once:** the conditional update lets exactly one win; the other gets 409. After a claim, a new signup on that visit cannot change its `signup_email`.
 - **A database error on Exchange:** a plain 500 and `synapse_connect_exchange_failed` with its error class. The visitor taps again, which is safe.
 
 ## 7. Safety constraints
@@ -131,6 +135,9 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
   - `synapse_connect_exchange_failed`
   - `synapse_connect_lead_created`, `synapse_connect_lead_attached`, `synapse_connect_lead_refused`
   - `synapse_connect_entry_point_missing`
+- Sign up and claim:
+  - `synapse_connect_signup_sent`, `synapse_connect_signup_invalid`, `synapse_connect_signup_no_session`, `synapse_connect_signup_account_failed`, `synapse_connect_signup_email_failed`, `synapse_connect_signup_failed`
+  - `synapse_connect_card_claim`, `synapse_connect_card_claim_failed`
 - Get my AI Blueprint:
   - `synapse_connect_blueprint_saved`, `synapse_connect_blueprint_answered`
   - `synapse_connect_blueprint_invalid`, `synapse_connect_blueprint_refused`, `synapse_connect_blueprint_failed`
