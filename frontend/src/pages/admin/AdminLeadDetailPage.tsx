@@ -12,7 +12,6 @@ import LeadStrategyPrep from '../../components/admin/lead/LeadStrategyPrep';
 import TemperatureBadge from '../../components/TemperatureBadge';
 import JourneyTimeline from '../../components/admin/JourneyTimeline';
 import { LeadFieldSourceSection } from '../../components/admin/lead/LeadFieldSource';
-import { LeadCardTapsSection } from '../../components/admin/lead/LeadCardTaps';
 import { PageHeader, StatCard, StatusBadge, SectionCard } from '../../components/admin/shell';
 import { TrustSignal } from '../../components/admin/shell/trust';
 
@@ -437,9 +436,6 @@ function AdminLeadDetailPage() {
 
             {/* SC2.3: where Ali met them (Synapse Connect leads only; renders nothing otherwise) */}
             <LeadFieldSourceSection leadId={lead.id} />
-
-            {/* SC8.2: what they tapped on Ali's card (renders nothing without card visits) */}
-            <LeadCardTapsSection leadId={lead.id} />
 
             {/* UTM / Tracking Data */}
             {(lead.utm_source || lead.utm_campaign || lead.page_url) && (

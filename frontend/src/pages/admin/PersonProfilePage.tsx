@@ -39,6 +39,8 @@ import ExplorerScoreTab from '../../components/admin/person/ExplorerScoreTab';
 import SalesReadinessTab from '../../components/admin/person/SalesReadinessTab';
 import PaymentRecordTab from '../../components/admin/person/PaymentRecordTab';
 import SiteActivityTab from '../../components/admin/person/SiteActivityTab';
+import { LeadFieldSourceSection } from '../../components/admin/lead/LeadFieldSource';
+import { LeadCardTapsSection } from '../../components/admin/lead/LeadCardTaps';
 
 /**
  * The canonical 360° person profile.
@@ -205,6 +207,15 @@ export default function PersonProfilePage() {
               visitor={visitor}
               tempHistory={tempHistory}
             />
+          )}
+          {/* Synapse Connect: where Ali met them (SC2.3) and what they tapped on his card (SC8.2).
+              Both render nothing for other leads. They live here because /admin/leads/:id now
+              redirects to this page; the retired lead page they were first mounted on is unreachable. */}
+          {tab === 'acquisition' && acq?.leadId && (
+            <>
+              <LeadFieldSourceSection leadId={acq.leadId} />
+              <LeadCardTapsSection leadId={acq.leadId} />
+            </>
           )}
 
           {/* ── Explorer score (T212) ────────────────────────────────────── */}
