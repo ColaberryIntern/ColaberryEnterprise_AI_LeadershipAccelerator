@@ -122,6 +122,8 @@ router.post('/api/portal/free-signup', handleFreeSignup); // self-serve free/gue
 router.post('/api/portal/org/register', handleOrgRegister); // free management account (dual account)
 router.post('/api/portal/request-link', handleRequestMagicLink);
 router.get('/api/portal/verify', handleVerifyMagicLink);
+// SC8.3a: the portal page's "Sign in" button (single-use links; same handler, same counting).
+router.post('/api/portal/verify', handleVerifyMagicLink);
 // Portal feature flags (public — the shell reads these to pick the Today
 // experience) and the phone-handoff exchange (public — no session yet).
 router.get('/api/portal/flags', handleGetPortalFlags);

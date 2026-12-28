@@ -119,13 +119,11 @@ describe('portal access email — Aleem redesign', () => {
     expect(html).not.toContain('…'); // no truncated URL as in the mockup
   });
 
-  it('truth: does not claim the link is single use or one time, because it is not', () => {
+  it('truth: says each link works once (SC8.3a verifyMagicLink spends it) and to use the newest', () => {
     const html = buildPortalAccessEmailHtml({ fullName: 'Ada Lovelace', cohortName: 'Cohort 4' }, MAGIC);
-    expect(html).not.toMatch(/single[- ]use/i);
-    expect(html).not.toMatch(/one[- ]time/i);
-    expect(html).not.toMatch(/only be used once/i);
-    // What it says instead is true of participantService.sendMagicLink.
-    expect(html).toContain('link at a time, so use the newest');
+    expect(html).toContain('each link works once, so use the newest');
+    // The old "reusable" wording must not survive the change.
+    expect(html).not.toContain('link at a time');
     expect(html).toContain('This link signs in as you, so please do not forward it.');
   });
 

@@ -7,6 +7,7 @@ const PortalLoginPage = lazy(() => import('../pages/portal/PortalLoginPage'));
 const PortalFreeSignupPage = lazy(() => import('../pages/portal/PortalFreeSignupPage'));
 const PortalVerifyPage = lazy(() => import('../pages/portal/PortalVerifyPage'));
 const PortalViewAsPage = lazy(() => import('../pages/portal/PortalViewAsPage'));
+const PortalSignInAsPage = lazy(() => import('../pages/portal/PortalSignInAsPage'));
 const LiveSessionPage = lazy(() => import('../pages/portal/LiveSessionPage'));
 const PortalMgmtEnterPage = lazy(() => import('../pages/portal/PortalMgmtEnterPage'));
 import ReadOnlyBanner from '../components/portal/ReadOnlyBanner';
@@ -130,6 +131,8 @@ const portalRoutes = (
     <Route path="/portal/verify" element={<PortalVerifyPage />} />
     {/* Admin "View as member" — read-only impersonation landing (token in the URL hash). */}
     <Route path="/portal/view-as" element={<PortalViewAsPage />} />
+    {/* SC8.3a: admin one-click sign-in (a 1-hour full session in the URL hash; sign-in links themselves work once). */}
+    <Route path="/portal/sign-in-as" element={<PortalSignInAsPage />} />
     {/* Phone handoff — public: exchanges a one-time QR code for a session, then lands on Today. */}
     <Route path="/portal/handoff" element={<PortalHandoffPage />} />
     {/* SYNAPSE School sign-in (SE1.1): the magic link from VS Code lands here signed in, and hands a one-time code to VS Code. */}

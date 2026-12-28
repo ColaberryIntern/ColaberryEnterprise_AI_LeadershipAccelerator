@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useParticipantAuth } from '../../contexts/ParticipantAuthContext';
 import portalApi from '../../utils/portalApi';
@@ -11,23 +11,35 @@ import { resolveVerifyBrand } from './loginBrand';
 /** A server fault is never shown raw ("Internal server error"): it reads as the link being broken. */
 function verifyErrorText(err: { response?: { status?: number; data?: { error?: string } } }): string {
   const status = err.response?.status ?? 0;
-  if (status >= 500 || !err.response) return 'We could not check this link just now. Please request a new one.';
-  return err.response?.data?.error || 'Invalid or expired link. Please request a new one.';
+  if (status >= 500 || !err.response) return VERIFY_UNAVAILABLE;
+  return err.response?.data?.error || USED_OR_ENDED;
 }
 
+/** A server fault or no answer did not spend the link, so the same button may be pressed again. */
+export const VERIFY_UNAVAILABLE = 'We could not check this link just now. Please try again.';
+
+/** The server's own sentence for a used or expired link (participantController.handleVerifyMagicLink). */
+export const USED_OR_ENDED = 'This link has been used or has ended. Send me a new one.';
+
+type Phase = 'ready' | 'signing' | 'failed';
+
+/**
+ * The page every portal sign-in email opens. SC8.3a (R5_DESIGN_NOTE.md D2): a link works ONCE, so this page no longer
+ * signs in on load (an email scanner opening the link would spend it). It shows one "Sign in" button, which POSTs the
+ * token; a ref guards the call so a double tap or React StrictMode cannot spend it twice. It names no email, so no
+ * lookup is needed. A used or expired link shows the new-link page, unless this browser is already signed in (a second
+ * link from the same email, or a re-clicked one): then it simply continues to where the link was going.
+ */
 function PortalVerifyPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { login } = useParticipantAuth();
-  const [error, setError] = useState('');
-  const [verifying, setVerifying] = useState(true);
+  const { login, isAuthenticated } = useParticipantAuth();
+  const token = searchParams.get('token');
+  const [error, setError] = useState(token ? '' : 'No verification token provided.');
+  const [phase, setPhase] = useState<Phase>(token ? 'ready' : 'failed');
+  const spent = useRef(false);
 
-  // A verify call can fail on a stale/expired token (e.g. a student requested
-  // a second link, silently invalidating the first, then clicked the old
-  // email). "Request New Link" must carry the same `next` through to
-  // PortalLoginPage so a retry still lands back on the class check-in page
-  // instead of silently losing the QR intent — same rationale as the happy
-  // path below.
+  // A failed link keeps `next`, so "Email me a new link" still lands back on, for example, the class check-in page.
   const nextParam = safeNextPath(searchParams.get('next'));
   const retryLoginHref = nextParam ? `/portal/login?next=${encodeURIComponent(nextParam)}` : '/portal/login';
   // Enterprise Client links (next=/portal/client) get the Colaberry Enterprise look; student
@@ -36,40 +48,35 @@ function PortalVerifyPage() {
   const enterprise = brand === 'enterprise';
   const accent = enterprise ? '#2E6A86' : '#FB2832';
 
-  useEffect(() => {
-    const token = searchParams.get('token');
-    if (!token) {
-      setError('No verification token provided.');
-      setVerifying(false);
-      return;
-    }
+  // Where a signed-in person goes: the link's own destination (for example the class check-in page a student reached
+  // by scanning the room QR), else the account's default landing (Today; an Enterprise Client's build dashboard).
+  const goOn = useCallback((): Promise<void> | void => {
+    if (nextParam) { navigate(nextParam, { replace: true }); return undefined; }
+    return fetchSettings()
+      .then((s) => navigate(defaultLanding(s), { replace: true }))
+      .catch(() => navigate(defaultLanding(null), { replace: true }));
+  }, [navigate, nextParam]);
 
-    portalApi.get(`/api/portal/verify?token=${token}`)
+  const signIn = useCallback(() => {
+    if (!token || spent.current) return;
+    spent.current = true;
+    setPhase('signing');
+    portalApi.post('/api/portal/verify', { token })
       .then((res) => {
         login(res.data.jwt);
-        // Honour an explicit post-login destination when the sign-in was started
-        // from a specific page — today that is the class check-in page a student
-        // reached by scanning the room QR. Without this the QR flow dead-ends on
-        // Today and attendance is silently never recorded.
-        //
-        // Otherwise land on Today — the student's daily command center (your day,
-        // next step, schedule, streak). This is the ONE universal post-login and
-        // post-signup home for every account (PortalFreeSignupPage lands here
-        // too). The build/requirements wizard is never forced; it opens only when
-        // the user explicitly starts a project from Projects.
-        // W45: an Enterprise Client (booked a demo pilot) lands on their build dashboard instead.
-        const next = safeNextPath(searchParams.get('next'));
-        rememberForCheckin(next, res.data.enrollment);
-        if (next) { navigate(next, { replace: true }); return undefined; }
-        return fetchSettings()
-          .then((s) => navigate(defaultLanding(s), { replace: true }))
-          .catch(() => navigate(defaultLanding(null), { replace: true }));
+        rememberForCheckin(nextParam, res.data.enrollment);
+        return goOn();
       })
       .catch((err) => {
+        const status: number = err?.response?.status ?? 0;
+        if (isAuthenticated && status === 401) { void goOn(); return; }
         setError(verifyErrorText(err));
-        setVerifying(false);
+        // A server fault or no answer did not spend the link (the UPDATE never ran or never committed): the same
+        // button may try again. A 401 (used, ended or unknown) is final: the new-link page.
+        if (status >= 500 || status === 0) { spent.current = false; setPhase('ready'); return; }
+        setPhase('failed');
       });
-  }, [searchParams, login, navigate]);
+  }, [goOn, isAuthenticated, login, nextParam, token]);
 
   return (
     <div className="min-vh-100 d-flex flex-column align-items-center justify-content-center" data-brand={brand}
@@ -81,13 +88,17 @@ function PortalVerifyPage() {
       ) : null}
       <div className="card border-0 shadow-sm" style={{ maxWidth: 440, width: '100%', ...(enterprise ? { border: '1px solid #E4E4E3', borderRadius: 8 } : {}) }}>
         <div className="card-body p-4 p-md-5 text-center">
-          {verifying && !error ? (
+          {phase !== 'failed' ? (
             <>
-              <div className="spinner-border mb-3" style={{ color: accent }} role="status">
-                <span className="visually-hidden">Verifying...</span>
-              </div>
-              <h2 className="h5 fw-semibold">{enterprise ? 'Opening your AI project' : 'Verifying Your Access'}</h2>
-              <p className="text-muted small">Please wait while we sign you in...</p>
+              <h2 className="h5 fw-semibold">{enterprise ? 'Open your AI project' : 'Sign in to Colaberry'}</h2>
+              <p className="text-muted small">This link signs you in once.</p>
+              {error && <p className="small" role="alert" style={{ color: 'var(--color-secondary)' }}>{error}</p>}
+              <button type="button" className="btn" onClick={signIn} disabled={phase === 'signing'}
+                style={{ background: accent, borderColor: accent, color: '#fff', minWidth: 160, ...(enterprise ? { borderRadius: 8 } : {}) }}>
+                {phase === 'signing' ? (
+                  <><span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true" />Signing you in</>
+                ) : 'Sign in'}
+              </button>
             </>
           ) : (
             <>
@@ -97,33 +108,18 @@ function PortalVerifyPage() {
                   <i className="bi bi-exclamation-triangle" style={{ fontSize: 28, color: enterprise ? accent : 'var(--color-secondary)' }}></i>
                 </span>
               </div>
-              <h2 className="h5 fw-semibold">{enterprise ? 'This sign-in link did not work' : 'Verification Failed'}</h2>
+              <h2 className="h5 fw-semibold">{enterprise ? 'This sign-in link did not work' : 'This link did not work'}</h2>
               <p className="text-muted small">{error}</p>
               {/*
-                Name the commonest cause, because the message above cannot.
-                One portal_token is stored per enrollment, so requesting a link
-                silently kills the previous one, and every failure mode returns
-                the same sentence. "Request a new one" is then the worst
-                possible advice to a student who will go back to the email she
-                already has open and click it again.
-
-                Support ticket 20336934: one student clicked a single
-                superseded link 16 times across 10 issued links. Nothing on
-                this page told her the older emails could never work.
+                Name the commonest causes, because the sentence above cannot. SC8.3a: each link works once, so a used
+                link is now the commonest; requesting a link also replaces the previous one. Support ticket 20336934:
+                one student clicked a single superseded link 16 times; nothing here told her it could never work.
               */}
-              {enterprise ? (
-                <p className="text-muted small mb-3">
-                  Asked for more than one link? Only the <strong>newest</strong> email works.
-                  Open the most recent email from Colaberry Enterprise AI before requesting another.
-                </p>
-              ) : (
-                <p className="text-muted small mb-3">
-                  Asked for more than one link? Only the <strong>newest</strong> email works.
-                  Open the most recent <em>Your Portal Access Link</em> email before requesting another.
-                </p>
-              )}
+              <p className="text-muted small mb-3">
+                Each link works once. Asked for more than one? Only the <strong>newest</strong> email works.
+              </p>
               <a href={retryLoginHref} className="btn btn-sm" style={{ background: accent, borderColor: accent, color: '#fff', ...(enterprise ? { borderRadius: 8 } : {}) }}>
-                {enterprise ? 'Email me a new link' : 'Request New Link'}
+                {enterprise ? 'Email me a new link' : 'Send me a new one'}
               </a>
             </>
           )}

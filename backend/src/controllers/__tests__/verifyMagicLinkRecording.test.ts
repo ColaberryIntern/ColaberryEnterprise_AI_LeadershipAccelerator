@@ -20,11 +20,12 @@ import { handleVerifyMagicLink } from '../participantController';
  * is recorded, that the token never reaches the recorder, and that the response is the same as before.
  */
 const TOKEN = 'not-a-real-link-token-c106';
-const run = async (query: Record<string, unknown>) => {
+const run = async (query: Record<string, unknown>, post?: { body?: unknown }) => {
   const status = jest.fn().mockReturnThis();
   const json = jest.fn().mockReturnThis();
   const next = jest.fn();
-  await handleVerifyMagicLink({ query } as unknown as Request, { status, json } as unknown as Response, next as unknown as NextFunction);
+  const req = post ? { method: 'POST', body: post.body, query } : { method: 'GET', query };
+  await handleVerifyMagicLink(req as unknown as Request, { status, json } as unknown as Response, next as unknown as NextFunction);
   return { status, json, next };
 };
 
@@ -51,7 +52,7 @@ describe('handleVerifyMagicLink records link use (C106)', () => {
     expect(recordSignInLinkInvalid).toHaveBeenCalledTimes(1);
     expect(recordSignInLinkUse).not.toHaveBeenCalled();
     expect(r.status).toHaveBeenCalledWith(401);
-    expect(r.json).toHaveBeenCalledWith({ error: 'Invalid or expired link. Please request a new one.' });
+    expect(r.json).toHaveBeenCalledWith({ error: 'This link has been used or has ended. Send me a new one.' });
   });
 
   it('no token: 400 and nothing recorded (not a link at all)', async () => {
@@ -69,5 +70,43 @@ describe('handleVerifyMagicLink records link use (C106)', () => {
     await run({ token: TOKEN });
     const args = JSON.stringify([...recordSignInLinkUse.mock.calls, ...recordSignInLinkInvalid.mock.calls]);
     expect(args).not.toContain(TOKEN);
+  });
+});
+
+describe('SC8.3a: POST /api/portal/verify { token } shares the handler (the portal page\'s "Sign in" button)', () => {
+  it('a valid link POSTed: the token comes from the body, one use is recorded, the session is returned', async () => {
+    const result = { jwt: 'j.w.t', enrollment: { id: 'e1', email: 'a@b.co' } };
+    verifyMagicLink.mockResolvedValue(result);
+    const r = await run({}, { body: { token: TOKEN } });
+    expect(verifyMagicLink).toHaveBeenCalledWith(TOKEN);
+    expect(recordSignInLinkUse).toHaveBeenCalledTimes(1);
+    expect(r.json).toHaveBeenCalledWith(result);
+  });
+
+  it('a POST reads only the body: a token in the query is ignored (400), nothing counted', async () => {
+    const r = await run({ token: TOKEN }, { body: {} });
+    expect(r.status).toHaveBeenCalledWith(400);
+    expect(verifyMagicLink).not.toHaveBeenCalled();
+    expect(recordSignInLinkInvalid).not.toHaveBeenCalled();
+  });
+
+  it('a non-string token in the body is no token (400)', async () => {
+    const r = await run({}, { body: { token: ['x'] } });
+    expect(r.status).toHaveBeenCalledWith(400);
+    expect(verifyMagicLink).not.toHaveBeenCalled();
+  });
+
+  it('a used link POSTed: one refusal counted, 401 with the used-or-ended sentence', async () => {
+    verifyMagicLink.mockResolvedValue(null);
+    const r = await run({}, { body: { token: TOKEN } });
+    expect(recordSignInLinkInvalid).toHaveBeenCalledTimes(1);
+    expect(r.status).toHaveBeenCalledWith(401);
+    expect(r.json).toHaveBeenCalledWith({ error: 'This link has been used or has ended. Send me a new one.' });
+  });
+
+  it('the route is registered for both verbs on the same handler', () => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'routes', 'participantRoutes.ts'), 'utf8') as string;
+    expect(src).toMatch(/router\.get\('\/api\/portal\/verify', handleVerifyMagicLink\);/);
+    expect(src).toMatch(/router\.post\('\/api\/portal\/verify', handleVerifyMagicLink\);/);
   });
 });

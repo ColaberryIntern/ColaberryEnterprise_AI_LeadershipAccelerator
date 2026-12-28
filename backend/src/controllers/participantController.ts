@@ -359,15 +359,21 @@ export async function handleRequestMagicLink(req: Request, res: Response, next: 
   } catch (err) { next(err); }
 }
 
+/**
+ * GET /api/portal/verify?token= and (SC8.3a) POST /api/portal/verify { token } share this body, so the sign-in counting
+ * below applies to both. The portal page now POSTs from a "Sign in" button: an email scanner that opens the page spends
+ * nothing. GET stays for pages loaded before the deploy. Either one spends the link (it works once).
+ */
 export async function handleVerifyMagicLink(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.query.token as string;
+    const raw = req.method === 'POST' ? (req.body as { token?: unknown } | undefined)?.token : req.query.token;
+    const token = typeof raw === 'string' ? raw : '';
     if (!token) return res.status(400).json({ error: 'Token is required' });
     const result = await verifyMagicLink(token);
     // C106: count the link's use (or failure) on the server. Never throws, so the response below is unchanged.
     if (!result) {
       await recordSignInLinkInvalid();
-      return res.status(401).json({ error: 'Invalid or expired link. Please request a new one.' });
+      return res.status(401).json({ error: 'This link has been used or has ended. Send me a new one.' });
     }
     await recordSignInLinkUse(result.enrollment.id);
     res.json(result);
