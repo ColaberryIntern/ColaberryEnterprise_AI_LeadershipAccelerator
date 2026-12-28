@@ -4,8 +4,10 @@
  */
 const mockSubmit = jest.fn();
 const mockSignup = jest.fn();
+const mockPhoto = jest.fn();
 jest.mock('../../../services/aliCardApi', () => ({
   submitExchange: (...a: unknown[]) => mockSubmit(...a),
+  photographCard: (...a: unknown[]) => mockPhoto(...a),
   submitSignup: (...a: unknown[]) => mockSignup(...a),
   SIGNUP_LINK_MINUTES: 15,
   errorMessageOf: (e: { response?: { data?: { error?: string } } }) => e?.response?.data?.error ?? null,
@@ -166,5 +168,67 @@ describe('ExchangeSheet', () => {
     expect(mockSignup.mock.calls[0].slice(0, 2)).toEqual([SID, { name: 'Dana Reyes', email: 'dana@example.com', company: 'Reyes Builders' }]);
     expect(mockSubmit).toHaveBeenCalledTimes(1);
     expect(container.textContent).toContain('Check your email.');
+  });
+
+  describe('SC5.5a: Photograph my business card', () => {
+    const READ = { read: true, fields: { name: { value: 'Priya Nair', check: false }, company: { value: 'Fabrikam Health', check: true }, email: { value: 'priya@fabrikam.example', check: false } } };
+    async function photograph(): Promise<void> {
+      const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+      Object.defineProperty(input, 'files', { value: [new File(['jpeg'], 'me.jpg', { type: 'image/jpeg' })], configurable: true });
+      await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+    }
+
+    it('offers the rear camera for a photo of their own card', async () => {
+      await render();
+      const input = container.querySelector('input[type="file"]');
+      expect(input?.getAttribute('accept')).toBe('image/*');
+      expect(input?.getAttribute('capture')).toBe('environment');
+      expect(input?.getAttribute('aria-label')).toBe('Photograph my business card');
+    });
+
+    it('fills name, company and email, marks the unsure one "Check this", and shares nothing until Exchange', async () => {
+      mockPhoto.mockResolvedValue(READ);
+      await render();
+      await photograph();
+      expect(mockPhoto).toHaveBeenCalledWith(SID, expect.any(File), 'me.jpg');
+      expect(field('Name').value).toBe('Priya Nair');
+      expect(field('Email').value).toBe('priya@fabrikam.example');
+      expect(field('Company').value).toBe('Fabrikam Health');
+      const company = Array.from(container.querySelectorAll('label')).find((l) => l.textContent?.startsWith('Company'));
+      expect(company?.className).toBe('ac-unsure-row');
+      expect(company?.textContent).toContain('Check this');
+      expect(Array.from(container.querySelectorAll('label')).find((l) => l.textContent?.startsWith('Name'))?.textContent).not.toContain('Check this');
+      expect(container.querySelector('.ac-photo-note')?.textContent).toBe('Check the details below, then tap Exchange.');
+      expect(mockSubmit).not.toHaveBeenCalled();
+      await submit();
+      expect(mockSubmit).toHaveBeenCalledTimes(1);
+      expect(mockSubmit.mock.calls[0][1]).toMatchObject({ name: 'Priya Nair', email: 'priya@fabrikam.example', company: 'Fabrikam Health' });
+    });
+
+    it('an unreadable card (or the daily limit) leaves what they typed and asks them to type', async () => {
+      mockPhoto.mockResolvedValue({ read: false, fields: { name: { value: null, check: false }, company: { value: null, check: false }, email: { value: null, check: false } } });
+      await render();
+      await type('Name', 'Dana Reyes');
+      await photograph();
+      expect(field('Name').value).toBe('Dana Reyes');
+      expect(container.querySelector('.ac-photo-note')?.textContent).toBe('Your card could not be read. Type your details instead.');
+    });
+
+    it('a refused photo says why (429 text from the server), and the form still works', async () => {
+      mockPhoto.mockRejectedValue({ response: { status: 429, data: { error: 'Too many photos. Please type your details, or try again in a few minutes.' } } });
+      await render();
+      await photograph();
+      expect(container.querySelector('.ac-photo-note')?.textContent).toContain('Too many photos');
+      await fillRequired();
+      await submit();
+      expect(mockSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it('with no session the photo is not sent', async () => {
+      await render({ sessionId: null });
+      await photograph();
+      expect(mockPhoto).not.toHaveBeenCalled();
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe('This visit has ended. Reload the card and try again.');
+    });
   });
 });

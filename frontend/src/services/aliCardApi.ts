@@ -76,6 +76,19 @@ export async function submitExchange(sessionId: string, body: ExchangeRequest, c
 }
 
 /**
+ * SC5.5a: the visitor photographs their own business card. The server reads it, deletes the photo, and answers the
+ * fields the sheet shows, each flagged when the reader was unsure. `read` false: type instead (cap reached, unreadable).
+ * Nothing is shared until Exchange.
+ */
+export interface CardPhotoField { value: string | null; check: boolean }
+export interface CardPhotoResult { read: boolean; fields: { name: CardPhotoField; company: CardPhotoField; email: CardPhotoField } }
+export async function photographCard(sessionId: string, file: Blob, filename: string): Promise<CardPhotoResult> {
+  const form = new FormData();
+  form.append('file', file, filename);
+  return (await api.post<CardPhotoResult>(`/api/ali/session/${encodeURIComponent(sessionId)}/card-photo`, form, { quiet: true })).data;
+}
+
+/**
  * SC4.1: the business question. POST /api/ali/session/:id/answer reads the visitor's sentence (the model, or the
  * keyword matcher when the model is slow, capped or down) and returns three ranked opportunities. Mirrors the backend's
  * AnswerResponse (routes/aliSessionRoutes.ts). `range` is null on a custom problem: there is no library default to size.

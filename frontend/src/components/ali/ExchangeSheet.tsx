@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { errorMessageOf, submitExchange, type CardContent, type ExchangeRequest, type Interest } from '../../services/aliCardApi';
+import { errorMessageOf, photographCard, submitExchange, type CardContent, type ExchangeRequest, type Interest } from '../../services/aliCardApi';
 import { useTap } from './cardTaps';
 import QuickSignup from './QuickSignup';
 
@@ -8,7 +8,9 @@ import QuickSignup from './QuickSignup';
  * Ali's contact comes first and needs nothing from the visitor. Their details are sent only when they tap Exchange.
  * The updates box is separate and starts unticked; follow-up about their own request does not depend on it.
  * An offering's inquiry ("Invite Ali to speak") opens this sheet with that interest already picked; the business
- * question's words arrive as the message. The card-photo option arrives in SC5.5a. No phone field: a public phone
+ * question's words arrive as the message. SC5.5a: "Photograph my business card" fills name, company and email from a
+ * photo of their own card (the server keeps nothing); unsure fields say "Check this"; still nothing is shared until
+ * they tap Exchange. No phone field: a public phone
  * field must ask permission to use it (backend consent/__tests__/everyPhoneFormAsksPermission.test.ts), which this
  * sheet does not do yet; email is enough for Ali to follow up.
  * SC8.4: after Exchange, "Create my account" (QuickSignup) is offered, prefilled with what they just typed.
@@ -32,6 +34,7 @@ export const INTEREST_CHIPS: Array<{ key: Interest; label: string }> = [
 ];
 
 type Phase = 'idle' | 'sending' | 'sent';
+type PhotoField = 'name' | 'company' | 'email';
 
 const newId = (): string => {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
@@ -46,6 +49,26 @@ export default function ExchangeSheet({ card, sessionId, interest, message, vcar
   const [phase, setPhase] = useState<Phase>('idle');
   const [error, setError] = useState<string | null>(null);
   const attempt = useRef<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
+  const [unsure, setUnsure] = useState<PhotoField[]>([]);
+
+  const onPhoto = async (file: File): Promise<void> => {
+    if (!sessionId) { setError('This visit has ended. Reload the card and try again.'); return; }
+    setReading(true); setPhotoNote(null); setError(null);
+    try {
+      const r = await photographCard(sessionId, file, file.name || 'card.jpg');
+      const got = (['name', 'company', 'email'] as const).filter((k) => r.fields[k].value);
+      setFields((f) => ({ ...f, ...Object.fromEntries(got.map((k) => [k, r.fields[k].value as string])) }));
+      setUnsure(got.filter((k) => r.fields[k].check));
+      setPhotoNote(r.read ? 'Check the details below, then tap Exchange.' : 'Your card could not be read. Type your details instead.');
+    } catch (err) {
+      setPhotoNote(errorMessageOf(err) ?? 'That photo did not send. Type your details instead.');
+    } finally { setReading(false); }
+  };
+  const lbl = (k: PhotoField, text: string, optional = false): React.ReactElement => (
+    <span className="ac-lbl">{text}{optional && <em> (optional)</em>}{unsure.includes(k) && <span className="ac-unsure"><i className="ri-error-warning-line" aria-hidden="true" />Check this</span>}</span>
+  );
 
   const set = (k: keyof typeof fields) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
     setFields((f) => ({ ...f, [k]: e.target.value }));
@@ -92,9 +115,15 @@ export default function ExchangeSheet({ card, sessionId, interest, message, vcar
   return (<>
     {contact}
     <form className="ac-form" onSubmit={onSubmit}>
-      <label><span className="ac-lbl">Name</span><input value={fields.name} onChange={set('name')} required maxLength={120} autoComplete="name" /></label>
-      <label><span className="ac-lbl">Email</span><input type="email" value={fields.email} onChange={set('email')} required maxLength={255} autoComplete="email" /></label>
-      <label><span className="ac-lbl">Company <em>(optional)</em></span><input value={fields.company} onChange={set('company')} maxLength={160} autoComplete="organization" /></label>
+      <label className="ac-btn ac-photo">
+        <i className="ri-camera-line" aria-hidden="true" />{reading ? 'Reading your card…' : 'Photograph my business card'}
+        <input type="file" accept="image/*" capture="environment" aria-label="Photograph my business card" disabled={reading}
+          onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void onPhoto(file); }} />
+      </label>
+      {photoNote && <p className="ac-fine ac-photo-note" role="status">{photoNote}</p>}
+      <label className={unsure.includes('name') ? 'ac-unsure-row' : undefined}>{lbl('name', 'Name')}<input value={fields.name} onChange={set('name')} required maxLength={120} autoComplete="name" /></label>
+      <label className={unsure.includes('email') ? 'ac-unsure-row' : undefined}>{lbl('email', 'Email')}<input type="email" value={fields.email} onChange={set('email')} required maxLength={255} autoComplete="email" /></label>
+      <label className={unsure.includes('company') ? 'ac-unsure-row' : undefined}>{lbl('company', 'Company', true)}<input value={fields.company} onChange={set('company')} maxLength={160} autoComplete="organization" /></label>
       <label><span className="ac-lbl">LinkedIn profile URL <em>(optional)</em></span><input type="url" value={fields.linkedin_url} onChange={set('linkedin_url')} maxLength={300} placeholder="https://www.linkedin.com/in/..." /></label>
       <p className="ac-lead" id="ac-interests">Tell me what you&apos;re interested in.</p>
       <div className="ac-chips" role="group" aria-labelledby="ac-interests">

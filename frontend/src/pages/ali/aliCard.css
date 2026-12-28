@@ -223,3 +223,9 @@
 .ali-card .ac-getbp .ac-fine, .ali-card .ac-getbp .ac-error { text-align: left; }
 .ali-card .ac-savednote { display: flex; gap: 6px; align-items: flex-start; justify-content: flex-start; text-align: left; margin: 0 0 6px; }
 .ali-card .ac-savednote i { color: var(--ac-leaf); }
+/* SC5.5a: photograph my own card; unsure fields say "Check this" in amber (words, not color alone) */
+.ali-card .ac-form .ac-photo { position: relative; flex-direction: row; justify-content: center; cursor: pointer; }
+.ali-card .ac-form .ac-photo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ali-card .ac-photo-note { text-align: left; }
+.ali-card .ac-form .ac-unsure { color: var(--ac-amber); font-weight: 400; margin-left: 8px; display: inline-flex; gap: 4px; align-items: center; }
+.ali-card .ac-form .ac-unsure-row input { border-color: var(--ac-amber); }

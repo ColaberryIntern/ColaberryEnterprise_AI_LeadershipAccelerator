@@ -10,6 +10,8 @@ import { CONNECT_UPLOAD_MAX_BYTES } from '../connectUpload';
 
 const CONF = fs.readFileSync(path.resolve(__dirname, '../../../../nginx/nginx.conf'), 'utf8');
 const CAPTURE = '/api/admin/connect/captures';
+const CARD_PHOTO_RE = '^/api/ali/session/[0-9a-fA-F-]{36}/card-photo$';
+const PUBLIC_SESSION = '5e550000-0000-4000-8000-000000000001';
 
 type Loc = { op: string; pattern: string; body: string };
 function locations(): Loc[] {
@@ -58,6 +60,22 @@ describe('nginx raises the Synapse Connect capture upload (SC5.1)', () => {
   it('26m is the multer cap plus 1 MB of multipart envelope', () => {
     expect(CONNECT_UPLOAD_MAX_BYTES).toBe(25 * 1024 * 1024);
     expect(26 * 1024 * 1024 - CONNECT_UPLOAD_MAX_BYTES).toBe(1024 * 1024);
+  });
+
+  it('SC5.5a: the public card-photo path is won by its anchored regex, raised to 26m and proxied to the backend', () => {
+    const w = winner(`/api/ali/session/${PUBLIC_SESSION}/card-photo`, locs);
+    expect(w?.op).toBe('~');
+    expect(w?.pattern).toBe(CARD_PHOTO_RE);
+    expect(sizeOf(w!.body)).toBe('26m');
+    expect(w!.body).toMatch(/proxy_pass\s+http:\/\/accelerator-backend:3001;/);
+  });
+
+  it('SC5.5a: the card-photo regex raises nothing else on /api/ali', () => {
+    for (const p of [`/api/ali/session/${PUBLIC_SESSION}/exchange`, `/api/ali/session/${PUBLIC_SESSION}/card-photo/x`, '/api/ali/session/abc/card-photo', '/api/ali/card']) {
+      const w = winner(p, locs);
+      expect(w?.pattern).not.toBe(CARD_PHOTO_RE);
+      expect(sizeOf(w?.body ?? '')).not.toBe('26m');
+    }
   });
 
   it('raises only that path: its neighbors keep the /api/ default', () => {

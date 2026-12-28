@@ -10,6 +10,7 @@ import { buildVCard, vcardConfigFromEnv, VCARD_CONTENT_TYPE, VCARD_FILENAME, typ
 import { qrSvg } from '../services/synapseConnect/leadSourceService';
 import { sendValidated } from './campusRoutes';
 import { createAliExchangeRouter } from './aliExchangeRoutes';
+import { createAliCardPhotoRouter, type CardPhotoDeps } from './aliCardPhotoRoutes';
 import type { ExchangeDeps } from '../services/synapseConnect/cardExchange';
 import { createAliSessionRouter } from './aliSessionRoutes';
 import type { AnswerDeps } from '../services/synapseConnect/connectAnswerService';
@@ -109,7 +110,7 @@ export const PHONE_QR_CODE = 'phone';
 
 export interface AliPublicDeps {
   sessions?: SessionDeps; content?: CardContent; stories?: StoryDeps; openHouse?: OpenHouseDeps; vcard?: VCardConfig;
-  exchange?: ExchangeDeps; answers?: AnswerDeps; blueprint?: BlueprintDeps; events?: EventDeps; signup?: SignupDeps;
+  exchange?: ExchangeDeps; cardPhoto?: CardPhotoDeps; answers?: AnswerDeps; blueprint?: BlueprintDeps; events?: EventDeps; signup?: SignupDeps;
 }
 
 export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
@@ -197,6 +198,7 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
 
   // Path-scoped routes only (no bare middleware), so this cannot touch any other path.
   router.use(createAliExchangeRouter(ALI_PUBLIC_BASE, deps.exchange));
+  router.use(createAliCardPhotoRouter(ALI_PUBLIC_BASE, deps.cardPhoto));
   router.use(createAliSessionRouter(ALI_PUBLIC_BASE, deps.answers));
   router.use(createAliBlueprintRouter(ALI_PUBLIC_BASE, deps.blueprint));
   router.use(createAliEventRouter(ALI_PUBLIC_BASE, deps.events));
