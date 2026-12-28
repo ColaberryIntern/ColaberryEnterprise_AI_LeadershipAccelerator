@@ -366,3 +366,12 @@ Every ticket from here on: loop-task-verifier PASS (11/12, no zero), a commit wi
     - Blocker 3: scope changes (d) to (g) are now in the PR's explicit-OK call-outs (call-out 10, eleven call-outs in all) and out of Disclosures.
     - Also: the read-only production query is now listed in deployment-log.md under "Work outside the repo"; gate-log corrections added.
 
+## Release 3 (branch workstream/synapse-connect-r3 from main 8b8c89502)
+
+- [x] SC5.1 Capture upload config: content check, size cap, storage (built and tested; ships with the Release 3 PR)
+  - Date: 2026-12-28
+  - Session: CC-20261210-86k5
+  - What changed: backend/src/config/connectUpload.ts (magic-byte content check for JPEG/PNG/WebP and WebM/Ogg/MP4/MP3/WAV/AAC; 25 MB cap, multer limit cap + 1 because busboy refuses a file equal to its limit; photos re-encoded by sharp with no metadata, at most 2048 px; audio stored as sent in its own directory; temp copy always removed); nginx exact location /api/admin/connect/captures at 26m; contract-test registration.
+  - Verification: commit 3f572fab5; connectUpload.test.ts 12 and connectUpload.nginx.test.ts 4 pass; with nginxUploadLimits contract and the other nginx pins 6 suites, 76 tests pass; backend tsc exit 0; test typecheck matched exactly; route-auth, secret-scan, bc-close, explorer-copy exit 0; mutants 10/10 caught over a green baseline (sc96/mut_sc51.out).
+  - Notes: the nginx change is flagged for Ali's explicit OK in the Release 3 PR (same as the R2 /ali/b/ block). sharp and multer are existing dependencies.
+
