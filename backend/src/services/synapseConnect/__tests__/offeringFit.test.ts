@@ -78,6 +78,9 @@ describe('matching', () => {
     expect(roleFor(null, 'Make It Happen Agency')).toBeNull();
     expect(roleFor('Music Producer', null)).toBeNull();
     expect(roleFor('Community Organizer', null)).toBeNull();
+    expect(roleFor('Make It Count Coordinator', null)).toBeNull();
+    expect(roleFor('IT Director', null)?.role).toBe('Technology professional');
+    expect(roleFor('Head of IT', null)?.role).toBe('Technology professional');
   });
 
   it('a title that matches no row: the business offering is Possible and the rest Low', () => {

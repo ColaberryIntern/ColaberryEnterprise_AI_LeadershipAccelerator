@@ -49,7 +49,7 @@ export const ROLE_TABLE: RoleRow[] = [
   { role: 'Sales director', title: /\b(sales|business development|revenue|account executive|cro|go-to-market)\b/, lead: ['ai_for_business', 'Follow-up and pipeline'], then: ['ai_for_business', 'Sales AI agents'] },
   { role: 'Operations director', title: /\b(operations|coo|ops|plant manager|general manager|logistics|supply chain)\b/, lead: ['ai_for_business', 'Workflow automation'], then: ['training', 'Team training'] },
   { role: 'CEO, owner, president', title: /\b(ceo|chief executive|owner|president|founder|co-founder|managing director|proprietor)\b/, lead: ['ai_for_business', 'Enterprise return'], then: ['training', 'Executive AI strategy'] },
-  { role: 'Technology professional', title: /\b(engineer|developer|programmer|data|analyst|information technology|software|devops|architect|scientist|technician|cto|cio)\b/, lead: ['fde', 'FDE career path'], then: ['fde', 'Open House'] },
+  { role: 'Technology professional', title: /\b(engineer|developer|programmer|data|analyst|information technology|it (director|manager|specialist|support|administrator|lead)|(head|director|vp) of it|software|devops|architect|scientist|technician|cto|cio)\b/, lead: ['fde', 'FDE career path'], then: ['fde', 'Open House'] },
 ];
 
 /** Words in Ali's note that point at an offering. */
