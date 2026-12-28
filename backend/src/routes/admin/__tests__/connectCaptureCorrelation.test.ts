@@ -23,8 +23,9 @@ import type { CaptureDeps } from '../connectCaptureRoutes';
  * capture upload, today's counts, the contacts API, the public card photo) log the id their response carries in
  * X-Correlation-ID. A contact gets its own id when it is saved, and that one id is on its save line, its confirm line
  * and the lead bridge call, so a contact can be traced from capture to lead. The AI services log the id they are
- * handed. The assertions read every console line, not only the events a test expects, so a new SC5 log line without
- * an id fails here.
+ * handed. The assertions read every console line, not only the events a test expects. Every logConnect call site in
+ * the SC5 route and service files is exercised below (verifier SC5.6 listed the ones first missed), so a line on any of
+ * them without a plain id fails here; leaving the id out entirely does not compile (correlationId is required).
  */
 const PLAIN = /^[A-Za-z0-9-]{8,64}$/;
 const ALI = `Bearer ${jwt.sign({ sub: '11111111-1111-4111-8111-111111111111', email: 'ali@colaberry.com', role: 'super_admin' }, env.jwtSecret)}`;
@@ -96,6 +97,14 @@ describe('admin capture routes', () => {
     expect(new Set([ok, failed, today].map((r) => r.headers['x-correlation-id'])).size).toBe(3);
   });
 
+  it('a reply that breaks its own contract logs capture_failed with the response id', async () => {
+    const { app } = adminApp({ extract: async () => ({ not: 'an extraction' }) as unknown as ReturnType<typeof emptyExtraction> });
+    const r = await request(app).post('/api/admin/connect/captures?mode=card').set('Authorization', ALI).attach('file', jpeg, 'card.jpg');
+    expect(r.status).toBe(500);
+    const failed = connectLines().filter((l) => l.event === 'synapse_connect_capture_failed');
+    expect(failed.map((l) => [l.error_class, l.correlation_id])).toEqual([['ContractViolation', r.headers['x-correlation-id']]]);
+  });
+
   it("a caller's plain id is answered back (a wrong-mode upload logs no line); a forged one is replaced by a UUID on the line", async () => {
     const { app, seen } = adminApp();
     const ok = await request(app).post('/api/admin/connect/captures?mode=note').set('Authorization', ALI).set('X-Correlation-ID', 'trace-0556-abcd').attach('file', jpeg, 'note.jpg');
@@ -127,11 +136,41 @@ describe('contacts API', () => {
     expect(contacts.bridgeCalls.map((c) => c.correlationId)).toEqual([own]);
   });
 
+  it("a confirm with no email (no lead) still logs the contact's own id", async () => {
+    const { app, contacts } = adminApp();
+    const saved = await request(app).post('/api/admin/connect/contacts').set('Authorization', ALI).send({ ...capture, capture_id: 'cap-corr-0002', fields: { name: 'Kai Lund', company: 'Lund Labs' } });
+    const confirmed = await request(app).post(`/api/admin/connect/contacts/${saved.body.contact.id}/confirm`).set('Authorization', ALI).send({});
+    expect([saved.status, confirmed.status]).toEqual([201, 200]);
+    const line = connectLines().find((l) => l.event === 'synapse_connect_contact_confirmed');
+    expect(line).toMatchObject({ correlation_id: contacts.contacts[0].correlation_id, outcome: 'partial', context: { lead: 'no_email' } });
+    expect(contacts.bridgeCalls).toHaveLength(0);
+  });
+
   it('a failing save logs the id its response carries', async () => {
     const { app } = adminApp({}, memoryContactDeps({ activeSource: async () => { throw new Error('connection terminated'); } }));
     const r = await request(app).post('/api/admin/connect/contacts').set('Authorization', ALI).send(capture);
     expect(r.status).toBe(500);
     expect(idOf(connectLines(), 'synapse_connect_contact_save_failed')).toEqual([r.headers['x-correlation-id']]);
+  });
+});
+
+describe('contacts API failures', () => {
+  it('get, edit, attach and confirm failures each log the id their response carries', async () => {
+    const down = async () => { throw new Error('connection terminated'); };
+    const { app } = adminApp({}, memoryContactDeps({ byId: down }));
+    const ID = '00000000-0000-4000-8000-000000000001';
+    const OTHER = '00000000-0000-4000-8000-000000000002';
+    const base = '/api/admin/connect/contacts';
+    const got = await request(app).get(`${base}/${ID}`).set('Authorization', ALI);
+    const edited = await request(app).patch(`${base}/${ID}`).set('Authorization', ALI).send({ name: 'Kai Lund' });
+    const attached = await request(app).post(`${base}/${ID}/attach`).set('Authorization', ALI).send({ existing_id: OTHER });
+    const confirmed = await request(app).post(`${base}/${ID}/confirm`).set('Authorization', ALI).send({});
+    expect([got.status, edited.status, attached.status, confirmed.status]).toEqual([500, 500, 500, 500]);
+    const lines = connectLines();
+    expect(idOf(lines, 'synapse_connect_contact_get_failed')).toEqual([got.headers['x-correlation-id']]);
+    expect(idOf(lines, 'synapse_connect_contact_edit_failed')).toEqual([edited.headers['x-correlation-id']]);
+    expect(idOf(lines, 'synapse_connect_contact_attach_failed')).toEqual([attached.headers['x-correlation-id']]);
+    expect(idOf(lines, 'synapse_connect_contact_confirm_failed')).toEqual([confirmed.headers['x-correlation-id']]);
   });
 });
 
@@ -160,6 +199,25 @@ describe('public card photo', () => {
 describe('AI services', () => {
   const capped = async () => 1000;
   const never = async (): Promise<never> => { throw new Error('the model must not be called past the cap'); };
+
+  it('the model path, a transcript and a failed transcription log the id they are handed', async () => {
+    const card = JSON.stringify({ readable: true, fields: { name: { value: 'Dana Okafor', confidence: 0.95 }, title: { value: null, confidence: 0 }, company: { value: 'Brightline Tile Co', confidence: 0.9 },
+      email: { value: null, confidence: 0 }, phone: { value: null, confidence: 0 }, website: { value: null, confidence: 0 }, address: { value: null, confidence: 0 } }, industry: { value: null }, city: { value: null } });
+    const x = await extractCard(path.join(dir, 'none.jpg'), 'cid-card-0002', { complete: async () => card, loadImage: async () => 'data:', spentToday: async () => 0, capUsd: 10, model: 'gpt-4o-mini', timeoutMs: 1000 });
+    expect(x.source).toBe('model');
+    const ok = await transcribeNote(path.join(dir, 'a.webm'), 'cid-note-0002', { transcribe: async () => ({ text: 'Met Kai at the expo.', duration: 20 }), spentToday: async () => 0, recordCost: async () => undefined, capUsd: 10, rate: 0.006, now: () => 0 });
+    const bad = await transcribeNote(path.join(dir, 'b.webm'), 'cid-note-0003', { transcribe: async () => { throw new Error('upstream down'); }, spentToday: async () => 0, recordCost: async () => undefined, capUsd: 10, rate: 0.006, now: () => 0 });
+    expect([ok.kind, bad.kind]).toEqual(['transcript', 'text_box']);
+    const who = JSON.stringify({ fields: { name: { value: 'Kai Lund', confidence: 0.9 }, title: { value: null, confidence: 0 }, company: { value: 'Lund Labs', confidence: 0.9 },
+      email: { value: null, confidence: 0 }, phone: { value: null, confidence: 0 }, website: { value: null, confidence: 0 }, address: { value: null, confidence: 0 } }, industry: { value: null }, city: { value: null } });
+    const v = await contactFromTranscript('I met Kai Lund from Lund Labs.', 'cid-voice-003', { complete: async () => who, spentToday: async () => 0, capUsd: 10, model: 'gpt-4o-mini', timeoutMs: 1000 });
+    expect(v.reason).toBeNull();
+
+    const lines = connectLines();
+    expect(idOf(lines, 'synapse_connect_card_extracted')).toEqual(['cid-card-0002']);
+    expect(lines.filter((l) => l.event === 'synapse_connect_note_transcribed').map((l) => [l.correlation_id, l.outcome])).toEqual([['cid-note-0002', 'success'], ['cid-note-0003', 'partial']]);
+    expect(idOf(lines, 'synapse_connect_voice_contact_read')).toEqual(['cid-voice-003']);
+  });
 
   it('card, note and voice-contact lines log the id they are handed, on the cap path too', async () => {
     await extractCard(path.join(dir, 'none.jpg'), 'cid-card-0001', { complete: never, loadImage: async () => 'data:', spentToday: capped, capUsd: 1, model: 'gpt-4o-mini', timeoutMs: 1000 });
