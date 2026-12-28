@@ -212,6 +212,11 @@ describe('ExchangeSheet', () => {
       await photograph();
       expect(field('Name').value).toBe('Dana Reyes');
       expect(container.querySelector('.ac-photo-note')?.textContent).toBe('Your card could not be read. Type your details instead.');
+      await type('Email', 'dana@example.com');
+      await submit();
+      expect(mockSubmit).toHaveBeenCalledTimes(1);
+      expect(mockSubmit.mock.calls[0][1]).toMatchObject({ name: 'Dana Reyes', email: 'dana@example.com' });
+      expect(mockSubmit.mock.calls[0][1].company).toBeUndefined();
     });
 
     it('a refused photo says why (429 text from the server), and the form still works', async () => {
