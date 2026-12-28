@@ -17,6 +17,7 @@ import LiveNowBadge from '../components/portal/LiveNowBadge';
 import { CampusProvider } from '../components/campus/CampusContext';
 const PortalHandoffPage = lazy(() => import('../pages/portal/PortalHandoffPage'));
 const SynapseConnectPage = lazy(() => import('../pages/portal/SynapseConnectPage'));
+const CardClaimPage = lazy(() => import('../pages/portal/CardClaimPage'));
 const ClassCheckinPage = lazy(() => import('../pages/portal/ClassCheckinPage'));
 const JoinClassPage = lazy(() => import('../pages/portal/JoinClassPage'));
 const ClassRecapPage = lazy(() => import('../pages/portal/ClassRecapPage'));
@@ -133,6 +134,9 @@ const portalRoutes = (
     <Route path="/portal/handoff" element={<PortalHandoffPage />} />
     {/* SYNAPSE School sign-in (SE1.1): the magic link from VS Code lands here signed in, and hands a one-time code to VS Code. */}
     <Route path="/portal/synapse/connect/:id" element={<SynapseConnectPage />} />
+    {/* Synapse Connect SC8.4: the card's sign-in email lands here and claims the card visit once. It guards itself
+        (signed out: sign-in with this page as next), so it sits outside PortalProtectedRoute and its phone gate. */}
+    <Route path="/portal/client/card/:sessionId" element={<CardClaimPage />} />
     {/* Live-class check-in — PUBLIC: a student may scan the room QR before signing
         in. Records attendance if signed in, else routes them to log in. */}
     <Route path="/portal/class-checkin/:sessionId" element={<ClassCheckinPage />} />

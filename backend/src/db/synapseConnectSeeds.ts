@@ -9,7 +9,9 @@
  *   around the bridge, with the hyphenated source outside EXTERNAL_SOURCES, so a lead posted there could reach warm
  *   nurture. Inactive, that route keeps answering 400 "Unknown or inactive source" whatever the flag says;
  * - the standing field_lead_sources row "Printed business card" (slug printed-card, is_default), linked to the registry
- *   row. The printed QR opens /ali with no code, so this row is the fallback attribution (kit 06_EXPERIENCE_SPEC.md:211).
+ *   row. The printed QR opens /ali with no code, so this row is the fallback attribution (kit 06_EXPERIENCE_SPEC.md:211);
+ * - the standing field_lead_sources row "Email signature" (slug email-signature, code sig, ACTIVE, created_by NULL; SC8.4),
+ *   behind Ali's signature link /ali?s=sig. The postcondition checks that slug, code and is_active all hold.
  *
  * Idempotency: every insert is keyed on a natural key with ON CONFLICT DO NOTHING (lead_sources.slug,
  * entry_points (source_id, slug), field_lead_sources slug / code / one-default). A second boot, or two boots racing,
@@ -50,6 +52,19 @@ export const DEFAULT_FIELD_SOURCE = {
   kind: 'standing',
 } as const;
 
+/**
+ * SC8.4 (R5_DESIGN_NOTE.md D8): the standing "Email signature" source behind Ali's signature link /ali?s=sig.
+ * Seeded ACTIVE so resolveCode matches it (an inactive non-default code falls back to the printed card), with
+ * created_by NULL: every activate/stop write and the one-active index are scoped to a created_by, so this row is
+ * never switched off by Ali starting an event. The 3-letter code cannot collide with admin codes (6 characters).
+ */
+export const SIGNATURE_FIELD_SOURCE = {
+  slug: 'email-signature',
+  code: 'sig',
+  name: 'Email signature',
+  kind: 'standing',
+} as const;
+
 export const SEED_SQL = {
   registry: `INSERT INTO lead_sources (id, slug, name, domain, source_type, is_active, created_at, updated_at)
 VALUES (gen_random_uuid(), :slug, :name, :domain, :source_type, false, NOW(), NOW())
@@ -61,6 +76,10 @@ ON CONFLICT (source_id, slug) DO NOTHING`,
   defaultSource: `INSERT INTO field_lead_sources (slug, code, name, kind, lead_source_id, is_default, is_active)
 VALUES (:slug, :code, :name, :kind, :lead_source_id, true, false)
 ON CONFLICT DO NOTHING`,
+  signatureSource: `INSERT INTO field_lead_sources (slug, code, name, kind, lead_source_id, is_default, is_active)
+VALUES (:slug, :code, :name, :kind, :lead_source_id, false, true)
+ON CONFLICT DO NOTHING`,
+  signatureCheck: `SELECT id FROM field_lead_sources WHERE slug = :slug AND code = :code AND is_active`,
   entrySlugs: `SELECT slug FROM entry_points WHERE source_id = :source_id`,
   defaultCount: `SELECT COUNT(*)::int AS n FROM field_lead_sources WHERE is_default`,
 } as const;
@@ -86,17 +105,21 @@ export async function seedSynapseConnect(query: Query, correlationId: string = r
   await attempt(query, log, 'registry', SEED_SQL.registry, { ...REGISTRY_SOURCE });
   const sourceId = rows<{ id: string }>(await attempt(query, log, 'registry_id', SEED_SQL.registryId, { slug: REGISTRY_SOURCE.slug }))[0]?.id;
   if (!sourceId) {
-    const missing = [`lead_sources:${REGISTRY_SOURCE.slug}`, ...ENTRY_POINTS.map((e) => `entry_points:${e.slug}`), `field_lead_sources:${DEFAULT_FIELD_SOURCE.slug}`];
+    const missing = [`lead_sources:${REGISTRY_SOURCE.slug}`, ...ENTRY_POINTS.map((e) => `entry_points:${e.slug}`), `field_lead_sources:${DEFAULT_FIELD_SOURCE.slug}`, `field_lead_sources:${SIGNATURE_FIELD_SOURCE.slug}`];
     log('error', 'SchemaInvariantViolation', { missing_seeds: missing }, 'SchemaInvariantViolation');
     return missing;
   }
   for (const ep of ENTRY_POINTS) await attempt(query, log, `entry_point:${ep.slug}`, SEED_SQL.entryPoint, { source_id: sourceId, ...ep });
   await attempt(query, log, 'default_source', SEED_SQL.defaultSource, { ...DEFAULT_FIELD_SOURCE, lead_source_id: sourceId });
+  await attempt(query, log, 'signature_source', SEED_SQL.signatureSource, { ...SIGNATURE_FIELD_SOURCE, lead_source_id: sourceId });
 
   const present = new Set(rows<{ slug: string }>(await attempt(query, log, 'verify_entry_points', SEED_SQL.entrySlugs, { source_id: sourceId })).map((r) => r.slug));
   const missing = ENTRY_POINTS.filter((e) => !present.has(e.slug)).map((e) => `entry_points:${e.slug}`);
   const defaults = rows<{ n: number }>(await attempt(query, log, 'verify_default', SEED_SQL.defaultCount, {}))[0]?.n ?? 0;
   if (defaults !== 1) missing.push(`field_lead_sources:${DEFAULT_FIELD_SOURCE.slug}`);
+  // The signature link only works if THIS slug carries THIS code and is active (a same-slug row an operator made does not count).
+  const signature = rows<{ id: string }>(await attempt(query, log, 'verify_signature', SEED_SQL.signatureCheck, { slug: SIGNATURE_FIELD_SOURCE.slug, code: SIGNATURE_FIELD_SOURCE.code }));
+  if (signature.length !== 1) missing.push(`field_lead_sources:${SIGNATURE_FIELD_SOURCE.slug}`);
   if (missing.length > 0) log('error', 'SchemaInvariantViolation', { missing_seeds: missing }, 'SchemaInvariantViolation');
   return missing;
 }

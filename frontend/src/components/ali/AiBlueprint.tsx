@@ -25,9 +25,11 @@ interface Props {
   onGetBlueprint?: (inputs: BlueprintInputs) => void;
   onOthers?: () => void;
   note?: React.ReactNode;
+  /** SC8.4: the live card's visit id, so the saved state can offer "Create my account". The saved page passes none. */
+  signupSessionId?: string | null;
 }
 
-export default function AiBlueprint({ opportunity, crumb, onBuild, onSave, onGetBlueprint, onOthers, note }: Props): React.ReactElement {
+export default function AiBlueprint({ opportunity, crumb, onBuild, onSave, onGetBlueprint, onOthers, note, signupSessionId }: Props): React.ReactElement {
   const [inputs, setInputs] = useState<BlueprintInputs>(opportunity.inputs);
   const [unit, setUnit] = useState<ReturnUnit>('usd');
   const figures = useMemo(() => figuresOf(inputs), [inputs]);
@@ -51,7 +53,7 @@ export default function AiBlueprint({ opportunity, crumb, onBuild, onSave, onGet
         <button type="button" className="ac-btn" onClick={() => onBuild(inputs)}><i className="ri-calendar-check-line" aria-hidden="true" />Build this with Ali</button>
         {onOthers && <button type="button" className="ac-btn ac-quiet" onClick={onOthers}>See the other opportunities</button>}
       </div>
-      {onSave && saving && <GetBlueprint inputs={inputs} onSave={onSave} />}
+      {onSave && saving && <GetBlueprint inputs={inputs} onSave={onSave} signupSessionId={signupSessionId} />}
       <p className="ac-powered">Split the Work, powered by Synapse</p>
     </section>
   );

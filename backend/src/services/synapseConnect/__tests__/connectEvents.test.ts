@@ -1,6 +1,6 @@
 import {
   BATCH_MAX, cardVisitsForLead, dedupeTaps, EVENTS_BODY, recordTaps, SESSION_TAP_CAP, summarizeTaps, summarizeVisitForLead,
-  TAP_NAMES, type EventDeps, type SummaryDeps, type Tap,
+  TAP_NAMES, tapLabel, type EventDeps, type SummaryDeps, type Tap,
 } from '../connectEvents';
 import { memorySessionStore } from './memorySessionStore';
 import { memoryTapStore } from './memoryTapStore';
@@ -47,6 +47,12 @@ describe('EVENTS_BODY', () => {
   });
   it('the allowlist has no typed-text names', () => {
     expect(TAP_NAMES.filter((n) => /text|type|input|key/.test(n))).toEqual([]);
+  });
+
+  it('SC8.4: signup_sent is accepted (no target) and labelled for the lead page', () => {
+    expect(EVENTS_BODY.safeParse({ taps: [{ seq: 1, name: 'signup_sent' }] }).success).toBe(true);
+    expect(EVENTS_BODY.safeParse({ taps: [{ seq: 1, name: 'signup_sent', target: 'dana@example.com' }] }).success).toBe(false);
+    expect(tapLabel('signup_sent')).toBe('Created an account (sign-in email sent)');
   });
 });
 

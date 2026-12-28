@@ -3,6 +3,7 @@ import type { BlueprintDetails, BlueprintInputs, SavedLink } from '../../service
 import { errorMessageOf } from '../../services/aliCardApi';
 import { detailsOf, detailsProblem, EMAIL_LINES, fullLink, sameInputs, SAVE_LINE, untilLabel } from '../../pages/ali/blueprintLinkView';
 import { useTap } from './cardTaps';
+import QuickSignup from './QuickSignup';
 
 /**
  * SC4.4 "Get my AI Blueprint": save the blueprint to a private link, optionally emailed (kit PC-10). Opens under the
@@ -10,18 +11,21 @@ import { useTap } from './cardTaps';
  * and copy), the date it stays open until, and what happened to the email. A failed email keeps the link and offers
  * "Send again", which the server sends at most once. Moving a slider after saving says so and offers to update the
  * link, which keeps the same address.
+ * SC8.4: with signupSessionId (the live card, not the saved page), the saved state also offers "Create my account"
+ * (QuickSignup), prefilled with the name and email given here. Saving without an account is unchanged.
  */
 interface Props {
   inputs: BlueprintInputs;
   onSave: (inputs: BlueprintInputs, details: BlueprintDetails) => Promise<SavedLink>;
   origin?: string;
+  signupSessionId?: string | null;
 }
 
 interface Saved { link: SavedLink; inputs: BlueprintInputs; details: BlueprintDetails }
 
 const FAILED = 'That did not go through. Try again.';
 
-export default function GetBlueprint({ inputs, onSave, origin = window.location.origin }: Props): React.ReactElement {
+export default function GetBlueprint({ inputs, onSave, origin = window.location.origin, signupSessionId }: Props): React.ReactElement {
   const tap = useTap();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -79,6 +83,7 @@ export default function GetBlueprint({ inputs, onSave, origin = window.location.
         {emailLine && <p className={saved.link.email === 'sent' ? 'ac-fine' : 'ac-error'} role={saved.link.email === 'sent' ? undefined : 'alert'}>{emailLine}</p>}
         {stale && <p className="ac-fine">Your numbers changed since you saved. Update the link to keep the new ones.</p>}
         {error && <p className="ac-error" role="alert">{error}</p>}
+        {signupSessionId && <QuickSignup sessionId={signupSessionId} prefill={{ name: saved.details.name, email: saved.details.email }} />}
       </div>
     );
   }

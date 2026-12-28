@@ -2,6 +2,7 @@ import { createSession, getSession, startOrResume, type SessionDeps } from '../c
 import type { FieldSourceRow } from '../leadSourceStore';
 import { DEFAULT_ID, REGISTRY, memoryStore } from './memoryLeadSourceStore';
 import { memorySessionStore } from './memorySessionStore';
+import { SIGNATURE_FIELD_SOURCE } from '../../../db/synapseConnectSeeds';
 
 /** SC2.1: a card visit opens one session on the QR code's source, or resumes the visitor's own session. */
 const CID = '0c0c0c0c-0000-4000-8000-000000000001';
@@ -37,6 +38,19 @@ describe('startOrResume', () => {
     const r = await startOrResume({ code, correlationId: CID }, d);
     expect(r.session.field_lead_source_id).toBe(DEFAULT_ID);
     expect(r.matched).toBe(false);
+  });
+
+  it('SC8.4: a visit from the signature link (/ali?s=sig) is attributed to the seeded "Email signature" source', async () => {
+    const { d } = deps();
+    const SIG_ID = '00000000-0000-4000-8000-0000000051c0';
+    // As seeded: active, standing, no created_by (synapseConnectSeeds.ts SIGNATURE_FIELD_SOURCE).
+    (d.sources.store as unknown as { rows: FieldSourceRow[] }).rows.push({
+      id: SIG_ID, ...SIGNATURE_FIELD_SOURCE, city: null, area: null, starts_on: null, ends_on: null, lead_source_id: REGISTRY,
+      created_by: null, created_at: new Date(1), brand_event_id: null, is_default: false, is_active: true,
+    } as unknown as FieldSourceRow);
+    const r = await startOrResume({ code: SIGNATURE_FIELD_SOURCE.code, correlationId: CID }, d);
+    expect(r).toMatchObject({ matched: true });
+    expect(r.session.field_lead_source_id).toBe(SIG_ID);
   });
 
   it('the printed-card code itself counts as matched', async () => {

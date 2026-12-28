@@ -3,8 +3,11 @@
  * backend aliExchangeRoutes.test.ts and synapseConnectExchange.integration.test.ts.
  */
 const mockSubmit = jest.fn();
+const mockSignup = jest.fn();
 jest.mock('../../../services/aliCardApi', () => ({
   submitExchange: (...a: unknown[]) => mockSubmit(...a),
+  submitSignup: (...a: unknown[]) => mockSignup(...a),
+  SIGNUP_LINK_MINUTES: 15,
   errorMessageOf: (e: { response?: { data?: { error?: string } } }) => e?.response?.data?.error ?? null,
 }));
 
@@ -24,6 +27,7 @@ let root: Root | null = null;
 beforeEach(() => {
   jest.clearAllMocks();
   mockSubmit.mockResolvedValue(undefined);
+  mockSignup.mockResolvedValue(undefined);
   window.innerWidth = 390;
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -145,5 +149,22 @@ describe('ExchangeSheet', () => {
     expect($('button[type="submit"]')?.textContent).toBe('Sending…');
     await act(async () => { finish(); });
     expect(mockSubmit).toHaveBeenCalledTimes(1);
+  });
+  it('SC8.4: after Exchange, "Create my account" is offered prefilled; one tap signs up once, then "Check your email"', async () => {
+    await render();
+    await fillRequired();
+    await type('Company', 'Reyes Builders');
+    await submit();
+    expect(mockSignup).not.toHaveBeenCalled();
+    const offer = Array.from(container.querySelectorAll('.ac-signup button')).find((b) => b.textContent === 'Create my account') as HTMLButtonElement;
+    expect(offer).toBeTruthy();
+    await click(offer);
+    expect(field('Name').value).toBe('Dana Reyes');
+    expect(field('Email').value).toBe('dana@example.com');
+    await submit();
+    expect(mockSignup).toHaveBeenCalledTimes(1);
+    expect(mockSignup.mock.calls[0].slice(0, 2)).toEqual([SID, { name: 'Dana Reyes', email: 'dana@example.com', company: 'Reyes Builders' }]);
+    expect(mockSubmit).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Check your email.');
   });
 });

@@ -85,7 +85,10 @@ describeIfDb('ensureSynapseConnectSchema against real Postgres', () => {
     // Inactive (SC2.5 audit): the public registry ingest keeps refusing source=synapse-connect; only the bridge writes card leads.
     expect(snap.registry).toEqual([expect.objectContaining({ slug: 'synapse-connect', source_type: 'field', is_active: false })]);
     expect((snap.entries as Array<{ is_active: boolean }>).map((e) => e.is_active)).toEqual([false, false, false, false, false]);
-    expect(snap.fieldSources).toEqual([expect.objectContaining({ slug: 'printed-card', code: 'card', is_default: true })]);
+    expect(snap.fieldSources).toEqual([
+      expect.objectContaining({ slug: 'email-signature', code: 'sig', is_default: false, is_active: true }),
+      expect.objectContaining({ slug: 'printed-card', code: 'card', is_default: true }),
+    ]);
     expect(snap.sessions).toEqual([{ n: 0 }]);
   });
 

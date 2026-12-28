@@ -119,6 +119,17 @@ export async function saveBlueprint(sessionId: string, key: string, inputs: Blue
   return res.data;
 }
 
+/**
+ * SC8.4 "Create my account" (backend SC8.3, routes/aliSignupRoutes.ts): name, email, optional company. 200 means one
+ * sign-in email went to that address (a fresh link that works for 15 minutes). `correlationId` is one id per attempt,
+ * reused on a retry, as for Exchange. Failures carry the server's own message (400, 404, 429, 502, 500).
+ */
+export interface SignupRequest { name: string; email: string; company?: string }
+export const SIGNUP_LINK_MINUTES = 15;
+export async function submitSignup(sessionId: string, body: SignupRequest, correlationId: string): Promise<void> {
+  await api.post(`/api/ali/session/${encodeURIComponent(sessionId)}/signup`, body, { headers: { 'X-Correlation-ID': correlationId }, quiet: true });
+}
+
 /** A saved blueprint behind /ali/b/:token. A 404 (unknown or lapsed) rejects; the page then shows the standard card. */
 export interface SavedBlueprint { industry_name: string | null; expires_at: string; selected: SelectedOpportunity }
 export async function fetchSavedBlueprint(token: string): Promise<SavedBlueprint> {

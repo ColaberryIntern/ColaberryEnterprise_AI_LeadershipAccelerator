@@ -171,6 +171,7 @@ export default function AliCardPage(): React.ReactElement {
           {bp ? (
             <AiBlueprint key={`${picked.card.tag}:${picked.card.key ?? picked.card.title}`} opportunity={bp} crumb={crumb(bp)}
               onSave={picked.card.key && sessionId ? saveFor(sessionId, picked.card.key) : undefined}
+              signupSessionId={sessionId}
               onGetBlueprint={(i) => { tap('blueprint_get'); toAli(aboutPick(bp, i, 'Please send me my AI Blueprint for')); }}
               onBuild={(i) => { tap('build_with_ali'); toAli(aboutPick(bp, i, 'I would like to build this with Ali')); }}
               onOthers={toOthers} />

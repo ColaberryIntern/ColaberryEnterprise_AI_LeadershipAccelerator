@@ -91,6 +91,9 @@ export function fakeDb(opts: FakeDbOptions = {}) {
       return [[], 0];
     }
     if (sql.startsWith('SELECT slug FROM entry_points')) return [entryPoints.filter((x) => x.source_id === r.source_id).map((x) => ({ slug: x.slug })), 0];
+    if (sql.startsWith('SELECT id FROM field_lead_sources WHERE slug')) {
+      return [fieldSources.filter((x) => x.slug === r.slug && x.code === r.code && x.is_active === true).map((x) => ({ id: x.id })), 0];
+    }
     if (sql.startsWith('SELECT COUNT(*)::int AS n FROM field_lead_sources')) return [[{ n: fieldSources.filter((x) => x.is_default).length }], 0];
     if (sql.includes('information_schema.columns')) {
       return [(tables.get(r.table as string) || []).map((column_name) => ({ column_name })), 0];
