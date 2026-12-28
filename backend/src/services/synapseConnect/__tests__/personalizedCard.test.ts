@@ -87,6 +87,7 @@ describe('the recipient payload never carries the note, fit or score', () => {
 
   it.each([
     ['fit', { fit: { role: 'Investor' } }],
+    ['fit alone', { fit: 'High' }],
     ['score', { priority_score: 80 }],
     ['ratings nested', { moreWays: [{ offering: 'fde', rating: 'high' }] }],
     ['note', { private_note: 'x' }],
@@ -106,7 +107,9 @@ describe('the recipient payload never carries the note, fit or score', () => {
   });
 
   it('a short note fragment (under 12 characters) is not treated as a leak, so ordinary words do not trip it', () => {
-    expect(findPrivateFields(buildRecipientCard(input()).card, 'Estimating.')).toEqual([]);
+    const { card } = buildRecipientCard(input());
+    expect(card.greeting).toContain('Great');
+    expect(findPrivateFields(card, 'Great. Estimating.')).toEqual([]);
   });
 });
 
