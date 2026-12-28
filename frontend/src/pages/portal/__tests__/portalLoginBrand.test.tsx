@@ -94,6 +94,12 @@ describe('/portal/login: one sign-in for both', () => {
       expect(h).toContain('Send me an access link');
     }
   });
+  it('says each link works once (SC8.3a), not the old "1 link at a time"', () => {
+    for (const h of [render('/portal/login'), render('/portal/login?brand=training')]) {
+      expect(h).toContain('Works once');
+      expect(h).not.toContain('1 link at a time');
+    }
+  });
   it('scopes every enterprise rule to the enterprise root', () => {
     const css = fs.readFileSync(path.join(__dirname, '..', 'portalLoginEnterpriseStyles.ts'), 'utf8');
     const body = css.slice(css.indexOf('`') + 1, css.lastIndexOf('`'));
