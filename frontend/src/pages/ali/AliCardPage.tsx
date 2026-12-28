@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { hasLiveParticipantSession, isReadOnlyParticipantSession } from '../../utils/participantToken';
 import AiBlueprint from '../../components/ali/AiBlueprint';
 import BusinessQuestion from '../../components/ali/BusinessQuestion';
 import OfferingSheet from '../../components/ali/OfferingSheet';
 import OfferingTiles from '../../components/ali/OfferingTiles';
 import OpportunityList from '../../components/ali/OpportunityList';
+import QrShare from '../../components/ali/QrShare';
 import {
   errorMessageOf, fetchCard, saveBlueprint, selectOpportunity, statusOf, submitAnswer,
   type AnswerResponse, type BlueprintDetails, type BlueprintInputs, type CardContent, type Interest, type OfferingKey, type SelectedOpportunity, type SheetKey,
@@ -28,6 +29,8 @@ import './aliCard.css';
  * Closing a panel returns the page to the scroll position it was opened from.
  * SC8.2: taps are recorded first-party for this visit (components/ali/cardTaps, services/aliCardTaps), never typed text,
  * with the notice line under the tiles. Still no site tracker and no third-party script.
+ * Share my QR code (2026-12-28): #qr covers the card with Ali's QR (components/ali/QrShare); Back, Escape or the
+ * phone's back key returns to the card where it was.
  */
 type Load = 'loading' | 'ready' | 'notfound' | 'error';
 type Stage = 'card' | 'opportunities' | 'blueprint';
@@ -135,6 +138,26 @@ export default function AliCardPage(): React.ReactElement {
     if (!sessionId) fallback();
     else if (signedIn()) navigate(`/portal/client/card/${encodeURIComponent(sessionId)}`);
   };
+  const location = useLocation();
+  const qrOpen = location.hash === '#qr';
+  const qrFrom = useRef<{ y: number; el: HTMLElement | null } | null>(null);
+  const openQr = (from: HTMLElement): void => {
+    tap('qr_share_open');
+    qrFrom.current = { y: window.scrollY, el: from };
+    navigate({ search: location.search, hash: 'qr' });
+    window.scrollTo(0, 0);
+  };
+  // Opened from the link: step back in history. Landed on /ali#qr directly: replace, so Back never leaves the card.
+  const closeQr = useCallback(() => {
+    if (location.key !== 'default') navigate(-1);
+    else navigate({ search: location.search, hash: '' }, { replace: true });
+  }, [location.key, location.search, navigate]);
+  useEffect(() => {
+    if (qrOpen || !qrFrom.current) return;
+    const { y, el } = qrFrom.current;
+    qrFrom.current = null;
+    window.requestAnimationFrame(() => { window.scrollTo(0, y); el?.focus({ preventScroll: true }); });
+  }, [qrOpen]);
   const toOthers = (): void => { tap('other_opportunities'); setStage('opportunities'); window.scrollTo(0, 0); };
   const aboutPick = (o: SelectedOpportunity, i: BlueprintInputs, ask: string): string => `${asked}\n\n${ask}: ${o.title} (${inputsLine(i, o.unit)})`;
   const saveFor = (sid: string, key: string) => async (i: BlueprintInputs, d: BlueprintDetails) => {
@@ -200,10 +223,16 @@ export default function AliCardPage(): React.ReactElement {
           )}
         </div>
       )}
-      <main className="ac-main" hidden={stage !== 'card'} aria-hidden={sheet ? true : undefined}>
+      {qrOpen && stage === 'card' && <QrShare name={id.name} onBack={closeQr} />}
+      <main className="ac-main" hidden={stage !== 'card' || qrOpen} aria-hidden={sheet ? true : undefined}>
         <div className="ac-id">
           <div className="ac-portrait">{id.portrait_url ? <img src={id.portrait_url} alt={id.name} /> : <span aria-hidden="true">{id.initials}</span>}</div>
-          <div><h1>{id.name}</h1><p className="ac-role">{id.role}</p></div>
+          <div>
+            <h1>{id.name}</h1><p className="ac-role">{id.role}</p>
+            <button type="button" className="ac-sharelink" onClick={(e) => openQr(e.currentTarget)}>
+              <i className="ri-qr-code-line" aria-hidden="true" />Share my QR code
+            </button>
+          </div>
         </div>
         <p className="ac-pitch">{id.statement}</p>
         <div className="ac-acts">

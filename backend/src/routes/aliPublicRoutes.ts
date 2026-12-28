@@ -109,6 +109,9 @@ const failClass = (err: unknown): string => (err as { errorClass?: string })?.er
  * "Shown from my phone" source can claim the code later without changing the QR.
  */
 export const PHONE_QR_CODE = 'phone';
+/** The code on the QR a visitor opens from "Share my QR code" on /ali (GET /api/ali/qr?for=share); same fallback. */
+export const SHARE_QR_CODE = 'share';
+const qrQuery = z.object({ for: z.literal('share').optional() }).strict();
 
 export interface AliPublicDeps {
   sessions?: SessionDeps; content?: CardContent; stories?: StoryDeps; openHouse?: OpenHouseDeps; vcard?: VCardConfig;
@@ -155,14 +158,19 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
     logConnect({ level: 'info', event: 'synapse_connect_vcard_served', correlationId, outcome: 'success' });
   });
 
-  /** The QR for /ali/qr: an SVG that encodes only <site>/ali?s=phone (no name, no session, nothing private). */
-  router.get(`${ALI_PUBLIC_BASE}/qr`, cardReadLimiter(), withCorrelationId, async (_req: Request, res: Response) => {
+  /**
+   * The QR for /ali/qr: an SVG that encodes only <site>/ali?s=phone (no name, no session, nothing private).
+   * ?for=share encodes <site>/ali?s=share instead (the visitor's "Share my QR code"); any other query is refused.
+   */
+  router.get(`${ALI_PUBLIC_BASE}/qr`, cardReadLimiter(), withCorrelationId, async (req: Request, res: Response) => {
     const correlationId = correlationIdOf(res);
+    const q = qrQuery.safeParse(req.query);
+    if (!q.success) { res.status(400).json({ error: 'Invalid QR link.' }); return; }
     try {
-      const svg = await qrSvg(PHONE_QR_CODE);
+      const svg = await qrSvg(q.data.for === 'share' ? SHARE_QR_CODE : PHONE_QR_CODE);
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.type('image/svg+xml').status(200).send(svg);
-      logConnect({ level: 'info', event: 'synapse_connect_qr_served', correlationId, outcome: 'success' });
+      logConnect({ level: 'info', event: 'synapse_connect_qr_served', correlationId, outcome: 'success', context: { for: q.data.for ?? 'phone' } });
     } catch (err) {
       logConnect({ level: 'error', event: 'synapse_connect_qr_failed', correlationId, outcome: 'failure', errorClass: failClass(err), context: { message: (err as Error)?.message?.slice(0, 200) } });
       res.status(500).json({ error: 'The QR code could not load. Try again.' });
