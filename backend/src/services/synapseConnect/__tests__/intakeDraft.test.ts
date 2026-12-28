@@ -48,6 +48,10 @@ describe('draftPrefill', () => {
     expect((junk.process as string).length).toBe(5000);
   });
 
+  it('hours keep one decimal: 5 a week at 20 minutes each is 1.7, not 2', () => {
+    expect(draftPrefill({ ...CARD, inputs: { ...CARD.inputs, perWeek: 5, minutesEach: 20 } }, PERSON).hoursPerWeek).toBe(1.7);
+  });
+
   it.each([
     ['40 people', 40], ['about 1,200 staff', 1200], ['just me', null], ['0 people', null], ['200000 people', null], [null, null],
   ])('peopleFromSize(%p) is %p', (size, n) => { expect(peopleFromSize(size as string | null)).toBe(n); });
