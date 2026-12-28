@@ -54,6 +54,13 @@ describe('runPrepareTick: one claimed job per contact', () => {
     expect(logConnect).toHaveBeenCalledWith(expect.objectContaining({ event: 'synapse_connect_prepare_done', correlationId: JOB.correlation_id, outcome: 'success' }));
   });
 
+  it('an empty queue: one claim attempt, then the tick stops (no polling loop)', async () => {
+    const w = world();
+    const claim = jest.spyOn(w.mem.store, 'claimNext');
+    expect(await runPrepareTick(w.deps)).toEqual({ claimed: 0, ready: 0, retry: 0, failed: 0, lost: 0, exhausted: 0 });
+    expect(claim).toHaveBeenCalledTimes(1);
+  });
+
   it('Prepare twice runs once: the second request changes nothing and one tick researches once', async () => {
     const w = world(); const id = w.add();
     expect(await w.mem.store.request(id)).toBe('started');

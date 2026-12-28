@@ -87,6 +87,26 @@ describeIfDb('sequelizePrepareStore against real Postgres', () => {
     expect(await store.claimNext(3, 10)).toBeNull();
   });
 
+  it('a contact another worker holds locked is skipped, not waited on (SKIP LOCKED)', async () => {
+    await drain();
+    const a = await contact(); await store.request(a);
+    const b = await contact(); await store.request(b);
+    const t = await sequelize.transaction();
+    try {
+      // Another worker mid-claim: it holds the oldest queued row's lock.
+      await sequelize.query('SELECT id FROM connect_contacts WHERE id = :a FOR UPDATE', { replacements: { a }, transaction: t });
+      let timer: NodeJS.Timeout | undefined;
+      const waited = new Promise<'waited'>((resolve) => { timer = setTimeout(() => resolve('waited'), 3000); });
+      const claim = store.claimNext(3, 10);
+      const first = await Promise.race([claim, waited]);
+      clearTimeout(timer);
+      expect(first).toEqual({ id: b, attempt: 1 });
+    } finally {
+      await t.rollback();
+    }
+    expect(await store.claimNext(3, 10)).toEqual({ id: a, attempt: 1 });
+  });
+
   it('a crashed run is reclaimed after the stale window and finishes; the crashed run can no longer write', async () => {
     await drain();
     const id = await contact();
