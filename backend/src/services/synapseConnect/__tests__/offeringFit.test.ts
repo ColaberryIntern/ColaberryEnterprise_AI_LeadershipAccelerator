@@ -71,6 +71,10 @@ describe('stated interests always win', () => {
     expect(ratingOf(f, 'ai_for_business')).toBe('possible');
   });
 
+  it('"staying connected" is not an offering, so it does not demote the role High (mutant F9)', () => {
+    expect(ratingOf(fit({ title: 'Chief Executive Officer', interests: ['staying_connected'] }), 'ai_for_business')).toBe('high');
+  });
+
   it('a stated interest that is also the role High stays High', () => {
     expect(ratingOf(fit({ title: 'HR Director', interests: ['training'] }), 'training')).toBe('high');
   });
@@ -82,6 +86,10 @@ describe('stated interests always win', () => {
 });
 
 describe("Ali's note", () => {
+  it('a note naming an offering that is already High leaves it High (mutant F4)', () => {
+    expect(ratingOf(fit({ title: 'HR Director', note: 'Needs training for 200 supervisors.' }), 'training')).toBe('high');
+  });
+
   it('raises an offering it names to at least Possible, and never lowers one', () => {
     const f = fit({ title: 'Data Analyst', note: 'Asked whether I could speak at their user group.' });
     expect(f.ratings.find((r) => r.offering === 'speaking')).toMatchObject({ rating: 'possible', why: 'Mentioned in your note' });

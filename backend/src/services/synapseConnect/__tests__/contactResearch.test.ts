@@ -70,6 +70,9 @@ describe('provenance and evidence order', () => {
     ] });
     expect(acceptResearchReply(reply, [HOME], false)?.map((s) => s.text)).toEqual(['A guess']);
     expect(acceptResearchReply(JSON.stringify({ statements: [{ text: 'x', origin: 'card', page: null }] }), [HOME], true)).toBeNull();
+    // A page on a told or assumption line is dropped, so only website lines ever carry one (mutant R15).
+    const paged = JSON.stringify({ statements: [{ text: 'A guess', origin: 'assumption', page: HOME }, { text: 'Said so', origin: 'told', page: HOME }] });
+    expect(acceptResearchReply(paged, [HOME], true)?.map((s) => s.page)).toEqual([null, null]);
     expect(acceptResearchReply(JSON.stringify({ statements: [], extra: 1 }), [HOME], true)).toBeNull();
     expect(acceptResearchReply('not json', [HOME], true)).toBeNull();
   });
@@ -87,6 +90,14 @@ describe('the website', () => {
     await researchContact(CONTACT, 'cid-res-0003', d);
     expect(fetched).toEqual(['brightline-tile.example', ABOUT, 'https://brightline-tile.example/about-us', 'https://brightline-tile.example/services']);
     expect(MAX_PAGES).toBe(3);
+  });
+
+  it('stops at MAX_PAGES even when every path answers (mutant R9)', async () => {
+    const asked: string[] = [];
+    const { d } = deps({ fetchPage: async (u) => { asked.push(u); const url = u.startsWith('http') ? u : `https://${u}/`; return page(url, `Text of ${url}`); } });
+    const r = await researchContact(CONTACT, 'cid-res-0011', d);
+    expect(r.pages).toHaveLength(MAX_PAGES);
+    expect(asked).toHaveLength(MAX_PAGES);
   });
 
   it('blocked or empty: research still runs and says nothing was read from the website', async () => {
