@@ -45,6 +45,8 @@ describe('PortalSignInAsPage', () => {
     expect(window.location.hash).toBe('');
     expect(window.location.pathname).toBe('/portal/today');
     expect(mockNavigate).toHaveBeenCalledWith('/portal/today', { replace: true });
+    // StrictMode's second effect run must not re-read the (now scrubbed) hash and report a broken link.
+    expect(container.textContent).not.toContain('incomplete');
   });
 
   it('honors a portal next', async () => {
