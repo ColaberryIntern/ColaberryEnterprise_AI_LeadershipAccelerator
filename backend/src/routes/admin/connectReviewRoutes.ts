@@ -19,7 +19,8 @@ import { sendValidated } from '../campusRoutes';
  *                                                          review.send_error; the same call is the retry.
  *
  * 404 unknown contact; 409 with an error_class for: NotPrepared (no card yet), NotReady, Stale (the screen is behind),
- * Expired, Sent, Sending (another tap is sending it), NoEmail, DraftProblems. Same guards as the rest of /api/admin/connect.
+ * Expired, Sent, Sending (another tap is sending it), Interrupted (an edit while an interrupted send is unsettled), NoEmail,
+ * DraftProblems. A send claim older than SEND_STALE_MINUTES shows as send_error Interrupted, and approve-send takes it over. Same guards as the rest of /api/admin/connect.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -50,6 +51,7 @@ const REFUSALS: Record<string, string> = {
   NotPrepared: 'Prepare this contact first.', NotReady: 'This contact is not ready for review.', Stale: 'This draft changed on another screen. Reload it.',
   Expired: 'This card has expired. Prepare it again.', Sent: 'This follow-up was already sent.', DraftProblems: 'Fix the draft before approving.',
   Sending: 'This follow-up is being sent now.', NoEmail: 'This contact has no email address to send to.',
+  Interrupted: 'An earlier send was interrupted. Try sending again before you edit; it will not send twice.',
 };
 function refuse(res: Response, errorClass: keyof typeof REFUSALS, extra: Record<string, unknown> = {}): void {
   res.status(409).json({ error: REFUSALS[errorClass], error_class: errorClass, ...extra });
@@ -101,6 +103,7 @@ export function createConnectReviewRouter(store: ReviewStore = sequelizeReviewSt
       if (plan.kind === 'expired') { refuse(res, 'Expired'); return; }
       if (plan.kind === 'sent') { refuse(res, 'Sent'); return; }
       if (plan.kind === 'sending') { refuse(res, 'Sending'); return; }
+      if (plan.kind === 'interrupted') { refuse(res, 'Interrupted'); return; }
       if (plan.kind === 'changed') {
         const ok = await store.saveDraft(rc.id, b.data.revision, { subject: b.data.subject, body: b.data.body, revision: plan.state.revision, content_hash: plan.state.contentHash });
         if (!ok) { refuse(res, 'Stale'); return; }

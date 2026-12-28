@@ -22,6 +22,8 @@ export interface StoredCard {
   subject: string; body: string; sent_at: Date | null;
   /** SC6.4: set while a send is in flight (a second tap finds it and sends nothing); send_error is the last failed send's class. */
   send_claim: string | null; send_error: string | null;
+  /** True when send_claim is older than SEND_STALE_MINUTES: a send was interrupted (crash, restart) and Try sending again takes it over. */
+  send_claim_stale: boolean;
 }
 export interface StoredReview {
   id: string; name: string | null; company: string | null; email: string | null; status: string; fit: Fit | null; card: StoredCard | null;
@@ -34,6 +36,12 @@ export interface ReviewView {
   revision: number; approved: boolean; expires_at: string; expired: boolean; problems: string[];
   sent_at: string | null; sending: boolean; send_error: string | null;
 }
+
+/** A send claim older than this was left by an interrupted send; the next Approve and send takes it over (the email ledger still stops a second email). */
+export const SEND_STALE_MINUTES = 10;
+/** send_error shown for an interrupted send. */
+export const INTERRUPTED = 'Interrupted';
+const liveClaim = (c: StoredCard): boolean => c.send_claim != null && !c.send_claim_stale;
 
 export const RATING_ORDER: Record<Rating, number> = { high: 0, possible: 1, low: 2 };
 export const cardLink = (baseUrl: string, token: string): string => `${baseUrl.replace(/\/+$/, '')}/ali/p/${token}`;
@@ -65,18 +73,21 @@ export function reviewView(r: StoredReview & { card: StoredCard }, baseUrl: stri
     statements: c.statements, website: c.website, research_reason: c.research_reason, fit: fitRows(r.fit), includes: cardIncludes(c.recipient),
     card: c.recipient, draft, link, revision: c.revision, approved: c.approved_revision === c.revision,
     expires_at: c.expires_at.toISOString(), expired: c.expires_at.getTime() <= now.getTime(), problems: checkDraft(draft, { card: c.recipient, link }),
-    sent_at: c.sent_at ? c.sent_at.toISOString() : null, sending: c.send_claim != null && !c.sent_at, send_error: c.sent_at ? null : c.send_error,
+    sent_at: c.sent_at ? c.sent_at.toISOString() : null, sending: liveClaim(c) && !c.sent_at,
+    send_error: c.sent_at ? null : c.send_claim != null && c.send_claim_stale ? INTERRUPTED : c.send_error,
   };
 }
 
 export type EditPlan =
-  | { kind: 'stale' } | { kind: 'expired' } | { kind: 'sent' } | { kind: 'sending' }
+  | { kind: 'stale' } | { kind: 'expired' } | { kind: 'sent' } | { kind: 'sending' } | { kind: 'interrupted' }
   | { kind: 'unchanged' | 'changed'; state: CardState; problems: string[] };
 
 /** Plans an edit of the draft Ali saw at `seenRevision`. The token never changes here (the body carries its link). */
 export function planEdit(c: StoredCard, seenRevision: number, draft: { subject: string; body: string }, baseUrl: string, now: Date): EditPlan {
   if (c.sent_at) return { kind: 'sent' };
-  if (c.send_claim) return { kind: 'sending' };
+  // Any claim blocks an edit, a stale one too: if the interrupted send did go out, an edit plus a new approval would
+  // send a second email under a new revision. Try sending again settles it first (the ledger answers already_sent).
+  if (c.send_claim) return { kind: c.send_claim_stale ? 'interrupted' : 'sending' };
   if (seenRevision !== c.revision) return { kind: 'stale' };
   if (c.expires_at.getTime() <= now.getTime()) return { kind: 'expired' };
   const prev: CardState = { token: c.token, expiresAt: c.expires_at, revision: c.revision, contentHash: c.content_hash };
@@ -89,7 +100,9 @@ export type ApprovePlan = { kind: 'ok' | 'already' | 'stale' | 'expired' | 'sent
 export function planApprove(r: StoredReview & { card: StoredCard }, seenRevision: number, baseUrl: string, now: Date): ApprovePlan {
   const c = r.card;
   if (c.sent_at) return { kind: 'sent' };
-  if (c.send_claim) return { kind: 'sending' };
+  // A live claim is a send in progress. A stale one only exists on the approved revision (edits wait while claimed), so
+  // it falls through to 'already' and the send takes the claim over.
+  if (liveClaim(c)) return { kind: 'sending' };
   if (r.status !== 'ready') return { kind: 'not_ready' };
   if (seenRevision !== c.revision) return { kind: 'stale' };
   if (c.expires_at.getTime() <= now.getTime()) return { kind: 'expired' };

@@ -32,6 +32,8 @@ describe('planSend', () => {
   it('passes the approval refusals through: sent, sending, stale, expired, not ready', () => {
     expect(planSend(ready({ sent_at: NOW }), 1, BASE_URL, NOW).kind).toBe('sent');
     expect(planSend(ready({ send_claim: 'x' }), 1, BASE_URL, NOW).kind).toBe('sending');
+    // An interrupted send's stale claim does not block the retry: it is on the approved revision, so the plan is 'already'.
+    expect(planSend(ready({ send_claim: 'x', send_claim_stale: true, approved_revision: 1 }), 1, BASE_URL, NOW).kind).toBe('already');
     expect(planSend(ready(), 2, BASE_URL, NOW).kind).toBe('stale');
     expect(planSend(ready({ expires_at: new Date(NOW.getTime() - 1) }), 1, BASE_URL, NOW).kind).toBe('expired');
     const notReady = ready();

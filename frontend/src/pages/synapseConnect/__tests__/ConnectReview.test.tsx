@@ -306,6 +306,15 @@ describe('Approve and send', () => {
     expect(text()).toContain('A copy went to your inbox.');
   });
 
+  it('an interrupted send offers Try sending again and says it will not send twice', async () => {
+    await ready({ ...REVIEW, approved: true, send_error: 'Interrupted' });
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('An earlier send was interrupted before it finished. Try sending again; it will not send twice.');
+    expect(button('Try sending again')?.disabled).toBe(false);
+    mockApprove.mockResolvedValueOnce({ review: SENT_REVIEW, outcome: 'sent' });
+    await click(button('Try sending again'));
+    expect(text()).toContain('A copy went to your inbox.');
+  });
+
   it('an unknown send failure still says nothing was sent; an in-flight one does not claim that', async () => {
     await ready({ ...REVIEW, approved: true, send_error: 'UpstreamUnavailable' });
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('The email did not go out. Nothing was sent. Try again.');

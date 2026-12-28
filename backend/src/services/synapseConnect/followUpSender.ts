@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { statesRoiFigure } from '../enterpriseIntake/enterpriseIntakeRoi';
 import { sendFirstContactAsAli, type SendFirstContactAsAliInput, type SendReplyAsAliOutcome } from '../email/sendReplyAsAli';
 import { sendableBody } from './followUpDrafter';
-import { cardLink, planApprove, type StoredCard, type StoredReview } from './reviewCard';
+import { cardLink, planApprove, SEND_STALE_MINUTES, type StoredCard, type StoredReview } from './reviewCard';
 import type { ReviewStore } from './reviewStore';
 
 /**
@@ -20,11 +20,12 @@ import type { ReviewStore } from './reviewStore';
  *   the same tap. The email ledger retries a 'failed' row, so a retry after a relay error is safe.
  *
  * Failure modes handled: relay failure, kill switch on, email not configured, style refusal, a stuck ledger claim
- * (InFlight: needs an operator to release it with releaseClaim), a crash after claiming (taken over after
- * SEND_STALE_MINUTES), a crash after sending (ledger says already_sent). Not handled: recalling a sent email (impossible).
+ * (InFlight: needs an operator to release it with releaseClaim), a crash after claiming (the review shows Interrupted
+ * after SEND_STALE_MINUTES and Try sending again takes the claim over), a crash after sending (the takeover hears
+ * already_sent from the ledger and marks it sent). Not handled: recalling a sent email (impossible).
  */
 
-export const SEND_STALE_MINUTES = 10;
+export { SEND_STALE_MINUTES };
 export const followUpEventId = (contactId: string, revision: number): string => `synapse-connect-followup-${contactId}-r${revision}`;
 export type SendFn = (input: SendFirstContactAsAliInput) => Promise<SendReplyAsAliOutcome>;
 

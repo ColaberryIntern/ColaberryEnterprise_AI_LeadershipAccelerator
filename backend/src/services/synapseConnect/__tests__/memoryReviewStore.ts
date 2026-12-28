@@ -31,7 +31,7 @@ export function preparedReview(over: { status?: string; expiresAt?: Date } = {})
     id: REVIEW_ID, name: 'Jordan Reyes', company: 'Brightline Tile Co', email: 'jordan@brightline.example', status: over.status ?? 'ready', fit,
     card: { token: TOKEN, expires_at: over.expiresAt ?? state.expiresAt, revision: state.revision, approved_revision: null, content_hash: state.contentHash,
       recipient: card, statements, website: 'Read 1 page of their website.', research_reason: null, subject: draft.subject, body: draft.body, sent_at: null,
-      send_claim: null, send_error: null },
+      send_claim: null, send_error: null, send_claim_stale: false },
   };
 }
 
@@ -59,9 +59,9 @@ export function memoryReviewStore(seed: StoredReview[] = [preparedReview()]) {
     },
     claimSend: async (id, revision, claim) => {
       const r = rows.get(id);
-      if (!r || !r.card || r.status !== 'ready' || r.card.sent_at || r.card.send_claim || r.card.revision !== revision || r.card.approved_revision !== revision) return false;
+      if (!r || !r.card || r.status !== 'ready' || r.card.sent_at || (r.card.send_claim && !r.card.send_claim_stale) || r.card.revision !== revision || r.card.approved_revision !== revision) return false;
       if (r.card.expires_at.getTime() <= Date.now()) return false;
-      r.card.send_claim = claim; claims.push(claim);
+      r.card.send_claim = claim; r.card.send_claim_stale = false; claims.push(claim);
       return true;
     },
     markSent: async (id, claim) => {

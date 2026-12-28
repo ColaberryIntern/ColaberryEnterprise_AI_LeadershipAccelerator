@@ -139,6 +139,18 @@ describe('POST .../card/approve-send', () => {
     expect(fake).not.toHaveBeenCalled();
   });
 
+  it('an interrupted send (a stale claim): the review says Interrupted, an edit waits, and Try sending again sends once', async () => {
+    const held = preparedReview();
+    Object.assign(held.card!, { approved_revision: 1, send_claim: 'crashed', send_claim_stale: true });
+    const { app, send: fake, mem } = appWith([held]);
+    expect((await request(app).get(URL).set('Authorization', ALI)).body.review).toMatchObject({ sending: false, send_error: 'Interrupted', approved: true });
+    expect((await request(app).patch(URL).set('Authorization', ALI).send({ revision: 1, subject: 'Hi', body: 'Changed' })).body.error_class).toBe('Interrupted');
+    const r = await send(app, { revision: 1 });
+    expect(r.body).toMatchObject({ outcome: 'sent', review: { send_error: null, contact: { status: 'sent' } } });
+    expect(fake).toHaveBeenCalledTimes(1);
+    expect(mem.approvals).toEqual([]); // already approved at this revision; nothing re-recorded
+  });
+
   it('a claim lost between the read and the claim is 409 Sending and sends nothing', async () => {
     const { app, mem, send: fake } = appWith();
     mem.store.claimSend = async () => false;

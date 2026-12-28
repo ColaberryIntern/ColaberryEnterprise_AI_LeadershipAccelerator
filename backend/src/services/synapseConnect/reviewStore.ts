@@ -1,6 +1,6 @@
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database';
-import type { StoredReview } from './reviewCard';
+import { SEND_STALE_MINUTES, type StoredReview } from './reviewCard';
 
 /**
  * SC6.3 persistence for the review screen (raw SQL: connect_cards has no write path through the model yet).
@@ -36,8 +36,9 @@ export const sequelizeReviewStore: ReviewStore = {
   load: async (id) => {
     const r = await select(
       `SELECT c.id, c.name, c.company, c.email, c.status, c.fit,
-              k.token, k.expires_at, k.revision, k.approved_revision, k.content_hash, k.recipient, k.research, k.followup_subject, k.followup_body, k.sent_at, k.send_claim, k.send_error
-       FROM connect_contacts c LEFT JOIN connect_cards k ON k.contact_id = c.id WHERE c.id = :id`, { id });
+              k.token, k.expires_at, k.revision, k.approved_revision, k.content_hash, k.recipient, k.research, k.followup_subject, k.followup_body, k.sent_at, k.send_claim, k.send_error,
+              (k.send_claim IS NOT NULL AND k.updated_at < NOW() - make_interval(mins => :stale)) AS send_claim_stale
+       FROM connect_contacts c LEFT JOIN connect_cards k ON k.contact_id = c.id WHERE c.id = :id`, { id, stale: SEND_STALE_MINUTES });
     if (r.length === 0) return null;
     const x = r[0];
     const research = (x.research ?? {}) as { statements?: unknown; website?: unknown; reason?: unknown };
@@ -52,7 +53,7 @@ export const sequelizeReviewStore: ReviewStore = {
         statements: Array.isArray(research.statements) ? research.statements as NonNullable<StoredReview['card']>['statements'] : [],
         website: typeof research.website === 'string' ? research.website : null, research_reason: typeof research.reason === 'string' ? research.reason : null,
         subject: String(x.followup_subject ?? ''), body: String(x.followup_body ?? ''), sent_at: x.sent_at ? new Date(x.sent_at as string) : null,
-        send_claim: (x.send_claim as string | null) ?? null, send_error: (x.send_error as string | null) ?? null,
+        send_claim: (x.send_claim as string | null) ?? null, send_error: (x.send_error as string | null) ?? null, send_claim_stale: x.send_claim_stale === true,
       } : null,
     };
   },

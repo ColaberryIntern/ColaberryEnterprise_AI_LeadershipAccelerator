@@ -23,13 +23,14 @@ const FAILURE: Record<string, string> = {
 const REFUSED: Record<string, string> = {
   Stale: 'This draft changed on another screen. Reload it before you continue.', Expired: 'This card has expired. Prepare it again.',
   Sent: 'This follow-up was already sent.', NotReady: 'This contact is not ready for review yet.', DraftProblems: 'Fix the draft before approving.',
-  Sending: 'This follow-up is being sent now.', NoEmail: 'There is no email address for this contact, so nothing can be sent.',
+  Sending: 'This follow-up is being sent now.', Interrupted: 'An earlier send was interrupted. Try sending again before you edit; it will not send twice.', NoEmail: 'There is no email address for this contact, so nothing can be sent.',
 };
 /** Why a send did not go out (review.send_error), said in full. */
 export const SEND_FAILED: Record<string, string> = {
   SendStopped: 'Sending is paused right now. Nothing was sent.', NotConfigured: 'Email is not set up on this server. Nothing was sent.',
   InFlight: 'An earlier try is still marked as sending, so nothing new went out. Ask for the send record to be checked before you try again.',
   StyleViolationError: 'The email did not pass the style check. Nothing was sent. Edit the draft and try again.',
+  Interrupted: 'An earlier send was interrupted before it finished. Try sending again; it will not send twice.',
 };
 export const SEND_FAILED_DEFAULT = 'The email did not go out. Nothing was sent. Try again.';
 const sendFailedText = (r: Review): string => SEND_FAILED[r.send_error ?? ''] ?? SEND_FAILED_DEFAULT;

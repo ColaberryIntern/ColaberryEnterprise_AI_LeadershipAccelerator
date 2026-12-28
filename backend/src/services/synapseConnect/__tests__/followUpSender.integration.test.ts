@@ -9,6 +9,9 @@
  *   DATABASE_URL=postgres://postgres:pw@localhost:55455/postgres npx jest followUpSender.integration
  * With no DATABASE_URL the suite SKIPS and says so. Never point it at production: it creates tables and rows.
  */
+import express from 'express';
+import jwt from 'jsonwebtoken';
+import request from 'supertest';
 import { QueryTypes } from 'sequelize';
 import { preparedReview, BASE_URL } from './memoryReviewStore';
 import type { SendFn } from '../followUpSender';
@@ -165,6 +168,60 @@ describeIfDb('followUpSender against real Postgres', () => {
     expect(await store.claimSend(id, 1, 'second', sender.SEND_STALE_MINUTES)).toBe(true);
     expect(await store.markSent(id, 'second')).toBe(true);
     expect(await row(id)).toMatchObject({ status: 'sent', send_claim: null });
+  });
+
+  /** The real approve-send route over the real store, with only the wire faked; real guards with an invented operator session. */
+  async function routeApp(wire: Wire) {
+    const { env } = await import('../../../config/env');
+    const { createConnectReviewRouter } = await import('../../../routes/admin/connectReviewRoutes');
+    const app = express();
+    app.use(express.json());
+    app.use(createConnectReviewRouter(store, { baseUrl: BASE_URL, now: () => new Date(), send: fakeSend(wire) }));
+    const auth = `Bearer ${jwt.sign({ sub: APPROVER, email: 'ali@colaberry.com', role: 'super_admin' }, env.jwtSecret)}`;
+    const url = (id: string) => `/api/admin/connect/contacts/${id}/card`;
+    return {
+      get: (id: string) => request(app).get(url(id)).set('Authorization', auth),
+      edit: (id: string, body: object) => request(app).patch(url(id)).set('Authorization', auth).send(body),
+      send: (id: string) => request(app).post(`${url(id)}/approve-send`).set('Authorization', auth).send({ revision: 1 }),
+    };
+  }
+  const age = (id: string, minutes: number) => sequelize.query(`UPDATE connect_cards SET updated_at = NOW() - make_interval(mins => :m) WHERE contact_id = :id`, { replacements: { id, m: minutes } });
+
+  it('through the route: an interrupted send holds the card only until the stale window, then Try sending again sends once', async () => {
+    delete process.env.SYNAPSE_CONNECT_OPERATORS;
+    const id = await prepared();
+    expect(await store.claimSend(id, 1, 'crashed-mid-send', sender.SEND_STALE_MINUTES)).toBe(true); // claimed, never settled
+    const wire = ok();
+    const app = await routeApp(wire);
+    const early = await app.send(id);
+    expect(early.status).toBe(409);
+    expect(early.body.error_class).toBe('Sending');
+    expect((await app.get(id)).body.review).toMatchObject({ sending: true, send_error: null });
+    await age(id, sender.SEND_STALE_MINUTES + 1);
+    expect((await app.get(id)).body.review).toMatchObject({ sending: false, send_error: 'Interrupted', sent_at: null });
+    const r = await loaded(id);
+    expect((await app.edit(id, { revision: 1, subject: r.card.subject, body: `${r.card.body}\nLet me know.` })).body.error_class).toBe('Interrupted');
+    const late = await app.send(id);
+    expect(late.status).toBe(200);
+    expect(late.body).toMatchObject({ outcome: 'sent', review: { sending: false, send_error: null, contact: { status: 'sent' } } });
+    expect(wire).toHaveBeenCalledTimes(1);
+    expect(await ledger(sender.followUpEventId(id, 1))).toEqual([{ status: 'sent', attempts: 1 }]);
+    expect((await app.send(id)).body.error_class).toBe('Sent');
+    expect(wire).toHaveBeenCalledTimes(1);
+  });
+
+  it('through the route: if the interrupted send had already gone out, Try sending again marks it sent and sends nothing', async () => {
+    delete process.env.SYNAPSE_CONNECT_OPERATORS;
+    const id = await prepared();
+    const r = await loaded(id);
+    const wire = ok();
+    expect(await store.claimSend(id, 1, 'crashed-after-send', sender.SEND_STALE_MINUTES)).toBe(true);
+    await fakeSend(wire)({ recipient: String(r.email), subject: r.card.subject, body: 'x', businessEventId: sender.followUpEventId(id, 1) }); // the email left
+    await age(id, sender.SEND_STALE_MINUTES + 1);
+    const app = await routeApp(wire);
+    expect((await app.send(id)).body).toMatchObject({ outcome: 'sent', review: { contact: { status: 'sent' } } });
+    expect(wire).toHaveBeenCalledTimes(1);
+    expect(await ledger(sender.followUpEventId(id, 1))).toEqual([{ status: 'sent', attempts: 1 }]);
   });
 
   it('nothing is claimed for an unapproved, expired, already sent, or not-ready card', async () => {
