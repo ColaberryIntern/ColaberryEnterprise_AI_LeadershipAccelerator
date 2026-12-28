@@ -82,6 +82,9 @@ const MULTER_FILES_WITHOUT_ROUTES: Record<string, string> = {
   // detector cannot follow; both are raised to 26m (multer cap 25 MB) by one anchored nginx location, pinned by
   // routes/__tests__/clientPortalFileRoutes.test.ts ("raises exactly the two portal upload paths to 26m").
   'backend/src/config/clientPortalUpload.ts': 'middleware definition only (client portal, EP1.5)',
+  // Synapse Connect (SC5.1): the capture route POST /api/admin/connect/captures mounts in Release 3 (SC5.4/SC5.5); its
+  // exact nginx location is already raised to 26m (multer cap 25 MB), pinned by config/__tests__/connectUpload.nginx.test.ts.
+  'backend/src/config/connectUpload.ts': 'middleware definition only (Synapse Connect captures, SC5.1)',
   'backend/src/routes/clientPortalUploadHandler.ts': 'exports withPortalUpload, used by POST /api/portal/client/files and POST /api/admin/enterprise-clients/:id/portal/files, both raised to 26m',
   'backend/src/routes/admin/enterpriseClientPortalFileRoutes.ts': 'POST ${PORTAL_BASE}/files via withPortalUpload (path built from a shared constant); raised to 26m with the client path',
   // Brand Content Engine voice memos (BE3.1). One router factory, makeIdeasRouter(base), mounts POST ${base}/voice at
