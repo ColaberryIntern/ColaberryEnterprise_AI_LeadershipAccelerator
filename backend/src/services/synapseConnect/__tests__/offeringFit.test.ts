@@ -69,6 +69,7 @@ describe('matching', () => {
     ['Investor Relations Manager', 'Lund Labs', null],
     ['University Recruiter', 'Lund Labs', 'HR director'],
     ['Partner Account Manager', 'Ventures Electric', null],
+    ['Director of Membership', 'Texas Builders Association', null],
     ['Principal Consultant', 'Accenture', null],
     ['Senior Associate', 'Granite Ridge Capital', 'Investor'],
     ['Founder, Lund Consulting', null, 'Consulting firm owner'],
