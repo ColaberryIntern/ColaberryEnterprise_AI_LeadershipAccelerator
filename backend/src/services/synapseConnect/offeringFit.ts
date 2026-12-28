@@ -25,31 +25,36 @@ export interface FitInput { title: string | null; company: string | null; intere
 export interface Fit { role: string | null; ratings: OfferingRating[] }
 
 /**
- * One row of the table. The job TITLE decides the row (PR-4). Three rows are defined by the organization as much as the
- * title, so they also accept a leader or owner title at the right kind of company: `company` must match as well as
- * `title`, and `titleAlone` is the title wording that is enough by itself. Every other row reads the title only, so a
- * word in a company name (Capital One, State Farm, Federal Express, Baylor University) never decides the row.
+ * One row of the table. The job TITLE decides the row (PR-4), in three passes (verifier SC6.1 attempts 1 and 2):
+ *   1. FUNCTION rows (what the person does: events, sales, government, college, HR, operations, technology) read the
+ *      title only. "Principal Software Engineer" is technology wherever they work, so a company name never decides.
+ *   2. ORGANIZATION rows (chamber or association leader, investor, consulting firm owner) apply only when no function
+ *      row matched: a leader or owner title (`title`) at that kind of organization (`company`), or title wording that
+ *      is enough by itself (`titleAlone`, e.g. "Angel investor").
+ *   3. The CEO, owner, president row (title only).
+ * A plainly public employer ("City of X", "X County") makes the contact a government official only when no pass matched.
  */
-interface RoleRow { role: string; title: RegExp; company?: RegExp; titleAlone?: RegExp; lead: [Offering, string]; then: [Offering, string] }
+interface RoleRow { role: string; pass: 1 | 2 | 3; title: RegExp; company?: RegExp; titleAlone?: RegExp; lead: [Offering, string]; then: [Offering, string] }
 
 const LEADER = /\b(president|ceo|chief executive|executive director|chair(man|woman|person)?|board (member|chair))\b/;
 const OWNER = /\b(owner|founder|co-founder|principal|managing partner|partner|ceo|president|managing director)\b/;
-/** An employer that is plainly a public body: "City of X", "X County", "Department of ...". Used only when no title row matches. */
-export const PUBLIC_BODY = /^(city|town|village|county|state|commonwealth) of\b|\bcounty\b|\bdepartment of\b|\bgovernment\b|\bmunicipal/;
+/** An employer that is plainly a public body: "City of X", "X County", "Department of ...". Used only when no row matches. */
+export const PUBLIC_BODY = /^(city|town|village|county|state|commonwealth) of\b|\bcounty( (government|commission|court|offices?))?$|\bdepartment of\b|\bgovernment\b|\bmunicipal/;
 
-/** The table, most specific first. The organization rows come before the title rows they would otherwise fall into. */
+/** Within a pass, the first matching row wins: sales before government, so "Director of Government Sales" is sales;
+ * a recruiter at a university is HR, not college, so "University Recruiter" is HR. */
 export const ROLE_TABLE: RoleRow[] = [
-  { role: 'Conference organizer', title: /\b(conference|event|summit|expo)s?\b.*\b(organi[sz]er|director|manager|producer|chair)\b|\b(director|manager|head|chair|organi[sz]er|producer)\b.*\b(conferences?|events?|summits?|expos?)\b/, lead: ['speaking', 'Speaking'], then: ['speaking', 'Live AI demonstrations'] },
-  { role: 'Chamber or association leader', title: LEADER, company: /\bchamber\b|\bassociation\b|\bsociety\b|\bcouncil of\b/, titleAlone: /\bchamber\b|\bassociation\b/, lead: ['speaking', 'Keynotes and workshops'], then: ['ai_for_business', 'Member AI assessments'] },
-  { role: 'Investor', title: /\b(partner|principal|managing director|associate|general partner)\b/, company: /\b(capital|ventures?|fund|equity|investments?)\b/, titleAlone: /\b(investor|venture capitalist|angel|private equity)\b/, lead: ['partnership', 'Business model and technology'], then: ['partnership', 'Strategic partnership'] },
-  { role: 'Consulting firm owner', title: OWNER, company: /\bconsult/, titleAlone: /^(?=.*\b(owner|founder|principal|managing partner)\b)(?=.*\bconsult)/, lead: ['partnership', 'Implementation partnerships'], then: ['partnership', 'Joint delivery'] },
-  { role: 'Government official', title: /\b(city manager|city council|council ?member|county|mayor|commissioner|department of|public works|governor|municipal|government|alderman|state (senator|representative)|city of|town of|public sector)\b/, lead: ['ai_for_business', 'Government capabilities'], then: ['training', 'Workforce training'] },
-  { role: 'College administrator', title: /\b(dean|provost|registrar|chancellor|college|university|academic affairs)\b/, lead: ['fde', 'FDE education partnerships'], then: ['speaking', 'Guest speaking'] },
-  { role: 'HR director', title: /\b(hr|human resources|people|talent|workforce|learning and development|l&d|chro)\b/, lead: ['training', 'Workforce development'], then: ['training', 'Corporate training'] },
-  { role: 'Sales director', title: /\b(sales|business development|revenue|account executive|cro|go-to-market)\b/, lead: ['ai_for_business', 'Follow-up and pipeline'], then: ['ai_for_business', 'Sales AI agents'] },
-  { role: 'Operations director', title: /\b(operations|coo|ops|plant manager|general manager|logistics|supply chain)\b/, lead: ['ai_for_business', 'Workflow automation'], then: ['training', 'Team training'] },
-  { role: 'CEO, owner, president', title: /\b(ceo|chief executive|owner|president|founder|co-founder|managing director|proprietor)\b/, lead: ['ai_for_business', 'Enterprise return'], then: ['training', 'Executive AI strategy'] },
-  { role: 'Technology professional', title: /\b(engineer|developer|programmer|data|analyst|information technology|it (director|manager|specialist|support|administrator|lead)|(head|director|vp) of it|software|devops|architect|scientist|technician|cto|cio)\b/, lead: ['fde', 'FDE career path'], then: ['fde', 'Open House'] },
+  { role: 'Conference organizer', pass: 1, title: /\b(conference|event|summit|expo)s?\b.*\b(organi[sz]er|director|manager|producer|chair)\b|\b(director|manager|head|chair|organi[sz]er|producer)\b.*\b(conferences?|events?|summits?|expos?)\b/, lead: ['speaking', 'Speaking'], then: ['speaking', 'Live AI demonstrations'] },
+  { role: 'Sales director', pass: 1, title: /\b(sales|business development|revenue|account executive|cro|go-to-market)\b/, lead: ['ai_for_business', 'Follow-up and pipeline'], then: ['ai_for_business', 'Sales AI agents'] },
+  { role: 'Government official', pass: 1, title: /\b(city manager|city council|council ?member|county|mayor|commissioner|department of|public works|governor|municipal|government|alderman|state (senator|representative)|city of|town of|public sector)\b/, lead: ['ai_for_business', 'Government capabilities'], then: ['training', 'Workforce training'] },
+  { role: 'College administrator', pass: 1, title: /^(?!.*\brecruit).*\b(dean|provost|registrar|chancellor|college|university|academic affairs)\b/, lead: ['fde', 'FDE education partnerships'], then: ['speaking', 'Guest speaking'] },
+  { role: 'HR director', pass: 1, title: /\b(hr|human resources|people|talent|workforce|learning and development|l&d|chro|recruit(er|ing)?)\b/, lead: ['training', 'Workforce development'], then: ['training', 'Corporate training'] },
+  { role: 'Operations director', pass: 1, title: /\b(operations|coo|chief operating officer|ops|plant manager|general manager|logistics|supply chain)\b/, lead: ['ai_for_business', 'Workflow automation'], then: ['training', 'Team training'] },
+  { role: 'Technology professional', pass: 1, title: /\b(engineer|engineering|developer|programmer|data|analyst|information technology|it (director|manager|specialist|support|administrator|lead)|(head|director|vp) of it|software|devops|architect|scientist|technician|cto|cio|chief (technology|information|data) officer)\b/, lead: ['fde', 'FDE career path'], then: ['fde', 'Open House'] },
+  { role: 'Chamber or association leader', pass: 2, title: LEADER, company: /\bchamber\b|\bassociation\b|\bsociety\b|\bcouncil of\b/, titleAlone: /\bchamber\b|\bassociation\b/, lead: ['speaking', 'Keynotes and workshops'], then: ['ai_for_business', 'Member AI assessments'] },
+  { role: 'Investor', pass: 2, title: /\b(partner|principal|managing director|associate|general partner)\b/, company: /\b(capital|ventures?|fund|equity|investments?)\b/, titleAlone: /\b(venture capitalist|angel investor|private equity|investor)\b(?! relations)/, lead: ['partnership', 'Business model and technology'], then: ['partnership', 'Strategic partnership'] },
+  { role: 'Consulting firm owner', pass: 2, title: OWNER, company: /\bconsult/, titleAlone: /^(?=.*\b(owner|founder|principal|managing partner)\b)(?=.*\bconsult)/, lead: ['partnership', 'Implementation partnerships'], then: ['partnership', 'Joint delivery'] },
+  { role: 'CEO, owner, president', pass: 3, title: /\b(ceo|chief executive|owner|president|founder|co-founder|managing director|proprietor)\b/, lead: ['ai_for_business', 'Enterprise return'], then: ['training', 'Executive AI strategy'] },
 ];
 
 /** Words in Ali's note that point at an offering. */
@@ -64,8 +69,11 @@ const NOTE_WORDS: Record<Offering, RegExp> = {
 export function roleFor(title: string | null, company: string | null): RoleRow | null {
   const t = (title ?? '').toLowerCase().trim();
   const c = (company ?? '').toLowerCase().trim();
-  const hit = t ? ROLE_TABLE.find((r) => (r.titleAlone?.test(t) ?? false) || (r.title.test(t) && (!r.company || r.company.test(c)))) : undefined;
-  if (hit) return hit;
+  const fits = (r: RoleRow) => (r.titleAlone?.test(t) ?? false) || (r.title.test(t) && (!r.company || r.company.test(c)));
+  for (const pass of [1, 2, 3] as const) {
+    const hit = t ? ROLE_TABLE.find((r) => r.pass === pass && fits(r)) : undefined;
+    if (hit) return hit;
+  }
   // No title row: a plainly public employer still makes this a government contact.
   return PUBLIC_BODY.test(c) ? ROLE_TABLE.find((r) => r.role === 'Government official') ?? null : null;
 }

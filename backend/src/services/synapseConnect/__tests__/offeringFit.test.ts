@@ -53,14 +53,34 @@ describe('matching', () => {
     ['Software Engineer', 'Lund Consulting', 'Technology professional'],
     ['Event Producer', 'Lakeside Expo Group', 'Conference organizer'],
     ['Organizer of Events', null, 'Conference organizer'],
-  ])('%s at %s is the %s row, whatever the company name says', (title, company, role) => {
-    expect(roleFor(title, company)?.role).toBe(role);
+    // Attempt 2: a seniority word (principal, associate, partner, managing director) is not an organization role.
+    ['Principal Software Engineer', 'Capital One', 'Technology professional'],
+    ['Sales Associate', 'Capital One', 'Sales director'],
+    ['Associate Dean', 'Capital University', 'College administrator'],
+    ['HR Business Partner', 'Summit Capital', 'HR director'],
+    ['Principal Engineer', 'Booz Allen Consulting', 'Technology professional'],
+    ['Principal Data Scientist', 'Fidelity Investments', 'Technology professional'],
+    ['Managing Director, Operations', 'Equity Residential', 'Operations director'],
+    ['Director of Government Sales', 'Lund Labs', 'Sales director'],
+    ['Public Sector Account Executive', 'Lund Labs', 'Sales director'],
+    ['VP of Engineering', 'Lund Labs', 'Technology professional'],
+    ['Chief Technology Officer', 'Lund Labs', 'Technology professional'],
+    ['Chief Operating Officer', 'Lund Labs', 'Operations director'],
+    ['Investor Relations Manager', 'Lund Labs', null],
+    ['University Recruiter', 'Lund Labs', 'HR director'],
+    ['Program Coordinator', 'Orange County Choppers', null],
+    ['Program Coordinator', 'Dallas County', 'Government official'],
+  ] as Array<[string, string | null, string | null]>)('%s at %s is the %s row, whatever the company name says', (title, company, role) => {
+    expect(roleFor(title, company)?.role ?? null).toBe(role);
   });
 
   it('the organization rows still read the company for a leader or owner title', () => {
     expect(roleFor('President', 'Springfield Chamber of Commerce')?.role).toBe('Chamber or association leader');
     expect(roleFor('Executive Director', 'Texas Builders Association')?.role).toBe('Chamber or association leader');
     expect(roleFor('Partner', 'Granite Ridge Capital')?.role).toBe('Investor');
+    expect(roleFor('Managing Director', 'Granite Ridge Capital')?.role).toBe('Investor');
+    expect(roleFor('CEO', 'Venture Electric')?.role).toBe('CEO, owner, president');
+    expect(roleFor('CEO', 'Springfield Chamber of Commerce')?.role).toBe('Chamber or association leader');
     expect(roleFor('Angel investor', null)?.role).toBe('Investor');
     expect(roleFor('Partner', 'Okafor Consulting Group')?.role).toBe('Consulting firm owner');
     expect(roleFor('Partner', 'Smith and Lund LLP')).toBeNull();
