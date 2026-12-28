@@ -93,6 +93,12 @@ describe('GetBlueprint with "Create my account" (SC8.4)', () => {
     expect(byText('[role="alert"]', 'Add your name and email.')).toBeTruthy();
   });
 
+  it('the live card passes its visit id to the blueprint (AliCardPage), so the offer appears there', () => {
+    const page = require('fs').readFileSync(require('path').join(__dirname, '..', '..', '..', 'pages', 'ali', 'AliCardPage.tsx'), 'utf8') as string;
+    const element = page.slice(page.indexOf('<AiBlueprint key='), page.indexOf('onOthers={toOthers} />'));
+    expect(element).toContain('signupSessionId={sessionId}');
+  });
+
   it('the saved page (no visit id) offers no account', async () => {
     await render(undefined);
     await saveWith('Dana Reyes', 'dana@example.com');

@@ -122,6 +122,8 @@ describe('seedSynapseConnect', () => {
     expect(SEED_SQL.entryPoint).toMatch(/ON CONFLICT \(source_id, slug\) DO NOTHING$/);
     expect(SEED_SQL.defaultSource).toMatch(/ON CONFLICT DO NOTHING$/);
     expect(SEED_SQL.signatureSource).toMatch(/ON CONFLICT DO NOTHING$/);
+    // The fake DB answers by statement prefix, so the real WHERE is pinned here (Postgres runs it in the integration tier).
+    expect(SEED_SQL.signatureCheck).toBe('SELECT id FROM field_lead_sources WHERE slug = :slug AND code = :code AND is_active');
     for (const sql of Object.values(SEED_SQL)) expect(sql).not.toMatch(/\b(UPDATE|DELETE|DROP|ALTER)\b|DO UPDATE/);
   });
 
