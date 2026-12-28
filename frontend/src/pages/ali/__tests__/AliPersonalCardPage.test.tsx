@@ -138,6 +138,16 @@ describe('/ali/p/:token', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  it('a malformed link goes straight to the standard card: no loading screen, not even for a moment', async () => {
+    const seen: string[] = [];
+    const obs = new MutationObserver(() => { seen.push(container.textContent ?? ''); });
+    obs.observe(container, { childList: true, subtree: true, characterData: true });
+    await render('bad');
+    obs.disconnect();
+    expect(seen.some((t) => t.includes('Loading'))).toBe(false);
+    expect(container.querySelector('[data-testid="standard-card"]')).not.toBeNull();
+  });
+
   it('any other failure offers Try again, which loads it', async () => {
     mockFetch.mockRejectedValueOnce(httpError(500)).mockResolvedValueOnce(CARD);
     await render();

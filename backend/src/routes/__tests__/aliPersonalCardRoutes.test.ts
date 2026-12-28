@@ -88,6 +88,14 @@ describe('GET /api/ali/p/:token', () => {
     expect(JSON.stringify(r.body)).not.toMatch(/footnote/);
   });
 
+  it('a malformed token never reaches the store', async () => {
+    const s = appWith();
+    const find = jest.spyOn(s.store, 'find');
+    expect((await request(s.app).get(url('not-a-token'))).status).toBe(404);
+    expect((await request(s.app).post(`${url('not-a-token')}/sharing`).send({ share: false })).status).toBe(404);
+    expect(find).not.toHaveBeenCalled();
+  });
+
   it('with the Connect flag off the route does not exist', async () => {
     expect((await request(appWith(undefined, false).app).get(url())).status).toBe(404);
   });
@@ -102,6 +110,14 @@ describe('POST /api/ali/p/:token/sharing', () => {
     expect(rows[TOKEN].share_engagement).toBe(false);
     expect((await request(app).post(`${url()}/sharing`).send({ share: true })).body).toEqual({ share: true });
     expect((await request(app).get(url())).body.share).toBe(true);
+  });
+
+  it('a switch write that matched nothing (the card lapsed between the read and the write) is 404, not a saved choice', async () => {
+    const s = appWith();
+    s.store.setShare = async () => false;
+    const r = await request(s.app).post(`${url()}/sharing`).send({ share: false });
+    expect(r.status).toBe(404);
+    expect(r.body).not.toHaveProperty('share');
   });
 
   it('400 for a malformed body; 404 for a gone card; noindex on both', async () => {

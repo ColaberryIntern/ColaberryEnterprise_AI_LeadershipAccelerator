@@ -79,6 +79,7 @@ describeIfDb('sequelizePersonalCardStore against real Postgres', () => {
     expect(await svc.setPersonalCardShare(token, false, deps())).toBe(false);
     expect(await svc.setPersonalCardShare(token, false, deps())).toBe(false);
     expect(await share(token)).toBe(false);
+    expect((await svc.readPersonalCard(token, deps()))!.share).toBe(false); // the page reads the stored choice back
     expect(await svc.setPersonalCardShare(token, true, deps())).toBe(true);
     expect(await share(token)).toBe(true);
     const unsent = await card({ sent: false });
