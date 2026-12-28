@@ -131,7 +131,9 @@ export function buildRecipientCard(input: CardInput): BuiltCard {
 }
 
 /** Field names that are private anywhere in a recipient payload (kit ground rule 9). */
-export const PRIVATE_KEYS = /(^|_|[a-z](?=[A-Z]))(note|notes|fit|ratings?|role|why|angle|score|priority|research|statements|interests?|quote|email|phone|transcript|topics?|level|rank)(_|$|[A-Z])/i;
+export const PRIVATE_KEYS = /(^|_)(note|notes|fit|ratings?|role|why|angle|score|priority|research|statements|interests?|quote|email|phone|transcript|topics?|level|rank)(_|$)/;
+/** A key is private when one of its words is (fit_ratings, fitRatings and privateNote all are; profitable is not). */
+export const isPrivateKey = (k: string): boolean => PRIVATE_KEYS.test(k.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase());
 const MIN_NOTE_FRAGMENT = 12;
 /** Letters and digits only, single-spaced, lower case: a note sentence with changed punctuation still matches. */
 const squash = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -144,7 +146,7 @@ export function findPrivateFields(payload: unknown, privateNote: string | null):
     if (Array.isArray(v)) { v.forEach((x, i) => walk(x, `${path}[${i}]`)); return; }
     if (v && typeof v === 'object') {
       for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
-        if (PRIVATE_KEYS.test(k)) out.push(`private field ${path}.${k}`);
+        if (isPrivateKey(k)) out.push(`private field ${path}.${k}`);
         walk(x, `${path}.${k}`);
       }
       return;

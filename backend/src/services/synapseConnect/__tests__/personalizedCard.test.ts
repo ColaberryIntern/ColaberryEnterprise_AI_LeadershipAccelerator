@@ -1,6 +1,6 @@
 import {
   ASKED, assertRecipientSafe, buildRecipientCard, CARD_DAYS, CARD_TOKEN, cardExpiry, contentHash, entryFor, findPrivateFields,
-  mintCardToken, OFFERING_LABEL, planCard, PREPARED_BY, raisedOpportunities, RecipientPayloadError, TALKED, type CardInput,
+  isPrivateKey, mintCardToken, OFFERING_LABEL, planCard, PREPARED_BY, raisedOpportunities, RecipientPayloadError, TALKED, type CardInput,
 } from '../personalizedCard';
 import { offeringFit } from '../offeringFit';
 import { ORIGIN_LABEL, type Statement } from '../contactResearch';
@@ -115,6 +115,11 @@ describe('the recipient payload never carries the note, fit or score', () => {
     const { card } = buildRecipientCard(input());
     const leaked = { ...card, intro: `${card.intro} THINKS their partner is the real decision-maker!` };
     expect(findPrivateFields(leaked, NOTE)).toEqual(['note text in card.intro']);
+  });
+
+  it('isPrivateKey reads words, not letters inside a word', () => {
+    for (const k of ['fit', 'fit_ratings', 'fitRatings', 'privateNote', 'priority_score', 'Email', 'PHONE']) expect(isPrivateKey(k)).toBe(true);
+    for (const k of ['profitable', 'denoted', 'firstName', 'moreWays', 'preparedBy', 'industryName', 'blurb', 'frank', 'whyever']) expect(isPrivateKey(k)).toBe(false);
   });
 
   it('no field the card really has is mistaken for a private one', () => {
