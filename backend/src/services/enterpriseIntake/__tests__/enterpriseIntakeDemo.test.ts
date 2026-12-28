@@ -22,6 +22,13 @@ const row = (over: Record<string, any> = {}): any => ({
   full_name: 'Dana Reyes', email: 'dana@example.com', company: 'Reyes Builders', phone: '+12145550100', process: 'Estimates', ...over,
 });
 const last = () => mockUpdate.mock.calls[mockUpdate.mock.calls.length - 1][0];
+/** Shaped like a Sequelize record: the columns are accessors on the prototype, so a spread copy has none of them. */
+const record = (over: Record<string, any> = {}): any => {
+  const values = row(over);
+  const proto = {};
+  for (const k of Object.keys(values)) Object.defineProperty(proto, k, { get: () => values[k], enumerable: false });
+  return Object.create(proto);
+};
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -259,6 +266,13 @@ describe('what a person is told', () => {
     expect((await clientDemoView(row({ company: '', demo_started_at: NOW }), NOW)).state).toBe('failed');
     // An incomplete intake that could not start anyway (too old) keeps today's words, never a false promise.
     expect((await clientDemoView(row({ company: '', interviewed_at: ago(DEMO_LOOKBACK_MS + 1) }), NOW)).message).toBe('No demo was started for this client, and none will be started automatically.');
+  });
+
+  it('SC9.3: the waiting words hold for a record-shaped row too (columns on the prototype, as Sequelize keeps them)', async () => {
+    S({});
+    expect({ ...record() }.understanding_id).toBeUndefined();
+    expect(await clientDemoView(record({ company: '' }), NOW)).toMatchObject({ state: 'waiting', message: 'It starts when the intake is complete.' });
+    expect((await clientDemoView(record({ company: '', interviewed_at: ago(DEMO_LOOKBACK_MS + 1) }), NOW)).message).toBe('No demo was started for this client, and none will be started automatically.');
   });
 
   it('a status that cannot be read never throws', async () => {

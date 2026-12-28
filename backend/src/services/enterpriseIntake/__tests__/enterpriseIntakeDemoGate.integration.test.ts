@@ -80,6 +80,14 @@ describeIfDb('the demo starts only for a complete intake (real rows)', () => {
     expect(mockStart).not.toHaveBeenCalled();
   });
 
+  it('what the client is told, from a real record: incomplete waits; incomplete and too old keeps its own words', async () => {
+    const soon = await intake({ phone: '' });
+    const old = await intake({ phone: '', email: 'old@example.com', interviewed_at: new Date(NOW.getTime() - demo.DEMO_LOOKBACK_MS - 60_000) });
+    const view = async (id: string) => demo.clientDemoView((await EnterpriseIntake.findByPk(id)) as never, NOW);
+    expect(await view(soon)).toMatchObject({ state: 'waiting', message: 'It starts when the intake is complete.' });
+    expect((await view(old)).message).toBe('No demo was started for this client, and none will be started automatically.');
+  });
+
   it('the sweep starts only the complete one', async () => {
     await intake({ company: '' });
     const ok = await intake({ email: 'lee@example.com' });

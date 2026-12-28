@@ -1,5 +1,6 @@
-import { QueryTypes } from 'sequelize';
-import { sequelize } from '../../config/database';
+import { Op } from 'sequelize';
+import EnterpriseIntake from '../../models/EnterpriseIntake';
+import { ConnectSession, EnterpriseIntakeDraft } from '../../models/synapseConnectModels';
 import { draftProgress } from './intakeDraftSteps';
 
 /**
@@ -34,28 +35,34 @@ export function draftCount(answers: Record<string, unknown>): { done: number; to
   return { done: p.steps.filter((s) => s.done).length, total: p.steps.length };
 }
 
-type Rows<T> = T[];
-const one = <T>(r: unknown): T | undefined => (Array.isArray(r) ? (r as Rows<T>)[0] : undefined);
+/** The four reads leadStages needs, each by lead id, so a test can hand in its own. Read only. */
+export interface LeadStageReads {
+  visited(leadId: number): Promise<boolean>;
+  signedUp(leadId: number): Promise<boolean>;
+  latestDraft(leadId: number): Promise<{ answers: Record<string, unknown> | null; promoted_intake_id: string | null } | null>;
+  latestIntake(leadId: number): Promise<{ demo_started_at: Date | null } | null>;
+}
 
-/**
- * The lead page's facts. Raw SQL on purpose: three small aggregate reads over three tables keyed by lead_id, typed at
- * the call site. Read only.
- */
-export async function leadStages(leadId: number): Promise<Stage[]> {
-  const [visit, draft, intake] = await Promise.all([
-    sequelize.query(`SELECT COUNT(*)::int AS visits, BOOL_OR(signup_email IS NOT NULL) AS signed_up FROM connect_sessions WHERE lead_id = :leadId`,
-      { replacements: { leadId }, type: QueryTypes.SELECT }),
-    sequelize.query(`SELECT answers, promoted_intake_id FROM enterprise_intake_drafts WHERE lead_id = :leadId ORDER BY created_at DESC LIMIT 1`,
-      { replacements: { leadId }, type: QueryTypes.SELECT }),
-    sequelize.query(`SELECT demo_started_at FROM enterprise_intakes WHERE lead_id = :leadId ORDER BY created_at DESC LIMIT 1`,
-      { replacements: { leadId }, type: QueryTypes.SELECT }),
+const plain = <T>(r: { get(o: { plain: true }): unknown } | null): T | null => (r ? (r.get({ plain: true }) as T) : null);
+
+/** Through the models (ConnectSession, EnterpriseIntakeDraft, EnterpriseIntake); each read is one small indexed query. */
+export const modelReads: LeadStageReads = {
+  visited: async (leadId) => (await ConnectSession.findOne({ where: { lead_id: leadId }, attributes: ['id'] })) !== null,
+  signedUp: async (leadId) => (await ConnectSession.findOne({ where: { lead_id: leadId, signup_email: { [Op.ne]: null } }, attributes: ['id'] })) !== null,
+  latestDraft: async (leadId) => plain(await EnterpriseIntakeDraft.findOne({ where: { lead_id: leadId }, order: [['created_at', 'DESC']],
+    attributes: ['answers', 'promoted_intake_id'] })),
+  latestIntake: async (leadId) => plain(await EnterpriseIntake.findOne({ where: { lead_id: leadId }, order: [['createdAt', 'DESC']],
+    attributes: ['demo_started_at'] })),
+};
+
+/** The lead page's facts: the visit, the newest draft and the newest intake for this lead. */
+export async function leadStages(leadId: number, reads: LeadStageReads = modelReads): Promise<Stage[]> {
+  const [visited, signedUp, d, i] = await Promise.all([
+    reads.visited(leadId), reads.signedUp(leadId), reads.latestDraft(leadId), reads.latestIntake(leadId),
   ]);
-  const v = one<{ visits: number; signed_up: boolean | null }>(visit);
-  const d = one<{ answers: Record<string, unknown>; promoted_intake_id: string | null }>(draft);
-  const i = one<{ demo_started_at: Date | null }>(intake);
   return stagesFrom({
-    openedCard: (v?.visits ?? 0) > 0,
-    signedUp: v?.signed_up === true,
+    openedCard: visited,
+    signedUp,
     draft: d && !d.promoted_intake_id ? draftCount(d.answers || {}) : null,
     intakeSent: Boolean(i) || Boolean(d?.promoted_intake_id),
     demoStarted: Boolean(i?.demo_started_at),

@@ -73,16 +73,23 @@ export function intakeRowComplete(i: IntakeRequired): boolean {
 const attemptsOf = (i: Row) => i.demo_attempts || 0;
 const failuresOf = (i: Row) => i.demo_failures || 0;
 
-/** May this intake ever be tried again (now or after its wait)? */
-export function demoCanStillStart(i: Row, now: Date): boolean {
+/**
+ * Every start condition except completeness. Read straight off the row (never a spread copy: spreading a Sequelize
+ * record copies its internals, not its columns), so the client view can ask "would it start if it were complete?".
+ */
+function startableButForCompleteness(i: Row, now: Date): boolean {
   // EV1.2: the Command Center and demo are what we build FOR a client; Guide and Train clients do not get one.
   return engagementOf(i) === 'build'
-    && intakeRowComplete(i)
     && Boolean(i.understanding_id && i.interviewed_at)
     && !i.demo_started_at && !i.signed_at && !i.lost_at
     && now.getTime() - new Date(i.interviewed_at!).getTime() <= DEMO_LOOKBACK_MS
     && attemptsOf(i) < MAX_DEMO_ATTEMPTS && failuresOf(i) < MAX_DEMO_FAILURES
     && (!i.demo_reason || RETRY_AFTER_MS[i.demo_reason as Refusal] !== undefined);
+}
+
+/** May this intake ever be tried again (now or after its wait)? SC9.3: only a complete intake. */
+export function demoCanStillStart(i: Row, now: Date): boolean {
+  return intakeRowComplete(i) && startableButForCompleteness(i, now);
 }
 
 /** May it be tried right now? */
@@ -236,8 +243,7 @@ export async function clientDemoView(i: EnterpriseIntake, now = new Date(), opts
     }
     const again = demoCanStillStart(i, now);
     // Only when completeness is the one thing missing: an old or closed incomplete intake keeps its own words below.
-    const filled = { full_name: 'x', email: 'x', company: 'x', phone: 'x', process: 'x' };
-    if (!intakeRowComplete(i) && demoCanStillStart({ ...i, ...filled }, now)) return view('waiting', 'It starts when the intake is complete.');
+    if (!intakeRowComplete(i) && startableButForCompleteness(i, now)) return view('waiting', 'It starts when the intake is complete.');
     if (i.demo_reason) {
       const why = REASON_WORDS[i.demo_reason as Refusal] || 'The build could not be started.';
       return view('refused', `${why} ${again ? 'It will be tried again automatically.' : 'It will not be tried again automatically.'}`);
