@@ -88,6 +88,7 @@ describe('ClientIntake', () => {
     mockSave.mockResolvedValue(draft(['process', 'figures', 'about'], { ...ANSWERS, process: 'Invoices pile up' }));
     await render();
     expect(q('[data-testid="ci-step-process"]')).not.toBeNull();
+    expect(meter()).toBe(1); // steps done (About you), not the position of the open step
     type('ci-process', '  Invoices pile up ');
     await submit();
     expect(mockSave).toHaveBeenCalledTimes(1);
