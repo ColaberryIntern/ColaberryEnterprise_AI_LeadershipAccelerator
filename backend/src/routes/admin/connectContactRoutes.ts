@@ -7,6 +7,7 @@ import {
   ContactError, attachToContact, confirmContact, editContact, findDuplicates, saveCapture, type ContactDeps, type ContactRow,
 } from '../../services/synapseConnect/contactService';
 import { sequelizeContactDeps } from '../../services/synapseConnect/contactStore';
+import { sendValidated } from '../campusRoutes';
 
 /**
  * Synapse Connect contacts API (SC5.4). Same guard as the sources API: requireAdmin (401/403), requireSection
@@ -25,6 +26,23 @@ const BASE = '/api/admin/connect/contacts';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const idParam = z.object({ id: z.string().regex(UUID) }).strict();
 const attachBody = z.object({ existing_id: z.string().regex(UUID) }).strict();
+
+const n = z.string().nullable();
+const ContactView = z.object({
+  id: z.string(), capture_id: z.string(), method: z.string(), name: n, title: n, company: n, email: n, phone: n, website: n, city: n,
+  status: z.string(), lead_id: z.number().int().nullable(), cannot_be_lead_reason: n, duplicate_of: n, private_note: n,
+}).strict();
+const Match = z.object({ id: z.union([z.string(), z.number()]), name: n, email: n, company: n }).strict();
+const DuplicatesView = z.object({ key: z.enum(['email', 'phone', 'name_company']).nullable(), leads: z.array(Match), contacts: z.array(Match) }).strict();
+const LeadView = z.union([
+  z.object({ outcome: z.literal('created'), leadId: z.number() }).strict(),
+  z.object({ outcome: z.literal('attached'), leadId: z.number(), matchedBy: z.enum(['email', 'phone', 'create_race']) }).strict(),
+  z.object({ outcome: z.literal('refused'), reason: z.string() }).strict(),
+]).nullable();
+const SaveResponse = z.object({ contact: ContactView, created: z.boolean(), duplicates: DuplicatesView }).strict();
+const WithDuplicates = z.object({ contact: ContactView, duplicates: DuplicatesView }).strict();
+const OnlyContact = z.object({ contact: ContactView }).strict();
+const ConfirmResponse = z.object({ contact: ContactView, lead: LeadView }).strict();
 
 const adminIdOf = (req: Request): string | null => (req.admin?.sub && UUID.test(req.admin.sub) ? req.admin.sub : null);
 
@@ -59,7 +77,8 @@ export function createConnectContactRouter(deps: ContactDeps = sequelizeContactD
   router.post(BASE, ...guard, async (req: Request, res: Response) => {
     try {
       const r = await saveCapture(req.body, adminIdOf(req), deps);
-      res.status(r.created ? 201 : 200).json({ contact: view(r.contact), created: r.created, duplicates: r.duplicates });
+      res.status(r.created ? 201 : 200);
+      sendValidated(res, SaveResponse, { contact: view(r.contact), created: r.created, duplicates: r.duplicates }, 'synapse_connect_contact_save');
     } catch (err) { fail(res, 'synapse_connect_contact_save_failed', err); }
   });
 
@@ -67,14 +86,14 @@ export function createConnectContactRouter(deps: ContactDeps = sequelizeContactD
     try {
       const c = await deps.byId(idOf(req));
       if (!c) throw new ContactError(404, 'NotFound', 'No such contact.');
-      res.json({ contact: view(c), duplicates: await findDuplicates(c, deps) });
+      sendValidated(res, WithDuplicates, { contact: view(c), duplicates: await findDuplicates(c, deps) }, 'synapse_connect_contact_get');
     } catch (err) { fail(res, 'synapse_connect_contact_get_failed', err); }
   });
 
   router.patch(`${BASE}/:id`, ...guard, async (req: Request, res: Response) => {
     try {
       const r = await editContact(idOf(req), req.body, deps);
-      res.json({ contact: view(r.contact), duplicates: r.duplicates });
+      sendValidated(res, WithDuplicates, { contact: view(r.contact), duplicates: r.duplicates }, 'synapse_connect_contact_edit');
     } catch (err) { fail(res, 'synapse_connect_contact_edit_failed', err); }
   });
 
@@ -82,14 +101,14 @@ export function createConnectContactRouter(deps: ContactDeps = sequelizeContactD
     try {
       const body = attachBody.safeParse(req.body);
       if (!body.success) throw new ContactError(400, 'ValidationError', 'existing_id must be a contact id.');
-      res.json({ contact: view(await attachToContact(idOf(req), body.data.existing_id, deps)) });
+      sendValidated(res, OnlyContact, { contact: view(await attachToContact(idOf(req), body.data.existing_id, deps)) }, 'synapse_connect_contact_attach');
     } catch (err) { fail(res, 'synapse_connect_contact_attach_failed', err); }
   });
 
   router.post(`${BASE}/:id/confirm`, ...guard, async (req: Request, res: Response) => {
     try {
       const r = await confirmContact(idOf(req), deps);
-      res.json({ contact: view(r.contact), lead: r.lead });
+      sendValidated(res, ConfirmResponse, { contact: view(r.contact), lead: r.lead }, 'synapse_connect_contact_confirm');
     } catch (err) { fail(res, 'synapse_connect_contact_confirm_failed', err); }
   });
 

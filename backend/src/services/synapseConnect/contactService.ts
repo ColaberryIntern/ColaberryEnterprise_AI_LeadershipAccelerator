@@ -17,9 +17,14 @@ import { logConnect } from './connectLog';
  * Duplicate check, in this order (kit: email, then phone, then name plus company), across leads and contacts: the
  * first key with any match is returned with its matches, so the screen can offer "attach to this person".
  *
- * Failure modes: a validation failure is a ContactError (400); an unknown id or another source's contact is 404; an
+ * Failure modes: a validation failure is a ContactError (400); an unknown id is 404 (contacts are not scoped per
+ * source or admin: the API is behind the single-operator allowlist, requireConnectOperator); an
  * email clash on edit is 409; the bridge refusing is recorded as lead_refused_reason and the contact stays confirmed;
  * a database error propagates (500 at the route, nothing half-written: each step is one statement). No retries.
+ *
+ * Not handled here: an edit after a contact has its lead does not change the lead (the lead is the record of the
+ * confirm; SC6 owns later changes); a second capture whose email this source already holds returns the first contact
+ * and its own other fields are not merged in.
  */
 
 export const CAPTURE_METHODS_ALI = ['card_photo', 'voice', 'manual'] as const;

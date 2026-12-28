@@ -96,6 +96,15 @@ describe('contacts API for Ali', () => {
     expect(clash.body.error_class).toBe('EmailClash');
   });
 
+  it('responses are checked against their declared shape: an off-contract lead result fails loudly outside production', async () => {
+    const { app, m } = appWith();
+    m.deps.bridge = async () => ({ outcome: 'merged', leadId: 3 } as never);
+    const { body } = await request(app).post(BASE).set('Authorization', ALI).send(capture);
+    const r = await request(app).post(`${BASE}/${body.contact.id}/confirm`).set('Authorization', ALI);
+    expect(r.status).toBe(500);
+    expect(spies[2]).toHaveBeenCalledWith(expect.stringContaining('ContractViolation'));
+  });
+
   it('a store failure is a 500 with no detail in the reply', async () => {
     const { app, m } = appWith();
     m.deps.byCaptureId = async () => { throw new Error('connection terminated'); };
