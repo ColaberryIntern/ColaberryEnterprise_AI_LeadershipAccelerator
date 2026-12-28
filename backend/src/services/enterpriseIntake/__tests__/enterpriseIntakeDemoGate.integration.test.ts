@@ -9,7 +9,10 @@
 import type { ModelStatic, Model } from 'sequelize';
 
 const mockStart = jest.fn();
-jest.mock('../../sbp/clientDemo', () => ({ startClientDemo: (...a: unknown[]) => mockStart(...a), clientDemoStatus: jest.fn() }));
+const mockStatus = jest.fn();
+jest.mock('../../sbp/clientDemo', () => ({ startClientDemo: (...a: unknown[]) => mockStart(...a), clientDemoStatus: (...a: unknown[]) => mockStatus(...a) }));
+// No project yet: clientDemoView falls through to the intake's own words (a bare jest.fn() resolved undefined and read as "unknown").
+const NO_PROJECT = { state: 'none', project_id: null, command_center_url: null, demo_url: null, product_demo_url: null, walkthrough_video_url: null, link_expires_at: null };
 
 jest.setTimeout(120_000);
 const HAS_DB = Boolean(process.env.DATABASE_URL);
@@ -41,6 +44,7 @@ describeIfDb('the demo starts only for a complete intake (real rows)', () => {
   beforeEach(async () => {
     await sequelize.query('TRUNCATE enterprise_intakes');
     mockStart.mockReset().mockResolvedValue({ ok: true, projectId: 'p-1', reused: false });
+    mockStatus.mockReset().mockResolvedValue(NO_PROJECT);
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
   });
@@ -73,7 +77,8 @@ describeIfDb('the demo starts only for a complete intake (real rows)', () => {
   });
 
   it('already started: unchanged by the rule, even if a column is empty', async () => {
-    const started = new Date(NOW.getTime() - 3_600_000);
+    // On a whole second: the test table keeps whole seconds, and any rewrite by the rule would be NOW, an hour away.
+    const started = new Date(Math.floor((NOW.getTime() - 3_600_000) / 1000) * 1000);
     const id = await intake({ process: '', demo_started_at: started });
     expect(await demo.startDemoOnce(id, NOW)).toBe('not_due');
     expect(new Date(String((await read(id)).demo_started_at)).getTime()).toBe(started.getTime());

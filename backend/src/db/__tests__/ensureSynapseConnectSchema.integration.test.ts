@@ -13,6 +13,7 @@
  * With no DATABASE_URL the database part SKIPS and says so. Never point it at production: it creates tables.
  */
 import { SYNAPSE_CONNECT_SCHEMA_STATEMENTS } from '../ensureSynapseConnectSchema';
+import { ENTRY_POINTS } from '../synapseConnectSeeds';
 
 jest.setTimeout(120_000);
 
@@ -84,7 +85,10 @@ describeIfDb('ensureSynapseConnectSchema against real Postgres', () => {
     const snap = await snapshot();
     // Inactive (SC2.5 audit): the public registry ingest keeps refusing source=synapse-connect; only the bridge writes card leads.
     expect(snap.registry).toEqual([expect.objectContaining({ slug: 'synapse-connect', source_type: 'field', is_active: false })]);
-    expect((snap.entries as Array<{ is_active: boolean }>).map((e) => e.is_active)).toEqual([false, false, false, false, false]);
+    // Every seeded entry point (six since SC8.3 added card_signup), each inactive with the registry row.
+    const entries = snap.entries as Array<{ slug: string; is_active: boolean }>;
+    expect(entries.map((e) => e.slug)).toEqual(ENTRY_POINTS.map((e) => e.slug).sort());
+    expect(entries.every((e) => e.is_active === false)).toBe(true);
     expect(snap.fieldSources).toEqual([
       expect.objectContaining({ slug: 'email-signature', code: 'sig', is_default: false, is_active: true }),
       expect.objectContaining({ slug: 'printed-card', code: 'card', is_default: true }),
@@ -99,7 +103,7 @@ describeIfDb('ensureSynapseConnectSchema against real Postgres', () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it('two boots racing still leave exactly one registry row, five entry points and one default source', async () => {
+  it('two boots racing still leave exactly one registry row, every entry point once and one default source', async () => {
     const before = await snapshot();
     const [a, b] = await Promise.all([ensure(), ensure()]);
     expect(a.ok && b.ok).toBe(true);
