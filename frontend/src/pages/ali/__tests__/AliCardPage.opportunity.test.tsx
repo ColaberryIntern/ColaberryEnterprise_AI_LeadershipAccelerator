@@ -246,6 +246,17 @@ describe('SC4.2: opening an opportunity', () => {
     expect(container.querySelector('form[aria-label="Create my account"]')).toBeNull();
   });
 
+  it('SC9.4: signed in, the button never offers the sign-up form (it is not an expandable button)', async () => {
+    mockLive.mockReturnValue(true);
+    mockSelect.mockResolvedValue(SELECTED);
+    await toList();
+    await click(container.querySelectorAll('.ac-opp')[1]);
+    const build = byText('button', 'Build this with Ali')!;
+    expect(build.hasAttribute('aria-expanded')).toBe(false);
+    await click(build);
+    expect(container.querySelector('form[aria-label="Create my account"]')).toBeNull();
+  });
+
   it('SC9.4: an admin\'s read-only View-as tab is not signed in here: the sign-up form, never the claim', async () => {
     mockLive.mockReturnValue(true);
     mockViewAs.mockReturnValue(true);
