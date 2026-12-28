@@ -131,12 +131,14 @@ export function buildRecipientCard(input: CardInput): BuiltCard {
 }
 
 /** Field names that are private anywhere in a recipient payload (kit ground rule 9). */
-export const PRIVATE_KEYS = /^(private_?note|note|notes|fit|ratings?|role|why|angle|score|priority(_?score|_?reasons)?|research|statements|interests|quote|email|phone|transcript|topics)$/i;
+export const PRIVATE_KEYS = /(^|_|[a-z](?=[A-Z]))(note|notes|fit|ratings?|role|why|angle|score|priority|research|statements|interests?|quote|email|phone|transcript|topics?|level|rank)(_|$|[A-Z])/i;
 const MIN_NOTE_FRAGMENT = 12;
+/** Letters and digits only, single-spaced, lower case: a note sentence with changed punctuation still matches. */
+const squash = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 /** Every problem with a recipient payload: a private field name anywhere in it, or a sentence of the note in any value. */
 export function findPrivateFields(payload: unknown, privateNote: string | null): string[] {
-  const fragments = (privateNote ?? '').split(/[.!?\n]+/).map((s) => s.trim().toLowerCase()).filter((s) => s.length >= MIN_NOTE_FRAGMENT);
+  const fragments = (privateNote ?? '').split(/[.!?\n]+/).map(squash).filter((s) => s.length >= MIN_NOTE_FRAGMENT);
   const out: string[] = [];
   const walk = (v: unknown, path: string): void => {
     if (Array.isArray(v)) { v.forEach((x, i) => walk(x, `${path}[${i}]`)); return; }
@@ -148,8 +150,8 @@ export function findPrivateFields(payload: unknown, privateNote: string | null):
       return;
     }
     if (typeof v === 'string') {
-      const lower = v.toLowerCase();
-      if (fragments.some((f) => lower.includes(f))) out.push(`note text in ${path}`);
+      const flat = squash(v);
+      if (fragments.some((f) => flat.includes(f))) out.push(`note text in ${path}`);
     }
   };
   walk(payload, 'card');

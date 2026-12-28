@@ -86,6 +86,27 @@ describe('checkDraft: an invented specific or a broken copy rule fails', () => {
     expect(checkDraft(withBody(body), ctx).join(' | ')).toMatch(expected);
   });
 
+  // Verifier SC6.2 attempt 1: names at the start of a sentence or after a comma, and figures written as words.
+  it.each([
+    ['a product starting a sentence', d.body.replace('your team.', 'your team. Procore came up too.'), /not from the card: Procore/],
+    ['a product after a comma', d.body.replace('change orders and estimating.', 'change orders and estimating, Procore included.'), /not from the card: Procore/],
+    ['a person starting a line', d.body.replace("My contact details", "Sarah sends her best.\n\nMy contact details"), /not from the card: Sarah/],
+    ['a place starting a sentence', d.body.replace('your team.', 'your team. Dallas was a great venue.'), /not from the card: Dallas/],
+    ['a name after a colon', d.body.replace('your team.', 'your team: Procore.'), /not from the card: Procore/],
+    ['forty hours', d.body.replace('your team.', 'your team get forty hours a week back.'), /number or figure/],
+    ['twenty percent', d.body.replace('your team.', 'your team by twenty percent.'), /number or figure/],
+    ['a million dollars', d.body.replace('your team.', 'your team keep a million dollars.'), /number or figure/],
+    ['three of something else', d.body.replace('your team.', 'your team of three estimators.'), /number or figure/],
+  ])('%s fails', (_n, body, expected) => {
+    expect(checkDraft(withBody(body), ctx).join(' | ')).toMatch(expected);
+  });
+
+  it('ordinary edits Ali might make still pass: an opener from the list, the card names, "three ideas" in the subject', () => {
+    const edited = d.body.replace('your team.', 'your team. Looking forward to it. Hope Richardson Construction Group finds it useful.');
+    expect(checkDraft(withBody(edited), ctx)).toEqual([]);
+    expect(d.subject).toContain('three ideas');
+  });
+
   it('names from the card, the event and the company are allowed', () => {
     expect(checkDraft(withBody(d.body.replace('your team.', 'Richardson Construction Group.')), ctx)).toEqual([]);
   });

@@ -88,6 +88,11 @@ describe('the recipient payload never carries the note, fit or score', () => {
   it.each([
     ['fit', { fit: { role: 'Investor' } }],
     ['fit alone', { fit: 'High' }],
+    ['fit_ratings', { fit_ratings: [] }],
+    ['fitRatings', { fitRatings: [] }],
+    ['level', { moreWays: [{ offering: 'fde', level: 'high' }] }],
+    ['rank', { rank: 1 }],
+    ['privateNote', { privateNote: 'x' }],
     ['score', { priority_score: 80 }],
     ['ratings nested', { moreWays: [{ offering: 'fde', rating: 'high' }] }],
     ['note', { private_note: 'x' }],
@@ -104,6 +109,17 @@ describe('the recipient payload never carries the note, fit or score', () => {
     const leaked = { ...card, intro: `${card.intro} Thinks their partner is the real decision maker.` };
     expect(findPrivateFields(leaked, NOTE)).toEqual(['note text in card.intro']);
     try { assertRecipientSafe(leaked, NOTE); } catch (e) { expect((e as RecipientPayloadError).errorClass).toBe('ContractViolation'); }
+  });
+
+  it('a note sentence with changed punctuation or case still fails the check', () => {
+    const { card } = buildRecipientCard(input());
+    const leaked = { ...card, intro: `${card.intro} THINKS their partner is the real decision-maker!` };
+    expect(findPrivateFields(leaked, NOTE)).toEqual(['note text in card.intro']);
+  });
+
+  it('no field the card really has is mistaken for a private one', () => {
+    const { card } = buildRecipientCard(input({ contact: { ...contact, interests: ['training'] } }));
+    expect(findPrivateFields(card, null)).toEqual([]);
   });
 
   it('a short note fragment (under 12 characters) is not treated as a leak, so ordinary words do not trip it', () => {

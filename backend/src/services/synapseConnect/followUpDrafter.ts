@@ -68,8 +68,22 @@ export const finalText = (draft: FollowUpDraft): string => normalizeAliEmailText
 /** True when the bare body would be read as already signed (the trap sendableBody exists for). */
 export const bareBodyLooksSigned = (draft: FollowUpDraft): boolean => hasBrandedSignature(draft.body);
 
-const ALWAYS_ALLOWED = ['I', 'AI', 'Colaberry', 'Hello', 'Hi', 'Great', 'My', "Let's", 'You', 'Thanks',
-  'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+/** Capitalized words that are never a specific: AI, the company, the days of the week. */
+const ALWAYS_ALLOWED = ['I', 'AI', 'Colaberry', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+/**
+ * Ordinary words a sentence may start with. A first word that is neither one of these nor a name from the card is
+ * flagged (verifier SC6.2: "Procore came up too." and "Sarah sends her best." must fail). Deliberately short: an edit
+ * that opens with another word is shown to Ali as a possible specific, and he rewords it.
+ */
+export const OPENERS = ['I', "I'm", "I've", "I'd", "I'll", 'The', 'We', "We're", 'You', 'Your', "You're", 'It', "It's", 'This', 'That', 'These',
+  'Our', 'My', "Let's", 'Hello', 'Hi', 'Great', 'Thanks', 'Thank', 'Looking', 'Hope', 'Glad', 'Happy', 'Here', 'There', 'If', 'When', 'As',
+  'And', 'But', 'So', 'Please', 'Would', 'Could', 'Can', 'Just', 'Also', 'Again', 'Good', 'Nice', 'What', 'How', 'Why', 'Feel', 'Have',
+  'After', 'Before', 'Since', 'Either', 'Whenever', 'Enjoyed', 'Really', 'Talk', 'Speak', 'All', 'Some', 'Any', 'Each', 'Every', 'A', 'An', 'Three'];
+/**
+ * Figures written as words (verifier SC6.2: "forty hours", "twenty percent", "a million dollars"). "one" is left out
+ * (it is ordinary prose: "one of", "no one"); the subject's "three ideas" is the card's own count of opportunities, so "Three" may open the no-name subject.
+ */
+const NUMBER_WORDS = /\b(two|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|dozens?|half|percent|dollars?)\b|\bthree\b(?! ideas\b)/i;
 const words = (s: string | null): string[] => (s ?? '').split(/[^A-Za-z0-9'&-]+/).filter(Boolean);
 
 export interface CheckContext { card: RecipientCard; link: string }
@@ -83,14 +97,15 @@ export function checkDraft(draft: FollowUpDraft, ctx: CheckContext): string[] {
   if (/\bfree\b/i.test(all)) out.push(BANNED_WORD);
   const links = draft.body.split(ctx.link).length - 1;
   if (links !== 1) out.push(links === 0 ? 'the private link is missing' : 'the private link appears more than once');
-  if (/\d/.test(copy) || /[$%]/.test(copy)) out.push('a number or figure (the email carries no figures)');
+  if (/\d/.test(copy) || /[$%]/.test(copy) || NUMBER_WORDS.test(copy)) out.push('a number or figure (the email carries no figures)');
   const known = new Set([...ALWAYS_ALLOWED, ...words(ctx.card.firstName), ...words(ctx.card.company), ...words(ctx.card.metAt)]);
-  const sentences = copy.split(/(?<=[.!?:,])\s+|\n+/);
+  const opener = new Set(OPENERS);
+  const sentences = copy.split(/(?<=[.!?])\s+|\n+/);
   const unknown = new Set<string>();
   for (const s of sentences) {
-    const ws = words(s);
-    ws.forEach((w, i) => { if (i > 0 && /^[A-Z]/.test(w) && !known.has(w)) unknown.add(w); });
-    if (ws[0] && /^[A-Z]/.test(ws[0]) && !known.has(ws[0]) && /^[A-Z][a-z]+[A-Z]|^[A-Z]{2,}$/.test(ws[0])) unknown.add(ws[0]);
+    words(s).forEach((w, i) => {
+      if (/^[A-Z]/.test(w) && !known.has(w) && !(i === 0 && opener.has(w))) unknown.add(w);
+    });
   }
   if (unknown.size) out.push(`a name or specific not from the card: ${Array.from(unknown).join(', ')}`);
   if (/\bAli\b|Muwwakkil/.test(draft.body)) out.push('a sign-off or Ali\'s name in the body (the signature is added once when sent)');
