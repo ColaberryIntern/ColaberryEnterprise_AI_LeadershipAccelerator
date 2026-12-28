@@ -1,5 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { errorMessageOf, submitExchange, type CardContent, type ExchangeRequest, type Interest } from '../../services/aliCardApi';
+import { useTap } from './cardTaps';
+import QuickSignup from './QuickSignup';
 
 /**
  * The Exchange sheet's body (SC2.2a, kit PC-9; reference/business-card-experience.html "Let's stay connected").
@@ -9,6 +11,7 @@ import { errorMessageOf, submitExchange, type CardContent, type ExchangeRequest,
  * question's words arrive as the message. The card-photo option arrives in SC5.5a. No phone field: a public phone
  * field must ask permission to use it (backend consent/__tests__/everyPhoneFormAsksPermission.test.ts), which this
  * sheet does not do yet; email is enough for Ali to follow up.
+ * SC8.4: after Exchange, "Create my account" (QuickSignup) is offered, prefilled with what they just typed.
  */
 interface Props {
   card: CardContent;
@@ -36,6 +39,7 @@ const newId = (): string => {
 };
 
 export default function ExchangeSheet({ card, sessionId, interest, message, vcardHref }: Props): React.ReactElement {
+  const tap = useTap();
   const [fields, setFields] = useState({ name: '', email: '', company: '', linkedin_url: '', message });
   const [picked, setPicked] = useState<Interest[]>(interest ? [interest] : []);
   const [updates, setUpdates] = useState(false);
@@ -61,6 +65,7 @@ export default function ExchangeSheet({ card, sessionId, interest, message, vcar
     try {
       await submitExchange(sessionId, body, attempt.current);
       attempt.current = null;
+      tap('exchange_sent');
       setPhase('sent');
     } catch (err) {
       setPhase('idle');
@@ -80,6 +85,7 @@ export default function ExchangeSheet({ card, sessionId, interest, message, vcar
     return (<>
       {contact}
       <p className="ac-done" role="status"><i className="ri-check-line" aria-hidden="true" />Thanks, {first}. I have your details and will follow up.</p>
+      <QuickSignup sessionId={sessionId} prefill={{ name: fields.name.trim(), email: fields.email.trim(), company: fields.company.trim() }} />
     </>);
   }
 

@@ -13,12 +13,13 @@
  * With no DATABASE_URL the database part SKIPS and says so. Never point it at production: it creates tables.
  */
 import { SYNAPSE_CONNECT_SCHEMA_STATEMENTS } from '../ensureSynapseConnectSchema';
+import { ENTRY_POINTS } from '../synapseConnectSeeds';
 
 jest.setTimeout(120_000);
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 const describeIfDb = HAS_DB ? describe : describe.skip;
-const OWN_TABLES = ['field_lead_sources', 'connect_sessions', 'connect_contacts', 'connect_cards'];
+const OWN_TABLES = ['field_lead_sources', 'connect_sessions', 'connect_contacts', 'connect_cards', 'connect_events', 'enterprise_intake_drafts'];
 const ALL_TABLES = [...OWN_TABLES, 'lead_sources', 'entry_points'];
 
 if (!HAS_DB) {
@@ -27,8 +28,11 @@ if (!HAS_DB) {
 }
 
 describe('the Synapse Connect schema only adds', () => {
-  it('every statement is CREATE TABLE / CREATE [UNIQUE] INDEX IF NOT EXISTS on its own tables', () => {
+  it('every statement is CREATE TABLE / CREATE [UNIQUE] INDEX IF NOT EXISTS, or an add-only column, on its own tables', () => {
     for (const sql of SYNAPSE_CONNECT_SCHEMA_STATEMENTS) {
+      // SC8.3: a nullable column added if absent, on one of these tables, and nothing else.
+      const add = /^ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS \w+ [A-Z]+(\(\d+\))?$/.exec(sql.trim());
+      if (add) { expect(OWN_TABLES).toContain(add[1]); continue; }
       expect(sql.trim()).toMatch(/^CREATE (TABLE|(UNIQUE )?INDEX) IF NOT EXISTS /);
       // A second statement hidden after a semicolon, or any statement that changes what exists. ("ON DELETE SET NULL"
       // inside a foreign key is part of CREATE TABLE, so only statement-leading verbs count.)
@@ -75,14 +79,20 @@ describeIfDb('ensureSynapseConnectSchema against real Postgres', () => {
 
   afterAll(async () => { await sequelize?.close(); });
 
-  it('first run creates the four tables, every required index and the seeds', async () => {
+  it('first run creates the five tables, every required index and the seeds', async () => {
     const result = await ensure();
     expect(result).toEqual({ ok: true, missing: [], missingIndexes: [], missingSeeds: [] });
     const snap = await snapshot();
     // Inactive (SC2.5 audit): the public registry ingest keeps refusing source=synapse-connect; only the bridge writes card leads.
     expect(snap.registry).toEqual([expect.objectContaining({ slug: 'synapse-connect', source_type: 'field', is_active: false })]);
-    expect((snap.entries as Array<{ is_active: boolean }>).map((e) => e.is_active)).toEqual([false, false, false, false, false]);
-    expect(snap.fieldSources).toEqual([expect.objectContaining({ slug: 'printed-card', code: 'card', is_default: true })]);
+    // Every seeded entry point (six since SC8.3 added card_signup), each inactive with the registry row.
+    const entries = snap.entries as Array<{ slug: string; is_active: boolean }>;
+    expect(entries.map((e) => e.slug)).toEqual(ENTRY_POINTS.map((e) => e.slug).sort());
+    expect(entries.every((e) => e.is_active === false)).toBe(true);
+    expect(snap.fieldSources).toEqual([
+      expect.objectContaining({ slug: 'email-signature', code: 'sig', is_default: false, is_active: true }),
+      expect.objectContaining({ slug: 'printed-card', code: 'card', is_default: true }),
+    ]);
     expect(snap.sessions).toEqual([{ n: 0 }]);
   });
 
@@ -93,7 +103,7 @@ describeIfDb('ensureSynapseConnectSchema against real Postgres', () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it('two boots racing still leave exactly one registry row, five entry points and one default source', async () => {
+  it('two boots racing still leave exactly one registry row, every entry point once and one default source', async () => {
     const before = await snapshot();
     const [a, b] = await Promise.all([ensure(), ensure()]);
     expect(a.ok && b.ok).toBe(true);

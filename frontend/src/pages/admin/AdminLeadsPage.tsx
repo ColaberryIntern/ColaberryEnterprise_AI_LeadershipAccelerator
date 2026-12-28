@@ -99,6 +99,7 @@ const SOURCE_OPTIONS = [
   // SC2.3: how a Synapse Connect lead arrived (form_type). Listed only while Synapse Connect is on: the field-source options load only then (CARD_FORM_TYPES).
   { value: 'card_exchange', label: 'Card: exchange' },
   { value: 'card_blueprint', label: 'Card: blueprint' },
+  { value: 'card_signup', label: 'Card: account signup' },
   { value: 'captured_card', label: 'Card: captured by Ali' },
   { value: 'captured_voice', label: 'Voice: captured by Ali' },
 ];

@@ -6,9 +6,13 @@ import { MemoryRouter } from 'react-router-dom';
 
 const mockGet = jest.fn();
 const mockInvite = jest.fn();
+const mockDraft = jest.fn();
+// CRA resets mock implementations before each test: no draft unless a test says so.
+beforeEach(() => { mockDraft.mockResolvedValue(null); });
 jest.mock('../../../services/orgApi', () => ({
   getOrgClientOverview: (...a: unknown[]) => mockGet(...a),
   inviteMembers: (...a: unknown[]) => mockInvite(...a),
+  getIntakeDraft: () => mockDraft(),
 }));
 
 // eslint-disable-next-line import/first
@@ -127,6 +131,17 @@ describe('ClientPage', () => {
     await render();
     expect(container.textContent).toContain('couldn');
     expect(hrefs()).toEqual(expect.arrayContaining([['Go to your training', '/portal/today']]));
+    expect(mockDraft).not.toHaveBeenCalled();
+  });
+
+  it('SC9.2: no AI project yet but a draft intake from the card: "Finish your intake" instead of the pointer', async () => {
+    mockGet.mockResolvedValue(null);
+    mockDraft.mockResolvedValueOnce({ id: 'd-1', answers: { email: 'dana@example.com' }, missing: ['phone'], complete: false, promoted: false,
+      steps: [{ key: 'process', done: true }, { key: 'figures', done: true }, { key: 'about', done: true }, { key: 'reach', done: false }] } as never);
+    await render();
+    expect(container.querySelector('[data-testid="client-intake"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="client-none"]')).toBeNull();
+    expect(container.textContent).toContain('Finish your intake');
   });
 });
 

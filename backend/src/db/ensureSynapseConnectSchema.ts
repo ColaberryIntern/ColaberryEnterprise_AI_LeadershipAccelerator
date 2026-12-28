@@ -5,7 +5,8 @@ import { logConnect } from '../services/synapseConnect/connectLog';
 
 /**
  * Synapse Connect schema (SC1.1, docs/synapse-connect/R0_DESIGN_NOTE.md). Additive raw SQL, idempotent, lazy-created at
- * boot whether or not ENABLE_SYNAPSE_CONNECT is on (as lifecycleEnforcement does). No existing table is altered.
+ * boot whether or not ENABLE_SYNAPSE_CONNECT is on (as lifecycleEnforcement does). No table outside Synapse Connect is
+ * altered; Synapse Connect's own tables only ever gain nullable columns (ALTER ... ADD COLUMN IF NOT EXISTS, SC8.3).
  *
  * - field_lead_sources: where Ali met someone (event, walk, meeting, or the standing printed card). `code` is the short
  *   code a source's QR carries. `brand_event_id` (nullable, no foreign key yet) links an event to the Brand Events
@@ -85,6 +86,8 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
      blueprint_expires_at TIMESTAMPTZ,
      handoff_ref VARCHAR(64),
      handoff_expires_at TIMESTAMPTZ,
+     signup_email VARCHAR(255),
+     enrollment_id UUID,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
@@ -160,14 +163,51 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_cards_token ON connect_cards (token)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_cards_contact ON connect_cards (contact_id)`,
+
+  // SC8.2: one row per tap on the card, keyed by the server-issued visit. A replayed batch adds nothing.
+  `CREATE TABLE IF NOT EXISTS connect_events (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     session_id UUID NOT NULL REFERENCES connect_sessions(id) ON DELETE CASCADE,
+     seq INTEGER NOT NULL,
+     name VARCHAR(40) NOT NULL,
+     target VARCHAR(120),
+     correlation_id VARCHAR(64) NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_events_session_seq ON connect_events (session_id, seq)`,
+
+  // SC9.1 (R5_DESIGN_NOTE.md D4): the intake a card signup starts, kept OUT of enterprise_intakes so no scheduler, board
+  // or Basecamp list sees it until it is promoted. One per account (enrollment_id unique). answers uses intakeFormSchema's
+  // own field names; promoting_at + promote_attempts are the claim-first promotion (intakeDraft.ts).
+  `CREATE TABLE IF NOT EXISTS enterprise_intake_drafts (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     enrollment_id UUID NOT NULL,
+     org_id UUID,
+     lead_id INTEGER,
+     answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+     source_session_id UUID REFERENCES connect_sessions(id) ON DELETE SET NULL,
+     promoted_intake_id UUID,
+     promoting_at TIMESTAMPTZ,
+     promote_attempts INTEGER NOT NULL DEFAULT 0,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_enterprise_intake_drafts_enrollment ON enterprise_intake_drafts (enrollment_id)`,
+
+  // SC8.3 (add-only; connect_sessions already exists in production, so the CREATE above alone would not add them):
+  // the lowercased email a card signup typed, and the enrollment that claimed the visit after signing in.
+  `ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS signup_email VARCHAR(255)`,
+  `ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS enrollment_id UUID`,
 ];
 
 /** Columns every boot checks are present (the postcondition). */
 export const REQUIRED_COLUMNS: Record<string, string[]> = {
   field_lead_sources: ['id', 'slug', 'code', 'kind', 'brand_event_id', 'is_default', 'is_active', 'created_by'],
-  connect_sessions: ['id', 'field_lead_source_id', 'correlation_id', 'lead_id', 'blueprint_token', 'handoff_ref'],
+  connect_sessions: ['id', 'field_lead_source_id', 'correlation_id', 'lead_id', 'blueprint_token', 'handoff_ref', 'signup_email', 'enrollment_id'],
   connect_contacts: ['id', 'capture_id', 'field_lead_source_id', 'email', 'status', 'lead_id', 'prepare_claimed_at'],
   connect_cards: ['id', 'contact_id', 'token', 'revision', 'approved_revision', 'send_claim', 'expires_at', 'share_engagement'],
+  connect_events: ['id', 'session_id', 'seq', 'name', 'target', 'correlation_id', 'created_at'],
+  enterprise_intake_drafts: ['id', 'enrollment_id', 'org_id', 'lead_id', 'answers', 'source_session_id', 'promoted_intake_id', 'promoting_at', 'promote_attempts'],
 };
 
 /** Every unique index, read from the statements, so a new idempotency key is checked at boot automatically. */

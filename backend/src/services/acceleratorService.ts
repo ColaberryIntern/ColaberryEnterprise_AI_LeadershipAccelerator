@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import { Op } from 'sequelize';
 import {
   Cohort, Enrollment, LiveSession, AttendanceRecord, AssignmentSubmission, Lead, CampaignLead, Subscription,
@@ -833,28 +832,20 @@ export async function listCohortEnrollments(cohortId: string) {
 }
 
 /**
- * Build a one-click portal login URL so an admin can view the portal exactly as a
- * given participant sees it. Reuses a still-valid magic-link token (so we don't
- * disturb the student's own bookmarked link) and mints a fresh 30-day one only
- * when missing or expired. Returns null if the enrollment doesn't exist.
+ * Build a one-click portal login URL so an admin can use the portal exactly as a given participant sees it.
+ * SC8.3a (R5_DESIGN_NOTE.md D2): sign-in links now work once, so this must NOT read or write the student's
+ * portal_token (it used to reuse it, so the admin's click spent the student's own pending link). It mints a 1-hour
+ * participant session instead and carries it in the URL HASH (kept out of query strings, server logs and referrers),
+ * the way getReadOnlyViewAsUrl does; /portal/sign-in-as stores it as a full session. Returns null if the enrollment
+ * doesn't exist.
  */
 export async function getPortalLoginUrl(enrollmentId: string): Promise<string | null> {
   const enrollment = await Enrollment.findByPk(enrollmentId);
   if (!enrollment) return null;
-
-  const now = new Date();
-  let token = enrollment.portal_token;
-  const exp = enrollment.portal_token_expires_at;
-  if (!token || !exp || new Date(exp) <= now) {
-    token = crypto.randomUUID();
-    await enrollment.update({
-      portal_token: token,
-      portal_token_expires_at: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
-    });
-  }
-
+  const { signParticipantJwt } = await import('./participantService');
+  const token = signParticipantJwt({ id: enrollment.id, email: enrollment.email, cohort_id: enrollment.cohort_id }, { expiresIn: '1h' });
   const base = (env.frontendUrl || 'https://enterprise.colaberry.ai').replace(/\/$/, '');
-  return `${base}/portal/verify?token=${token}`;
+  return `${base}/portal/sign-in-as#t=${token}`;
 }
 
 /**

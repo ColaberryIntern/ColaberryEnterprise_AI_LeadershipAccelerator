@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { fetchOpenHouse, fetchStories, type CardOpenHouse, type CardStory } from '../../services/aliCardApi';
+import { useTap } from './cardTaps';
 
 /**
  * The two pieces of Ali's card that read live data (SC2.1a), each loaded when its panel opens so the first screen never
@@ -18,6 +19,7 @@ export function OpenHouseLine(): React.ReactElement | null {
 }
 
 export function StoryList(): React.ReactElement | null {
+  const tap = useTap();
   const [stories, setStories] = useState<CardStory[]>([]);
   useEffect(() => {
     let live = true;
@@ -29,7 +31,7 @@ export function StoryList(): React.ReactElement | null {
     <ul className="ac-stories" aria-label="Recent stories">
       {stories.map((s) => (
         <li key={s.slug}>
-          <a href={s.url} target="_blank" rel="noopener noreferrer">
+          <a href={s.url} target="_blank" rel="noopener noreferrer" onClick={() => tap('story_open', s.slug)}>
             <b>{s.title}</b>
             {s.organization_label && <span>{s.organization_label}</span>}
             {s.standfirst && <em>{s.standfirst}</em>}

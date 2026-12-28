@@ -53,3 +53,23 @@ describe('createFreeAccount - quiet', () => {
     expect(out.created).toBe(true);
   });
 });
+
+describe('createFreeAccount - crmSync (SC8.3)', () => {
+  const ghl = (): jest.Mock => (jest.requireMock('../ghlService') as { syncNewLeadToGhl: jest.Mock }).syncNewLeadToGhl;
+  beforeEach(() => ghl().mockClear());
+
+  it('by default the lead is pushed to GHL with the Explorer sign-up tags, as before', async () => {
+    await createFreeAccount({ full_name: 'Dana Reyes', email: 'dana@example.com', programme: 'standard' });
+    await flush();
+    expect(ghl()).toHaveBeenCalledTimes(1);
+  });
+
+  it('crmSync false (a card signup) skips the push and still creates the account and the lead', async () => {
+    const out = await createFreeAccount({ full_name: 'Dana Reyes', email: 'dana@example.com', programme: 'standard', quiet: true, crmSync: false });
+    await flush();
+    expect(ghl()).not.toHaveBeenCalled();
+    expect(out.enrollment.id).toBe('enr-1');
+    const { Lead } = jest.requireMock('../../models') as { Lead: { findOrCreate: jest.Mock } };
+    expect(Lead.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({ where: { email: 'dana@example.com' } }));
+  });
+});

@@ -9,11 +9,11 @@ import {
   SYNAPSE_CONNECT_SCHEMA_STATEMENTS,
   ensureSynapseConnectSchema,
 } from '../ensureSynapseConnectSchema';
-import { ConnectCard, ConnectContact, ConnectSession, FieldLeadSource } from '../../models/synapseConnectModels';
+import { ConnectCard, ConnectContact, ConnectEvent, ConnectSession, EnterpriseIntakeDraft, FieldLeadSource } from '../../models/synapseConnectModels';
 import { ddlColumns as fakeDdlColumns, fakeDb } from './synapseConnectFakeDb';
 
 /**
- * SC1.1: DDL and model parity for the four Synapse Connect tables, idempotency of the boot ensure, the postcondition,
+ * SC1.1 (SC8.2 adds connect_events): DDL and model parity for the five Synapse Connect tables, idempotency of the boot ensure, the postcondition,
  * the boot wiring and the migration file. Column lists are written out literally (never derived from the model, which
  * would only prove the code equals itself) and compared as sets against both the DDL and the Sequelize model.
  */
@@ -36,7 +36,7 @@ const SOURCES = ['id', 'slug', 'code', 'name', 'kind', 'city', 'area', 'starts_o
   'created_at', 'updated_at'];
 const SESSIONS = ['id', 'field_lead_source_id', 'visitor_id', 'correlation_id', 'answer_text', 'profile', 'opportunities',
   'selected_key', 'inputs', 'analyzer', 'model_calls', 'lead_id', 'blueprint_token', 'blueprint_expires_at', 'handoff_ref',
-  'handoff_expires_at', 'created_at', 'updated_at'];
+  'handoff_expires_at', 'signup_email', 'enrollment_id', 'created_at', 'updated_at'];
 const CONTACTS = ['id', 'capture_id', 'field_lead_source_id', 'session_id', 'capture_method', 'correlation_id', 'name', 'title',
   'company', 'email', 'phone', 'website', 'linkedin_url', 'industry_id', 'city', 'extraction', 'private_note', 'status', 'lead_id',
   'lead_refused_reason', 'duplicate_of', 'interests', 'fit', 'priority_score', 'priority_reasons', 'photo_path', 'audio_path',
@@ -44,12 +44,17 @@ const CONTACTS = ['id', 'capture_id', 'field_lead_source_id', 'session_id', 'cap
 const CARDS = ['id', 'contact_id', 'token', 'greeting', 'met_at', 'opportunities', 'more_ways', 'research', 'followup_subject',
   'followup_body', 'revision', 'approved_revision', 'approved_by', 'approved_at', 'send_claim', 'sent_at', 'send_error', 'expires_at',
   'share_engagement', 'first_opened_at', 'last_opened_at', 'created_at', 'updated_at'];
+const EVENTS = ['id', 'session_id', 'seq', 'name', 'target', 'correlation_id', 'created_at'];
+const DRAFTS = ['id', 'enrollment_id', 'org_id', 'lead_id', 'answers', 'source_session_id', 'promoted_intake_id', 'promoting_at',
+  'promote_attempts', 'created_at', 'updated_at'];
 
 const TABLES: Array<[string, string[], { getAttributes(): Record<string, { field?: string }>; getTableName(): unknown }]> = [
   ['field_lead_sources', SOURCES, FieldLeadSource],
   ['connect_sessions', SESSIONS, ConnectSession],
   ['connect_contacts', CONTACTS, ConnectContact],
   ['connect_cards', CARDS, ConnectCard],
+  ['connect_events', EVENTS, ConnectEvent],
+  ['enterprise_intake_drafts', DRAFTS, EnterpriseIntakeDraft],
 ];
 
 const sorted = (a: string[]): string[] => [...a].sort();
@@ -72,6 +77,16 @@ describe('Synapse Connect DDL and model parity', () => {
     }
   });
 
+  it('the draft intake (SC9.1) is one per account, starts empty, and its visit link survives the visit being deleted', () => {
+    expect(columnLine('enterprise_intake_drafts', 'enrollment_id')).toMatch(/enrollment_id UUID NOT NULL/);
+    expect(DDL).toMatch(/uq_enterprise_intake_drafts_enrollment ON enterprise_intake_drafts \(enrollment_id\)/);
+    expect(columnLine('enterprise_intake_drafts', 'answers')).toMatch(/JSONB NOT NULL DEFAULT '\{\}'::jsonb/);
+    expect(columnLine('enterprise_intake_drafts', 'source_session_id')).toMatch(/REFERENCES connect_sessions\(id\) ON DELETE SET NULL/);
+    expect(columnLine('enterprise_intake_drafts', 'promote_attempts')).toMatch(/INTEGER NOT NULL DEFAULT 0/);
+    // Never a column of enterprise_intakes: nothing in the statements touches that table.
+    expect(DDL).not.toMatch(/\benterprise_intakes\b/);
+  });
+
   it('brand_event_id is nullable with no foreign key, and unique where set', () => {
     const line = columnLine('field_lead_sources', 'brand_event_id');
     expect(line).toMatch(/brand_event_id UUID/);
@@ -87,7 +102,7 @@ describe('Synapse Connect DDL and model parity', () => {
     expect(columnLine('connect_contacts', 'status')).toContain(inList(CONTACT_STATUSES));
   });
 
-  it('foreign keys point only inside the four Synapse Connect tables', () => {
+  it('foreign keys point only inside the Synapse Connect tables', () => {
     const refs = [...DDL.matchAll(/REFERENCES (\w+)/g)].map((m) => m[1]);
     expect(refs.length).toBeGreaterThan(0);
     for (const r of refs) expect(['field_lead_sources', 'connect_sessions', 'connect_contacts', 'connect_cards']).toContain(r);
@@ -95,11 +110,25 @@ describe('Synapse Connect DDL and model parity', () => {
 });
 
 describe('Synapse Connect schema is additive and idempotent', () => {
-  it('every statement is CREATE ... IF NOT EXISTS; nothing alters or drops', () => {
+  // SC8.3: the only ALTER allowed adds a nullable column, if absent, to a Synapse Connect table.
+  const ADD_COLUMN = /^ALTER TABLE (connect_\w+|field_lead_sources) ADD COLUMN IF NOT EXISTS (\w+) [A-Z]+(\(\d+\))?$/;
+
+  it('every statement is CREATE ... IF NOT EXISTS or an add-only column; nothing else alters or drops', () => {
     for (const sql of SYNAPSE_CONNECT_SCHEMA_STATEMENTS) {
+      if (sql.startsWith('ALTER')) {
+        expect(sql).toMatch(ADD_COLUMN);
+        expect(sql).not.toMatch(/\b(NOT NULL|DEFAULT|DROP|RENAME|TYPE)\b/);
+        continue;
+      }
       expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
       expect(sql.replace(/ON DELETE (CASCADE|SET NULL)/g, '')).not.toMatch(/\b(ALTER|DROP|TRUNCATE|DELETE|UPDATE)\b/);
     }
+  });
+
+  it('every added column is also in its CREATE TABLE, so a fresh database and production match', () => {
+    const added = SYNAPSE_CONNECT_SCHEMA_STATEMENTS.map((sql) => ADD_COLUMN.exec(sql)).filter(Boolean) as RegExpExecArray[];
+    expect(added.map((m) => m[2])).toEqual(['signup_email', 'enrollment_id']);
+    for (const m of added) expect(ddlColumns(m[1])).toContain(m[2]);
   });
 
   it('REQUIRED_INDEXES equals every unique index the statements create (the idempotency keys)', () => {
@@ -107,7 +136,8 @@ describe('Synapse Connect schema is additive and idempotent', () => {
       'uq_field_lead_sources_slug', 'uq_field_lead_sources_code', 'uq_field_lead_sources_one_default',
       'uq_field_lead_sources_one_active', 'uq_field_lead_sources_brand_event', 'uq_connect_sessions_blueprint_token',
       'uq_connect_sessions_handoff_ref', 'uq_connect_contacts_capture_id', 'uq_connect_contacts_source_email',
-      'uq_connect_cards_token', 'uq_connect_cards_contact',
+      'uq_connect_cards_token', 'uq_connect_cards_contact', 'uq_connect_events_session_seq',
+      'uq_enterprise_intake_drafts_enrollment',
     ]));
   });
 
@@ -129,9 +159,9 @@ describe('Synapse Connect schema is additive and idempotent', () => {
     expect(first).toEqual({ ok: true, missing: [], missingIndexes: [], missingSeeds: [] });
     expect(second).toEqual(first);
     expect({ tables: [...db.tables.keys()].sort(), indexes: [...db.indexes].sort() }).toEqual(snapshot);
-    expect(snapshot.tables).toEqual(['connect_cards', 'connect_contacts', 'connect_sessions', 'field_lead_sources']);
+    expect(snapshot.tables).toEqual(['connect_cards', 'connect_contacts', 'connect_events', 'connect_sessions', 'enterprise_intake_drafts', 'field_lead_sources']);
     expect(db.executed).toHaveLength(SYNAPSE_CONNECT_SCHEMA_STATEMENTS.length * 2);
-    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 5, 1]);
+    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 6, 2]);
     expect(errSpy).not.toHaveBeenCalled();
   });
 
@@ -186,6 +216,12 @@ describe('Synapse Connect boot wiring and migration file', () => {
     for (const sql of SYNAPSE_CONNECT_SCHEMA_STATEMENTS) expect(MIGRATION).toContain(`${sql};`);
     expect(MIGRATION.indexOf('BEGIN;')).toBeLessThan(MIGRATION.indexOf('CREATE TABLE'));
     expect(MIGRATION.trimEnd().endsWith('COMMIT;')).toBe(true);
-    expect(MIGRATION).not.toMatch(/\b(ALTER|DROP|TRUNCATE)\b/);
+    expect(MIGRATION).not.toMatch(/\b(DROP|TRUNCATE)\b/);
+    // SC8.3: an ALTER in the migration only ever adds a nullable column, if absent.
+    const alters = MIGRATION.split('\n').filter((l) => /\bALTER\b/.test(l) && !l.startsWith('--'));
+    expect(alters).toEqual([
+      'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS signup_email VARCHAR(255);',
+      'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS enrollment_id UUID;',
+    ]);
   });
 });

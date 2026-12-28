@@ -122,16 +122,17 @@ export async function createTestEnrollments(
   return {
     cold: {
       enrollment_id: coldEnrollment.id,
-      portal_token: coldEnrollment.portal_token,
-      portal_url: `${baseUrl}/portal/${coldEnrollment.portal_token}`,
+      // The token this script just wrote (the model type is nullable since SC8.3a).
+      portal_token: coldToken,
+      portal_url: `${baseUrl}/portal/${coldToken}`,
       mode: coldState.mode,
       variables_seeded: 0,
       context_state: coldState,
     },
     warm: {
       enrollment_id: warmEnrollment.id,
-      portal_token: warmEnrollment.portal_token,
-      portal_url: `${baseUrl}/portal/${warmEnrollment.portal_token}`,
+      portal_token: warmToken,
+      portal_url: `${baseUrl}/portal/${warmToken}`,
       mode: warmState.mode,
       variables_seeded: seededCount,
       context_state: warmState,

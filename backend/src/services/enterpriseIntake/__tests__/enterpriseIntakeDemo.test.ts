@@ -11,15 +11,24 @@ jest.mock('../../../models/EnterpriseIntake', () => ({
 jest.mock('../../sbp/clientDemo', () => ({ startClientDemo: (...a: any[]) => mockStart(...a), clientDemoStatus: (...a: any[]) => mockStatus(...a) }));
 
 import { Op } from 'sequelize';
-import { DEMO_LOOKBACK_MS, MAX_DEMO_ATTEMPTS, MAX_DEMO_FAILURES, RETRY_AFTER_MS, clientDemoView, demoDue, startDemoOnce, syncClientDemos } from '../enterpriseIntakeDemo';
+import { DEMO_LOOKBACK_MS, MAX_DEMO_ATTEMPTS, MAX_DEMO_FAILURES, RETRY_AFTER_MS, clientDemoView, demoCanStillStart, demoDue, intakeRowComplete, startDemoOnce, syncClientDemos } from '../enterpriseIntakeDemo';
 
 const NOW = new Date('2026-11-25T20:00:00Z');
 const ago = (ms: number) => new Date(NOW.getTime() - ms);
 const row = (over: Record<string, any> = {}): any => ({
   id: 'i-1', understanding_id: 'u-1', interviewed_at: ago(60_000), demo_started_at: null, demo_attempts: 0, demo_failures: 0,
-  demo_reason: null, demo_attempted_at: null, signed_at: null, lost_at: null, ...over,
+  demo_reason: null, demo_attempted_at: null, signed_at: null, lost_at: null,
+  // SC9.3: a complete intake (the form's required answers, by column).
+  full_name: 'Dana Reyes', email: 'dana@example.com', company: 'Reyes Builders', phone: '+12145550100', process: 'Estimates', ...over,
 });
 const last = () => mockUpdate.mock.calls[mockUpdate.mock.calls.length - 1][0];
+/** Shaped like a Sequelize record: the columns are accessors on the prototype, so a spread copy has none of them. */
+const record = (over: Record<string, any> = {}): any => {
+  const values = row(over);
+  const proto = {};
+  for (const k of Object.keys(values)) Object.defineProperty(proto, k, { get: () => values[k], enumerable: false });
+  return Object.create(proto);
+};
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -61,6 +70,46 @@ describe('due', () => {
 
   it('the waits let an off switch be retried through the whole window', () => {
     expect(RETRY_AFTER_MS.off! * MAX_DEMO_ATTEMPTS).toBeGreaterThanOrEqual(DEMO_LOOKBACK_MS);
+  });
+});
+
+describe('SC9.3 the demo starts only for a complete intake (truth table)', () => {
+  const REQUIRED = ['full_name', 'email', 'company', 'phone', 'process'];
+  it.each(REQUIRED.flatMap((c) => [[c, null], [c, ''], [c, '   ']]))('%s = %p: no demo, even with the interview and Build', (col, value) => {
+    const r = row({ [col as string]: value });
+    expect(intakeRowComplete(r)).toBe(false);
+    expect(demoCanStillStart(r, NOW)).toBe(false);
+    expect(demoDue(r, NOW)).toBe(false);
+  });
+
+  it('all five present, the interview and Build: due', () => {
+    expect(intakeRowComplete(row())).toBe(true);
+    expect(demoDue(row({ service: 'build' }), NOW)).toBe(true);
+  });
+
+  it('complete but a Guide or Train engagement: no demo, as today', () => {
+    expect(demoDue(row({ service: 'guide' }), NOW)).toBe(false);
+    expect(demoDue(row({ service: 'train' }), NOW)).toBe(false);
+  });
+
+  it('an incomplete intake starts nothing: startDemoOnce claims nothing and calls no build', async () => {
+    mockFindByPk.mockResolvedValue(row({ phone: '' }));
+    expect(await startDemoOnce('i-1', NOW)).toBe('not_due');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockStart).not.toHaveBeenCalled();
+  });
+
+  it('the sweep skips an incomplete intake and starts the complete one once', async () => {
+    const rows = [row({ id: 'i-1', process: '' }), row({ id: 'i-2' })];
+    mockFindAll.mockResolvedValue(rows);
+    mockFindByPk.mockImplementation(async (id: string) => rows.find((r) => r.id === id));
+    expect(await syncClientDemos(50, NOW)).toEqual({ started: 1, refused: 0, failed: 0 });
+    expect(mockFindByPk).toHaveBeenCalledTimes(1);
+    expect(mockFindByPk).toHaveBeenCalledWith('i-2');
+  });
+
+  it('an intake whose demo already started is unchanged by the rule', () => {
+    expect(demoCanStillStart(row({ demo_started_at: NOW }), NOW)).toBe(demoCanStillStart(row({ demo_started_at: NOW, phone: '' }), NOW));
   });
 });
 
@@ -209,6 +258,21 @@ describe('what a person is told', () => {
     expect((await clientDemoView(row({ interviewed_at: null }), NOW)).state).toBe('no_interview');
     expect((await clientDemoView(row({ interviewed_at: ago(DEMO_LOOKBACK_MS + 1) }), NOW)).state).toBe('refused');
     expect((await clientDemoView(row({ demo_started_at: NOW }), NOW)).state).toBe('failed');
+  });
+
+  it('SC9.3: an incomplete intake says it starts when the intake is complete; one already started keeps its own words', async () => {
+    S({});
+    expect(await clientDemoView(row({ company: '' }), NOW)).toMatchObject({ state: 'waiting', message: 'It starts when the intake is complete.' });
+    expect((await clientDemoView(row({ company: '', demo_started_at: NOW }), NOW)).state).toBe('failed');
+    // An incomplete intake that could not start anyway (too old) keeps today's words, never a false promise.
+    expect((await clientDemoView(row({ company: '', interviewed_at: ago(DEMO_LOOKBACK_MS + 1) }), NOW)).message).toBe('No demo was started for this client, and none will be started automatically.');
+  });
+
+  it('SC9.3: the waiting words hold for a record-shaped row too (columns on the prototype, as Sequelize keeps them)', async () => {
+    S({});
+    expect({ ...record() }.understanding_id).toBeUndefined();
+    expect(await clientDemoView(record({ company: '' }), NOW)).toMatchObject({ state: 'waiting', message: 'It starts when the intake is complete.' });
+    expect((await clientDemoView(record({ company: '', interviewed_at: ago(DEMO_LOOKBACK_MS + 1) }), NOW)).message).toBe('No demo was started for this client, and none will be started automatically.');
   });
 
   it('a status that cannot be read never throws', async () => {

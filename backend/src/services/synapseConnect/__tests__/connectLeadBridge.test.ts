@@ -55,11 +55,11 @@ describe('buildLeadInput', () => {
 describe('bridgeToLead', () => {
   it('a new person: one createLead, stamps on the new lead, one activity carrying the lead source', async () => {
     const { d, update } = deps();
-    const r = await bridgeToLead(base({ visitorId: 77, industry: 'construction' }), d);
+    const r = await bridgeToLead(base({ visitorId: '9b2f4c1e-3d5a-4e6f-8a7b-1c2d3e4f5a6b', industry: 'construction' }), d);
     expect(r).toEqual({ outcome: 'created', leadId: 501 });
     expect(d.createLead).toHaveBeenCalledTimes(1);
     expect(d.createLead.mock.calls[0][0]).toMatchObject({ source: 'synapse_connect', email: 'dana@example.com' });
-    expect(update).toHaveBeenCalledWith({ source_id: 'reg-1', entry_point_id: 'ep-exchange', visitor_id: 77, industry: 'construction' });
+    expect(update).toHaveBeenCalledWith({ source_id: 'reg-1', entry_point_id: 'ep-exchange', visitor_id: '9b2f4c1e-3d5a-4e6f-8a7b-1c2d3e4f5a6b', industry: 'construction' });
     expect(d.entryPointFor).toHaveBeenCalledWith('reg-1', 'card_exchange');
     expect(d.logActivity).toHaveBeenCalledWith(expect.objectContaining({
       lead_id: 501, type: 'system',

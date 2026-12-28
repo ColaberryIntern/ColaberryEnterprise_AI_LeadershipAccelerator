@@ -1,6 +1,7 @@
 -- Synapse Connect tables (SC1.1). GENERATED from SYNAPSE_CONNECT_SCHEMA_STATEMENTS in
 -- backend/src/db/ensureSynapseConnectSchema.ts; db/__tests__/ensureSynapseConnectSchema.test.ts checks they match.
--- The same statements run at boot (idempotent). Additive only: no existing table is altered.
+-- The same statements run at boot (idempotent). Additive only: no table outside Synapse Connect is altered, and its own
+-- tables only gain nullable columns (ADD COLUMN IF NOT EXISTS, SC8.3).
 
 BEGIN;
 
@@ -55,6 +56,8 @@ CREATE TABLE IF NOT EXISTS connect_sessions (
      blueprint_expires_at TIMESTAMPTZ,
      handoff_ref VARCHAR(64),
      handoff_expires_at TIMESTAMPTZ,
+     signup_email VARCHAR(255),
+     enrollment_id UUID,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    );
@@ -138,5 +141,40 @@ CREATE TABLE IF NOT EXISTS connect_cards (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_cards_token ON connect_cards (token);
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_cards_contact ON connect_cards (contact_id);
+
+-- SC8.2: one row per tap on the card (add-only).
+CREATE TABLE IF NOT EXISTS connect_events (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     session_id UUID NOT NULL REFERENCES connect_sessions(id) ON DELETE CASCADE,
+     seq INTEGER NOT NULL,
+     name VARCHAR(40) NOT NULL,
+     target VARCHAR(120),
+     correlation_id VARCHAR(64) NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_connect_events_session_seq ON connect_events (session_id, seq);
+
+-- SC9.1: the card signup's draft intake, outside enterprise_intakes until promoted (add-only).
+CREATE TABLE IF NOT EXISTS enterprise_intake_drafts (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     enrollment_id UUID NOT NULL,
+     org_id UUID,
+     lead_id INTEGER,
+     answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+     source_session_id UUID REFERENCES connect_sessions(id) ON DELETE SET NULL,
+     promoted_intake_id UUID,
+     promoting_at TIMESTAMPTZ,
+     promote_attempts INTEGER NOT NULL DEFAULT 0,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_enterprise_intake_drafts_enrollment ON enterprise_intake_drafts (enrollment_id);
+
+-- SC8.3: the card signup's email and the claiming enrollment (add-only, nullable).
+ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS signup_email VARCHAR(255);
+
+ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS enrollment_id UUID;
 
 COMMIT;

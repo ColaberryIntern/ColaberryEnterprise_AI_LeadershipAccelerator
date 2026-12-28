@@ -15,6 +15,10 @@ import { createAliSessionRouter } from './aliSessionRoutes';
 import type { AnswerDeps } from '../services/synapseConnect/connectAnswerService';
 import { createAliBlueprintRouter } from './aliBlueprintRoutes';
 import type { BlueprintDeps } from '../services/synapseConnect/connectBlueprint';
+import { createAliEventRouter } from './aliEventRoutes';
+import type { EventDeps } from '../services/synapseConnect/connectEvents';
+import { createAliSignupRouter } from './aliSignupRoutes';
+import type { SignupDeps } from '../services/synapseConnect/cardSignup';
 
 /**
  * Public Synapse Connect routes under /api/ali (SC2.1, R0_DESIGN_NOTE.md section 12). Mounted through
@@ -35,6 +39,7 @@ import type { BlueprintDeps } from '../services/synapseConnect/connectBlueprint'
  * SC2.2a: POST /api/ali/session/:id/exchange (routes/aliExchangeRoutes.ts), the visitor's details to one Lead.
  * SC3.5: POST /api/ali/session/:id/answer and /select (routes/aliSessionRoutes.ts), three opportunities and the figures.
  * SC4.4: POST /api/ali/session/:id/blueprint and GET /api/ali/b/:token (routes/aliBlueprintRoutes.ts), the saved link.
+ * SC8.3: POST /api/ali/session/:id/signup (routes/aliSignupRoutes.ts), name and email to an account and one sign-in email.
  */
 export const ALI_PUBLIC_BASE = '/api/ali';
 
@@ -104,7 +109,7 @@ export const PHONE_QR_CODE = 'phone';
 
 export interface AliPublicDeps {
   sessions?: SessionDeps; content?: CardContent; stories?: StoryDeps; openHouse?: OpenHouseDeps; vcard?: VCardConfig;
-  exchange?: ExchangeDeps; answers?: AnswerDeps; blueprint?: BlueprintDeps;
+  exchange?: ExchangeDeps; answers?: AnswerDeps; blueprint?: BlueprintDeps; events?: EventDeps; signup?: SignupDeps;
 }
 
 export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
@@ -194,6 +199,8 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
   router.use(createAliExchangeRouter(ALI_PUBLIC_BASE, deps.exchange));
   router.use(createAliSessionRouter(ALI_PUBLIC_BASE, deps.answers));
   router.use(createAliBlueprintRouter(ALI_PUBLIC_BASE, deps.blueprint));
+  router.use(createAliEventRouter(ALI_PUBLIC_BASE, deps.events));
+  router.use(createAliSignupRouter(ALI_PUBLIC_BASE, deps.signup));
 
   return router;
 }

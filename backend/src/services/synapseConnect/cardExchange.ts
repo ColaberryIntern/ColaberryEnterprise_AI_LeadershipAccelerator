@@ -3,6 +3,7 @@ import { ConnectSession } from '../../models/synapseConnectModels';
 import { bridgeToLead, type BridgeDeps, type BridgeFieldSource } from './connectLeadBridge';
 import { getSession, type SessionDeps, sequelizeSessionStore } from './connectSessionService';
 import { sequelizeLeadSourceStore, type LeadSourceStore } from './leadSourceStore';
+import { summarizeVisitForLead } from './connectEvents';
 
 /**
  * Exchange on Ali's public card (SC2.2a, kit PC-9 and LD-1): the only place a visitor shares their details, and only
@@ -59,6 +60,8 @@ export interface ExchangeDeps {
   bridge?: BridgeDeps;
   /** Remember the lead on the session; keeps the first lead if one is already set. */
   linkSession: (sessionId: string, leadId: number) => Promise<void>;
+  /** SC8.2: one Activity summary of the visit's taps for the linked lead. Never throws. */
+  summarizeTaps?: (sessionId: string, correlationId: string) => Promise<void>;
 }
 
 const defaults: ExchangeDeps = {
@@ -70,6 +73,7 @@ const defaults: ExchangeDeps = {
   linkSession: async (sessionId, leadId) => {
     await ConnectSession.update({ lead_id: leadId }, { where: { id: sessionId, lead_id: null } });
   },
+  summarizeTaps: (sessionId, correlationId) => summarizeVisitForLead(sessionId, correlationId),
 };
 
 export async function submitExchange(
@@ -99,5 +103,6 @@ export async function submitExchange(
 
   if (result.outcome === 'refused') return { status: 'refused', reason: result.reason };
   await deps.linkSession(session.id, result.leadId);
+  await deps.summarizeTaps?.(session.id, correlationId);
   return { status: 'shared', leadId: result.leadId, outcome: result.outcome };
 }

@@ -163,3 +163,33 @@ describe('the rest of the screen', () => {
     expect(onOthers).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('SC9.4: "Build this with Ali" opens the sign-up form on the live card, signed out', () => {
+  const mount = async (props: Partial<React.ComponentProps<typeof AiBlueprint>>): Promise<void> => {
+    await act(async () => {
+      root = createRoot(container);
+      root.render(<AiBlueprint opportunity={OPP} crumb="c" onBuild={onBuild} {...props} />);
+    });
+  };
+  it('with buildSignup and a visit: the form opens at once (no "Create my account" button first), and onBuild still runs', async () => {
+    await mount({ buildSignup: true, signupSessionId: 'visit-1' });
+    const build = byText('button', 'Build this with Ali')!;
+    expect(build.getAttribute('aria-expanded')).toBe('false');
+    expect($('form[aria-label="Create my account"]')).toBeNull();
+    await click(build);
+    expect(build.getAttribute('aria-expanded')).toBe('true');
+    expect($('form[aria-label="Create my account"]')).not.toBeNull();
+    expect(onBuild).toHaveBeenCalledTimes(1);
+  });
+  it('without buildSignup (signed in, or the saved page), or with no visit: only onBuild, no form', async () => {
+    await mount({ signupSessionId: 'visit-1' });
+    await click(byText('button', 'Build this with Ali'));
+    expect($('form[aria-label="Create my account"]')).toBeNull();
+    expect(byText('button', 'Build this with Ali')!.hasAttribute('aria-expanded')).toBe(false);
+    act(() => root?.unmount());
+    await mount({ buildSignup: true, signupSessionId: null });
+    await click(byText('button', 'Build this with Ali'));
+    expect($('form[aria-label="Create my account"]')).toBeNull();
+    expect(onBuild).toHaveBeenCalledTimes(2);
+  });
+});

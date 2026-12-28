@@ -25,11 +25,9 @@ import EnterpriseLockup from '../../components/publicV2/EnterpriseLockup';
 //
 //   1. "We sent a sign-in link to <address>."  ->  conditional wording. See the long
 //      note on the sent state below; this one cost a student an evening of a live class.
-//   2. "One-time link" / "One-time use"        ->  the token is reusable ON PURPOSE
-//      (participantService.verifyMagicLink: "This lets users bookmark their portal
-//      link"). Requesting a new link overwrites the old one, so what is true is "1 link
-//      at a time", which is the same correction already shipped in the portal access
-//      email.
+//   2. "One-time link" / "One-time use"        ->  TRUE since SC8.3a: verifyMagicLink
+//      spends the token, so each link works once ("Works once" below; the portal
+//      access email says the same). Before SC8.3a this read "1 link at a time".
 //   3. "Expires in 15 min"                     ->  the token is written with a 24 hour
 //      expiry (participantService: `Date.now() + 24 * 60 * 60 * 1000`).
 //   4. "Check your inbox - it's valid for 15 minutes." (step 2 of the rail) -> same.
@@ -299,7 +297,7 @@ function PortalLoginPage() {
           <div className="cbpl-assure">
             <span><Icon d="M12 3l7 4v5c0 4-3 7-7 9-4-2-7-5-7-9V7z" size={14} /> Secure link</span>
             <span><Icon d="M12 7v5l3 2" circle size={14} /> Expires in 24 hours</span>
-            <span><Icon d="M4 12h10M17 9l3 3-3 3" size={14} /> 1 link at a time</span>
+            <span><Icon d="M4 12h10M17 9l3 3-3 3" size={14} /> Works once</span>
           </div>
         </section>
 

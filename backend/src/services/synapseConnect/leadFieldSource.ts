@@ -24,6 +24,7 @@ export const fieldSourceParam = z.string().trim().toLowerCase().regex(FIELD_SOUR
 export const ARRIVAL_LABEL: Readonly<Record<string, string>> = {
   card_exchange: 'Exchanged on the card',
   card_blueprint: 'Asked for a blueprint',
+  card_signup: 'Created an account on the card',
   captured_card: 'Captured by Ali (card photo)',
   captured_voice: 'Captured by Ali (voice note)',
   card_handoff: 'Came through the card to the demo pilot',

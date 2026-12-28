@@ -24,21 +24,15 @@
  *   -> paste-the-link fallback + "didn't request this" notice
  *   -> divider + Colaberry Enterprise AI Division footer
  *
- * ── TWO CLAIMS FROM THE MOCKUP THAT ARE NOT TRUE, AND ARE NOT SHIPPED ──────
+ * ── THE SINGLE-USE CLAIM (true since SC8.3a) ──────────────────────────────
  *
- * His mockup says "Sign in with your secure one-time link" and gives a stat
- * tile reading "1x / single-use link". The token is NOT single use.
- * verifyMagicLink() in participantService.ts keeps it deliberately reusable:
- *
- *   "Keep token reusable — don't clear it. The token expires naturally
- *    via portal_token_expires_at. This lets users bookmark their portal link."
- *
- * The email this replaces made the same false claim ("can only be used once"),
- * so this is a copy fix carried along with the redesign, not a regression of
- * his design. What IS true, and is what the tile now says: requesting a link
- * overwrites `portal_token` (sendMagicLink in participantService.ts), so only
- * the newest link works. If the product decides single-use is the wanted
- * behavior, that is a change to verifyMagicLink and this copy follows it.
+ * His mockup says "Sign in with your secure one-time link" with a "1x" tile.
+ * Until SC8.3a that was false (verifyMagicLink kept the token reusable), so
+ * the tile said "1 link at a time" instead. SC8.3a (R5_DESIGN_NOTE.md D2)
+ * made verifyMagicLink spend the token with a conditional UPDATE, so each
+ * link now works once, and requesting a link still replaces the previous one
+ * (sendMagicLink). The tile says both. If single use is ever reverted, this
+ * copy must change with it (acceleratorEmailRedesign.test.ts pins it).
  */
 import {
   TOKENS,
@@ -114,7 +108,7 @@ export function buildPortalAccessEmailHtml(data: PortalAccessEmailData, magicLin
     spacerRow,
     splitRow(labelledTile('Program', data.cohortName), statTile('24h', 'until the link expires', 32), 66),
     spacerRow,
-    splitRow(statTile('1', 'link at a time, so use the newest', 32), includesTile(), 34),
+    splitRow(statTile('1x', 'each link works once, so use the newest', 32), includesTile(), 34),
     fallbackRow(magicLink),
     footerRow(
       'Colaberry Enterprise AI Division',

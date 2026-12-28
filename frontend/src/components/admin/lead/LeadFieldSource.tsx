@@ -19,10 +19,10 @@ interface LeadFieldSource extends FieldSourceOption { arrival: string; known: bo
 
 export const CONNECT_SOURCE = 'synapse_connect';
 /** The card's arrival methods (form_type). The leads page lists them in its Form filter only while Synapse Connect is on. */
-export const CARD_FORM_TYPES: ReadonlySet<string> = new Set(['card_exchange', 'card_blueprint', 'captured_card', 'captured_voice']);
+export const CARD_FORM_TYPES: ReadonlySet<string> = new Set(['card_exchange', 'card_blueprint', 'card_signup', 'captured_card', 'captured_voice']);
 
 const ARRIVAL_SHORT: Record<string, string> = {
-  card_exchange: 'exchanged', card_blueprint: 'blueprint', captured_card: 'captured by Ali', captured_voice: 'captured by Ali',
+  card_exchange: 'exchanged', card_blueprint: 'blueprint', card_signup: 'signed up', captured_card: 'captured by Ali', captured_voice: 'captured by Ali',
 };
 const KIND_LABEL: Record<string, string> = { event: 'Event', walk: 'Walk', meeting: 'Meeting', standing: 'Printed card', unknown: 'Unknown' };
 

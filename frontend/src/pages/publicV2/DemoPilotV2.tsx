@@ -10,6 +10,7 @@ import { PHONE_CONSENT_TEXT } from '../../config/consentText';
 import DemoPilotIntake from './DemoPilotIntake';
 import { PrivacyNote, SampleBuild } from './DemoPilotTrust';
 import { DEMO_PILOT_EVENTS, funnelProps } from './demoPilotFunnel';
+import { fillEmpty, SENT_TITLE, sendDraft, useDraftMode } from './demoPilotDraft';
 import {
   DEPARTMENTS,
   EMPTY,
@@ -70,6 +71,12 @@ export function DemoPilotV2(): React.ReactElement {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState('');
+  // SC9.4 (D7): signed in with a draft, the form fills from it and the submit promotes it (demoPilotDraft.ts).
+  const mode = useDraftMode(!token);
+  const sendingDraft = useRef(false);
+  useEffect(() => {
+    if (mode.kind === 'draft') setForm((p) => fillEmpty(p, mode.prefill));
+  }, [mode]);
   // W50: funnel events, each once per visit (see demoPilotFunnel).
   const started = useRef(false);
   useEffect(() => {
@@ -90,23 +97,28 @@ export function DemoPilotV2(): React.ReactElement {
 
   const submit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
+    const intoDraft = mode.kind === 'draft';
+    if (intoDraft && sendingDraft.current) return;
     setServerError('');
     const next = validate(form);
     if (Object.keys(next).length > 0) {
       setErrors(next);
       return;
     }
+    if (intoDraft) sendingDraft.current = true;
     setSubmitting(true);
     try {
       const utm = getUTMParams();
-      const created = await createIntake(
-        toIntakeBody(form, {
-          utmSource: utm.utmSource,
-          utmMedium: utm.utmMedium,
-          utmCampaign: utm.utmCampaign,
-          pageUrl: window.location.href,
-        }),
-      );
+      const created = intoDraft
+        ? { token: await sendDraft(form) }
+        : await createIntake(
+            toIntakeBody(form, {
+              utmSource: utm.utmSource,
+              utmMedium: utm.utmMedium,
+              utmCampaign: utm.utmCampaign,
+              pageUrl: window.location.href,
+            }),
+          );
       trackEvent(DEMO_PILOT_EVENTS.submit, funnelProps(utm, { service: form.service }));
       identifyVisitor(form.email.trim(), {
         name: form.fullName.trim(),
@@ -118,6 +130,7 @@ export function DemoPilotV2(): React.ReactElement {
     } catch {
       setServerError('That did not send. Please try again, or email info@colaberry.com and we will pick it up.');
     } finally {
+      sendingDraft.current = false;
       setSubmitting(false);
     }
   };
@@ -170,6 +183,19 @@ export function DemoPilotV2(): React.ReactElement {
     );
   }
 
+  if (mode.kind === 'sent') {
+    return (
+      <section className="cbv2-prhero5 cbv2-dp5" aria-labelledby="cbv2-dp-sent">
+        <div className="cbv2-wrap">
+          <h1 id="cbv2-dp-sent">{SENT_TITLE}</h1>
+          <p className="cbv2-lede">
+            We have your answers. Your AI project page shows what happens next. <Link to="/ai-project">Go to your AI project</Link>
+          </p>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <>
       <SeoV2
@@ -214,6 +240,11 @@ export function DemoPilotV2(): React.ReactElement {
               <h2 id="cbv2-dp-form" className="cbv2-sr-only">
                 Book a demo pilot
               </h2>
+              {mode.kind === 'public' && mode.notice ? (
+                <p className="cbv2-fcard5__note" role="status">
+                  {mode.notice}
+                </p>
+              ) : null}
               {/* W50: the process first, while they are interested; contact details last
                   (email and phone are the most-abandoned fields on a form, so they come once the
                   visitor has already invested in the answer). */}
@@ -276,7 +307,8 @@ export function DemoPilotV2(): React.ReactElement {
                 </div>
               </div>
 
-              <div className="cbv2-field5">
+              {/* SC9.4: the draft has no place for the two optional extras, so a signed-in draft does not ask them. */}
+              {mode.kind === 'draft' ? null : <div className="cbv2-field5">
                 <label htmlFor="dp-growth">
                   How would you like to grow after the pilot? <small>optional</small>
                 </label>
@@ -288,7 +320,7 @@ export function DemoPilotV2(): React.ReactElement {
                     </option>
                   ))}
                 </select>
-              </div>
+              </div>}
 
               <div className="cbv2-field5">
                 <label htmlFor="dp-process">The process you would start with</label>
@@ -329,7 +361,7 @@ export function DemoPilotV2(): React.ReactElement {
               <p className="cbv2-dpx-part cbv2-dpx-part--two">Part 2 of 2 · How we reach you</p>
               <div className="cbv2-fgrid5">
                 {field('fullName', 'dp-name', 'Your name', { autoComplete: 'name' })}
-                {field('email', 'dp-email', 'Work email', { type: 'email', autoComplete: 'email' })}
+                {field('email', 'dp-email', 'Work email', { type: 'email', autoComplete: 'email', readOnly: mode.kind === 'draft' })}
               </div>
               <div className="cbv2-fgrid5">
                 {field('company', 'dp-company', 'Company', { autoComplete: 'organization' })}
@@ -360,7 +392,7 @@ export function DemoPilotV2(): React.ReactElement {
                 <label htmlFor="dp-phone-consent">{PHONE_CONSENT_TEXT}</label>
               </div>
 
-              <HeardFromField value={form.heardFrom} onChange={change} />
+              {mode.kind === 'draft' ? null : <HeardFromField value={form.heardFrom} onChange={change} />}
               <div className="cbv2-consent5">
                 <input
                   type="checkbox"

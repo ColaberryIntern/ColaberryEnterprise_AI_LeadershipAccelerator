@@ -13,10 +13,14 @@ import { pickBestEnrollment } from './enrollmentPick';
 export { pickBestEnrollment };
 
 /**
- * Sign a 7-day participant session JWT. Shared by the magic-link verify flow
- * and the free/guest self-serve signup flow so both issue identical tokens.
+ * Sign a participant session JWT (7 days unless `opts.expiresIn` says otherwise). Shared by the magic-link verify flow
+ * and the free/guest self-serve signup flow so both issue identical tokens. SC8.3a: the admin one-click sign-in
+ * (acceleratorService.getPortalLoginUrl) passes `expiresIn: '1h'`.
  */
-export function signParticipantJwt(enrollment: { id: string; email: string; cohort_id: string | null }): string {
+export function signParticipantJwt(
+  enrollment: { id: string; email: string; cohort_id: string | null },
+  opts: { expiresIn?: '1h' | '7d' } = {},
+): string {
   return jwt.sign(
     {
       sub: enrollment.id,
@@ -25,7 +29,7 @@ export function signParticipantJwt(enrollment: { id: string; email: string; coho
       role: 'participant' as const,
     },
     env.jwtSecret,
-    { expiresIn: '7d' }
+    { expiresIn: opts.expiresIn ?? '7d' }
   );
 }
 
@@ -80,9 +84,18 @@ async function enterpriseCompanyForLink(enrollmentId: string): Promise<string | 
   }
 }
 
+/**
+ * SC8.3 options for requestMagicLink, all off by default (every existing caller is unchanged).
+ * - `fresh` / `ttlMs`: passed to ensurePortalToken (the card signup mints its own 15-minute link).
+ * - `orgName`: the business to name in the enterprise sign-in email when the person has no intake
+ *   yet (a card signup), so they get the AI project email, never the training one.
+ */
+export interface MagicLinkOptions { fresh?: boolean; ttlMs?: number; orgName?: string | null }
+
 export async function requestMagicLink(
   email: string,
   next?: unknown,
+  opts: MagicLinkOptions = {},
 ): Promise<{ success: boolean; message: string }> {
   // Deterministic: a person may hold several enrollments (e.g. a prior Explorer
   // plus a paid seat). pickBestEnrollment prefers a mgmt_role-flagged staff
@@ -122,7 +135,7 @@ export async function requestMagicLink(
   }
 
   // A link that still works is resent, not replaced: the reasons are in portalToken.ts.
-  const { token, reused: reusable } = await ensurePortalToken(enrollment);
+  const { token, reused: reusable } = await ensurePortalToken(enrollment, { fresh: opts.fresh, ttlMs: opts.ttlMs });
 
   // Observable on purpose, and never the token itself: a student reporting "the
   // link does not work" is only diagnosable if the server recorded whether this
@@ -143,7 +156,9 @@ export async function requestMagicLink(
 
   // EP5.1: someone in an Enterprise Client company (and not a paying student) gets their AI project's
   // sign-in email, landing on it unless they asked for a page. A student keeps the training email.
-  const enterpriseOrgName = (enrollment as { tier?: string }).tier === 'member' ? null : await enterpriseCompanyForLink(enrollment.id);
+  const enterpriseOrgName = (enrollment as { tier?: string }).tier === 'member'
+    ? null
+    : (await enterpriseCompanyForLink(enrollment.id)) ?? (opts.orgName || null);
   await sendPortalMagicLink({
     to: enrollment.email,
     fullName: enrollment.full_name,
@@ -151,6 +166,7 @@ export async function requestMagicLink(
     cohortName: (await (await import("../models")).Cohort.findByPk(enrollment.cohort_id))?.name || "Accelerator Program",
     next: safeNextPath(next) ?? (enterpriseOrgName ? '/portal/client' : undefined),
     enterpriseOrgName,
+    ...(opts.ttlMs ? { linkLifetimeMs: opts.ttlMs } : {}),
   });
 
   return { success: true, message: 'If an active enrollment exists for this email, a link has been sent.' };
@@ -162,18 +178,17 @@ const PORTAL_TOKEN_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 export async function verifyMagicLink(token: string): Promise<{ jwt: string; enrollment: any } | null> {
   // A cut-off, mangled or made-up link is simply invalid: the caller answers 401, never a server error.
   if (!PORTAL_TOKEN_SHAPE.test(String(token || ''))) return null;
-  const enrollment = await Enrollment.findOne({
-    where: {
-      portal_token: token,
-      portal_token_expires_at: { [Op.gt]: new Date() },
-      status: 'active',
-    },
-  });
+  const enrollment = await Enrollment.findOne({ where: { portal_token: token, portal_token_expires_at: { [Op.gt]: new Date() }, status: 'active' } });
 
   if (!enrollment) return null;
 
-  // Keep token reusable — don't clear it. The token expires naturally
-  // via portal_token_expires_at. This lets users bookmark their portal link.
+  // SC8.3a (R5_DESIGN_NOTE.md D2): a link works ONCE. One conditional UPDATE spends it; sign in only if it changed one row.
+  // Two simultaneous uses: Postgres row-locks it and the second re-checks portal_token (now NULL), so one session issues.
+  const [spent] = await Enrollment.update(
+    { portal_token: null, portal_token_expires_at: null },
+    { where: { id: enrollment.id, portal_token: token, portal_token_expires_at: { [Op.gt]: new Date() } } },
+  );
+  if (spent !== 1) return null;
 
   const jwtToken = signParticipantJwt(enrollment);
 

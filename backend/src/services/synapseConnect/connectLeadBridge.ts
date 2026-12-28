@@ -27,7 +27,7 @@ import { logConnect } from './connectLog';
  */
 export const CONNECT_LEAD_SOURCE = 'synapse_connect';
 export const REGISTRY_SOURCE_SLUG = 'synapse-connect';
-export const ARRIVAL_METHODS = ['card_exchange', 'card_blueprint', 'captured_card', 'captured_voice'] as const;
+export const ARRIVAL_METHODS = ['card_exchange', 'card_blueprint', 'card_signup', 'captured_card', 'captured_voice'] as const;
 export type ArrivalMethod = typeof ARRIVAL_METHODS[number];
 
 export interface BridgeFieldSource { id: string; slug: string; lead_source_id: string | null }
@@ -52,7 +52,8 @@ export interface BridgeInput {
   /** Only from the visitor's updates box; always false for a capture. */
   consent_contact: boolean;
   fieldSource: BridgeFieldSource;
-  visitorId?: number | null;
+  /** leads.visitor_id is a UUID (Lead.ts), so this is a string; every caller passes null today (SC8.2, F9). */
+  visitorId?: string | null;
   correlationId: string;
 }
 

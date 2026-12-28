@@ -7,6 +7,7 @@ import { buildBlueprintEmail } from './blueprintEmail';
 import { publicProfile, selectedFor, selectOpportunity, type AnswerDeps, type SelectedOpportunity } from './connectAnswerService';
 import { bridgeToLead, type BridgeDeps } from './connectLeadBridge';
 import { logConnect } from './connectLog';
+import { summarizeVisitForLead } from './connectEvents';
 import { getSession, sequelizeSessionStore, type SessionDeps } from './connectSessionService';
 import { EXPRESS_RESULT } from './expressContract';
 import { sequelizeLeadSourceStore, type LeadSourceStore } from './leadSourceStore';
@@ -98,6 +99,8 @@ export interface BlueprintDeps {
   token: () => string;
   /** The public site, e.g. https://enterprise.colaberry.ai; the emailed link is built on it. */
   baseUrl: string;
+  /** SC8.2: one Activity summary of the visit's taps for the linked lead. Never throws. */
+  summarizeTaps?: (sessionId: string, correlationId: string) => Promise<void>;
 }
 
 export const blueprintPath = (token: string): string => `/ali/b/${token}`;
@@ -110,6 +113,7 @@ export const defaultBlueprintDeps = (env: NodeJS.ProcessEnv = process.env): Blue
   now: () => new Date(),
   token: () => randomBytes(24).toString('base64url'),
   baseUrl: (env.PUBLIC_APP_URL || 'https://enterprise.colaberry.ai').replace(/\/+$/, ''),
+  summarizeTaps: (sessionId, correlationId) => summarizeVisitForLead(sessionId, correlationId),
 });
 
 const errorClassOf = (err: unknown): string => (err as { errorClass?: string })?.errorClass || (err as Error)?.name || 'UnknownError';
@@ -144,6 +148,7 @@ async function emailTheLink(
   }, deps.bridge);
   if (lead.outcome === 'refused') return 'not_sent';
   await deps.store.linkLead(session.id, lead.leadId);
+  await deps.summarizeTaps?.(session.id, correlationId);
 
   const businessEventId = `synapse-connect-blueprint-${token}`;
   try {

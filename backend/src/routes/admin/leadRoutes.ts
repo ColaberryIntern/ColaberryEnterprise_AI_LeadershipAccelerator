@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { handleAdminGetLeadFieldSource, handleAdminListFieldSources } from '../../controllers/adminLeadFieldSourceController';
+import { handleAdminGetLeadCardTaps } from '../../controllers/adminLeadCardTapsController';
 import { requireAdmin, requireSalesOrAdmin } from '../../middlewares/authMiddleware';
 import {
   handleAdminListLeads,
@@ -61,6 +62,8 @@ router.get('/api/admin/leads/source-groups', requireSalesOrAdmin, handleAdminGet
 // SC2.3: Synapse Connect field sources (where Ali met a lead). Above '/:id' for the same reason.
 router.get('/api/admin/leads/field-sources', requireSalesOrAdmin, handleAdminListFieldSources);
 router.get('/api/admin/leads/:id/field-source', requireSalesOrAdmin, handleAdminGetLeadFieldSource);
+// SC8.2: "Explored on the card", the lead's card visits and taps.
+router.get('/api/admin/leads/:id/card-taps', requireSalesOrAdmin, handleAdminGetLeadCardTaps);
 // Apollo pull-in. Sales-callable because it can only read contacts the account
 // already owns (apolloAccountClient's allowlist) — it cannot spend credits.
 // Also above '/:id' for the same route-ordering reason.

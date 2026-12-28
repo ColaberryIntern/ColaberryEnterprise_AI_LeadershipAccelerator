@@ -47,8 +47,8 @@ export interface EnrollmentAttributes {
   intake_data_json?: any;
   notes?: string;
   created_at?: Date;
-  portal_token?: string;
-  portal_token_expires_at?: Date;
+  portal_token?: string | null;
+  portal_token_expires_at?: Date | null;
   portal_enabled?: boolean;
   active_project_id?: string | null;
   enrollment_type?: 'standard' | 'explorer';
@@ -126,8 +126,9 @@ class Enrollment extends Model<EnrollmentAttributes> implements EnrollmentAttrib
   declare intake_completed: boolean;
   declare intake_data_json: any;
   declare notes: string;
-  declare portal_token: string;
-  declare portal_token_expires_at: Date;
+  // Nullable: SC8.3a verifyMagicLink clears both when a link is used (each link works once).
+  declare portal_token: string | null;
+  declare portal_token_expires_at: Date | null;
   declare portal_enabled: boolean;
   declare active_project_id: string | null;
   declare enrollment_type: 'standard' | 'explorer';

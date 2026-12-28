@@ -19,6 +19,7 @@ import { getPointsDrilldown } from '../services/pointsDrilldownService';
 import { getSubscription, startCheckout, cancelSubscription, confirmCheckout } from '../services/subscriptionService';
 import { getEnrollmentView, selectCohort, SelectCohortReason } from '../services/portalEnrollmentService';
 import { z } from 'zod';
+import { correlationIdFrom } from '../services/synapseConnect/connectLog';
 import type { SubscriptionPlan } from '../models/Subscription';
 import { getOnboardingSchedule, rsvpToOpenHouse } from '../services/openHouseService';
 import { isFreePreviewTier, resolveContentPageAccess } from '../services/access/contentEntitlement';
@@ -359,17 +360,40 @@ export async function handleRequestMagicLink(req: Request, res: Response, next: 
   } catch (err) { next(err); }
 }
 
+/**
+ * GET /api/portal/verify?token= and (SC8.3a) POST /api/portal/verify { token } share this body, so the sign-in counting
+ * below applies to both. The portal page now POSTs from a "Sign in" button: an email scanner that opens the page spends
+ * nothing. GET stays for pages loaded before the deploy. Either one spends the link (it works once).
+ */
+const VerifyTokenSchema = z.object({ token: z.string().min(1).max(200) });
+
 export async function handleVerifyMagicLink(req: Request, res: Response, next: NextFunction) {
   try {
-    const token = req.query.token as string;
-    if (!token) return res.status(400).json({ error: 'Token is required' });
-    const result = await verifyMagicLink(token);
+    // POST reads the body, GET the query; anything but one non-empty string (missing, a number, an array) is a 400.
+    const parsed = VerifyTokenSchema.safeParse(req.method === 'POST' ? req.body ?? {} : req.query);
+    if (!parsed.success) return res.status(400).json({ error: 'Token is required' });
+    const { token } = parsed.data;
+    // NF-6: one structured line per verify, carrying the caller's X-Correlation-ID (or a minted one). Never the token.
+    const correlationId = correlationIdFrom(req.header('x-correlation-id'));
+    res.setHeader('X-Correlation-ID', correlationId);
+    const started = Date.now();
+    const logVerify = (outcome: 'success' | 'failure', context: Record<string, unknown>, errorClass?: string) => {
+      const line = JSON.stringify({
+        timestamp: new Date().toISOString(), level: outcome === 'success' ? 'info' : 'warn', service: 'backend', event: 'portal_sign_in_link_verify',
+        correlation_id: correlationId, duration_ms: Date.now() - started, outcome, ...(errorClass ? { error_class: errorClass } : {}),
+        context: { method: req.method, ...context },
+      });
+      if (outcome === 'success') console.log(line); else console.warn(line);
+    };
+    const result = await verifyMagicLink(token).catch((err: Error) => { logVerify('failure', {}, err?.name || 'UnknownError'); throw err; });
     // C106: count the link's use (or failure) on the server. Never throws, so the response below is unchanged.
     if (!result) {
       await recordSignInLinkInvalid();
-      return res.status(401).json({ error: 'Invalid or expired link. Please request a new one.' });
+      logVerify('failure', {}, 'SignInLinkUsedOrEnded');
+      return res.status(401).json({ error: 'This link has been used or has ended. Send me a new one.' });
     }
     await recordSignInLinkUse(result.enrollment.id);
+    logVerify('success', { enrollment_id: result.enrollment.id });
     res.json(result);
   } catch (err) { next(err); }
 }

@@ -45,13 +45,14 @@ function appWith(opts: { enabled?: boolean; failCreate?: boolean } = {}) {
   const exchange: ExchangeDeps = {
     sessions, sourceById: (id) => sources.findById(id), bridge,
     linkSession: async (sid, leadId) => { if (!(sid in links)) links[sid] = leadId; },
+    summarizeTaps: jest.fn(async () => undefined),
   };
   const app = express();
   app.use(express.json());
   mountSynapseConnect(app, { publicRouter: createAliPublicRouter({ sessions, exchange }) }, opts.enabled ?? true);
   app.use((_req, res) => { res.status(404).json({ error: 'Not found' }); });
   const newSession = async (sourceId = DEFAULT_ID) => (await sessionStore.insert({ field_lead_source_id: sourceId, correlation_id: '7c0e0000-0000-4000-8000-000000000001' })).id;
-  return { app, leads, activities, links, newSession };
+  return { app, leads, activities, links, newSession, summarize: exchange.summarizeTaps as jest.Mock };
 }
 
 const url = (id: string) => `${ALI_PUBLIC_BASE}/session/${id}/exchange`;
@@ -73,6 +74,16 @@ describe('POST /api/ali/session/:id/exchange', () => {
     expect(t.leads[0].stamps).toMatchObject({ source_id: 'reg-1', entry_point_id: 'ep-exchange', linkedin_url: 'https://www.linkedin.com/in/dana-reyes' });
     expect(t.links[sid]).toBe(t.leads[0].id);
     expect(lines().find((l) => l.event === 'synapse_connect_exchange_shared')).toMatchObject({ outcome: 'success', context: { lead_outcome: 'created' } });
+  });
+
+  it('SC8.2: after the session is linked, the visit\'s taps are summarized once for the lead; a refused exchange summarizes nothing', async () => {
+    const t = appWith();
+    const sid = await t.newSession();
+    await request(t.app).post(url(sid)).set('X-Correlation-ID', 'corr-exchange-taps1').send(body());
+    expect(t.summarize).toHaveBeenCalledTimes(1);
+    expect(t.summarize).toHaveBeenCalledWith(sid, 'corr-exchange-taps1');
+    await request(t.app).post(url(sid)).send(body({ email: 'not-an-email' }));
+    expect(t.summarize).toHaveBeenCalledTimes(1);
   });
 
   it('exchange twice creates one lead (the second attaches)', async () => {

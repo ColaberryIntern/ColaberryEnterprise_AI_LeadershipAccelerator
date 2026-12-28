@@ -53,6 +53,16 @@ export function fakeDb(opts: FakeDbOptions = {}) {
       if (!tables.has(table)) tables.set(table, ddlColumns(table));
       return [[], 0];
     }
+    // SC8.3: add-only columns. Postgres answers "column already exists, skipping" (a notice) when it is present.
+    if (sql.startsWith('ALTER TABLE')) {
+      executed.push(sql);
+      const m = /^ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS (\w+) /.exec(sql);
+      if (!m) throw new Error(`fake db: unsupported ALTER: ${sql}`);
+      const cols = tables.get(m[1]);
+      if (!cols) throw new Error(`relation "${m[1]}" does not exist`);
+      if (!cols.includes(m[2])) cols.push(m[2]);
+      return [[], 0];
+    }
     if (/^CREATE (UNIQUE )?INDEX IF NOT EXISTS/.test(sql)) {
       executed.push(sql);
       const name = /IF NOT EXISTS (\w+)/.exec(sql)![1];
@@ -81,6 +91,9 @@ export function fakeDb(opts: FakeDbOptions = {}) {
       return [[], 0];
     }
     if (sql.startsWith('SELECT slug FROM entry_points')) return [entryPoints.filter((x) => x.source_id === r.source_id).map((x) => ({ slug: x.slug })), 0];
+    if (sql.startsWith('SELECT id FROM field_lead_sources WHERE slug')) {
+      return [fieldSources.filter((x) => x.slug === r.slug && x.code === r.code && x.is_active === true).map((x) => ({ id: x.id })), 0];
+    }
     if (sql.startsWith('SELECT COUNT(*)::int AS n FROM field_lead_sources')) return [[{ n: fieldSources.filter((x) => x.is_default).length }], 0];
     if (sql.includes('information_schema.columns')) {
       return [(tables.get(r.table as string) || []).map((column_name) => ({ column_name })), 0];

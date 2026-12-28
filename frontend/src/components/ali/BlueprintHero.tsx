@@ -3,6 +3,7 @@ import type { BlueprintInputs } from '../../services/aliCardApi';
 import { UNITS, heroValue, inputsLine, recoveryPercent, type ReturnUnit } from '../../pages/ali/blueprintView';
 import { prefersReducedMotion } from '../../pages/ali/opportunityView';
 import type { ReturnFigures } from '../../pages/ali/returnModel';
+import { useTap } from './cardTaps';
 
 /**
  * SC4.2: the top of "Your AI Blueprint": the breadcrumb, the return as the largest element (Leaf Green), its label,
@@ -28,6 +29,7 @@ interface Props {
 }
 
 export default function BlueprintHero({ crumb, inputs, unitWord, figures, unit, onUnit, recount = 0 }: Props): React.ReactElement {
+  const tap = useTap();
   const [k, setK] = useState(1);
   useEffect(() => {
     if (recount === 0 || prefersReducedMotion()) { setK(1); return undefined; }
@@ -51,7 +53,7 @@ export default function BlueprintHero({ crumb, inputs, unitWord, figures, unit, 
         <p className="ac-bigsub">{inputsLine(inputs, unitWord)}</p>
         <div className="ac-seg" role="group" aria-label="Show the return as">
           {UNITS.map((u) => (
-            <button key={u.unit} type="button" aria-pressed={u.unit === unit} onClick={() => onUnit(u.unit)}>{u.label}</button>
+            <button key={u.unit} type="button" aria-pressed={u.unit === unit} onClick={() => { tap('unit_switch', u.unit); onUnit(u.unit); }}>{u.label}</button>
           ))}
         </div>
       </div>

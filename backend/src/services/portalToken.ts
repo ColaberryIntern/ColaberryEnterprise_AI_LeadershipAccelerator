@@ -38,12 +38,20 @@ export interface TokenHolder {
   update(values: { portal_token: string; portal_token_expires_at: Date }): Promise<unknown>;
 }
 
-export async function ensurePortalToken(enrollment: TokenHolder): Promise<{ token: string; reused: boolean }> {
+/**
+ * SC8.3 options, both off by default so every existing caller keeps the rule above.
+ * - `fresh`: always mint, never reuse (the card signup's link must be its own, short-lived one).
+ * - `ttlMs`: the lifetime of a minted token (default 24 h). Not applied to a reused token.
+ */
+export interface PortalTokenOptions { fresh?: boolean; ttlMs?: number }
+
+export async function ensurePortalToken(enrollment: TokenHolder, opts: PortalTokenOptions = {}): Promise<{ token: string; reused: boolean }> {
   const expiry = enrollment.portal_token_expires_at ? new Date(enrollment.portal_token_expires_at) : null;
-  if (enrollment.portal_token && expiry && expiry.getTime() - Date.now() > REUSE_MIN_REMAINING_MS) {
+  if (!opts.fresh && enrollment.portal_token && expiry && expiry.getTime() - Date.now() > REUSE_MIN_REMAINING_MS) {
     return { token: String(enrollment.portal_token), reused: true };
   }
+  const ttl = typeof opts.ttlMs === 'number' && opts.ttlMs > 0 ? opts.ttlMs : PORTAL_TOKEN_TTL_MS;
   const token = crypto.randomUUID();
-  await enrollment.update({ portal_token: token, portal_token_expires_at: new Date(Date.now() + PORTAL_TOKEN_TTL_MS) });
+  await enrollment.update({ portal_token: token, portal_token_expires_at: new Date(Date.now() + ttl) });
   return { token, reused: false };
 }

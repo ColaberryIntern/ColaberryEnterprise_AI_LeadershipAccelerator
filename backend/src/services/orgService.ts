@@ -107,6 +107,14 @@ export interface RegisterManagerInput {
    * Permission to call it is recorded separately by the controller, only from a tick.
    */
   phone?: string | null;
+  /**
+   * SC8.3: false sends no business-account welcome and mints no 30-day link with it, even when
+   * this call creates the organization. Default true (every existing caller unchanged). The card
+   * signup passes false because it sends its own single email: a 15-minute sign-in link.
+   */
+  sendWelcome?: boolean;
+  /** SC8.3: passed to createFreeAccount; false skips the GHL push (see FreeSignupInput.crmSync). Default true. */
+  crmSync?: boolean;
 }
 
 export interface RegisterManagerResult {
@@ -249,7 +257,10 @@ export async function registerManager(input: RegisterManagerInput): Promise<Regi
   // argument to 'learner', which is why it now has no default at all.
   const phone = typeof input.phone === 'string' && input.phone.trim() !== '' ? input.phone.trim() : undefined;
   const free = grantsTrainingEnrollment(accountType)
-    ? await createFreeAccount({ full_name: name, email, programme: 'standard', ...(phone ? { phone } : {}), ...(input.signIn ? { quiet: true } : {}) })
+    ? await createFreeAccount({
+      full_name: name, email, programme: 'standard', ...(phone ? { phone } : {}), ...(input.signIn ? { quiet: true } : {}),
+      ...(input.crmSync === false ? { crmSync: false } : {}),
+    })
     : null;
   const ownerEnrollmentId = free?.enrollment.id ?? null;
   const orgName = (input.company || '').trim() || name;
@@ -364,7 +375,7 @@ export async function registerManager(input: RegisterManagerInput): Promise<Regi
   // roster and the session are the load-bearing outcomes; the email is a
   // courtesy. Failure is logged as a structured event rather than swallowed, so
   // a silently broken mailer is visible in the logs instead of invisible.
-  if (orgCreated) {
+  if (orgCreated && input.sendWelcome !== false) {
     try {
       // Minted only on a NEW account, so a repeat submit never replaces a token already sent.
       let signInToken: string | undefined;

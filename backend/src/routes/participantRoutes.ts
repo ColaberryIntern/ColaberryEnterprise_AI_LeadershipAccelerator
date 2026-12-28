@@ -102,6 +102,7 @@ import {
   handleArchitectEvaluate, handleArchitectComplete, handleArchitectLedger,
 } from '../controllers/runtimeController';
 import { handleGetToday, handleTodayInteract, handleTodayEvents } from '../controllers/todayController';
+import { handleClaimCardSession } from '../controllers/cardSessionClaimController';
 import { env } from '../config/env';
 import projectRoutes from './projectRoutes';
 import studentOpsRoutes from './studentOpsRoutes';
@@ -121,6 +122,8 @@ router.post('/api/portal/free-signup', handleFreeSignup); // self-serve free/gue
 router.post('/api/portal/org/register', handleOrgRegister); // free management account (dual account)
 router.post('/api/portal/request-link', handleRequestMagicLink);
 router.get('/api/portal/verify', handleVerifyMagicLink);
+// SC8.3a: the portal page's "Sign in" button (single-use links; same handler, same counting).
+router.post('/api/portal/verify', handleVerifyMagicLink);
 // Portal feature flags (public — the shell reads these to pick the Today
 // experience) and the phone-handoff exchange (public — no session yet).
 router.get('/api/portal/flags', handleGetPortalFlags);
@@ -554,6 +557,8 @@ router.get('/api/portal/org/cohorts', requireParticipant, requireOrgManager, han
 router.get('/api/portal/org/client-demo', requireParticipant, requireOrgManager, handleOrgClientDemo);
 // W45: the Enterprise Client's dashboard, for the org the session manages.
 router.get('/api/portal/org/client-overview', requireParticipant, requireOrgManager, handleOrgClientOverview);
+// SC8.3: join a Synapse Connect card signup's visit to the signed-in account (matching email only; off with the flag).
+router.post('/api/portal/org/claim-card-session', requireParticipant, handleClaimCardSession);
 
 // Curriculum endpoints
 router.get('/api/portal/curriculum', requireParticipant, handleGetCurriculum);

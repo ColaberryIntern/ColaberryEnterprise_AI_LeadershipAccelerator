@@ -228,6 +228,38 @@ export async function getOrgClientOverview(): Promise<OrgClientOverview | null> 
   return data.overview;
 }
 
+/** SC9.2: the draft intake a card signup finishes on the client site (backend clientIntakeDraftController.ts). */
+export type IntakeStepKey = 'process' | 'figures' | 'about' | 'reach';
+export interface IntakeDraft {
+  id: string;
+  answers: Record<string, unknown>;
+  steps: { key: IntakeStepKey; done: boolean }[];
+  missing: string[];
+  complete: boolean;
+  promoted: boolean;
+  /** SC9.3: where it stands: opened the card, signed up, intake n of N (or sent), demo started. */
+  stages: StageView[];
+}
+export interface StageView { key: 'card' | 'signup' | 'intake' | 'demo'; label: string; done: boolean }
+
+/** `null` when this account has no draft intake. */
+export async function getIntakeDraft(): Promise<IntakeDraft | null> {
+  const { data } = await portalApi.get<{ draft: IntakeDraft | null }>('/api/portal/org/intake-draft');
+  return data.draft;
+}
+
+/** Saves one step's answers; the server answers the whole draft as it now stands. */
+export async function saveIntakeStep(step: IntakeStepKey, answers: Record<string, unknown>): Promise<IntakeDraft | null> {
+  const { data } = await portalApi.put<{ draft: IntakeDraft | null }>('/api/portal/org/intake-draft', { step, answers });
+  return data.draft;
+}
+
+/** Turns a complete draft into the intake (once, however many times it is called). */
+export async function promoteIntakeDraft(): Promise<string> {
+  const { data } = await portalApi.post<{ intakeId: string }>('/api/portal/org/intake-draft/promote', {});
+  return data.intakeId;
+}
+
 export async function getOrgClientDemo(): Promise<OrgClientDemo> {
   const { data } = await portalApi.get<OrgClientDemo>('/api/portal/org/client-demo');
   return data;

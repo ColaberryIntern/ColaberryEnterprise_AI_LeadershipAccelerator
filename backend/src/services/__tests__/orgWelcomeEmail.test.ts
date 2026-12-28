@@ -216,3 +216,32 @@ describe('registerManager - signIn (made on the client\'s behalf)', () => {
     expect(sendOrgWelcomeEmail).not.toHaveBeenCalled();
   });
 });
+
+/** SC8.3: the card signup sends its own single email, so it turns the welcome (and its 30-day link) off. */
+describe('registerManager - sendWelcome and crmSync (SC8.3)', () => {
+  const { Enrollment } = jest.requireMock('../../models');
+
+  it('sendWelcome false on a NEW organization: no welcome, no 30-day token minted; the account is still made', async () => {
+    (Organization.findOrCreate as jest.Mock).mockResolvedValue([mockOrg(), true]);
+    const out = await registerManager({ name: 'Dana Reyes', email: 'dana@acme.test', company: 'Acme Co', signIn: true, sendWelcome: false, accountType: 'enterprise_customer' });
+    expect(sendOrgWelcomeEmail).not.toHaveBeenCalled();
+    expect(Enrollment.findByPk).not.toHaveBeenCalled();
+    expect(out.organization.id).toBeDefined();
+    expect(createFreeAccount).toHaveBeenCalledWith(expect.objectContaining({ quiet: true }));
+  });
+
+  it('crmSync false reaches createFreeAccount; left out, createFreeAccount gets no crmSync key (default behavior)', async () => {
+    (Organization.findOrCreate as jest.Mock).mockResolvedValue([mockOrg(), true]);
+    await registerManager({ name: 'Dana Reyes', email: 'dana@acme.test', company: 'Acme Co', signIn: true, sendWelcome: false, crmSync: false });
+    expect((createFreeAccount as jest.Mock).mock.calls[0][0].crmSync).toBe(false);
+    (createFreeAccount as jest.Mock).mockClear();
+    await registerManager({ name: 'Dana Reyes', email: 'dana@acme.test', company: 'Acme Co' });
+    expect((createFreeAccount as jest.Mock).mock.calls[0][0]).not.toHaveProperty('crmSync');
+  });
+
+  it('sendWelcome left out keeps the welcome for a new organization (every existing caller)', async () => {
+    (Organization.findOrCreate as jest.Mock).mockResolvedValue([mockOrg(), true]);
+    await registerManager({ name: 'Dana Reyes', email: 'dana@acme.test', company: 'Acme Co' });
+    expect(sendOrgWelcomeEmail).toHaveBeenCalledTimes(1);
+  });
+});

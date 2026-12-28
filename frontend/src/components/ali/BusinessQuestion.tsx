@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { MAX_ANSWER_CHARS, type CardContent } from '../../services/aliCardApi';
+import { useTap } from './cardTaps';
 
 /**
  * SC4.1: the question box on Ali's card. Typed, or spoken through the phone keyboard's own dictation: the mic button
@@ -18,6 +19,7 @@ interface Props {
 }
 
 export default function BusinessQuestion({ question, value, onChange, onSubmit, askRef }: Props): React.ReactElement {
+  const tap = useTap();
   const [hint, setHint] = useState(false);
   /** An older backend (mid-deploy) sends no samples: the row hides instead of breaking the card. */
   const samples = question.samples ?? [];
@@ -38,8 +40,8 @@ export default function BusinessQuestion({ question, value, onChange, onSubmit, 
       {samples.length > 0 && (
         <div className="ac-chips ac-samples">
           <span>{question.samples_label}</span>
-          {samples.map((s) => (
-            <button key={s.label} type="button" className="ac-chip" onClick={() => { onChange(s.text); focusBox(); }}>{s.label}</button>
+          {samples.map((s, i) => (
+            <button key={s.label} type="button" className="ac-chip" onClick={() => { tap('sample_chip', `sample-${i + 1}`); onChange(s.text); focusBox(); }}>{s.label}</button>
           ))}
         </div>
       )}
