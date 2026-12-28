@@ -1,4 +1,4 @@
-import { bareBodyLooksSigned, checkDraft, draftFollowUp, finalText, sendableBody, topicPhrase, type FollowUpDraft } from '../followUpDrafter';
+import { BANNED_WORD, bareBodyLooksSigned, checkDraft, draftFollowUp, finalText, sendableBody, topicPhrase, type FollowUpDraft } from '../followUpDrafter';
 import { buildRecipientCard, type RecipientCard } from '../personalizedCard';
 import { offeringFit } from '../offeringFit';
 import { ORIGIN_LABEL } from '../contactResearch';
@@ -90,9 +90,9 @@ describe('checkDraft: an invented specific or a broken copy rule fails', () => {
     expect(checkDraft(withBody(d.body.replace('your team.', 'Richardson Construction Group.')), ctx)).toEqual([]);
   });
 
-  it('copy rules: em dash, the word "free", and a sign-off that would double the signature', () => {
+  it('copy rules: em dash, the banned word, and a sign-off that would double the signature', () => {
     expect(checkDraft(withBody(d.body.replace('. You can', ' \u2014 you can')), ctx)).toContain('em dash');
-    expect(checkDraft({ ...d, subject: 'A free blueprint' }, ctx)).toContain('the word "free"');
+    expect(checkDraft({ ...d, subject: 'A free blueprint' }, ctx)).toContain(BANNED_WORD);
     expect(checkDraft(withBody(`${d.body}\n\nAli`), ctx).join(' | ')).toMatch(/sign-off/);
   });
 

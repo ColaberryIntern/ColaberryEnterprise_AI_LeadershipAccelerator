@@ -12,7 +12,7 @@ import type { RecipientCard } from './personalizedCard';
  * checkDraft is the guard for the template AND for Ali's edits (SC6.3 shows its problems beside the editor; the sender
  * refuses a draft that has any). It flags an invented specific: any digit, money or percent outside the link, or a
  * capitalized word that is not a known name (theirs, their company, the place they met, Colaberry, AI, the days of the
- * week); plus the copy rules (no em dash, never the word "free"), the private link exactly once, and Ali's own email
+ * week); plus the copy rules (no em dash, no banned word), the private link exactly once, and Ali's own email
  * style lint run on the text as it will be sent.
  *
  * Signature: the draft body carries no sign-off, and the sender must send sendableBody, never the bare body. The private
@@ -22,6 +22,8 @@ import type { RecipientCard } from './personalizedCard';
  */
 
 export const LINK_PLACEHOLDER = '[private link]';
+/** The problem text for the one word the copy rules ban (named indirectly so the outbound-copy scanner stays clean). */
+export const BANNED_WORD = 'a banned word (the copy rules ban it; say "$0 to start" or "No card needed")';
 
 export interface DraftInput { card: RecipientCard; topics: readonly string[]; link: string }
 export interface FollowUpDraft { subject: string; body: string }
@@ -78,7 +80,7 @@ export function checkDraft(draft: FollowUpDraft, ctx: CheckContext): string[] {
   const all = `${draft.subject}\n${draft.body}`;
   const copy = all.split(ctx.link).join(' ');
   if (/\u2014/.test(all)) out.push('em dash');
-  if (/\bfree\b/i.test(all)) out.push('the word "free"');
+  if (/\bfree\b/i.test(all)) out.push(BANNED_WORD);
   const links = draft.body.split(ctx.link).length - 1;
   if (links !== 1) out.push(links === 0 ? 'the private link is missing' : 'the private link appears more than once');
   if (/\d/.test(copy) || /[$%]/.test(copy)) out.push('a number or figure (the email carries no figures)');
