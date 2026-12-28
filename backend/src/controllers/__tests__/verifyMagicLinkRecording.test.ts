@@ -20,13 +20,15 @@ import { handleVerifyMagicLink } from '../participantController';
  * is recorded, that the token never reaches the recorder, and that the response is the same as before.
  */
 const TOKEN = 'not-a-real-link-token-c106';
-const run = async (query: Record<string, unknown>, post?: { body?: unknown }) => {
+const run = async (query: Record<string, unknown>, post?: { body?: unknown }, headers: Record<string, string> = {}) => {
   const status = jest.fn().mockReturnThis();
   const json = jest.fn().mockReturnThis();
+  const setHeader = jest.fn();
   const next = jest.fn();
-  const req = post ? { method: 'POST', body: post.body, query } : { method: 'GET', query };
-  await handleVerifyMagicLink(req as unknown as Request, { status, json } as unknown as Response, next as unknown as NextFunction);
-  return { status, json, next };
+  const header = (name: string) => headers[name.toLowerCase()];
+  const req = post ? { method: 'POST', body: post.body, query, header } : { method: 'GET', query, header };
+  await handleVerifyMagicLink(req as unknown as Request, { status, json, setHeader } as unknown as Response, next as unknown as NextFunction);
+  return { status, json, setHeader, next };
 };
 
 beforeEach(() => {
@@ -116,5 +118,37 @@ describe('SC8.3a: POST /api/portal/verify { token } shares the handler (the port
     const src = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'routes', 'participantRoutes.ts'), 'utf8') as string;
     expect(src).toMatch(/router\.get\('\/api\/portal\/verify', handleVerifyMagicLink\);/);
     expect(src).toMatch(/router\.post\('\/api\/portal\/verify', handleVerifyMagicLink\);/);
+  });
+});
+
+describe('NF-6: every verify logs one line with the correlation id, never the token', () => {
+  const VALID = '356ae2f5-0000-4000-8000-000000000000';
+  const verifyLines = (spy: jest.SpyInstance) => spy.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('"portal_sign_in_link_verify"'));
+
+  it("a POSTed sign-in logs success with the caller's X-Correlation-ID and echoes it", async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    verifyMagicLink.mockResolvedValue({ jwt: 'j', enrollment: { id: 'e1' } });
+    const r = await run({}, { body: { token: VALID } }, { 'x-correlation-id': 'corr-sc85-0001' });
+    const lines = verifyLines(log);
+    log.mockRestore();
+    expect(lines).toHaveLength(1);
+    const line = JSON.parse(lines[0]);
+    expect(line).toMatchObject({ correlation_id: 'corr-sc85-0001', outcome: 'success', service: 'backend', context: { method: 'POST', enrollment_id: 'e1' } });
+    expect(lines[0]).not.toContain(VALID);
+    expect(r.setHeader).toHaveBeenCalledWith('X-Correlation-ID', 'corr-sc85-0001');
+  });
+
+  it('a refused link logs failure with a minted id when the header is missing or unsafe', async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    verifyMagicLink.mockResolvedValue(null);
+    await run({}, { body: { token: VALID } }, { 'x-correlation-id': 'bad id; drop' });
+    const lines = verifyLines(log);
+    log.mockRestore();
+    expect(lines).toHaveLength(1);
+    const line = JSON.parse(lines[0]);
+    expect(line.outcome).toBe('failure');
+    expect(line.error_class).toBe('SignInLinkUsedOrEnded');
+    expect(line.correlation_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(lines[0]).not.toContain(VALID);
   });
 });

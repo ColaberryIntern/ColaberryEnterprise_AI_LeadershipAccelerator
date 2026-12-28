@@ -19,6 +19,7 @@ import { getPointsDrilldown } from '../services/pointsDrilldownService';
 import { getSubscription, startCheckout, cancelSubscription, confirmCheckout } from '../services/subscriptionService';
 import { getEnrollmentView, selectCohort, SelectCohortReason } from '../services/portalEnrollmentService';
 import { z } from 'zod';
+import { correlationIdFrom } from '../services/synapseConnect/connectLog';
 import type { SubscriptionPlan } from '../models/Subscription';
 import { getOnboardingSchedule, rsvpToOpenHouse } from '../services/openHouseService';
 import { isFreePreviewTier, resolveContentPageAccess } from '../services/access/contentEntitlement';
@@ -372,13 +373,24 @@ export async function handleVerifyMagicLink(req: Request, res: Response, next: N
     const parsed = VerifyTokenSchema.safeParse(req.method === 'POST' ? req.body ?? {} : req.query);
     if (!parsed.success) return res.status(400).json({ error: 'Token is required' });
     const { token } = parsed.data;
+    // NF-6: one structured line per verify, carrying the caller's X-Correlation-ID (or a minted one). Never the token.
+    const correlationId = correlationIdFrom(req.header('x-correlation-id'));
+    res.setHeader('X-Correlation-ID', correlationId);
+    const started = Date.now();
+    const logVerify = (outcome: 'success' | 'failure', context: Record<string, unknown>) => console.log(JSON.stringify({
+      timestamp: new Date().toISOString(), level: 'info', service: 'backend', event: 'portal_sign_in_link_verify',
+      correlation_id: correlationId, duration_ms: Date.now() - started, outcome,
+      ...(outcome === 'failure' ? { error_class: 'SignInLinkUsedOrEnded' } : {}), context: { method: req.method, ...context },
+    }));
     const result = await verifyMagicLink(token);
     // C106: count the link's use (or failure) on the server. Never throws, so the response below is unchanged.
     if (!result) {
       await recordSignInLinkInvalid();
+      logVerify('failure', {});
       return res.status(401).json({ error: 'This link has been used or has ended. Send me a new one.' });
     }
     await recordSignInLinkUse(result.enrollment.id);
+    logVerify('success', { enrollment_id: result.enrollment.id });
     res.json(result);
   } catch (err) { next(err); }
 }
