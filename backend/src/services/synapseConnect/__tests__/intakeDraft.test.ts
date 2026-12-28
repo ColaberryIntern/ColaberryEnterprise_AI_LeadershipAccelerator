@@ -1,4 +1,5 @@
 import { draftPrefill, missingFields, peopleFromSize } from '../intakeDraftPrefill';
+import { draftCompany } from '../draftCompany';
 import {
   createDraftAtClaim, promoteDraft, MAX_PROMOTE_ATTEMPTS, STALE_CLAIM_MINUTES, type DraftDeps, type DraftRow, type DraftStore,
 } from '../intakeDraft';
@@ -55,6 +56,28 @@ describe('draftPrefill', () => {
   it.each([
     ['40 people', 40], ['about 1,200 staff', 1200], ['just me', null], ['0 people', null], ['200000 people', null], [null, null],
   ])('peopleFromSize(%p) is %p', (size, n) => { expect(peopleFromSize(size as string | null)).toBe(n); });
+});
+
+describe('draftCompany (prod-verify-R5-1 item 6: a card signup\'s company reached the account blank)', () => {
+  it('the account row\'s own company wins when it has one', () => {
+    expect(draftCompany('Reyes Builders', { name: 'Other Co', has_real_name: true })).toBe('Reyes Builders');
+  });
+  it('a blank account company takes the managed organization\'s real name (the company typed at signup)', () => {
+    expect(draftCompany('', { name: 'Live Check', has_real_name: true })).toBe('Live Check');
+    expect(draftCompany('   ', { name: '  Live Check  ', has_real_name: true })).toBe('Live Check');
+  });
+  it('an organization named only after the person is not a company: the field stays blank for them to fill', () => {
+    expect(draftCompany('', { name: 'Connect Test', has_real_name: false })).toBe('');
+  });
+  it('no account company and no organization: blank, and missingFields still asks for it', () => {
+    expect(draftCompany(null, null)).toBe('');
+    expect(draftCompany(undefined, null)).toBe('');
+    expect(missingFields({ company: draftCompany('', null) })).toContain('company');
+  });
+  it('the same inputs give the same company every time (pure)', () => {
+    const org = { name: 'Live Check', has_real_name: true };
+    expect(draftCompany('', org)).toBe(draftCompany('', org));
+  });
 });
 
 describe('missingFields (the schema is the rule)', () => {

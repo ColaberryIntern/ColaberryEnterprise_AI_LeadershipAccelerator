@@ -1,6 +1,8 @@
 import { Op, QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database';
 import { sequelizeDraftStore, type DraftDeps } from './intakeDraft';
+import { draftCompany } from './draftCompany';
+import { logConnect } from './connectLog';
 
 /**
  * SC9.1: the production wiring for intakeDraft.ts. Intake modules load lazily, so mounting the card claim does not pull
@@ -23,7 +25,19 @@ export const defaultDraftDeps: DraftDeps = {
   async loadPerson(enrollmentId) {
     const { Enrollment } = await import('../../models');
     const e = await Enrollment.findByPk(enrollmentId, { attributes: ['full_name', 'email', 'company'] });
-    return e ? { fullName: e.full_name, email: e.email, company: e.company } : null;
+    if (!e) return null;
+    // Degrade, never fail: a failed organization lookup leaves company blank (the person types it on "About you"), so the
+    // draft is still made at the claim. Logged with its error class.
+    let org: { name: string; has_real_name: boolean } | null = null;
+    if (!(e.company || '').trim()) {
+      try {
+        org = await (await import('../portalSettingsService')).managedOrgFor(enrollmentId);
+      } catch (err) {
+        logConnect({ level: 'warn', event: 'synapse_connect_draft_company_lookup_failed', correlationId: 'draft-prefill', outcome: 'partial',
+          errorClass: (err as Error)?.name || 'UnknownError', context: { enrollment_id: enrollmentId } });
+      }
+    }
+    return { fullName: e.full_name, email: e.email, company: draftCompany(e.company, org) };
   },
   async orgIdFor(enrollmentId) {
     const { managedOrgIdFor } = await import('../portalSettingsService');
