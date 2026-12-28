@@ -2,7 +2,8 @@
  * OH1o: the live implementations of the Explorer draft's new dependencies (renderDecisionDraft):
  *
  *   loadEarlierExplorerEmails  this person's earlier Explorer emails, full bodies, newest first
- *                              (shadow drafts and sent ones; never rejected or superseded versions)
+ *                              (shadow drafts and sent ones; never rejected or superseded versions,
+ *                              never one whose queued email was withdrawn or expired unsent)
  *   loadExplorerSignals        the 360 profile (openHouseProfile) and the one memory (mayaMemoryBlock),
  *                              the same signals the Open House countdown email is written from
  *   enqueueExplorerDraft       a passing draft -> the Outbound approvals queue, wrapped in the SAME
@@ -27,6 +28,12 @@ export async function loadEarlierExplorerEmails(leadId: number, excludeDecisionI
         AND (metadata->'brain_pick') IS NOT NULL
         AND status IN (:drafted, 'sent')
         AND COALESCE(metadata->>'explorer_decision_id', '') <> :excludeDecisionId
+        -- A draft whose queued email was withdrawn or expired never reached them, so it is not an
+        -- "earlier email". Measured 2026-12-28, after the evening sweep withdrew 1,586 unsent drafts
+        -- (which keep the explorer_draft status), 50 of 58 new drafts were rejected for repeating
+        -- them, 42 for "reuses an earlier subject line". Same rule as brainCadence LAST_PICK_SQL.
+        AND NOT EXISTS (SELECT 1 FROM maya_outbound_approvals a
+                         WHERE a.correlation_id = scheduled_emails.id::text AND a.status IN ('withdrawn', 'expired'))
       ORDER BY metadata->>'explorer_decision_date' DESC, created_at DESC
       LIMIT 6`,
     { type: QueryTypes.SELECT, replacements: { leadId, excludeDecisionId, drafted: EXPLORER_DRAFT_STATUS } },
