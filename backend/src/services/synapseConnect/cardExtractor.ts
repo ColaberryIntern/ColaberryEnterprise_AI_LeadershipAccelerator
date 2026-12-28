@@ -49,6 +49,9 @@ export const CARD_REPLY = z.object({
   city: Inferred,
 }).strict();
 
+/** The per-field and inferred schemas, shared with voiceContact (SC5.3). */
+export { Field as FIELD_SCHEMA, Inferred as INFERRED_SCHEMA };
+
 export interface ExtractedField { value: string | null; confidence: number; low: boolean }
 export interface CardExtraction {
   fields: Record<CardField, ExtractedField>;
@@ -92,17 +95,24 @@ export function acceptCardReply(reply: string | null): CardExtraction | null {
   const parsed = CARD_REPLY.safeParse(json);
   if (!parsed.success) return null;
   if (!parsed.data.readable) return emptyExtraction('unreadable');
+  return { fields: scoreFields(parsed.data.fields), industry: { value: inferredValue(parsed.data.industry.value), inferred: true }, city: { value: inferredValue(parsed.data.city.value), inferred: true }, source: 'model', reason: null };
+}
+
+/** Clean each field and mark it low when empty or under LOW_CONFIDENCE. Pure; shared with voiceContact (SC5.3). */
+export function scoreFields(raw: Record<CardField, { value: string | null; confidence: number }>): Record<CardField, ExtractedField> {
   const fields = {} as Record<CardField, ExtractedField>;
   for (const f of CARD_FIELDS) {
-    const value = cleanField(f, parsed.data.fields[f].value);
-    const confidence = value === null ? 0 : parsed.data.fields[f].confidence;
+    const value = cleanField(f, raw[f].value);
+    const confidence = value === null ? 0 : raw[f].confidence;
     fields[f] = { value, confidence, low: value === null || confidence < LOW_CONFIDENCE };
   }
-  const inferred = (s: string | null) => {
-    const v = (s ?? '').trim();
-    return v && !INSTRUCTION.test(v) && /^[^<>{}[\]\\@]{1,80}$/.test(v) ? v : null;
-  };
-  return { fields, industry: { value: inferred(parsed.data.industry.value), inferred: true }, city: { value: inferred(parsed.data.city.value), inferred: true }, source: 'model', reason: null };
+  return fields;
+}
+
+/** An inferred industry or city: short plain text, no instruction words, else null. Pure. */
+export function inferredValue(s: string | null): string | null {
+  const v = (s ?? '').trim();
+  return v && !INSTRUCTION.test(v) && /^[^<>{}[\]\\@]{1,80}$/.test(v) ? v : null;
 }
 
 export const SYSTEM = `You read one photo of a business card and copy what is printed on it.
