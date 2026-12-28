@@ -1,4 +1,4 @@
-import { lintAliEmail, normalizeAliEmailText, normalizeAliSubject } from '../../email/aliEmailStyle';
+import { ALI_SIGNATURE_TEXT, lintAliEmail, normalizeAliEmailText, normalizeAliSubject } from '../../email/aliEmailStyle';
 import { BlueprintEmailFigureError, buildBlueprintEmail, statesFigure } from '../blueprintEmail';
 import { BLUEPRINT_BODY, BLUEPRINT_DAYS, readBlueprint, saveBlueprint } from '../connectBlueprint';
 import * as bridgeModule from '../connectLeadBridge';
@@ -74,7 +74,18 @@ describe('saveBlueprint: the email', () => {
     const [mail] = w.delivered;
     expect(mail).toMatchObject({ recipient: 'dana@example.com', subject: 'Your AI Blueprint', businessEventId: 'synapse-connect-blueprint-tok00000000000000000000000000001' });
     expect(mail.body).toContain(`${BASE}/ali/b/tok00000000000000000000000000001`);
-    expect(mail.body).not.toMatch(/\$|42,120|1,404|hours|%|workday/i);
+    expect(mail.body.split(ALI_SIGNATURE_TEXT)[0]).not.toMatch(/\$|42,120|1,404|hours|%|workday/i);
+  });
+
+  it("the email is signed exactly once, even though its link reads as a signature to the sender's check", async () => {
+    const w = world();
+    await answered(w);
+    await saveBlueprint(SID, body({ name: 'Dana Reyes', email: 'dana@example.com' }), 'c', w.deps);
+    const [mail] = w.delivered;
+    expect(mail.body.endsWith(ALI_SIGNATURE_TEXT)).toBe(true);
+    const sent = normalizeAliEmailText(mail.body);
+    expect(sent.split(ALI_SIGNATURE_TEXT).length - 1).toBe(1);
+    expect(lintAliEmail({ subject: normalizeAliSubject(mail.subject), text: sent })).toMatchObject({ ok: true });
   });
 
   it('SC8.2: with an email, the visit\'s taps are summarized for the linked lead; link only summarizes nothing', async () => {

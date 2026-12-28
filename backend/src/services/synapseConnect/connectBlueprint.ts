@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ConnectSession } from '../../models/synapseConnectModels';
 import { sendFirstContactAsAli, type SendFirstContactAsAliInput, type SendReplyAsAliOutcome } from '../email/sendReplyAsAli';
 import { buildBlueprintEmail } from './blueprintEmail';
+import { sendableBody } from './followUpDrafter';
 import { publicProfile, selectedFor, selectOpportunity, type AnswerDeps, type SelectedOpportunity } from './connectAnswerService';
 import { bridgeToLead, type BridgeDeps } from './connectLeadBridge';
 import { logConnect } from './connectLog';
@@ -153,7 +154,9 @@ async function emailTheLink(
   const businessEventId = `synapse-connect-blueprint-${token}`;
   try {
     const message = buildBlueprintEmail({ name: body.name, title, url: `${deps.baseUrl}${blueprintPath(token)}` });
-    const sent = await deps.send({ recipient: body.email, ...message, businessEventId, correlationId, tag: 'synapse-connect-blueprint' });
+    // sendableBody, not the bare body: the link to enterprise.colaberry.ai reads as an existing signature, so the sender
+    // would otherwise append none and the email would go out unsigned (found in SC6.2; live since Release 2).
+    const sent = await deps.send({ recipient: body.email, subject: message.subject, body: sendableBody(message), businessEventId, correlationId, tag: 'synapse-connect-blueprint' });
     if (sent.outcome === 'failed') {
       logConnect({ level: 'error', event: 'synapse_connect_blueprint_email_failed', correlationId, outcome: 'failure', errorClass: sent.errorClass || 'UpstreamUnavailable', context: { session_id: session.id, lead_id: lead.leadId } });
       return 'not_sent';
