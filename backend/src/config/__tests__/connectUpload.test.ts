@@ -5,7 +5,7 @@ import express from 'express';
 import request from 'supertest';
 import sharp from 'sharp';
 import {
-  CONNECT_UPLOAD_MAX_BYTES, UnsupportedCaptureError, captureUploadErrorStatus, connectTempPaths, connectUpload,
+  CONNECT_UPLOAD_MAX_BYTES, CONNECT_UPLOAD_TMP_DIR, UnsupportedCaptureError, captureUploadErrorStatus, connectTempPaths, connectUpload,
   sniffCapture, storeCapture,
 } from '../connectUpload';
 
@@ -109,21 +109,34 @@ describe('storeCapture', () => {
 
 describe('connectUpload limits through a real multer route', () => {
   const app = express();
-  app.post('/capture', connectUpload.single('file'), (req, res) => { res.json({ size: req.file?.size ?? 0 }); });
+  let lastTemps: string[] = [];
+  app.post('/capture', connectUpload.single('file'), (req, res) => {
+    lastTemps = connectTempPaths(req);
+    const size = req.file?.size ?? 0;
+    for (const p of lastTemps) fs.rmSync(p, { force: true }); // the route's job; done here so the test leaves nothing
+    res.json({ size });
+  });
   app.use((err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    for (const p of connectTempPaths(req)) fs.rmSync(p, { force: true });
+    lastTemps = connectTempPaths(req);
+    for (const p of lastTemps) fs.rmSync(p, { force: true });
     res.status(captureUploadErrorStatus(err) ?? 500).json({ error: 'refused' });
   });
+  beforeEach(() => { lastTemps = []; });
 
-  it('over the cap returns 413, and the partial temp file is removed', async () => {
+  it('over the cap returns 413; multer tracked the partial temp file and the error path removed it', async () => {
     const res = await request(app).post('/capture').attach('file', Buffer.alloc(CONNECT_UPLOAD_MAX_BYTES + 1, 1), 'big.jpg');
     expect(res.status).toBe(413);
+    expect(lastTemps).toHaveLength(1);
+    expect(path.dirname(lastTemps[0])).toBe(CONNECT_UPLOAD_TMP_DIR);
+    expect(fs.existsSync(lastTemps[0])).toBe(false);
   }, 30000);
 
   it('exactly at the cap is accepted by multer', async () => {
     const res = await request(app).post('/capture').attach('file', Buffer.alloc(CONNECT_UPLOAD_MAX_BYTES, 1), 'edge.jpg');
     expect(res.status).toBe(200);
     expect(res.body.size).toBe(CONNECT_UPLOAD_MAX_BYTES);
+    expect(lastTemps).toHaveLength(1);
+    expect(fs.existsSync(lastTemps[0])).toBe(false);
   }, 30000);
 
   it('maps errors to statuses: 415 for content we do not take, null for anything else', () => {
