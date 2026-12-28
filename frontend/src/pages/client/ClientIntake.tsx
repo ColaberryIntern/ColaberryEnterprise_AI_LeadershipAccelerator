@@ -4,6 +4,7 @@ import { getIntakeDraft, saveIntakeStep, promoteIntakeDraft, IntakeDraft } from 
 import { DEPARTMENTS, SERVICE_CHOICES, START_TIMINGS } from '../publicV2/demoPilotModel';
 import { PHONE_CONSENT_TEXT } from '../../config/consentText';
 import { STEPS, LABELS, Values, toValues, sliceFor, firstOpen, fixText } from './clientIntakeModel';
+import StageLine from './StageLine';
 
 /**
  * ClientIntake (SC9.2, R5_DESIGN_NOTE.md D5): "Finish your intake" on the client site, for someone who signed up on
@@ -79,6 +80,7 @@ export default function ClientIntake({ fallback, onSent }: { fallback: React.Rea
     return (
       <section data-testid="client-intake-sent" style={{ ...card, maxWidth: 640, margin: 'var(--space-8) auto' }} aria-labelledby="ci-sent">
         <h1 id="ci-sent" style={h2}>Your intake is in.</h1>
+        {draft?.stages ? <StageLine stages={draft.stages} /> : null}
         <p style={muted}>We have what we need to plan your pilot. This page shows your AI project once it is set up.</p>
       </section>
     );
@@ -164,6 +166,7 @@ export default function ClientIntake({ fallback, onSent }: { fallback: React.Rea
         <div style={{ ...sub, color: 'var(--brand-accent)' }}>Your AI project</div>
         <h1 id="ci-title" style={h2}>Finish your intake</h1>
         <p style={muted}>A few answers so we can plan your pilot. Each step saves as you go.</p>
+        {draft.stages ? <StageLine stages={draft.stages} /> : null}
       </header>
       <div>
         <div role="progressbar" aria-label="Intake progress" aria-valuemin={0} aria-valuemax={STEPS.length} aria-valuenow={done} data-testid="ci-meter"

@@ -55,7 +55,20 @@ const messageOf = (err: unknown) => String((err as Error)?.message || err).slice
 
 type Row = Pick<EnterpriseIntake,
   'understanding_id' | 'interviewed_at' | 'demo_started_at' | 'demo_attempts' | 'demo_failures' | 'demo_reason' | 'demo_attempted_at' | 'signed_at' | 'lost_at'>
-  & { service?: string | null; engagement_override?: string | null };
+  & IntakeRequired & { service?: string | null; engagement_override?: string | null };
+
+/** The intake form's required answers as the row stores them (createEnterpriseIntake). Consent is checked at create. */
+type IntakeRequired = { full_name?: string | null; email?: string | null; company?: string | null; phone?: string | null; process?: string | null };
+const REQUIRED_COLUMNS = ['full_name', 'email', 'company', 'phone', 'process'] as const;
+
+/**
+ * SC9.3 (R5_DESIGN_NOTE.md D6): a demo starts only for a complete intake. Today every intake is complete by construction
+ * (the form's schema, and a draft is promoted only when complete); this guard keeps any future path that creates an
+ * intake another way from starting a build for someone who only gave part of it.
+ */
+export function intakeRowComplete(i: IntakeRequired): boolean {
+  return REQUIRED_COLUMNS.every((c) => typeof i[c] === 'string' && (i[c] as string).trim() !== '');
+}
 
 const attemptsOf = (i: Row) => i.demo_attempts || 0;
 const failuresOf = (i: Row) => i.demo_failures || 0;
@@ -64,6 +77,7 @@ const failuresOf = (i: Row) => i.demo_failures || 0;
 export function demoCanStillStart(i: Row, now: Date): boolean {
   // EV1.2: the Command Center and demo are what we build FOR a client; Guide and Train clients do not get one.
   return engagementOf(i) === 'build'
+    && intakeRowComplete(i)
     && Boolean(i.understanding_id && i.interviewed_at)
     && !i.demo_started_at && !i.signed_at && !i.lost_at
     && now.getTime() - new Date(i.interviewed_at!).getTime() <= DEMO_LOOKBACK_MS
@@ -221,6 +235,9 @@ export async function clientDemoView(i: EnterpriseIntake, now = new Date(), opts
       default:
     }
     const again = demoCanStillStart(i, now);
+    // Only when completeness is the one thing missing: an old or closed incomplete intake keeps its own words below.
+    const filled = { full_name: 'x', email: 'x', company: 'x', phone: 'x', process: 'x' };
+    if (!intakeRowComplete(i) && demoCanStillStart({ ...i, ...filled }, now)) return view('waiting', 'It starts when the intake is complete.');
     if (i.demo_reason) {
       const why = REASON_WORDS[i.demo_reason as Refusal] || 'The build could not be started.';
       return view('refused', `${why} ${again ? 'It will be tried again automatically.' : 'It will not be tried again automatically.'}`);

@@ -46,7 +46,7 @@ function table(seed: Partial<DraftRow>[]) {
   const portal: DraftPortalStore = {
     async findByEnrollment(e) {
       const r = [...rows.values()].find((x) => x.enrollment_id === e);
-      return r ? { id: r.id, org_id: r.org_id, answers: { ...r.answers }, promoted_intake_id: r.promoted_intake_id } : null;
+      return r ? { id: r.id, org_id: r.org_id, answers: { ...r.answers }, promoted_intake_id: r.promoted_intake_id, source_session_id: r.source_session_id } : null;
     },
     async saveSlice(id, slice) {
       const r = rows.get(id);
@@ -54,6 +54,7 @@ function table(seed: Partial<DraftRow>[]) {
       r.answers = { ...r.answers, ...slice };
       return true;
     },
+    async demoStarted(intakeId) { return intakeId === 'intake-demo'; },
   };
   const draftStore: DraftStore = {
     async insertOnce() { return false; },
@@ -140,7 +141,18 @@ describe('read and save, one step at a time', () => {
     expect(res.body.draft).toEqual({
       id: 'd-1', answers: PREFILL, missing: ['phone', 'consentContact'], complete: false, promoted: false,
       steps: [{ key: 'process', done: true }, { key: 'figures', done: true }, { key: 'about', done: true }, { key: 'reach', done: false }],
+      stages: [{ key: 'card', label: 'Opened the card', done: false }, { key: 'signup', label: 'Signed up', done: true },
+        { key: 'intake', label: 'Intake 3 of 4', done: false }, { key: 'demo', label: 'Demo not started', done: false }],
     });
+  });
+
+  it('SC9.3 stages: a draft from a card visit says so; once sent with a started demo, both read true', async () => {
+    const fromCard = await request(app([{ answers: { ...PREFILL }, source_session_id: 's-1' }]).a).get(URL).set('Authorization', as('e-1'));
+    expect(fromCard.body.draft.stages[0]).toEqual({ key: 'card', label: 'Opened the card', done: true });
+    const sent = await request(app([{ answers: { ...PREFILL, ...REACH }, promoted_intake_id: 'intake-demo' }]).a).get(URL).set('Authorization', as('e-1'));
+    expect(sent.body.draft.stages.slice(2)).toEqual([{ key: 'intake', label: 'Intake sent', done: true }, { key: 'demo', label: 'Demo started', done: true }]);
+    const sentNoDemo = await request(app([{ answers: { ...PREFILL, ...REACH }, promoted_intake_id: 'intake-0' }]).a).get(URL).set('Authorization', as('e-1'));
+    expect(sentNoDemo.body.draft.stages[3]).toEqual({ key: 'demo', label: 'Demo not started', done: false });
   });
 
   it('each step saves its slice and survives a reload; the same PUT twice leaves one state', async () => {
@@ -248,7 +260,7 @@ describe('sending (promotion)', () => {
     const { a } = app();
     const broken = express();
     broken.use(express.json());
-    broken.use(makeIntakeDraftRouter({ enabled: () => true, store: { findByEnrollment: async () => { throw Object.assign(new Error('db gone'), { name: 'SequelizeConnectionError' }); }, saveSlice: async () => true } }));
+    broken.use(makeIntakeDraftRouter({ enabled: () => true, store: { findByEnrollment: async () => { throw Object.assign(new Error('db gone'), { name: 'SequelizeConnectionError' }); }, saveSlice: async () => true, demoStarted: async () => false } }));
     const res = await request(broken).get(URL).set('Authorization', as('e-1'));
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: SAVE_FAILED });

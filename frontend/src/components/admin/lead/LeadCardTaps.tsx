@@ -7,9 +7,11 @@ import { SectionCard } from '../shell';
  * (GET /api/admin/leads/:id/card-taps). Each visit is labelled "email not yet confirmed" until the visitor signs in
  * and claims it (SC8.3): before that, a typed email linked the visit, not a sign-in.
  * Quiet on failure, on a lead with no card visits, and with Synapse Connect off (404): nothing renders.
+ * SC9.3: above the visits, the stage line: opened the card, signed up, intake n of N (or sent), demo started.
  */
 export interface CardTap { name: string; label: string; target: string | null; at: string }
 export interface CardVisit { session_id: string; started_at: string; confirmed: boolean; taps: CardTap[] }
+export interface CardStage { key: string; label: string; done: boolean }
 
 const CENTRAL: Intl.DateTimeFormatOptions = { timeZone: 'America/Chicago', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' };
 const TIME: Intl.DateTimeFormatOptions = { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit', second: '2-digit' };
@@ -18,11 +20,12 @@ const formatTime = (iso: string): string => new Date(iso).toLocaleTimeString('en
 
 export function LeadCardTapsSection({ leadId }: { leadId: number }): React.ReactElement | null {
   const [visits, setVisits] = useState<CardVisit[]>([]);
+  const [stages, setStages] = useState<CardStage[]>([]);
   useEffect(() => {
     let live = true;
-    setVisits([]);
-    api.get<{ visits: CardVisit[] }>(`/api/admin/leads/${leadId}/card-taps`, { quiet: true })
-      .then((res) => { if (live) setVisits(res.data.visits ?? []); })
+    setVisits([]); setStages([]);
+    api.get<{ visits: CardVisit[]; stages?: CardStage[] }>(`/api/admin/leads/${leadId}/card-taps`, { quiet: true })
+      .then((res) => { if (live) { setVisits(res.data.visits ?? []); setStages(res.data.stages ?? []); } })
       .catch(() => { /* lookup failed or switch off: the section stays hidden, the lead page still works */ });
     return () => { live = false; };
   }, [leadId]);
@@ -30,6 +33,16 @@ export function LeadCardTapsSection({ leadId }: { leadId: number }): React.React
   return (
     <div className="mb-4" data-testid="lead-card-taps">
       <SectionCard title="Explored on the card">
+        {stages.length > 0 && (
+          <ol className="list-unstyled d-flex flex-wrap gap-3 small mb-3" data-testid="lead-card-stages" aria-label="Where this contact stands">
+            {stages.map((s) => (
+              <li key={s.key} data-done={s.done ? 'true' : 'false'} className={s.done ? 'fw-medium' : 'text-muted'}>
+                <i className={`${s.done ? 'ri-checkbox-circle-fill text-success' : 'ri-checkbox-blank-circle-line'} me-1`} aria-hidden="true" />
+                {s.label}{s.done && <span className="visually-hidden"> (done)</span>}
+              </li>
+            ))}
+          </ol>
+        )}
         {visits.map((v) => (
           <div key={v.session_id} className="mb-3" data-visit={v.session_id}>
             <div className="d-flex align-items-center gap-2 mb-1">

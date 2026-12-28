@@ -5,6 +5,7 @@ import { correlationIdFrom, logConnect } from '../services/synapseConnect/connec
 import { draftProgress, stepSchema, STEP_KEYS } from '../services/synapseConnect/intakeDraftSteps';
 import { sequelizeDraftPortalStore, type DraftPortalStore, type PortalDraft } from '../services/synapseConnect/intakeDraftPortalStore';
 import type { PromoteResult } from '../services/synapseConnect/intakeDraft';
+import { draftCount, stagesFrom, STAGE_KEYS } from '../services/synapseConnect/connectStages';
 import { sendValidated } from '../routes/campusRoutes';
 
 /**
@@ -27,6 +28,7 @@ export const DraftView = z.object({
   missing: z.array(z.string()),
   complete: z.boolean(),
   promoted: z.boolean(),
+  stages: z.array(z.object({ key: z.enum(STAGE_KEYS), label: z.string(), done: z.boolean() }).strict()),
 }).strict();
 export const DraftResponse = z.object({ draft: DraftView.nullable() }).strict();
 export const PromoteResponse = z.object({ intakeId: z.string() }).strict();
@@ -41,8 +43,12 @@ const defaultPromote: Promote = async (draftId, correlationId) => {
   return promoteDraft(draftId, correlationId, defaultDraftDeps);
 };
 
-const view = (row: PortalDraft): z.infer<typeof DraftView> =>
-  ({ id: row.id, answers: row.answers, ...draftProgress(row.answers), promoted: Boolean(row.promoted_intake_id) });
+/** SC9.3: a draft exists only after the claim of a card signup, so "signed up" holds; the demo is read once it is sent. */
+const view = (row: PortalDraft, demoStarted: boolean): z.infer<typeof DraftView> => ({
+  id: row.id, answers: row.answers, ...draftProgress(row.answers), promoted: Boolean(row.promoted_intake_id),
+  stages: stagesFrom({ openedCard: Boolean(row.source_session_id), signedUp: true, draft: row.promoted_intake_id ? null : draftCount(row.answers),
+    intakeSent: Boolean(row.promoted_intake_id), demoStarted }),
+});
 
 export function makeIntakeDraftHandlers(opts: { enabled?: () => boolean; store?: DraftPortalStore; promote?: Promote } = {}) {
   const enabled = opts.enabled ?? (() => FLAGS.synapseConnect);
@@ -63,6 +69,8 @@ export function makeIntakeDraftHandlers(opts: { enabled?: () => boolean; store?:
     return { row, correlationId };
   }
 
+  const viewOf = async (row: PortalDraft) => view(row, row.promoted_intake_id ? await store.demoStarted(row.promoted_intake_id) : false);
+
   const fail = (res: Response, route: string, correlationId: string | undefined, err: unknown) => {
     logConnect({ level: 'error', event: 'synapse_connect_draft_route_failed', correlationId: correlationId || correlationIdFrom(undefined), outcome: 'failure',
       errorClass: (err as Error)?.name || 'UnknownError', context: { route, message: (err as Error)?.message?.slice(0, 200) } });
@@ -74,7 +82,7 @@ export function makeIntakeDraftHandlers(opts: { enabled?: () => boolean; store?:
     try {
       const o = await own(req, res, 'get'); if (!o) return; cid = o.correlationId;
       res.set('Cache-Control', 'no-store');
-      sendValidated(res, DraftResponse, { draft: o.row ? view(o.row) : null }, 'synapse_connect_draft_read');
+      sendValidated(res, DraftResponse, { draft: o.row ? await viewOf(o.row) : null }, 'synapse_connect_draft_read');
     } catch (err) { fail(res, 'get', cid, err); }
   };
 
@@ -100,7 +108,7 @@ export function makeIntakeDraftHandlers(opts: { enabled?: () => boolean; store?:
       }
       const saved = await store.findByEnrollment(req.participant!.sub);
       logConnect({ level: 'info', event: 'synapse_connect_draft_saved', correlationId: cid, outcome: 'success', context: { draft_id: o.row.id, step: body.data.step } });
-      sendValidated(res, DraftResponse, { draft: saved ? view(saved) : null }, 'synapse_connect_draft_saved');
+      sendValidated(res, DraftResponse, { draft: saved ? await viewOf(saved) : null }, 'synapse_connect_draft_saved');
     } catch (err) { fail(res, 'put', cid, err); }
   };
 

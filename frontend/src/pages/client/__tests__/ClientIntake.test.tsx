@@ -22,7 +22,10 @@ const ANSWERS = { fullName: 'Dana Reyes', email: 'dana@example.com', company: 'R
 const draft = (done: Key[], answers: Record<string, unknown> = ANSWERS, extra: Record<string, unknown> = {}) => ({
   id: 'd-1', answers, promoted: false,
   steps: (['process', 'figures', 'about', 'reach'] as Key[]).map((key) => ({ key, done: done.includes(key) })),
-  missing: done.length === 4 ? [] : ['phone', 'consentContact'], complete: done.length === 4, ...extra,
+  missing: done.length === 4 ? [] : ['phone', 'consentContact'], complete: done.length === 4,
+  stages: [{ key: 'card', label: 'Opened the card', done: true }, { key: 'signup', label: 'Signed up', done: true },
+    { key: 'intake', label: `Intake ${done.length} of 4`, done: false }, { key: 'demo', label: 'Demo not started', done: false }],
+  ...extra,
 });
 
 let container: HTMLDivElement;
@@ -71,6 +74,9 @@ describe('ClientIntake', () => {
     expect(meter()).toBe(3);
     expect(container.textContent).toContain('3 of 4 steps done');
     expect(container.textContent).toContain('Finish your intake');
+    // SC9.3: the stage line from the server.
+    expect(Array.from(container.querySelectorAll('[data-testid="stage-line"] li')).map((li) => li.textContent))
+      .toEqual(['Opened the card (done)', 'Signed up (done)', 'Intake 3 of 4', 'Demo not started']);
   });
 
   it('every saved answer is there after a reload (the form reads the stored answers)', async () => {

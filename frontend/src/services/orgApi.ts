@@ -237,7 +237,10 @@ export interface IntakeDraft {
   missing: string[];
   complete: boolean;
   promoted: boolean;
+  /** SC9.3: where it stands: opened the card, signed up, intake n of N (or sent), demo started. */
+  stages: StageView[];
 }
+export interface StageView { key: 'card' | 'signup' | 'intake' | 'demo'; label: string; done: boolean }
 
 /** `null` when this account has no draft intake. */
 export async function getIntakeDraft(): Promise<IntakeDraft | null> {

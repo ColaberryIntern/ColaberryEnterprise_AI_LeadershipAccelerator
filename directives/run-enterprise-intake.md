@@ -16,6 +16,7 @@ A prospect books a demo pilot on enterprise.colaberry.ai/demo-pilot and, in the 
 5. Interview (typed now, or by the reminder link at the chosen time; log `enterprise_interview_reminder_sent`). Signal: write-up and transcript on the list; list renamed `[Interviewed]`.
 6. Research. Signal: research comment with news, AI trends and options ranked by potential return; list renamed `[Options drafted]`.
 7. Ali's brief. Signal: log `enterprise_ali_brief_sent`; email "Pilot meeting <day>, <time> CT: <Company> (<Name>)" in Ali's inbox.
+7a. The Command Center and demo (`enterpriseIntakeDemo.ts`) start only for a Build client with a finished interview AND a complete intake (SC9.3): `intakeRowComplete` requires non-empty `full_name`, `email`, `company`, `phone` and `process` (the form's required answers by column; consent is checked when the intake is created). Every intake is complete by construction today (the form's schema, and a Synapse Connect draft is promoted only when complete); the rule keeps any future path from starting a build for a partial intake. The admin and client views say "It starts when the intake is complete." only when that is the one thing missing. Intakes whose demo already started are unaffected. Not behind a switch: rollback is reverting the merge. Signal: none for a skipped intake (it is simply not due); `enterprise_demo_started` once it is.
 8. The 5-minute sweep (`enterpriseIntakeSweep.ts`) retries any step above that failed. Signal: `enterprise_sweep_<step>` lines; no `_failed` lines.
 
 ## 4. Outputs
@@ -34,6 +35,7 @@ Rows in `enterprise_intakes`; events on Ali's Google Calendar; files under the u
 - Interview never done: Ali's brief still goes 24 hours before the meeting, flagged red "AI interview NOT done yet".
 - Any step that fails repeatedly stops at its cap and logs `enterprise_intake_dead_letter` with the step name (Basecamp file 5, meeting post 5, reminder 3, brief 3). Fix the cause, then reset the attempt column for that row to retry.
 - News feed down: research runs without news ("nothing recent found").
+- An intake missing a required answer (name, email, company, phone or process): no demo starts and nothing is claimed or counted against its attempts; fill the column, and the next sweep starts it (within the 7-day window).
 - "Brief WAS sent; sent_at not recorded" dead letter: set `ali_brief_sent_at` by hand so a restart cannot resend.
 
 ## 7. Safety constraints

@@ -2,6 +2,10 @@ import express from 'express';
 import request from 'supertest';
 import { cardTapHandlers } from '../adminLeadCardTapsController';
 import { memoryTapStore } from '../../services/synapseConnect/__tests__/memoryTapStore';
+import { stagesFrom } from '../../services/synapseConnect/connectStages';
+
+const STAGES = stagesFrom({ openedCard: true, signedUp: true, draft: { done: 3, total: 4 }, intakeSent: false, demoStarted: false });
+const mockStages = jest.fn(async (_leadId: number) => STAGES);
 
 /**
  * SC8.2: GET /api/admin/leads/:id/card-taps (the handler; the route's guard is requireSalesOrAdmin in leadRoutes.ts,
@@ -11,7 +15,7 @@ async function appWith(on = true) {
   const store = memoryTapStore({ 'v-1': 42 });
   await store.insert('v-1', [{ seq: 1, name: 'tile_open', target: 'speaking' }, { seq: 2, name: 'blueprint_saved' }], 'c');
   const app = express();
-  app.get('/api/admin/leads/:id/card-taps', cardTapHandlers(store, () => on).one);
+  app.get('/api/admin/leads/:id/card-taps', cardTapHandlers(store, () => on, (id) => mockStages(id)).one);
   app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => { res.status(500).json({ error: err.name }); });
   return app;
 }
@@ -29,7 +33,25 @@ describe('GET /api/admin/leads/:id/card-taps', () => {
 
   it('a lead with no card visits: an empty list', async () => {
     const res = await request(await appWith()).get('/api/admin/leads/7/card-taps');
-    expect(res.body).toEqual({ visits: [] });
+    expect(res.body).toEqual({ visits: [], stages: STAGES });
+  });
+
+  it('SC9.3: the stages for this lead come back with the visits', async () => {
+    mockStages.mockClear();
+    const res = await request(await appWith()).get('/api/admin/leads/42/card-taps');
+    expect(mockStages).toHaveBeenCalledWith(42);
+    expect(res.body.stages.map((s: { label: string; done: boolean }) => [s.label, s.done])).toEqual([
+      ['Opened the card', true], ['Signed up', true], ['Intake 3 of 4', false], ['Demo not started', false],
+    ]);
+  });
+
+  it('SC9.3: a stages read that fails is a logged 500 path, like the visits read', async () => {
+    mockStages.mockRejectedValueOnce(Object.assign(new Error('db'), { name: 'SequelizeConnectionError' }));
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const res = await request(await appWith()).get('/api/admin/leads/42/card-taps');
+    expect(res.status).toBe(500);
+    expect(spy.mock.calls.map((c) => String(c[0])).some((l) => l.includes('synapse_connect_admin_card_taps_failed') && l.includes('SequelizeConnectionError'))).toBe(true);
+    spy.mockRestore();
   });
 
   it('a bad id: 400; flag off: 404', async () => {

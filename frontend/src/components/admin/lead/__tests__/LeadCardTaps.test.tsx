@@ -26,6 +26,23 @@ afterEach(() => { act(() => root?.unmount()); root = null; container.remove(); }
 const draw = async (el: React.ReactElement) => { await act(async () => { root?.render(el); }); };
 
 describe('LeadCardTapsSection', () => {
+  it('SC9.3: the stage line sits above the visits: opened the card, signed up, intake n of N, demo', async () => {
+    mockGet.mockResolvedValue({ data: { visits: [VISIT], stages: [
+      { key: 'card', label: 'Opened the card', done: true }, { key: 'signup', label: 'Signed up', done: true },
+      { key: 'intake', label: 'Intake 3 of 4', done: false }, { key: 'demo', label: 'Demo not started', done: false }] } });
+    await draw(<LeadCardTapsSection leadId={42} />);
+    const items = Array.from(container.querySelectorAll('[data-testid="lead-card-stages"] li'));
+    expect(items.map((li) => [li.textContent, li.getAttribute('data-done')])).toEqual([
+      ['Opened the card (done)', 'true'], ['Signed up (done)', 'true'], ['Intake 3 of 4', 'false'], ['Demo not started', 'false']]);
+  });
+
+  it('SC9.3: an older server with no stages still shows the visits and no stage line', async () => {
+    mockGet.mockResolvedValue({ data: { visits: [VISIT] } });
+    await draw(<LeadCardTapsSection leadId={42} />);
+    expect(container.querySelector('[data-testid="lead-card-taps"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="lead-card-stages"]')).toBeNull();
+  });
+
   it('lists each visit\'s taps in order, labelled "email not yet confirmed"', async () => {
     mockGet.mockResolvedValue({ data: { visits: [VISIT] } });
     await draw(<LeadCardTapsSection leadId={42} />);
