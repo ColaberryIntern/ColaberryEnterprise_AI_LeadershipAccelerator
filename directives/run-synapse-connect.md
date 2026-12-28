@@ -60,7 +60,7 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
   - a draft intake after a claim: one `enterprise_intake_drafts` row per account (answers JSONB, the visit, `promoted_intake_id` once promoted, `promoting_at`, `promote_attempts`); an `enterprise_intakes` row only when a complete draft is promoted (SC9.2 screens)
   - an emailed blueprint link: one `email_send_ledger` row keyed on (recipient, "Your AI Blueprint", `synapse-connect-blueprint-<token>`)
 - Structured JSON log lines named in section 8, each with a `correlation_id`.
-- Nothing else: no intake (a draft is not an intake), no Basecamp, no calendar, no enrollment, and no email except the one a visitor asks for with "Get my AI Blueprint" (section 7).
+- Nothing else: no intake (a draft is not an intake), no Basecamp, no calendar, no enrollment, and no email except the two a visitor asks for: the blueprint link ("Get my AI Blueprint") and the signup's sign-in email (7a). Both are stated exceptions in section 7. An `enterprise_intakes` row comes only from the person's own send of a complete draft (7d, 7e, 7g), and from then on it is an ordinary intake (directives/run-enterprise-intake.md).
 
 ## 5. Verification
 - Flag off: `curl -s -o /dev/null -w "%{http_code}" https://enterprise.colaberry.ai/api/ali/card` prints `404`.
@@ -79,9 +79,16 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
   - `curl -sI https://enterprise.colaberry.ai/ali/b/<token>` shows `X-Robots-Tag: noindex, nofollow`; so does `GET /api/ali/b/<token>`
   - a made-up token answers 404 from the API, and the page shows the standard card
 - Admin leads with `?field_source=<slug>` lists only that source's leads. `?field_source=bad%20slug` answers 400.
+- Sign up, sign in, and the draft (Release 5), with Ali's test address:
+  - `POST /api/ali/session/<session_id>/signup` with `{"name":"Connect Test","email":"ali+connecttest@colaberry.com"}` answers `{"sent":true}`, and one sign-in email arrives.
+  - Opening its link and pressing "Sign in" lands on `/portal/client/card/<session_id>`, then `/ai-project`. Using the same link again shows "This link has been used or has ended." (log `portal_sign_in_link_verify` with `outcome` `failure`).
+  - Read only: one `enterprise_intake_drafts` row for that account, with `source_session_id` = the visit.
+  - Signed in as that account, `GET /api/portal/org/intake-draft` answers the draft with `steps`, `missing` and `stages`. Saving each step (`PUT`) then sending (`POST .../promote`) answers `{"intakeId":"<id>"}`. Sending again answers the same id. Read only: exactly one `enterprise_intakes` row for the lead.
+  - `/demo-pilot` signed in as that account shows the form filled from the draft. Signed out it is the public page.
+  - The lead page (Acquisition tab) shows the stage line above "Explored on the card" (log `synapse_connect_admin_card_taps_read`).
 - Tests:
-  - `cd backend && npx jest synapseConnect aliCard aliExchange aliBlueprint aliSignup cardSessionClaim clientIntakeDraftRoutes connectBlueprint leadFieldSourceFilter everyPhoneFormAsksPermission`
-  - `cd frontend && npx react-scripts test --watchAll=false src/pages/ali src/components/ali src/pages/client LeadFieldSource`
+  - `cd backend && npx jest synapseConnect aliCard aliExchange aliBlueprint aliSignup cardSessionClaim clientIntakeDraftRoutes connectBlueprint connectStages enterpriseIntakeDemo adminLeadCardTaps leadFieldSourceFilter everyPhoneFormAsksPermission`
+  - `cd frontend && npx react-scripts test --watchAll=false src/pages/ali src/components/ali src/pages/client src/pages/publicV2 src/components/admin/lead LeadFieldSource`
   - The Postgres suites (`*.integration.test.ts`) run in CI's integration tier.
 
 ## 6. Edge cases / failure modes
@@ -109,9 +116,22 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
 - **Promotion fails three times:** it stops (`synapse_connect_draft_promote_capped`, error class `PromoteAttemptsExhausted`); the third failure logs at error with `triage`. Fix the cause, then reset `promote_attempts` to 0 on that one draft.
 - **A database error on Exchange:** a plain 500 and `synapse_connect_exchange_failed` with its error class. The visitor taps again, which is safe.
 
+## 6a. Promotion recovery runbook (a draft that will not send)
+A draft promotes when the person sends it (7d). Each send takes a claim on the draft (`promoting_at` set, `promote_attempts` + 1, in one conditional update in `backend/src/services/synapseConnect/intakeDraft.ts`). After 3 claims it stops. Every claim counts: a timeout or a retaken stale claim counts too, so the cap is 3 tries, not 3 failures.
+1. **Find it.** The signal is `synapse_connect_draft_promote_capped` (level error, error class `PromoteAttemptsExhausted`, context `draft_id`, `enrollment_id`, `attempts`), or the third `synapse_connect_draft_promote_failed` (level error, with `triage: "promotion stopped; manual review"`, the error class and a 200-character message). The person saw "That did not save, and it will not retry. Email info@colaberry.com and we will finish it with you."
+2. **Read the row (read only).** `SELECT id, lead_id, answers->>'email' AS email, promoted_intake_id, promoting_at, promote_attempts FROM enterprise_intake_drafts WHERE id = '<draft_id>';` then `SELECT id, created_at FROM enterprise_intakes WHERE lead_id = <lead_id> OR lower(email) = '<email>';`
+3. **Decide.**
+   - `promoted_intake_id` is set: it is sent. Nothing to do; tell the person.
+   - An intake already exists but `promoted_intake_id` is empty (the create finished after a timeout): do not make another. The next send links it.
+   - `promoting_at` is less than 10 minutes old: a create may still be running. Wait. After 10 minutes the next send retakes the claim, and links the intake if one was made. Never clear `promoting_at` by hand inside that window.
+4. **Fix the cause** named by the error class (for example `TimeoutError` or a database error) before resetting. Otherwise the reset only spends three more tries.
+5. **Reset that one draft (a production write: Ali approves it first).** `UPDATE enterprise_intake_drafts SET promote_attempts = 0 WHERE id = '<draft_id>' AND promoted_intake_id IS NULL;` It must report `UPDATE 1`. Then the person sends again from `/ai-project` or `/demo-pilot`.
+6. **Confirm.** `synapse_connect_draft_promoted` with that `draft_id` (`linked: true` when it found the existing intake). The draft's `promoted_intake_id` is set, and the lead has exactly one `enterprise_intakes` row.
+
 ## 7. Safety constraints
 - **Approval.** A card lead triggers no `enterprise_intakes` row, Basecamp list, calendar event, project, campaign enrollment or email without Ali's approval. `synapse_connect` is in the lead service's external sources, so warm nurture never enrolls these leads. A test proves this at every release. The one path to an intake (Release 5, execution contract criterion 3 as amended in R5_DESIGN_NOTE.md): a person who signed up, signed in, claimed the visit and finished every intake step on the client site sends it themselves (7e), and that intake then follows the normal /demo-pilot path; a card lead alone still creates none.
 - **The one visitor-requested email (Release 2, stated exception to the approval rule above).** "Get my AI Blueprint" with an email sends that visitor the link they asked for: a fixed template, link only, from Ali with Ali on BCC, through `sendFirstContactAsAli` (kill switch, style lint, email ledger). No other card email goes out without Ali's approval. Called out in the Release 2 PR for Ali's explicit OK.
+- **The signup sign-in email (Release 5, stated exception).** "Create my account" (7a) sends that visitor exactly one email per request: the enterprise sign-in email with a 15-minute link that works once (7a-link) and lands on the claim page. No welcome email, no 30-day token, no CRM push. It is the person's own request, like the blueprint link, and is called out in the Release 5 PR for Ali's explicit OK. Single-use links apply to every portal sign-in link, not only the card's; rollback for that is reverting the merge (there is no switch).
 - **Private stays private.** A visitor's details are stored only when they tap Exchange. The updates box is separate and starts unticked, and it alone sets `consent_contact`. Panels never ask for details. Log lines carry field names, never emails, phones or notes.
 - **No phone on Exchange** until the shared phone-consent checkbox is wired: `backend/src/services/consent/__tests__/everyPhoneFormAsksPermission.test.ts` blocks a public phone field without it, and the server refuses a phone.
 - **The return figure (M0 C2, the stated exception).** The return figure is shown on the card only, as staff time recovered, computed from inputs on the same screen. It never appears in email (the blueprint email is guarded by `blueprintEmail.ts`, which refuses any dollar amount, hours, percent or workdays), and it is never shown as cash savings or revenue. It arrives with Release 2.
@@ -151,6 +171,9 @@ Ali hands out his card in person. Each event, walk or meeting gets its own **fie
 - Sign up and claim:
   - `synapse_connect_signup_sent`, `synapse_connect_signup_invalid`, `synapse_connect_signup_no_session`, `synapse_connect_signup_account_failed`, `synapse_connect_signup_email_failed`, `synapse_connect_signup_failed`
   - `synapse_connect_card_claim`, `synapse_connect_card_claim_failed`
+  - `portal_sign_in_link_verify` (every portal sign-in link, 7a-link; never the token)
+- Lead page:
+  - `synapse_connect_admin_card_taps_read`, `synapse_connect_admin_card_taps_failed`
 - Draft intake:
   - `synapse_connect_draft_created`, `synapse_connect_draft_create_failed`
   - `synapse_connect_draft_promoted`, `synapse_connect_draft_promote_timeout`, `synapse_connect_draft_promote_failed`, `synapse_connect_draft_promote_capped`
