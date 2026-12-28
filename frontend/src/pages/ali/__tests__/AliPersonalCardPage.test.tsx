@@ -140,7 +140,8 @@ describe('/ali/p/:token', () => {
 
   it('a malformed link goes straight to the standard card: no loading screen, not even for a moment', async () => {
     const seen: string[] = [];
-    const obs = new MutationObserver(() => { seen.push(container.textContent ?? ''); });
+    // Every node ever added, read from the mutation records (the container's final text would hide a flash).
+    const obs = new MutationObserver((records) => { records.forEach((r) => r.addedNodes.forEach((n) => seen.push(n.textContent ?? ''))); });
     obs.observe(container, { childList: true, subtree: true, characterData: true });
     await render('bad');
     obs.disconnect();
