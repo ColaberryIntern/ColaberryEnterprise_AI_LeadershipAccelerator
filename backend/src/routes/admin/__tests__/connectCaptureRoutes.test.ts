@@ -15,7 +15,7 @@ import { AUDIO_REF, PHOTO_REF, saveCapture } from '../../../services/synapseConn
 import { emptyExtraction } from '../../../services/synapseConnect/cardExtractor';
 import { emptyContact } from '../../../services/synapseConnect/voiceContact';
 import { createConnectAdminRouter } from '../connectRoutes';
-import { captureRef, type CaptureDeps } from '../connectCaptureRoutes';
+import { captureRef, centralMidnight, type CaptureDeps } from '../connectCaptureRoutes';
 
 /** SC5.5 backend: the capture upload and today's counts through the real guards, real multer config and real storage. */
 const ALI_ID = '11111111-1111-4111-8111-111111111111';
@@ -137,6 +137,16 @@ describe('GET /today and file references', () => {
     expect(r.status).toBe(200);
     expect(r.body).toEqual({ source: 'Expo hall', connections: 4, sent: 1, interested: 0 });
   });
+  it('centralMidnight: Central midnight in winter (UTC-6), summer (UTC-5), late evening, and on both daylight-saving days', () => {
+    const at = (iso: string) => centralMidnight(new Date(iso)).toISOString();
+    expect(at('2027-01-15T18:00:00Z')).toBe('2027-01-15T06:00:00.000Z');
+    expect(at('2027-07-15T18:00:00Z')).toBe('2027-07-15T05:00:00.000Z');
+    expect(at('2027-01-16T05:30:00Z')).toBe('2027-01-15T06:00:00.000Z'); // 23:30 Central on the 15th
+    expect(at('2027-03-14T15:00:00Z')).toBe('2027-03-14T06:00:00.000Z'); // spring forward: midnight was still CST
+    expect(at('2027-11-07T15:00:00Z')).toBe('2027-11-07T05:00:00.000Z'); // fall back: midnight was still CDT
+    expect(at('2027-01-15T06:00:00Z')).toBe('2027-01-15T06:00:00.000Z'); // exactly midnight
+  });
+
   it('captureRef is relative with forward slashes', () => {
     expect(captureRef(path.join('/vol', 'photos', 'a.jpg'), '/vol')).toBe('photos/a.jpg');
   });

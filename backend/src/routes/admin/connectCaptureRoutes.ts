@@ -1,9 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { QueryTypes } from 'sequelize';
+import { Op } from 'sequelize';
 import { z } from 'zod';
-import { sequelize } from '../../config/database';
+import { ConnectContact } from '../../models/synapseConnectModels';
 import { requireAdmin, requireSection } from '../../middlewares/authMiddleware';
 import {
   captureUploadErrorStatus, connectTempPaths, connectUpload, connectUploadDir, storeCapture, type StoredCapture,
@@ -46,13 +46,22 @@ export interface CaptureDeps {
   uploadsDir: () => string;
 }
 
-const TODAY_SQL = `
-  SELECT COUNT(*) FILTER (WHERE duplicate_of IS NULL)::int AS connections,
-         COUNT(*) FILTER (WHERE status IN ('sent', 'opened'))::int AS sent,
-         COUNT(*) FILTER (WHERE status = 'opened')::int AS interested
-  FROM connect_contacts
-  WHERE field_lead_source_id = :source
-    AND created_at >= (date_trunc('day', NOW() AT TIME ZONE 'America/Chicago') AT TIME ZONE 'America/Chicago')`;
+const CENTRAL = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+/** The Central wall clock of an instant, read as if it were UTC (so its difference from the instant is Central's offset). */
+function centralWall(d: Date): { y: number; m: number; day: number; asUtc: number } {
+  const p = Object.fromEntries(CENTRAL.formatToParts(d).map((x) => [x.type, x.value]));
+  return { y: +p.year, m: +p.month, day: +p.day, asUtc: Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) };
+}
+const offsetAt = (d: Date): number => centralWall(d).asUtc - Math.floor(d.getTime() / 1000) * 1000;
+
+/** Midnight in Central time on the Central day that holds `now`, as an instant (daylight saving included). Pure. */
+export function centralMidnight(now: Date): Date {
+  const { y, m, day } = centralWall(now);
+  const dayUtc = Date.UTC(y, m - 1, day);
+  const first = new Date(dayUtc - offsetAt(now));
+  return new Date(dayUtc - offsetAt(first)); // the offset in force at midnight itself, if a change happened since
+}
 
 export const defaultCaptureDeps: CaptureDeps = {
   store: (p) => storeCapture(p),
@@ -61,8 +70,13 @@ export const defaultCaptureDeps: CaptureDeps = {
   voiceOnly: (p, cid) => captureVoiceOnly(p, cid),
   today: async (adminId) => {
     const source = await getCurrentSource(adminId);
-    const rows = await sequelize.query<{ connections: number; sent: number; interested: number }>(TODAY_SQL, { type: QueryTypes.SELECT, replacements: { source: source.id } });
-    return { source: source.name, ...(rows[0] ?? { connections: 0, sent: 0, interested: 0 }) };
+    const base = { field_lead_source_id: source.id, created_at: { [Op.gte]: centralMidnight(new Date()) } };
+    const [connections, sent, interested] = await Promise.all([
+      ConnectContact.count({ where: { ...base, duplicate_of: null } }),
+      ConnectContact.count({ where: { ...base, status: { [Op.in]: ['sent', 'opened'] } } }),
+      ConnectContact.count({ where: { ...base, status: 'opened' } }),
+    ]);
+    return { source: source.name, connections, sent, interested };
   },
   uploadsDir: () => connectUploadDir(),
 };

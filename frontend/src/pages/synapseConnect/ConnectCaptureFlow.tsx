@@ -104,7 +104,10 @@ export default function ConnectCaptureFlow({ mode, onClose }: Props): React.Reac
 
   const prepare = (): Promise<void> => guard(async () => {
     if (!contact) return;
-    if (note.trim() !== savedNote.trim()) { await editContact(contact.id, { private_note: note }); setSavedNote(note); }
+    if (note.trim() !== savedNote.trim()) {
+      try { await editContact(contact.id, { private_note: note }); } catch (e) { setProblem('Your note did not save. Your contact is saved; try again.'); return; }
+      setSavedNote(note);
+    }
     await prepareContact(contact.id);
     setStep('prepared');
   }, 'Preparing could not start. Your contact and note are saved; try again.');

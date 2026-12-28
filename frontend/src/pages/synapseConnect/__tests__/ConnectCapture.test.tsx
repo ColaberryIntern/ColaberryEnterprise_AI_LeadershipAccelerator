@@ -183,6 +183,20 @@ describe('after Confirm: the note and Prepare their experience', () => {
     expect(container.textContent).toContain('You review it before anything is sent.');
   });
 
+  it('a note that fails to save says so, and does not start preparing', async () => {
+    mockUpload.mockResolvedValue({ mode: 'card', file_ref: 'photos/x.jpg', extraction: EXTRACTION });
+    mockSave.mockResolvedValue({ contact: view({ status: 'captured' }), created: true, duplicates: NODUPS });
+    mockConfirm.mockResolvedValue({ contact: view(), lead: { outcome: 'created', leadId: 7 } });
+    mockEdit.mockRejectedValueOnce(new Error('network'));
+    await render('card');
+    await photograph();
+    await click(button('Confirm'));
+    typeInto(container.querySelector('textarea'), 'Routing pilot in Q2');
+    await click(button('Prepare their experience'));
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Your note did not save. Your contact is saved; try again.');
+    expect(mockPrepare).not.toHaveBeenCalled();
+  });
+
   it('a mic this browser cannot use still leaves typing', async () => {
     mockUpload.mockResolvedValue({ mode: 'card', file_ref: 'photos/x.jpg', extraction: EXTRACTION });
     mockSave.mockResolvedValue({ contact: view({ status: 'captured' }), created: true, duplicates: NODUPS });
