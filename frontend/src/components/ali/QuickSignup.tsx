@@ -16,6 +16,8 @@ import { useTap } from './cardTaps';
 export interface QuickSignupProps {
   sessionId: string | null;
   prefill?: { name?: string; email?: string; company?: string };
+  /** SC9.4: "Build this with Ali" opens the form at once instead of showing the "Create my account" button first. */
+  startOpen?: boolean;
 }
 
 type Phase = 'closed' | 'open' | 'sending' | 'sent';
@@ -27,10 +29,10 @@ const newId = (): string => {
   return c?.randomUUID ? c.randomUUID() : `su-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 };
 
-export default function QuickSignup({ sessionId, prefill = {} }: QuickSignupProps): React.ReactElement {
+export default function QuickSignup({ sessionId, prefill = {}, startOpen = false }: QuickSignupProps): React.ReactElement {
   const tap = useTap();
   const [fields, setFields] = useState({ name: prefill.name ?? '', email: prefill.email ?? '', company: prefill.company ?? '' });
-  const [phase, setPhase] = useState<Phase>('closed');
+  const [phase, setPhase] = useState<Phase>(startOpen ? 'open' : 'closed');
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState('');
   const inFlight = useRef(false);

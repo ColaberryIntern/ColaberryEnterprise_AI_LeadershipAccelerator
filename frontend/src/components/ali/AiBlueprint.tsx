@@ -6,6 +6,7 @@ import GetBlueprint from './GetBlueprint';
 import ReturnCalculator from './ReturnCalculator';
 import SplitTheWork from './SplitTheWork';
 import WorkforceRun from './WorkforceRun';
+import QuickSignup from './QuickSignup';
 import { useTap } from './cardTaps';
 
 /**
@@ -27,15 +28,19 @@ interface Props {
   note?: React.ReactNode;
   /** SC8.4: the live card's visit id, so the saved state can offer "Create my account". The saved page passes none. */
   signupSessionId?: string | null;
+  /** SC9.4 (D7): "Build this with Ali" also opens the sign-up form here (the live card, signed out). */
+  buildSignup?: boolean;
 }
 
-export default function AiBlueprint({ opportunity, crumb, onBuild, onSave, onGetBlueprint, onOthers, note, signupSessionId }: Props): React.ReactElement {
+export default function AiBlueprint({ opportunity, crumb, onBuild, onSave, onGetBlueprint, onOthers, note, signupSessionId, buildSignup = false }: Props): React.ReactElement {
   const [inputs, setInputs] = useState<BlueprintInputs>(opportunity.inputs);
   const [unit, setUnit] = useState<ReturnUnit>('usd');
   const figures = useMemo(() => figuresOf(inputs), [inputs]);
   const [recount, setRecount] = useState(0);
   const onRunDone = useCallback(() => setRecount((n) => n + 1), []);
   const [saving, setSaving] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const signupOnBuild = buildSignup && Boolean(signupSessionId);
   const tap = useTap();
   const onGet = (): void => { if (onSave) { tap('blueprint_get'); setSaving(true); } else onGetBlueprint?.(inputs); };
   return (
@@ -50,10 +55,11 @@ export default function AiBlueprint({ opportunity, crumb, onBuild, onSave, onGet
         {(onSave || onGetBlueprint) && (
           <button type="button" className="ac-primary" aria-expanded={onSave ? saving : undefined} onClick={onGet}>Get my AI Blueprint</button>
         )}
-        <button type="button" className="ac-btn" onClick={() => onBuild(inputs)}><i className="ri-calendar-check-line" aria-hidden="true" />Build this with Ali</button>
+        <button type="button" className="ac-btn" aria-expanded={signupOnBuild ? building : undefined} onClick={() => { onBuild(inputs); if (signupOnBuild) setBuilding(true); }}><i className="ri-calendar-check-line" aria-hidden="true" />Build this with Ali</button>
         {onOthers && <button type="button" className="ac-btn ac-quiet" onClick={onOthers}>See the other opportunities</button>}
       </div>
       {onSave && saving && <GetBlueprint inputs={inputs} onSave={onSave} signupSessionId={signupSessionId} />}
+      {signupOnBuild && building && <QuickSignup sessionId={signupSessionId!} startOpen />}
       <p className="ac-powered">Split the Work, powered by Synapse</p>
     </section>
   );

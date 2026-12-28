@@ -21,11 +21,13 @@ jest.mock('../../../services/aliCardApi', () => ({
   fetchOpenHouse: (...a: unknown[]) => mockFetchOpenHouse(...a),
   statusOf: (e: { response?: { status?: number } }) => e?.response?.status ?? 0,
 }));
+const mockLive = jest.fn(() => false);
+jest.mock('../../../utils/participantToken', () => ({ hasLiveParticipantSession: () => mockLive(), isReadOnlyParticipantSession: () => false }));
 
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import AliCardPage from '../AliCardPage';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -52,10 +54,15 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => { root?.unmount(); }); root = null; container.remove(); });
 
-async function render(url = '/ali?s=sum777'): Promise<void> {
+async function render(url = '/ali?s=sum777', routed = false): Promise<void> {
   await act(async () => {
     root = createRoot(container);
-    root.render(<MemoryRouter initialEntries={[url]}><AliCardPage /></MemoryRouter>);
+    root.render(<MemoryRouter initialEntries={[url]}>{routed ? (
+      <Routes>
+        <Route path="/ali" element={<AliCardPage />} />
+        <Route path="/portal/client/card/:sid" element={<p data-testid="claim">claim</p>} />
+      </Routes>
+    ) : <AliCardPage />}</MemoryRouter>);
   });
 }
 async function click(el: Element | null | undefined): Promise<void> {
@@ -82,8 +89,8 @@ describe('SC4.2: opening an opportunity', () => {
     window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q })) as unknown as typeof window.matchMedia;
     mockSubmitAnswer.mockResolvedValue(RESULT);
   });
-  async function toList(): Promise<void> {
-    await render();
+  async function toList(routed = false): Promise<void> {
+    await render(undefined, routed);
     await act(async () => {
       const ta = container.querySelector('.ac-ask textarea') as HTMLTextAreaElement;
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(ta, 'We run 50 trucks.');
@@ -214,12 +221,28 @@ describe('SC4.2: opening an opportunity', () => {
       .toBe('We run 50 trucks.\n\nPlease send me my AI Blueprint for: Late invoices (30 requests a week, 30 minutes each, at $30 an hour)');
   });
 
-  it('"Build this with Ali" reaches Ali with the words, the pick and the numbers (the handoff is a later release)', async () => {
+  // SC9.4 (R5_DESIGN_NOTE.md D7): "Build this with Ali" is the account: sign-up when signed out, the claim when signed in.
+  it('SC9.4: signed out, "Build this with Ali" opens the sign-up form at once, not Exchange', async () => {
+    mockLive.mockReturnValue(false);
     mockSelect.mockResolvedValue(SELECTED);
     await toList();
     await click(container.querySelectorAll('.ac-opp')[1]);
-    await click(byText('button', 'Build this with Ali'));
-    expect((sheet()?.querySelector('.ac-form textarea') as HTMLTextAreaElement).value)
-      .toBe('We run 50 trucks.\n\nI would like to build this with Ali: Proof of delivery (60 loads a week, 45 minutes each, at $30 an hour)');
+    const build = byText('button', 'Build this with Ali')!;
+    expect(build.getAttribute('aria-expanded')).toBe('false');
+    await click(build);
+    expect(build.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('form[aria-label="Create my account"]')).not.toBeNull();
+    expect(sheet()).toBeNull();
   });
+
+  it('SC9.4: signed in, "Build this with Ali" goes to the claim for this visit (then the AI project)', async () => {
+    mockLive.mockReturnValue(true);
+    mockSelect.mockResolvedValue(SELECTED);
+    await toList(true);
+    await click(container.querySelectorAll('.ac-opp')[1]);
+    await click(byText('button', 'Build this with Ali'));
+    expect(container.querySelector('[data-testid="claim"]')).not.toBeNull();
+    expect(container.querySelector('form[aria-label="Create my account"]')).toBeNull();
+  });
+
 });

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { hasLiveParticipantSession, isReadOnlyParticipantSession } from '../../utils/participantToken';
 import AiBlueprint from '../../components/ali/AiBlueprint';
 import BusinessQuestion from '../../components/ali/BusinessQuestion';
 import OfferingSheet from '../../components/ali/OfferingSheet';
@@ -125,6 +126,15 @@ export default function AliCardPage(): React.ReactElement {
       if (mine === picking.current) setPicked({ card: c, opportunity: null, error: errorMessageOf(err) ?? ANSWER_FAILED });
     }
   }, [sessionId, tap]);
+  // SC9.4 (R5_DESIGN_NOTE.md D7): "Build this with Ali" is the account. Signed in: the claim (links this visit, then the
+  // AI project). Signed out: AiBlueprint opens the sign-up form (buildSignup). No visit: Exchange, as before (defensive:
+  // without a visit the ask flow does not reach a library blueprint today).
+  const navigate = useNavigate();
+  const signedIn = (): boolean => hasLiveParticipantSession() && !isReadOnlyParticipantSession();
+  const buildWithAli = (fallback: () => void): void => {
+    if (!sessionId) fallback();
+    else if (signedIn()) navigate(`/portal/client/card/${encodeURIComponent(sessionId)}`);
+  };
   const toOthers = (): void => { tap('other_opportunities'); setStage('opportunities'); window.scrollTo(0, 0); };
   const aboutPick = (o: SelectedOpportunity, i: BlueprintInputs, ask: string): string => `${asked}\n\n${ask}: ${o.title} (${inputsLine(i, o.unit)})`;
   const saveFor = (sid: string, key: string) => async (i: BlueprintInputs, d: BlueprintDetails) => {
@@ -173,7 +183,8 @@ export default function AliCardPage(): React.ReactElement {
               onSave={picked.card.key && sessionId ? saveFor(sessionId, picked.card.key) : undefined}
               signupSessionId={sessionId}
               onGetBlueprint={(i) => { tap('blueprint_get'); toAli(aboutPick(bp, i, 'Please send me my AI Blueprint for')); }}
-              onBuild={(i) => { tap('build_with_ali'); toAli(aboutPick(bp, i, 'I would like to build this with Ali')); }}
+              onBuild={(i) => { tap('build_with_ali'); buildWithAli(() => toAli(aboutPick(bp, i, 'I would like to build this with Ali'))); }}
+              buildSignup={Boolean(sessionId) && !signedIn()}
               onOthers={toOthers} />
           ) : (
             <section className="ac-main" aria-label="Your AI Blueprint" aria-busy={!picked.error}>
