@@ -13,6 +13,13 @@ import './cinematicV2.css';
 // The site model's shared layer (tokens, scale, cards, closing band). Last, and scoped
 // under .cbv2-shell, so it holds regardless of which page chunk's CSS loads after it.
 import './fidelityV5.css';
+// Enterprise site v6 (Aleem's redesign): scoped under html.ent6 by scripts/enterpriseV6/scopeCss.js,
+// loaded in Aleem's order. useEnterpriseShell adds the class only while this layout is mounted.
+import '../../styles/enterpriseV6/tokens.css';
+import '../../styles/enterpriseV6/components.css';
+import '../../styles/enterpriseV6/site.css';
+import '../../styles/enterpriseV6/showcase.css';
+import useEnterpriseShell from './useEnterpriseShell';
 
 /**
  * PublicLayoutV2 — the shell every V2 public page renders inside.
@@ -59,6 +66,7 @@ import './fidelityV5.css';
 const MayaChatWidget = lazy(() => import('../MayaChatWidget'));
 function PublicLayoutV2(): React.ReactElement {
   const [started, setStarted] = useState(false);
+  useEnterpriseShell();
   useReveal();
 
   const startAttribution = useCallback(() => {
