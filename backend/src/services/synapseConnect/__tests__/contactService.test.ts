@@ -5,7 +5,7 @@ jest.mock('../leadSourceStore', () => ({ sequelizeLeadSourceStore: { findById: j
 jest.mock('../../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 
 import {
-  ContactError, NO_EMAIL_REASON, arrivalFor, attachToContact, confirmContact, editContact, matchKeys, saveCapture,
+  ContactError, NO_EMAIL_REASON, arrivalFor, attachToContact, changesRecipient, confirmContact, editContact, matchKeys, saveCapture,
 } from '../contactService';
 import { matchWhere, phoneDigits } from '../contactStore';
 import { SOURCE_A, memoryContactDeps } from './memoryContactDeps';
@@ -151,6 +151,34 @@ describe('edit and attach', () => {
     const e = await editContact(b.id, { title: 'Owner' }, m.deps);
     expect(e.contact).toMatchObject({ name: 'Kai Lund', title: 'Owner', email: 'kai@example.com' });
     await expect(editContact(b.id, { email: a.email }, m.deps)).rejects.toMatchObject({ status: 409, errorClass: 'EmailClash' });
+  });
+  it('an edit that changes the email or the name asks the store to withdraw the follow-up approval; other edits do not', async () => {
+    const m = memoryContactDeps();
+    const { contact } = await saveCapture(capture(), null, m.deps);
+    await editContact(contact.id, { title: 'Owner', private_note: 'Pilot in March.' }, m.deps);
+    await editContact(contact.id, { email: 'MARISOL@example.com', name: 'Marisol Ortega' }, m.deps);
+    expect(m.revoked).toEqual([]);
+    await editContact(contact.id, { email: 'marisol@ortega.example' }, m.deps);
+    expect(m.revoked).toEqual([contact.id]);
+    await editContact(contact.id, { name: 'Marisol O. Ortega' }, m.deps);
+    expect(m.revoked).toEqual([contact.id, contact.id]);
+  });
+  it('a clash refuses the edit before anything is withdrawn', async () => {
+    const m = memoryContactDeps();
+    const a = (await saveCapture(capture(), null, m.deps)).contact;
+    const b = (await saveCapture(capture({ capture_id: 'cap-0011-xxxx', fields: { name: 'Kai Lund', email: 'kai@example.com' } }), null, m.deps)).contact;
+    await expect(editContact(b.id, { email: a.email }, m.deps)).rejects.toMatchObject({ status: 409 });
+    expect(m.revoked).toEqual([]);
+  });
+  it('changesRecipient: email or name changed (including cleared or newly added); anything else is not', () => {
+    const before = { email: 'kai@example.com', name: 'Kai Lund' };
+    expect(changesRecipient(before, { email: 'kai@example.com', name: 'Kai Lund', title: 'Owner' })).toBe(false);
+    expect(changesRecipient(before, { title: 'Owner' })).toBe(false);
+    expect(changesRecipient(before, { email: 'kai@lund.example' })).toBe(true);
+    expect(changesRecipient(before, { email: null })).toBe(true);
+    expect(changesRecipient(before, { name: 'Kai' })).toBe(true);
+    expect(changesRecipient({ email: null, name: 'Kai Lund' }, { email: 'kai@example.com' })).toBe(true);
+    expect(changesRecipient({ email: null, name: null }, { email: null, name: null })).toBe(false);
   });
   it('edit saves the private note ("What did you discuss?") on the admin side and never sends it to the lead', async () => {
     const m = memoryContactDeps();

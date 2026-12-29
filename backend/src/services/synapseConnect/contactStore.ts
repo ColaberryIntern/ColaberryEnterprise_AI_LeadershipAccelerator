@@ -54,12 +54,18 @@ export const sequelizeContactDeps: ContactDeps = {
   byCaptureId: (captureId) => one(`SELECT ${COLS} FROM connect_contacts WHERE capture_id = :captureId`, { captureId }),
   bySourceEmail: (sourceId, email) => one(`SELECT ${COLS} FROM connect_contacts WHERE field_lead_source_id = :sourceId AND lower(email) = lower(:email)`, { sourceId, email }),
   byId: (id) => one(`SELECT ${COLS} FROM connect_contacts WHERE id = :id`, { id }),
-  update: async (id, values) => {
+  update: async (id, values, opts) => {
     const keys = Object.keys(values).filter((k) => UPDATABLE.has(k));
     if (!keys.length) return true;
+    const set = `UPDATE connect_contacts SET ${keys.map((k) => `${k} = :${k}`).join(', ')}, updated_at = NOW() WHERE id = :id`;
+    // One statement: the contact edit and the approval withdrawal commit together or not at all (a clash rolls back both).
+    const sql = opts?.revokeApproval
+      ? `WITH edited AS (${set} RETURNING id)
+         UPDATE connect_cards SET approved_revision = NULL, approved_by = NULL, approved_at = NULL, updated_at = NOW()
+         WHERE contact_id IN (SELECT id FROM edited) AND sent_at IS NULL AND approved_revision IS NOT NULL`
+      : set;
     try {
-      await sequelize.query(`UPDATE connect_contacts SET ${keys.map((k) => `${k} = :${k}`).join(', ')}, updated_at = NOW() WHERE id = :id`,
-        { replacements: { ...values, id } });
+      await sequelize.query(sql, { replacements: { ...values, id } });
       return true;
     } catch (err) {
       if (err instanceof UniqueConstraintError) return false;

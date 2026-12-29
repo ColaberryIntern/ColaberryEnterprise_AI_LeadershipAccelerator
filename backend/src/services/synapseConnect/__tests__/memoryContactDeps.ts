@@ -9,6 +9,8 @@ export function memoryContactDeps(over: Partial<ContactDeps> = {}) {
   const contacts: ContactRow[] = [];
   const leads: Array<{ id: number; name: string | null; email: string | null; company: string | null; phone: string | null }> = [];
   const bridgeCalls: BridgeInput[] = [];
+  /** Contact ids whose follow-up approval an edit withdrew (the store does it in the same statement as the edit). */
+  const revoked: string[] = [];
   let n = 0;
   const key = (c: Pick<ContactRow, 'email' | 'phone' | 'name' | 'company'>, k: Parameters<typeof matchWhere>[0], o: { email: string | null; phone: string | null; name: string | null; company: string | null }) => {
     const v = matchWhere(k, c).values;
@@ -29,12 +31,13 @@ export function memoryContactDeps(over: Partial<ContactDeps> = {}) {
     byCaptureId: async (id) => contacts.find((c) => c.capture_id === id) ?? null,
     bySourceEmail: async (s, e) => contacts.find((c) => c.field_lead_source_id === s && (c.email ?? '').toLowerCase() === e.toLowerCase()) ?? null,
     byId: async (id) => { const c = contacts.find((x) => x.id === id); return c ? { ...c } : null; },
-    update: async (id, values) => {
+    update: async (id, values, opts) => {
       const c = contacts.find((x) => x.id === id);
       if (!c) return true;
       const email = values.email !== undefined ? values.email : c.email;
       if (email && contacts.some((o) => o.id !== id && o.field_lead_source_id === c.field_lead_source_id && (o.email ?? '').toLowerCase() === email.toLowerCase())) return false;
       Object.assign(c, values);
+      if (opts?.revokeApproval) revoked.push(id);
       return true;
     },
     leadMatches: async (k, c) => leads.filter((l) => key(c, k, l)).map(pick) as Duplicates['leads'],
@@ -49,5 +52,5 @@ export function memoryContactDeps(over: Partial<ContactDeps> = {}) {
     newCorrelationId: () => `7c0e0000-0000-4000-8000-${String(n + 1).padStart(12, '0')}`,
     ...over,
   };
-  return { deps, contacts, leads, bridgeCalls };
+  return { deps, contacts, leads, bridgeCalls, revoked };
 }

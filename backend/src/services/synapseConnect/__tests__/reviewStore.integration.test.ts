@@ -108,6 +108,55 @@ describeIfDb('sequelizeReviewStore against real Postgres', () => {
     expect((await card(p.id)).approved_by).toBeNull();
   });
 
+  describe('an edit to who the follow-up goes to withdraws the approval (contact store + editContact)', () => {
+    let editContact: typeof import('../contactService').editContact;
+    let contactDeps: typeof import('../contactStore').sequelizeContactDeps;
+    beforeAll(async () => {
+      ({ editContact } = await import('../contactService'));
+      const { sequelizeContactDeps } = await import('../contactStore');
+      // This suite has no leads table; the lead match is connectContacts.integration's job, not this one's.
+      contactDeps = { ...sequelizeContactDeps, leadMatches: async () => [] };
+    });
+
+    it('changing the email after approval clears it, and the send cannot be claimed until Ali approves again', async () => {
+      const p = await prepared();
+      expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
+      await editContact(p.id, { email: `moved${seq}@elsewhere.example` }, contactDeps);
+      expect(await card(p.id)).toMatchObject({ revision: 1, approved_revision: null, approved_by: null, approved_at: null });
+      expect(await store.claimSend(p.id, 1, 'claim-after-edit', 10)).toBe(false);
+      expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
+      expect(await store.claimSend(p.id, 1, 'claim-after-reapprove', 10)).toBe(true);
+    });
+
+    it('changing the name clears it too; an edit that keeps the email and name (a note, a title) keeps the approval', async () => {
+      const p = await prepared();
+      expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
+      const r = await store.load(p.id);
+      await editContact(p.id, { private_note: 'Pilot in March.', title: 'Owner', email: r!.email, name: r!.name }, contactDeps);
+      expect(await card(p.id)).toMatchObject({ approved_revision: 1 });
+      await editContact(p.id, { name: 'Jordan R. Reyes' }, contactDeps);
+      expect(await card(p.id)).toMatchObject({ approved_revision: null });
+    });
+
+    it('an email clash rolls back both: the contact keeps its email and the approval stays', async () => {
+      const a = await prepared();
+      const b = await prepared();
+      expect(await store.approve(b.id, 1, APPROVER)).toBe(true);
+      const taken = (await store.load(a.id))!.email;
+      await expect(editContact(b.id, { email: taken }, contactDeps)).rejects.toMatchObject({ status: 409 });
+      expect(await card(b.id)).toMatchObject({ approved_revision: 1 });
+      expect((await store.load(b.id))!.email).not.toBe(taken);
+    });
+
+    it('a card already sent keeps its record of approval when the contact is edited later', async () => {
+      const p = await prepared();
+      expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
+      await sequelize.query('UPDATE connect_cards SET sent_at = NOW() WHERE contact_id = :id', { replacements: { id: p.id } });
+      await editContact(p.id, { email: `later${seq}@elsewhere.example` }, contactDeps);
+      expect(await card(p.id)).toMatchObject({ approved_revision: 1, approved_by: APPROVER });
+    });
+  });
+
   it('the table itself refuses an approval ahead of the revision', async () => {
     const p = await prepared();
     await expect(sequelize.query('UPDATE connect_cards SET approved_revision = 5 WHERE contact_id = :id', { replacements: { id: p.id } })).rejects.toThrow(/connect_cards_revision_check/);

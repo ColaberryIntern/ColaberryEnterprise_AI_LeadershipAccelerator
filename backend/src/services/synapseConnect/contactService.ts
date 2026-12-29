@@ -88,8 +88,11 @@ export interface ContactDeps {
   byCaptureId: (captureId: string) => Promise<ContactRow | null>;
   bySourceEmail: (sourceId: string, email: string) => Promise<ContactRow | null>;
   byId: (id: string) => Promise<ContactRow | null>;
-  /** Updates the given columns; resolves false on the source+email unique clash. */
-  update: (id: string, values: Partial<ContactRow>) => Promise<boolean>;
+  /**
+   * Updates the given columns; resolves false on the source+email unique clash. With revokeApproval, the same statement
+   * also withdraws Ali's approval of the contact's unsent follow-up (connect_cards.approved_revision back to NULL).
+   */
+  update: (id: string, values: Partial<ContactRow>, opts?: { revokeApproval?: boolean }) => Promise<boolean>;
   leadMatches: (key: MatchKey, c: Pick<ContactRow, 'email' | 'phone' | 'name' | 'company'>) => Promise<Duplicates['leads']>;
   contactMatches: (key: MatchKey, c: Pick<ContactRow, 'id' | 'email' | 'phone' | 'name' | 'company'>) => Promise<Duplicates['contacts']>;
   bridge: (input: BridgeInput) => Promise<BridgeResult>;
@@ -154,12 +157,24 @@ async function load(id: string, deps: ContactDeps): Promise<ContactRow> {
   return c;
 }
 
-/** Edit fields before or after confirming. An email already used by another contact in this source is a 409. */
+/** True when the edit changes who the follow-up goes to or greets: the email or the name. Pure. */
+export function changesRecipient(before: Pick<ContactRow, 'email' | 'name'>, values: Partial<ContactRow>): boolean {
+  return (values.email !== undefined && (values.email ?? null) !== (before.email ?? null))
+    || (values.name !== undefined && (values.name ?? null) !== (before.name ?? null));
+}
+
+/**
+ * Edit fields before or after confirming. An email already used by another contact in this source is a 409.
+ * An edit that changes the email or the name withdraws any approval of the unsent follow-up, in the same statement, so
+ * an approved email can never go to an address (or a name) Ali did not approve: the send needs a fresh approval.
+ */
 export async function editContact(id: string, input: unknown, deps: ContactDeps): Promise<{ contact: ContactRow; duplicates: Duplicates }> {
   const patch = parse(editSchema, input);
-  await load(id, deps);
+  const before = await load(id, deps);
   const values = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<ContactRow>;
-  if (Object.keys(values).length && !(await deps.update(id, values))) throw new ContactError(409, 'EmailClash', 'Another contact from this event already has that email.');
+  const revokeApproval = changesRecipient(before, values);
+  if (Object.keys(values).length && !(await deps.update(id, values, { revokeApproval }))) throw new ContactError(409, 'EmailClash', 'Another contact from this event already has that email.');
+  if (revokeApproval) logConnect({ level: 'info', event: 'synapse_connect_approval_withdrawn', correlationId: before.correlation_id, outcome: 'success', context: { contact_id: id, reason: 'recipient_edited' } });
   const contact = await load(id, deps);
   return { contact, duplicates: await findDuplicates(contact, deps) };
 }

@@ -57,7 +57,8 @@ describeIfDb('connect contacts against real Postgres', () => {
 
     await explain('pgcrypto', () => sequelize.query('CREATE EXTENSION IF NOT EXISTS pgcrypto'));
     for (const m of [Lead, Activity, FieldLeadSource, ConnectSession]) await createFromModel(m as unknown as ModelStatic<Model>);
-    const contactDdl = SYNAPSE_CONNECT_SCHEMA_STATEMENTS.filter((q) => /^\s*CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS \S*connect_contacts\b/.test(q) || /ON connect_contacts /.test(q));
+    // connect_cards too: an edit to the email or name withdraws the card's approval in the same statement (contactStore.update).
+    const contactDdl = SYNAPSE_CONNECT_SCHEMA_STATEMENTS.filter((q) => /^\s*CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS \S*connect_(contacts|cards)\b/.test(q) || /ON connect_(contacts|cards) /.test(q) || /^\s*ALTER TABLE connect_(contacts|cards) /.test(q));
     expect(contactDdl.length).toBeGreaterThanOrEqual(3);
     for (const q of contactDdl) await explain('connect_contacts DDL', () => sequelize.query(q));
     await explain('creating lead_sources', () => sequelize.query(
@@ -80,7 +81,7 @@ describeIfDb('connect contacts against real Postgres', () => {
   afterAll(async () => { jest.restoreAllMocks(); await sequelize.close(); });
 
   beforeEach(async () => {
-    await sequelize.query('TRUNCATE connect_contacts, activities, leads RESTART IDENTITY');
+    await sequelize.query('TRUNCATE connect_cards, connect_contacts, activities, leads RESTART IDENTITY');
     enrollSpy.mockClear(); intakeSpy.mockClear();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.spyOn(console, 'warn').mockImplementation(() => undefined);
