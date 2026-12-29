@@ -119,10 +119,13 @@ describeIfDb('sequelizeReviewStore against real Postgres', () => {
     });
 
     it('changing the email after approval clears it, and the send cannot be claimed until Ali approves again', async () => {
+      const other = await prepared();
       const p = await prepared();
+      expect(await store.approve(other.id, 1, APPROVER)).toBe(true);
       expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
       await editContact(p.id, { email: `moved${seq}@elsewhere.example` }, contactDeps);
       expect(await card(p.id)).toMatchObject({ revision: 1, approved_revision: null, approved_by: null, approved_at: null });
+      expect(await card(other.id)).toMatchObject({ approved_revision: 1, approved_by: APPROVER });
       expect(await store.claimSend(p.id, 1, 'claim-after-edit', 10)).toBe(false);
       expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
       expect(await store.claimSend(p.id, 1, 'claim-after-reapprove', 10)).toBe(true);
