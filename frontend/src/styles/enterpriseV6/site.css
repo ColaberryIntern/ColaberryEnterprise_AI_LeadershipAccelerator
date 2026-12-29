@@ -638,8 +638,8 @@ html.ent6[data-theme="dark"] .lp-sunmoon svg:last-child{opacity:1;transform:none
 :where(html.ent6) .c-mega__quick{--i:5}
 }
 /* Until Roboto arrives, text is set in a local font resized to Roboto's measurements, so nothing moves when the web font swaps in */
-@font-face{font-family:"Roboto Fallback";src:local("Arial"),local("Liberation Sans"),local("Helvetica Neue"),local("Helvetica");size-adjust:100.06%;ascent-override:92.77%;descent-override:24.41%;line-gap-override:0%}
-html.ent6{--font-heading:"Roboto","Roboto Fallback",system-ui,sans-serif;--font-body:"Roboto","Roboto Fallback",system-ui,sans-serif}
+@font-face{font-family:"Roboto ent6 Fallback";src:local("Arial"),local("Liberation Sans"),local("Helvetica Neue"),local("Helvetica");size-adjust:100.06%;ascent-override:92.77%;descent-override:24.41%;line-gap-override:0%}
+html.ent6{--font-heading:"Roboto ent6", "Roboto","Roboto ent6 Fallback",system-ui,sans-serif;--font-body:"Roboto ent6", "Roboto","Roboto ent6 Fallback",system-ui,sans-serif}
 @media (max-height:1039px){:where(html.ent6) .c-filters{position:static!important}}   /* the column only sticks where the whole of it fits on screen */
 /* Header, third pass: five places on the bar, everything else inside a menu. Links sit by the logo, actions on the right. */
 :where(html.ent6) .b-nav .b-nav__links{flex:1 1 auto;margin-left:var(--space-6)}
@@ -905,9 +905,6 @@ html.ent6[data-theme="dark"] .b-brand, html.ent6 [data-theme="dark"] .b-brand{--
 :where(html.ent6) .lp-page>header.is-stuck::after{opacity:1}
 @keyframes lp-leave{to{opacity:0}}
 @media (prefers-reduced-motion:no-preference){
-@view-transition{navigation:auto}
 :where(html.ent6) .lp-page>header{view-transition-name:site-header}
-::view-transition-old(root){animation:lp-leave var(--motion-fast) var(--ease-exit) both}
-::view-transition-new(root){animation:lp-fade var(--motion-slow) var(--ease-enter) both}
 }
 @media (prefers-reduced-motion:reduce){:where(html.ent6) .lp-reveal .lp-node{transition:none;transform:none}:where(html.ent6) .lp-page>header::after{transition:none}}

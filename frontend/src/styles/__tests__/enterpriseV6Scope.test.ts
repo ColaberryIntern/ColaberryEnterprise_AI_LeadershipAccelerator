@@ -27,10 +27,23 @@ describe('enterprise v6 stylesheets are scoped to html.ent6', () => {
       if (skipped(rule)) return;
       rule.selectors.forEach((s) => {
         const t = s.trim();
-        if (!(t.startsWith(':where(html.ent6)') || t.startsWith('html.ent6') || t.startsWith('::view-transition'))) bad.push(t);
+        if (!(t.startsWith(':where(html.ent6)') || t.startsWith('html.ent6'))) bad.push(t);
       });
     });
     expect(bad).toEqual([]);
+  });
+
+  it.each(FILES)('%s: carries no rule that applies outside html.ent6 by nature', (f) => {
+    const root = postcss.parse(read(f));
+    const globalAt: string[] = [];
+    root.walkAtRules((at) => {
+      if (!['font-face', 'keyframes', 'media', 'container', 'supports'].includes(at.name)) globalAt.push('@' + at.name);
+      if (at.name === 'font-face') {
+        at.walkDecls('font-family', (d) => { if (!/^"Roboto ent6( Fallback)?"$/.test(d.value)) globalAt.push('font-face ' + d.value); });
+      }
+    });
+    root.walkRules((r) => { if (/::view-transition/.test(r.selector)) globalAt.push(r.selector); });
+    expect(globalAt).toEqual([]);
   });
 
   it.each(FILES)('%s: is generated, not hand edited', (f) => {

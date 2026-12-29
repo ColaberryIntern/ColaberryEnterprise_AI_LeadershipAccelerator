@@ -25,6 +25,8 @@ const parser = require(require.resolve('postcss-selector-parser', { paths: [path
 
 const ROOT = 'html.ent6';
 const WHERE = `:where(${ROOT})`;
+/** Aleem's Roboto files under their own family name, so the app's Roboto is never replaced. */
+const FONT = 'Roboto ent6';
 const FILES = ['tokens.css', 'components.css', 'site.css', 'showcase.css'];
 
 const isTokenOnly = (rule) => rule.nodes.every((n) => n.type !== 'decl' || n.prop.startsWith('--'));
@@ -55,6 +57,11 @@ function scopeSelector(sel, tokenOnly) {
   return `${WHERE} ${s}`;
 }
 
+/** Exact family names only: Roboto -> Roboto ent6, Roboto Fallback -> Roboto ent6 Fallback. */
+function renameFamilies(v) {
+  return v.replace(/^(["']?)Roboto( Fallback)?\1$/, (_m, _q, fb) => `"${FONT}${fb || ''}"`);
+}
+
 function scopeCss(css, from) {
   const root = postcss.parse(css, { from });
   // The repo bans en and em dashes in frontend/src; comments get a plain hyphen, a value keeps
@@ -64,6 +71,24 @@ function scopeCss(css, from) {
     d.value = d.value.replace(/\u2014/g, '\\2014').replace(/\u2013/g, '\\2013')
       .replace(/url\((["']?)\.\.\/fonts\//g, 'url($1./fonts/');
   });
+  // Things the html.ent6 prefix cannot contain, because they are global by nature:
+  // 1. @font-face "Roboto" would replace the app's own Roboto (src/fonts/fonts.css) on every
+  //    route, admin included. Aleem's files get their own family name, used only by the
+  //    scoped tokens, with the app's Roboto as the fallback.
+  root.walkAtRules('font-face', (at) => {
+    at.walkDecls('font-family', (d) => { d.value = renameFamilies(d.value); });
+  });
+  root.walkDecls((d) => {
+    if (d.parent && d.parent.type === 'atrule' && d.parent.name === 'font-face') return;
+    if (/^(--font-[\w-]+|font-family|font)$/.test(d.prop)) d.value = d.value.replace(/"Roboto Fallback"/g, `"${FONT} Fallback"`).replace(/"Roboto"/g, `"${FONT}", "Roboto"`);
+  });
+  // 2. @view-transition and ::view-transition-*(root) animate every full page load of the
+  //    whole origin. This app is a single-page app, so they would only ever fire when
+  //    leaving for or arriving from /admin or /portal. Dropped.
+  root.walkAtRules('view-transition', (at) => at.remove());
+  // 3. @page sets print margins for every printed page of the origin (admin reports too).
+  root.walkAtRules('page', (at) => at.remove());
+  root.walkRules((rule) => { if (/::view-transition/.test(rule.selector)) rule.remove(); });
   root.walkRules((rule) => {
     if (insideKeyframesOrPage(rule)) return;
     const tokenOnly = isTokenOnly(rule);
@@ -87,4 +112,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { scopeCss, scopeSelector };
+module.exports = { scopeCss, scopeSelector, FONT };

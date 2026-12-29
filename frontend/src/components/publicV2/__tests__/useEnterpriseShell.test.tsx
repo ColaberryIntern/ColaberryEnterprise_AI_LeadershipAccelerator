@@ -28,6 +28,7 @@ describe('useEnterpriseShell', () => {
     const b = render(<Shell />);
     expect(document.documentElement.className.split(/\s+/).filter((c) => c === ENT6_CLASS)).toHaveLength(1);
     b.unmount();
+    expect(document.documentElement.classList.contains(ENT6_CLASS)).toBe(true);
     a.unmount();
     expect(document.documentElement.classList.contains(ENT6_CLASS)).toBe(false);
   });

@@ -463,7 +463,6 @@ html.ent6[data-theme="dark"], html.ent6 [data-theme="dark"] {
 
 /* ---------- Print: reports read well on paper ---------- */
 @media print {
-  @page { margin: 16mm; }
   :where(html.ent6) body { background: #fff; color: #000; }
   :where(html.ent6) .b-sidenav,
 :where(html.ent6) .b-topbar,
