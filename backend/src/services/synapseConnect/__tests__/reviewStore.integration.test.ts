@@ -184,35 +184,78 @@ describeIfDb('sequelizeReviewStore against real Postgres', () => {
       expect(await card(p.id)).toMatchObject({ approved_revision: null });
     });
 
-    it('a send claim that commits while an edit is already running keeps its approval (the withdrawal re-checks the claim)', async () => {
-      const p = await prepared();
-      expect(await approveFor(p.id, 1, APPROVER)).toBe(true);
-      const before = await emailOf(p.id);
-      // The claim is taken in an open transaction, so the edit's held-claim check (its snapshot) does not see it yet.
+    // Waits until `n` sessions are blocked on a lock on connect_cards (the row the edit, the claim and approve all lock).
+    const lockWaiters = async (n: number): Promise<boolean> => {
+      for (let i = 0; i < 100; i += 1) {
+        const w = await sequelize.query(
+          `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%connect_cards%'`,
+          { type: QueryTypes.SELECT });
+        if (w.length >= n) return true;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return false;
+    };
+    const holdingCard = async (id: string, sql: string, run: () => Promise<void>): Promise<void> => {
       const tx = await sequelize.transaction();
-      let edit: Promise<boolean | 'withdrawn' | 'held'> | null = null;
       try {
-        await sequelize.query("UPDATE connect_cards SET send_claim = 'racing-claim', updated_at = NOW() WHERE contact_id = :id", { replacements: { id: p.id }, transaction: tx });
-        edit = contactDeps.update(p.id, { email: `race${seq}@elsewhere.example` }, { revokeApproval: true });
-        // Wait until the edit is blocked on the claimed card row: it has passed its check and is waiting to withdraw.
-        let waiting = false;
-        for (let i = 0; i < 100 && !waiting; i += 1) {
-          const w = await sequelize.query(
-            `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%WITH edited AS%'`,
-            { type: QueryTypes.SELECT });
-          waiting = w.length > 0;
-          if (!waiting) await new Promise((r) => setTimeout(r, 50));
-        }
-        expect(waiting).toBe(true);
+        await sequelize.query(sql, { replacements: { id }, transaction: tx });
+        await run();
         await tx.commit();
       } catch (err) {
         await tx.rollback().catch(() => undefined);
         throw err;
       }
-      // The edit itself went through (its check ran before the claim committed), but the claimed card keeps its approval.
-      expect(await edit).toBe(true);
-      expect(await emailOf(p.id)).not.toBe(before);
+    };
+
+    it('a send claim taken just before an edit wins: the edit waits for it, then is refused, so a retry cannot email a second address', async () => {
+      const p = await prepared();
+      expect(await approveFor(p.id, 1, APPROVER)).toBe(true);
+      const before = await emailOf(p.id);
+      let edit: Promise<boolean | 'withdrawn' | 'held'> | null = null;
+      // The claim is still uncommitted when the edit starts; the edit's row lock waits for it and then sees it.
+      await holdingCard(p.id, "UPDATE connect_cards SET send_claim = 'racing-claim', updated_at = NOW() WHERE contact_id = :id", async () => {
+        edit = contactDeps.update(p.id, { email: `race${seq}@elsewhere.example` }, { revokeApproval: true });
+        expect(await lockWaiters(1)).toBe(true);
+      });
+      expect(await edit).toBe('held');
+      expect(await emailOf(p.id)).toBe(before);
       expect(await card(p.id)).toMatchObject({ approved_revision: 1, approved_by: APPROVER });
+    });
+
+    it('an edit that locks the card before a send claim wins: the approval is withdrawn and the claim then takes nothing', async () => {
+      const p = await prepared();
+      expect(await approveFor(p.id, 1, APPROVER)).toBe(true);
+      const shown = String(await emailOf(p.id));
+      let edit: Promise<boolean | 'withdrawn' | 'held'> | null = null;
+      let claim: Promise<boolean> | null = null;
+      // A third session holds the row so the edit queues first and the claim second.
+      await holdingCard(p.id, 'SELECT contact_id FROM connect_cards WHERE contact_id = :id FOR UPDATE', async () => {
+        edit = contactDeps.update(p.id, { email: `first${seq}@elsewhere.example` }, { revokeApproval: true });
+        expect(await lockWaiters(1)).toBe(true);
+        claim = store.claimSend(p.id, 1, 'late-claim', 10, shown);
+        expect(await lockWaiters(2)).toBe(true);
+      });
+      expect(await edit).toBe('withdrawn');
+      expect(await claim).toBe(false);
+      expect(await card(p.id)).toMatchObject({ approved_revision: null });
+      const k = (await sequelize.query('SELECT send_claim FROM connect_cards WHERE contact_id = :id', { replacements: { id: p.id }, type: QueryTypes.SELECT }))[0] as { send_claim: string | null };
+      expect(k.send_claim).toBeNull();
+    });
+
+    it('an approval for the old address that waits behind an edit is refused once the edit commits', async () => {
+      const p = await prepared();
+      const shown = await emailOf(p.id);
+      let edit: Promise<boolean | 'withdrawn' | 'held'> | null = null;
+      let approval: Promise<boolean> | null = null;
+      await holdingCard(p.id, 'SELECT contact_id FROM connect_cards WHERE contact_id = :id FOR UPDATE', async () => {
+        edit = contactDeps.update(p.id, { email: `newer${seq}@elsewhere.example` }, { revokeApproval: true });
+        expect(await lockWaiters(1)).toBe(true);
+        approval = store.approve(p.id, 1, APPROVER, shown);
+        expect(await lockWaiters(2)).toBe(true);
+      });
+      expect(await edit).toBe(true);
+      expect(await approval).toBe(false);
+      expect(await card(p.id)).toMatchObject({ approved_revision: null });
     });
 
     it('the store says withdrawn only when an approval was actually withdrawn', async () => {

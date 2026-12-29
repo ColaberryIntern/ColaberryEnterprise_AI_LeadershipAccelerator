@@ -67,24 +67,23 @@ export const sequelizeContactDeps: ContactDeps = {
         throw err;
       }
     }
-    // One statement: the edit, refused while a send holds the card (that send could be an interrupted one, and a retry to
-    // a new address would be a second email), and the approval withdrawal commit together or not at all.
-    const sql = `WITH edited AS (${set}
-         AND NOT EXISTS (SELECT 1 FROM connect_cards h WHERE h.contact_id = :id AND h.sent_at IS NULL AND h.send_claim IS NOT NULL)
-         RETURNING id),
-       withdrawn AS (
-         UPDATE connect_cards SET approved_revision = NULL, approved_by = NULL, approved_at = NULL, updated_at = NOW()
-         -- send_claim IS NULL again here: under READ COMMITTED a claim that commits just after the edit's check is seen
-         -- on this row's re-check, so a card a send has just taken keeps its approval.
-         WHERE contact_id IN (SELECT id FROM edited) AND sent_at IS NULL AND send_claim IS NULL AND approved_revision IS NOT NULL
-         RETURNING contact_id)
-       SELECT (SELECT COUNT(*) FROM edited)::int AS edited, (SELECT COUNT(*) FROM withdrawn)::int AS withdrawn`;
+    // One transaction, card row locked first. A send claim takes the same row lock (claimSend's UPDATE), so either
+    // the claim got there first and this edit is refused ('held': the send may be interrupted, and a retry to a new
+    // address would be a second email), or this edit holds the lock, withdraws the approval and commits before the
+    // claim's re-check, which then finds no approval and claims nothing.
     try {
-      const rows = await sequelize.query<{ edited: number; withdrawn: number }>(sql, { replacements: { ...values, id }, type: QueryTypes.SELECT });
-      const r = rows[0];
-      if (!r || Number(r.edited) === 0) return 'held';
-      if (Number(r.withdrawn) > 0) return 'withdrawn';
-      return true;
+      return await sequelize.transaction(async (t) => {
+        const cards = await sequelize.query<{ send_claim: string | null }>(
+          `SELECT send_claim FROM connect_cards WHERE contact_id = :id AND sent_at IS NULL FOR UPDATE`,
+          { replacements: { id }, type: QueryTypes.SELECT, transaction: t });
+        if (cards.some((c) => c.send_claim != null)) return 'held' as const;
+        await sequelize.query(set, { replacements: { ...values, id }, transaction: t });
+        const withdrawn = await sequelize.query<{ contact_id: string }>(
+          `UPDATE connect_cards SET approved_revision = NULL, approved_by = NULL, approved_at = NULL, updated_at = NOW()
+           WHERE contact_id = :id AND sent_at IS NULL AND approved_revision IS NOT NULL RETURNING contact_id`,
+          { replacements: { id }, type: QueryTypes.SELECT, transaction: t });
+        return withdrawn.length > 0 ? ('withdrawn' as const) : true;
+      });
     } catch (err) {
       if (err instanceof UniqueConstraintError) return false;
       throw err;

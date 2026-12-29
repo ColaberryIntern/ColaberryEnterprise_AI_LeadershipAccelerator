@@ -1,4 +1,4 @@
-import { QueryTypes } from 'sequelize';
+import { QueryTypes, type Transaction } from 'sequelize';
 import { sequelize } from '../../config/database';
 import { SEND_STALE_MINUTES, type StoredReview } from './reviewCard';
 
@@ -31,8 +31,8 @@ export interface ReviewStore {
 }
 
 type Row = Record<string, unknown>;
-const select = async (sql: string, replacements: Row): Promise<Row[]> =>
-  (await sequelize.query(sql, { replacements, type: QueryTypes.SELECT })) as Row[];
+const select = async (sql: string, replacements: Row, transaction?: Transaction): Promise<Row[]> =>
+  (await sequelize.query(sql, { replacements, type: QueryTypes.SELECT, transaction })) as Row[];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WRITABLE = `contact_id = :id AND revision = :seen AND sent_at IS NULL AND send_claim IS NULL
   AND EXISTS (SELECT 1 FROM connect_contacts c WHERE c.id = :id AND c.status = 'ready')`;
@@ -68,11 +68,17 @@ export const sequelizeReviewStore: ReviewStore = {
      WHERE ${WRITABLE} RETURNING id`,
     { id, seen, subject: next.subject, body: next.body, revision: next.revision, hash: next.content_hash })).length === 1,
 
-  approve: async (id, revision, approvedBy, email) => (await select(
-    `UPDATE connect_cards SET approved_revision = :seen, approved_by = :by,
-       approved_at = CASE WHEN approved_revision = :seen THEN approved_at ELSE NOW() END, updated_at = NOW()
-     WHERE ${WRITABLE} AND EXISTS (SELECT 1 FROM connect_contacts c WHERE c.id = :id AND c.email IS NOT DISTINCT FROM :email) RETURNING id`,
-    { id, seen: revision, by: approvedBy && UUID.test(approvedBy) ? approvedBy : null, email })).length === 1,
+  // Card row locked first, the same order as an email/name edit (contactStore.update). The email check then runs as a
+  // new statement, so it reads an edit that committed while this waited (one UPDATE would recheck the contact against
+  // its old snapshot and approve the address the edit just replaced).
+  approve: async (id, revision, approvedBy, email) => sequelize.transaction(async (t) => {
+    await select(`SELECT contact_id FROM connect_cards WHERE contact_id = :id FOR UPDATE`, { id }, t);
+    return (await select(
+      `UPDATE connect_cards SET approved_revision = :seen, approved_by = :by,
+         approved_at = CASE WHEN approved_revision = :seen THEN approved_at ELSE NOW() END, updated_at = NOW()
+       WHERE ${WRITABLE} AND EXISTS (SELECT 1 FROM connect_contacts c WHERE c.id = :id AND c.email IS NOT DISTINCT FROM :email) RETURNING id`,
+      { id, seen: revision, by: approvedBy && UUID.test(approvedBy) ? approvedBy : null, email }, t)).length === 1;
+  }),
 
   claimSend: async (id, revision, claim, staleMinutes, email) => (await select(
     `UPDATE connect_cards SET send_claim = :claim, updated_at = NOW()
