@@ -1699,3 +1699,10 @@ html .ent6-chrome [data-theme="dark"] .b-brand{--bi:#ffffff;--bs:#9cc7da}
 .ent6-chrome .lp-page>header{view-transition-name:site-header}
 }
 @media (prefers-reduced-motion:reduce){.ent6-chrome .lp-reveal .lp-node{transition:none;transform:none}.ent6-chrome .lp-page>header::after{transition:none}}
+
+/* from frontend/src/styles/enterpriseV6/boxModel.css */
+.ent6-chrome :where([data-v6], [data-v6] *):not(v6-none),
+.ent6-chrome :where([data-v6]) *:not(v6-none)::before,
+.ent6-chrome :where([data-v6]) *:not(v6-none)::after {
+  box-sizing: content-box;
+}

@@ -1,0 +1,19 @@
+/*
+ * Hand written (not generated). Aleem's v6 CSS was written for the browser default box
+ * model (content-box) and opts into border-box explicitly where it wants it (25 rules).
+ * This app forces border-box on every element (bootstrap and styles/global.css), which
+ * made his header bar 28px wider than designed at 1440px (WS1.2 measurement).
+ *
+ * So inside his markup only, marked with data-v6 (header, footer, each ported page root),
+ * the browser default comes back. index.tsx imports global.css AFTER the app's styles, so a
+ * zero-specificity rule loses to its `* { box-sizing: border-box }` on order. The
+ * :not(v6-none) adds exactly one type selector of weight (0,0,1): enough to beat the global
+ * `*` rules, still below every one of Aleem's rules that sets box-sizing (all carry a class,
+ * 0,1,0 or more; none is element-only). Old, not yet ported V2 pages carry no data-v6 and keep
+ * border-box.
+ */
+:where(html.ent6) :where([data-v6], [data-v6] *):not(v6-none),
+:where(html.ent6) :where([data-v6]) *:not(v6-none)::before,
+:where(html.ent6) :where([data-v6]) *:not(v6-none)::after {
+  box-sizing: content-box;
+}

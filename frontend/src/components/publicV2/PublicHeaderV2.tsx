@@ -72,6 +72,7 @@ function PublicHeaderV2({ navItems = V2_NAV }: PublicHeaderV2Props): React.React
 
   return (
     <header
+      data-v6=""
       ref={headerRef}
       style={{ position: 'sticky', top: 0, zIndex: 20, padding: '14px var(--page-padding)', background: 'var(--bg)' }}
     >

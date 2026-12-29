@@ -34,7 +34,7 @@ const FRONTEND = path.join(REPO, 'frontend');
 const GOV_DIR = path.join(FRONTEND, 'public', 'government');
 const PAGE = path.join(GOV_DIR, 'index.html');
 const STYLES = path.join(FRONTEND, 'src', 'styles', 'enterpriseV6');
-const CSS_FILES = ['tokens.css', 'components.css', 'site.css'];
+const CSS_FILES = ['tokens.css', 'components.css', 'site.css', 'boxModel.css'];
 const fromFrontend = (m) => require(require.resolve(m, { paths: [path.join(FRONTEND, 'src')] }));
 
 const postcss = fromFrontend('postcss');

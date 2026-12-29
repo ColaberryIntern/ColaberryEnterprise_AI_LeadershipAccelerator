@@ -19,6 +19,7 @@ import '../../styles/enterpriseV6/tokens.css';
 import '../../styles/enterpriseV6/components.css';
 import '../../styles/enterpriseV6/site.css';
 import '../../styles/enterpriseV6/showcase.css';
+import '../../styles/enterpriseV6/boxModel.css';
 import useEnterpriseShell from './useEnterpriseShell';
 import EnterpriseSprite from './chrome/EnterpriseSprite';
 import { Ic } from './chrome/chromeParts';

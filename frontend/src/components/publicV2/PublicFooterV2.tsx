@@ -23,7 +23,7 @@ function PublicFooterV2(): React.ReactElement {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="b-footer">
+    <footer className="b-footer" data-v6="">
       <div className="b-footer__inner lp-foot">
         <div>
           <BrandLink />
