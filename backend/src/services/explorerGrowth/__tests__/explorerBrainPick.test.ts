@@ -1,7 +1,9 @@
 import type { BrainPiece, BrainPieceResult } from '../../openHouseBrain';
 import { BRAIN_PICK_MIN_HOURS } from '../governor/contactPolicy';
 import {
+  EXPLORER_MAYA_HARD_RULES,
   EXPLORER_MAYA_PROMPT,
+  explorerMayaPrompt,
   NURTURE_ROTATION,
   allowBrainLinks,
   brainPickHeld,
@@ -203,5 +205,12 @@ describe('Maya for Explorer Growth', () => {
     expect(EXPLORER_MAYA_PROMPT).not.toMatch(/\$\d/);
     // Not the Open House countdown persona.
     expect(EXPLORER_MAYA_PROMPT).not.toContain('registered for a Colaberry Open House');
+  });
+
+  it('forbids every exclamation mark in the HARD rules, so an edited Brain voice cannot drop it', () => {
+    // 2026-12-29: "no pile-ups" let single ones through on 47 of 104 drafts.
+    expect(EXPLORER_MAYA_HARD_RULES).toContain('Never use an exclamation mark anywhere');
+    expect(explorerMayaPrompt('An edited voice.')).toContain('Never use an exclamation mark anywhere');
+    expect(EXPLORER_MAYA_PROMPT).not.toContain('pile-ups');
   });
 });

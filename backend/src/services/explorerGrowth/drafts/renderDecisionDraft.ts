@@ -27,6 +27,7 @@ import {
   repairSubjectLabel,
   voiceStyleIssues,
 } from './draftCopyGuards';
+import { exclamationFixNote } from './exclamationFixNote';
 import { draftSkipReason, selectStepIndex } from './draftEligibility';
 import {
   allowBrainDates,
@@ -671,7 +672,7 @@ export async function renderDecisionDraft(
     // Recorded, never silent. A repair nobody can see is indistinguishable from the model having
     // complied, and the whole reason this guard exists is that the difference turned out to matter.
     ...(styleFixed.repaired > 0
-      ? [`replaced ${styleFixed.repaired} exclamation mark(s) with a period (brand voice v1)`]
+      ? [exclamationFixNote(styleFixed.repaired)]
       : []),
     // The subject the model actually wrote is recorded, not just the fact of a repair. A
     // reviewer reading the queue sees the final subject; without the original there is no way

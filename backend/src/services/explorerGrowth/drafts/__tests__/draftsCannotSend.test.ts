@@ -109,6 +109,10 @@ describe('the extractor works, so the assertions below mean something', () => {
       'draftCopyGuards.ts',
       'draftEligibility.ts',
       'draftRepository.ts',
+      // Added 2026-12-29 (CC-20261221-ru56). Pure string helpers with no imports at all: the
+      // wording of the exclamation-repair note, shared by the renderer that writes it and the
+      // auto-approver that accepts it. It can send nothing.
+      'exclamationFixNote.ts',
       // Added 2026-11-18 (OH1o). Queues a passing draft for a PERSON's approval (maya_outbound_approvals)
       // while explorer_growth_send_enabled is on. It never sends: the send happens only on approval, in
       // mayaOutboundDelivery, behind explorerSendGuards. The import ban below covers it unchanged.

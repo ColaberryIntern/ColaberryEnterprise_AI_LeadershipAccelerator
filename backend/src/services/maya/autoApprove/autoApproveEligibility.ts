@@ -1,6 +1,7 @@
 import type { AutoApproveSettings } from './autoApproveSettings';
 import { checkStaleDates } from './staleDateCheck';
 import { centralYmd, staleHolidayGreeting } from '../../holidayGreeting';
+import { isExclamationFixNote } from '../../explorerGrowth/drafts/exclamationFixNote';
 
 /**
  * May the auto-approver take THIS message? Pure: the row, its draft's quality verdict, its score,
@@ -47,13 +48,24 @@ const empty = (v: unknown) => v === undefined || v === null || (Array.isArray(v)
 
 /**
  * The draft passed its quality gate with NOTHING to say: valid, no issues of any kind, and nothing
- * auto-fixed. An auto-fix means the first draft was wrong and something repaired it; a person
- * reviewing would see that, the auto-approver would not, so those wait for a person.
+ * auto-fixed except the exclamation-mark repair. An auto-fix means the first draft was wrong and
+ * something repaired it; a person reviewing would see that, the auto-approver would not, so those
+ * wait for a person.
  */
 export function qualityIsClean(gate: Record<string, unknown> | null): boolean {
   if (!gate || gate.valid !== true) return false;
   return empty(gate.issues) && empty(gate.copy_issues) && empty(gate.subject_issues)
-    && (empty(gate.auto_fixed) || gate.auto_fixed === false);
+    && onlyAcceptedFixes(gate.auto_fixed);
+}
+
+/**
+ * Nothing auto-fixed, or every fix is the exclamation-to-period repair (Ali, 2026-12-29, option A;
+ * the reasoning is in exclamationFixNote.ts). Any other fix, or a value that is not a list, still
+ * waits for a person.
+ */
+function onlyAcceptedFixes(fixed: unknown): boolean {
+  if (empty(fixed) || fixed === false) return true;
+  return Array.isArray(fixed) && fixed.every(isExclamationFixNote);
 }
 
 export function evaluateEligibility(c: AutoApproveCandidate, s: AutoApproveSettings, now: Date): Eligibility {

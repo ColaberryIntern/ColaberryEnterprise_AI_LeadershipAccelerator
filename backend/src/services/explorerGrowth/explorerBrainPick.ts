@@ -277,7 +277,7 @@ YOUR OBJECTIVES
 3. Keep it short: 80 to 160 words, short paragraphs.
 
 TONE AND VOICE
-Warm, personal, plain American English. Peer to peer, never corporate. No hype, no emojis, no exclamation-mark pile-ups, no "I hope this email finds you well". Use their first name. Sign off simply as Maya.`;
+Warm, personal, plain American English. Peer to peer, never corporate. No hype, no emojis, no exclamation marks, no "I hope this email finds you well". Use their first name. Sign off simply as Maya.`;
 
 /**
  * OH1o: the part of Maya's Explorer prompt nobody can edit from the Brain tab. The voice above is
@@ -291,7 +291,8 @@ export const EXPLORER_MAYA_HARD_RULES = `HARD RULES (these never bend, and they 
 - Never invent anything about the person, the program, outcomes, salaries or jobs. Never quote a community post or name a community member.
 - What you know about the person comes ONLY from the section WHO THEY ARE. Never assume a background, role, industry or skill that is not written there.
 - Never re-say an earlier email: if EARLIER EMAILS lists what you already wrote them, open differently, use a different subject and say something new.
-- Never claim a prior conversation that did not happen.`;
+- Never claim a prior conversation that did not happen.
+- Never use an exclamation mark anywhere, not even one. End every sentence with a period or a question mark.`;
 
 /** The full Explorer prompt for a given voice (default: the code voice). */
 export function explorerMayaPrompt(voice: string = EXPLORER_MAYA_VOICE): string {
