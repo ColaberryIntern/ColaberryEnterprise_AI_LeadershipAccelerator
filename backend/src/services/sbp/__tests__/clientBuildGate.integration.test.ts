@@ -3,6 +3,7 @@
  * plan is live, and that `client_build` survives a partial save. CI's integration tier gives this suite its own
  * database; with no DATABASE_URL it SKIPS and says so. Never point it at production: it creates tables.
  */
+export {}; // a module of its own, so its names do not collide with the other suites
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 const describeIfDb = HAS_DB ? describe : describe.skip;
 if (!HAS_DB) {
@@ -59,6 +60,15 @@ describeIfDb('the client-build lookup (real rows)', () => {
     await run(`INSERT INTO enterprise_intakes (understanding_id) VALUES ('${U}')`);
     await expect(ask(3)).resolves.toMatchObject({ client: true });
   });
+  it('a client loaded before this process keeps the page they have, until their plan is approved here', async () => {
+    await expect(gate.datesComeFromBoard(P(3))).resolves.toBe(true); // no tasks yet: no class dates either
+    await run(`INSERT INTO student_tasks (project_id, story_id) VALUES ('${P(3)}', 'STORY-001')`);
+    await expect(gate.datesComeFromBoard(P(3))).resolves.toBe(false);
+    await expect(gate.isClientBuild(P(3))).resolves.toBe(true);
+    await gate.markClientBuild(P(3));
+    await expect(gate.datesComeFromBoard(P(3))).resolves.toBe(true);
+    await expect(gate.datesComeFromBoard(P(2))).resolves.toBe(false);
+  });
   it('a project with no intake row at all is not a client', async () => {
     await expect(ask(4)).resolves.toMatchObject({ client: false });
   });
@@ -69,7 +79,7 @@ describeIfDb('the client-build lookup (real rows)', () => {
     await store.publishPlan(P(1), live.version, live.plan_sha256);
     const held = await store.savePlanDraft(P(1), plan('held'), { gate: gateOk });
     await run(`INSERT INTO student_tasks (project_id, story_id) VALUES ('${P(1)}','STORY-000'),('${P(1)}','STORY-950'),('${P(1)}','PREP-1')`);
-    await expect(gate.clientBuildFacts(P(1))).resolves.toEqual({ isClient: true, hasStoryTasks: false, publishedSha: live.plan_sha256 });
+    await expect(gate.clientBuildFacts(P(1))).resolves.toEqual({ isClient: true, marked: true, hasStoryTasks: false, publishedSha: live.plan_sha256 });
     await expect(ask(1, held.plan_sha256)).resolves.toMatchObject({ action: 'refuse', errorClass: 'ClientPlanNotApproved' });
     await run(`INSERT INTO student_tasks (project_id, story_id) VALUES ('${P(1)}','STORY-001')`);
     await expect(ask(1, live.plan_sha256)).resolves.toMatchObject({ target: 'published', loadTasks: true });

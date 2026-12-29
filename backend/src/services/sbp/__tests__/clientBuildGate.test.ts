@@ -4,7 +4,7 @@ const mockGetIntake = jest.fn();
 jest.mock('../../../config/database', () => ({ sequelize: { query: (...a: any[]) => mockQuery(...a) } }));
 jest.mock('../planStore', () => ({ getIntake: (...a: any[]) => mockGetIntake(...a) }));
 
-import { clientPublishDecision, datesComeFromBoard, decideClientPublish } from '../clientBuildGate';
+import { clientPublishDecision, datesComeFromBoard, decideClientPublish, isClientBuild } from '../clientBuildGate';
 
 const row = (over: object = {}) => [{ is_client: true, has_story_tasks: false, published_sha: null, ...over }];
 const ask = (expectedSha = 'new', hasApproval = false) => clientPublishDecision('p1', { expectedSha, hasApproval });
@@ -17,7 +17,7 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('the rules', () => {
-  const f = (over: object = {}) => ({ isClient: true, hasStoryTasks: false, publishedSha: 'live' as string | null, ...over });
+  const f = (over: object = {}) => ({ isClient: true, marked: true, hasStoryTasks: false, publishedSha: 'live' as string | null, ...over });
   it.each([
     ['a first publish: pages, no tasks', f({ publishedSha: null }), 'new', false, { action: 'allow', loadTasks: false, target: 'latest' }],
     ['the live version again, nothing loaded', f(), 'live', false, { action: 'allow', loadTasks: false, target: 'published' }],
@@ -39,6 +39,19 @@ describe('who is a client', () => {
     expect(mockQuery.mock.calls[0][0]).toContain('client_build');
     expect(mockQuery.mock.calls[0][0]).toContain('enterprise_intakes');
     expect(mockQuery.mock.calls[0][0]).not.toContain('setup_mode');
+  });
+});
+
+describe('whose pages take their dates from the board', () => {
+  it.each([
+    ['a client built under this process, tasks loaded', { is_marked: true, has_story_tasks: true }, true],
+    ['an older client with nothing loaded', { is_marked: false, has_story_tasks: false }, true],
+    ['an older client whose tasks were already loaded: their page stays as it is', { is_marked: false, has_story_tasks: true }, false],
+    ['not a client', { is_client: false, is_marked: false, has_story_tasks: true }, false],
+  ])('%s', async (_n, over, want) => {
+    mockQuery.mockResolvedValue(row(over));
+    await expect(datesComeFromBoard('p1')).resolves.toBe(want);
+    await expect(isClientBuild('p1')).resolves.toBe(!('is_client' in over));
   });
 });
 

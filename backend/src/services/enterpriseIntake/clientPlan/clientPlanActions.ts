@@ -148,8 +148,10 @@ export async function approveClientPlan(intakeId: string, input: ApproveInput, n
 
     const { clientBuildSchedule } = await import('../../sbp/clientBuildSchedule');
     const { publishBuild } = await import('../../sbp/sbpOrchestrator');
+    const { markClientBuild } = await import('../../sbp/clientBuildGate');
     const { repoForProject } = await import('../../sbp/workspaceRepo');
     const dated = new Map([...onBoard].filter((e): e is [string, Date] => e[1] !== null));
+    await markClientBuild(target.projectId);
     await publishBuild(target.projectId, {
       enrollmentId: target.enrollmentId, expectedSha: state.sha, repo: await repoForProject(target.projectId),
       clientApproval: { schedule: clientBuildSchedule(draft.plan, centralToday(now), dated) },

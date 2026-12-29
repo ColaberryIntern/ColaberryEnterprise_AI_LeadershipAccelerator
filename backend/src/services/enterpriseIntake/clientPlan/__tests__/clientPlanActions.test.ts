@@ -1,6 +1,7 @@
 /** Approving a client's plan and rebuilding their pages: what is refused, what is published, and what survives a failure. */
 const mockPublishBuild = jest.fn();
 const mockGetPlan = jest.fn();
+const mockMark = jest.fn();
 const mockGetPublished = jest.fn();
 const mockTasks = jest.fn();
 const mockRebuild = jest.fn();
@@ -10,6 +11,7 @@ jest.mock('../../../../models/EnterpriseIntake', () => ({ __esModule: true, defa
 jest.mock('../../../../models/StudentTask', () => ({ __esModule: true, default: { findAll: () => mockTasks() } }));
 jest.mock('../../../../models/ProjectUnderstandingRecord', () => ({ __esModule: true, default: { findByPk: async () => ({ build_handoff: { project_id: 'p1', enrollment_id: 'e1' } }) } }));
 jest.mock('../../../sbp/sbpOrchestrator', () => ({ publishBuild: (...a: any[]) => mockPublishBuild(...a) }));
+jest.mock('../../../sbp/clientBuildGate', () => ({ markClientBuild: (...a: any[]) => mockMark(...a) }));
 jest.mock('../../../sbp/workspaceRepo', () => ({ repoForProject: async () => null }));
 jest.mock('../../../sbp/planStore', () => ({ getPlan: (...a: any[]) => mockGetPlan(...a), getPublishedPlan: (...a: any[]) => mockGetPublished(...a) }));
 jest.mock('../../../sbp/platformBuild/queue', () => ({ rebuildPlatformPages: (...a: any[]) => mockRebuild(...a) }));
@@ -43,6 +45,8 @@ describe('approve', () => {
   it('publishes the plan that was read, with dates from the next Central working day, and records who', async () => {
     await expect(approve()).resolves.toEqual({ status: 'approved', stories: 2 });
     const [project, opts] = mockPublishBuild.mock.calls[0];
+    expect(mockMark).toHaveBeenCalledWith('p1');
+    expect(mockMark.mock.invocationCallOrder[0]).toBeLessThan(mockPublishBuild.mock.invocationCallOrder[0]);
     expect([project, opts.enrollmentId, opts.expectedSha]).toEqual(['p1', 'e1', SHA]);
     expect(opts.clientApproval.schedule.tasks.map((t: any) => t.dueOn.toISOString().slice(0, 10))).toEqual(['2027-01-06', '2027-01-08']);
     expect(opts.clientApproval.schedule.prep).toEqual([]);

@@ -15,6 +15,8 @@ export const CLIENT_PLAN_NOT_APPROVED = 'ClientPlanNotApproved';
 
 export interface ClientBuildFacts {
   isClient: boolean;
+  /** Built or approved under this process, not only found through its Enterprise intake. */
+  marked: boolean;
   /** Any of the plan's own stories is on the board. */
   hasStoryTasks: boolean;
   publishedSha: string | null;
@@ -37,11 +39,12 @@ export async function clientBuildFacts(projectId: string): Promise<ClientBuildFa
   // Imported here, not at module scope: the publish suites mock config/database.
   const { sequelize } = await import('../../config/database');
   const { QueryTypes } = await import('sequelize');
-  const rows = await sequelize.query<{ is_client: boolean; has_story_tasks: boolean; published_sha: string | null }>(
+  const rows = await sequelize.query<{ is_client: boolean; is_marked: boolean; has_story_tasks: boolean; published_sha: string | null }>(
     `SELECT (EXISTS (SELECT 1 FROM build_intake WHERE project_id::text = :projectId AND client_build)
              OR EXISTS (SELECT 1 FROM project_understandings u
                           JOIN enterprise_intakes i ON i.understanding_id::text = u.id::text
                          WHERE u.build_handoff ->> 'project_id' = :projectId)) AS is_client,
+            EXISTS (SELECT 1 FROM build_intake WHERE project_id::text = :projectId AND client_build) AS is_marked,
             EXISTS (SELECT 1 FROM student_tasks
                      WHERE project_id::text = :projectId AND story_id LIKE 'STORY-%'
                        AND story_id NOT IN ('STORY-000', 'STORY-900', 'STORY-950')) AS has_story_tasks,
@@ -51,7 +54,7 @@ export async function clientBuildFacts(projectId: string): Promise<ClientBuildFa
   );
   const r = rows[0];
   if (typeof r?.is_client !== 'boolean') throw new Error('client build lookup returned no row');
-  return { isClient: r.is_client, hasStoryTasks: r.has_story_tasks === true, publishedSha: r.published_sha ?? null };
+  return { isClient: r.is_client, marked: r.is_marked === true, hasStoryTasks: r.has_story_tasks === true, publishedSha: r.published_sha ?? null };
 }
 
 const NOT_CLIENT: ClientPublishDecision = { client: false, action: 'allow', loadTasks: true, target: 'latest', reason: 'not_a_client_build' };
@@ -89,10 +92,29 @@ export async function clientPublishDecision(projectId: string, p: { expectedSha:
   }
 }
 
-/** For dates only: does this project take its dates from its board? When unsure, a platform build does (undated at worst). */
+/**
+ * For what a client's pages show: do the dates come from the board? A client whose tasks were loaded BEFORE this process
+ * existed keeps the page they already have (same dates, demo target and roadmap): a deploy must not change it.
+ */
 export async function datesComeFromBoard(projectId: string): Promise<boolean> {
+  return readForDates(projectId, (f) => f.isClient && (f.marked || !f.hasStoryTasks));
+}
+
+/** Any client build, old or new. For jobs that must leave every client's board alone. */
+export async function isClientBuild(projectId: string): Promise<boolean> {
+  return readForDates(projectId, (f) => f.isClient);
+}
+
+/** Their plan was approved here, so from now on their dates are the board's. Set before any task loads. */
+export async function markClientBuild(projectId: string): Promise<void> {
+  const { sequelize } = await import('../../config/database');
+  await sequelize.query('UPDATE build_intake SET client_build = true WHERE project_id::text = :projectId', { replacements: { projectId } });
+}
+
+/** When unsure, a platform build says yes (undated at worst). */
+async function readForDates(projectId: string, answer: (f: ClientBuildFacts) => boolean): Promise<boolean> {
   try {
-    return (await clientBuildFacts(projectId)).isClient;
+    return answer(await clientBuildFacts(projectId));
   } catch (err) {
     const mode = await strictSetupMode(projectId);
     logLookupFailure(projectId, err, mode);

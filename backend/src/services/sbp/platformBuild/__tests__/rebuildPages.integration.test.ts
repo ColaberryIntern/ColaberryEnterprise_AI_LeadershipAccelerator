@@ -5,6 +5,7 @@
 const mockDispatch = jest.fn();
 jest.mock('../dispatch', () => ({ dispatchRun: (...a: any[]) => mockDispatch(...a) }));
 
+export {}; // a module of its own, so its names do not collide with the other suites
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 const describeIfDb = HAS_DB ? describe : describe.skip;
 if (!HAS_DB) {

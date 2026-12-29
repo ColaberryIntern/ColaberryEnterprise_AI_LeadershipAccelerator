@@ -9,6 +9,7 @@ jest.mock('../../../sbp/planRepair', () => ({ gateAndRepair: async (plan: any) =
 jest.mock('../../../sbp/scopeAgents', () => ({ agentScopingEnabledFor: () => false, scopeAgents: jest.fn() }));
 jest.mock('../../../alertService', () => ({ emitAlert: jest.fn(async () => undefined) }));
 
+export {}; // a module of its own, so its names do not collide with the other suites
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 const describeIfDb = HAS_DB ? describe : describe.skip;
 if (!HAS_DB) {
