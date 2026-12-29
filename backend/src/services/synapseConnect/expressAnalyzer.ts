@@ -1,8 +1,8 @@
 import { untrustedBlock } from '../factory/govUntrustedText';
-import { getInstrumentedOpenAI } from '../openaiInstrumented';
 import { reserveFor } from '../weeklyLive/modelPrices';
 import { classifyError } from '../../utils/errorClassifier';
 import { logConnect } from './connectLog';
+import { textCall, textModel } from './connectModelClient';
 import { dailyCapUsd, spentTodayUsd } from './connectSpend';
 import { EXPRESS_RESULT, type ExpressAnalyzer, type ExpressResult } from './expressContract';
 import { GENERAL_ID, listIndustries } from './expressLibrary';
@@ -102,19 +102,12 @@ class AnalyzerTimeout extends Error {
 }
 
 export function defaultDeps(): AnalyzerDeps {
-  const client = getInstrumentedOpenAI({ workflow_id: WORKFLOW_ID, prompt_version: 'synapse-express-v1' });
   return {
-    model: process.env.AI_MODEL || 'gpt-4o-mini',
+    model: textModel(),
     capUsd: dailyCapUsd(),
     timeoutMs: TIMEOUT_MS,
     spentToday: (reserve) => spentTodayUsd(reserve),
-    complete: async (req, signal) => {
-      const resp = await client.chat.completions.create({
-        model: req.model, max_tokens: req.maxTokens, temperature: 0, response_format: { type: 'json_object' },
-        messages: [{ role: 'system', content: req.system }, { role: 'user', content: req.user }],
-      }, { signal, timeout: TIMEOUT_MS, maxRetries: 0 });
-      return resp.choices[0]?.message?.content ?? null;
-    },
+    complete: textCall({ workflow_id: WORKFLOW_ID, prompt_version: 'synapse-express-v1' }, TIMEOUT_MS),
   };
 }
 

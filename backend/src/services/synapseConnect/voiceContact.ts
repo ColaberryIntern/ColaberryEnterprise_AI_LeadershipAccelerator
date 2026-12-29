@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { getInstrumentedOpenAI } from '../openaiInstrumented';
 import { reserveFor } from '../weeklyLive/modelPrices';
 import { untrustedBlock } from '../factory/govUntrustedText';
 import { classifyError } from '../../utils/errorClassifier';
 import { logConnect } from './connectLog';
+import { textCall, textModel, type TextCall } from './connectModelClient';
 import { dailyCapUsd, spentTodayUsd } from './connectSpend';
 import { CARD_FIELDS, FIELD_SCHEMA, INFERRED_SCHEMA, inferredValue, scoreFields, type CardField, type ExtractedField } from './cardExtractor';
 import { transcribeNote, defaultNoteDeps, type NoteResult, type NoteTranscriberDeps } from './noteTranscriber';
@@ -74,7 +74,7 @@ Reply with JSON only, exactly this shape:
  "industry": {"value": string or null}, "city": {"value": string or null}}
 Confidence is how sure you are the value is what was said (a name you had to spell from sound is below 0.6).`;
 
-export type TextFn = (request: { model: string; system: string; user: string; maxTokens: number }, signal: AbortSignal) => Promise<string | null>;
+export type TextFn = TextCall;
 
 export interface VoiceContactDeps {
   complete: TextFn;
@@ -85,19 +85,12 @@ export interface VoiceContactDeps {
 }
 
 export function defaultContactDeps(): VoiceContactDeps {
-  const client = getInstrumentedOpenAI({ workflow_id: CONTACT_WORKFLOW_ID, prompt_version: 'synapse-voice-contact-v1' });
   return {
-    model: process.env.SYNAPSE_CONNECT_TEXT_MODEL || 'gpt-4o-mini',
+    model: textModel(),
     capUsd: dailyCapUsd(),
     timeoutMs: CONTACT_TIMEOUT_MS,
     spentToday: (reserve) => spentTodayUsd(reserve),
-    complete: async (req, signal) => {
-      const resp = await client.chat.completions.create({
-        model: req.model, max_tokens: req.maxTokens, temperature: 0, response_format: { type: 'json_object' },
-        messages: [{ role: 'system', content: req.system }, { role: 'user', content: req.user }],
-      }, { signal, timeout: CONTACT_TIMEOUT_MS, maxRetries: 0 });
-      return resp.choices[0]?.message?.content ?? null;
-    },
+    complete: textCall({ workflow_id: CONTACT_WORKFLOW_ID, prompt_version: 'synapse-voice-contact-v1' }, CONTACT_TIMEOUT_MS),
   };
 }
 

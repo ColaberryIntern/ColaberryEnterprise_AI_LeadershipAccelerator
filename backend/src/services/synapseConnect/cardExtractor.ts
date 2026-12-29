@@ -1,10 +1,10 @@
 import fs from 'fs';
 import sharp from 'sharp';
 import { z } from 'zod';
-import { getInstrumentedOpenAI } from '../openaiInstrumented';
 import { reserveFor } from '../weeklyLive/modelPrices';
 import { classifyError } from '../../utils/errorClassifier';
 import { logConnect } from './connectLog';
+import { jsonCall, visionModel } from './connectModelClient';
 import { dailyCapUsd, spentTodayUsd } from './connectSpend';
 
 /**
@@ -145,23 +145,20 @@ export async function photoDataUrl(photoPath: string): Promise<string> {
 }
 
 export function defaultCardDeps(): CardExtractorDeps {
-  const client = getInstrumentedOpenAI({ workflow_id: WORKFLOW_ID, prompt_version: 'synapse-card-v1' });
+  const call = jsonCall({ workflow_id: WORKFLOW_ID, prompt_version: 'synapse-card-v1' }, TIMEOUT_MS);
   return {
-    model: process.env.SYNAPSE_CONNECT_VISION_MODEL || 'gpt-4o',
+    model: visionModel(),
     capUsd: dailyCapUsd(),
     timeoutMs: TIMEOUT_MS,
     loadImage: photoDataUrl,
     spentToday: (reserve) => spentTodayUsd(reserve),
-    complete: async (req, signal) => {
-      const resp = await client.chat.completions.create({
-        model: req.model, max_tokens: req.maxTokens, temperature: 0, response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: req.system },
-          { role: 'user', content: [{ type: 'image_url', image_url: { url: req.imageDataUrl } }] },
-        ],
-      }, { signal, timeout: TIMEOUT_MS, maxRetries: 0 });
-      return resp.choices[0]?.message?.content ?? null;
-    },
+    complete: (req, signal) => call({
+      model: req.model, maxTokens: req.maxTokens,
+      messages: [
+        { role: 'system', content: req.system },
+        { role: 'user', content: [{ type: 'image_url', image_url: { url: req.imageDataUrl } }] },
+      ],
+    }, signal),
   };
 }
 
