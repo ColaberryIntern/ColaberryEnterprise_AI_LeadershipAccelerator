@@ -81,6 +81,11 @@ interface Props {
    *  playing because the card came into the viewport. Nothing is saved while that holds. The
    *  caller decides; see watchSuppression.ts for why the player cannot work it out itself. */
   mutedPreview?: boolean;
+  /** Start muted. Defaults to `autoplay`, because browsers only reliably allow muted autoplay.
+   *  A caller whose own click is the play intent passes false, so the video starts with sound
+   *  (the feed tile's press-to-play, 29 Dec 2026). If the browser still refuses, the player just
+   *  shows its own play button; nothing plays without the learner. */
+  muted?: boolean;
 }
 
 const PlayIcon = () => (
@@ -94,8 +99,9 @@ const MAX_REBUFFERED_S = 600;
 
 const addParam = (u: string, p: string) => u + (u.includes('?') ? '&' : '?') + p;
 
-const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, autoplay, onWatchBeat, fallbackDurationS, resumeAtS, resumeDurationS, mutedPreview }) => {
+const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, autoplay, onWatchBeat, fallbackDurationS, resumeAtS, resumeDurationS, mutedPreview, muted }) => {
   const [playing, setPlaying] = useState(!!autoplay);
+  const startMuted = muted ?? !!autoplay;
   const { silent: silentPreview, endIfUnmuted } = useSilentPreview(mutedPreview);
 
   // --- watch accumulation (refs so handlers/effects never go stale) ---
@@ -448,7 +454,7 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
           src={source.embedUrl}
           controls
           autoPlay
-          muted={autoplay}
+          muted={startMuted}
           playsInline
           // PF2.2: unmuting ends the preview suppression, and saving starts from here. The muted
           // attribute above is deliberately left alone — what the preview looks like and whether
@@ -472,8 +478,8 @@ const VideoEmbed: React.FC<Props> = ({ source, title, poster, onEnded, badge, au
   // and Wistia publish no start parameter and are left alone.
   const iframeSrc = withStartAt(
     source.provider === 'youtube'
-      ? addParam(withAutoplay(source, autoplay), `origin=${encodeURIComponent(window.location.origin)}`)
-      : withAutoplay(source, autoplay),
+      ? addParam(withAutoplay(source, startMuted), `origin=${encodeURIComponent(window.location.origin)}`)
+      : withAutoplay(source, startMuted),
     source.provider,
     iframeStartAtS,
   );
