@@ -71,4 +71,15 @@ describe('enterprise v6 stylesheets are scoped to html.ent6', () => {
     expect(out).toContain('html.ent6[data-theme="dark"], html.ent6 [data-theme="dark"]');
     expect(out).toContain('from{opacity:0}');
   });
+
+  it('the converter puts the showcase state classes on <html> itself (WS1.4)', () => {
+    // main.js and the head script set sc-on / sc-ready / sc-smooth on <html>; a descendant
+    // selector (:where(html.ent6) .sc-on) would never match.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { scopeCss } = require('../../../../scripts/enterpriseV6/scopeCss.js');
+    const out: string = scopeCss('.sc-on:not(.sc-ready) .lp-hero h1{opacity:0} .sc-word{display:inline-block}', 'x.css');
+    expect(out).toContain('html.ent6.sc-on:not(.sc-ready) .lp-hero h1');
+    expect(out).toContain(':where(html.ent6) .sc-word');
+    expect(read('showcase.css')).not.toMatch(/:where\(html\.ent6\) \.sc-(on|ready|smooth)\b/);
+  });
 });

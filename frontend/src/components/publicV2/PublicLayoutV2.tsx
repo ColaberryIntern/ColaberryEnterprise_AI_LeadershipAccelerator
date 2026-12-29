@@ -26,6 +26,7 @@ import useEnterpriseShell from './useEnterpriseShell';
 import useEnterpriseTheme from './behavior/useEnterpriseTheme';
 import useHeaderMenus from './behavior/useHeaderMenus';
 import useScrollChrome from './behavior/useScrollChrome';
+import useShowcaseMotion from './motion/useShowcaseMotion';
 import EnterpriseSprite from './chrome/EnterpriseSprite';
 import { Ic } from './chrome/chromeParts';
 
@@ -80,6 +81,9 @@ function PublicLayoutV2(): React.ReactElement {
   useHeaderMenus();
   useScrollChrome();
   useReveal();
+  // Aleem's showcase layer (WS1.4): GSAP, ScrollTrigger, SplitText, Lenis and his WebGL hero, in a
+  // lazy chunk fetched only on pages that carry his .lp-hero. Once per route; taken back on route change.
+  useShowcaseMotion();
 
   const startAttribution = useCallback(() => {
     if (started) return;
@@ -105,8 +109,9 @@ function PublicLayoutV2(): React.ReactElement {
       <PublicHeaderV2 />
       <main id="cbv2-main" className="cbv2-main" tabIndex={-1}>
         {/* A lazy page suspends here, not at the app root, so the header (and the saved theme)
-            are on screen while its chunk loads instead of a blank light page. */}
-        <Suspense fallback={<div style={{ minHeight: '100vh' }} />}>
+            are on screen while its chunk loads instead of a blank light page. data-ent6-pending
+            tells useShowcaseMotion the page is not mounted yet (motion/motionGate.ts). */}
+        <Suspense fallback={<div style={{ minHeight: '100vh' }} data-ent6-pending="" />}>
           <Outlet />
         </Suspense>
       </main>

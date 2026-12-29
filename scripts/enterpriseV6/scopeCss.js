@@ -10,6 +10,7 @@
  * This converter rewrites every selector so it only matches while <html> carries the
  * `ent6` class (set by the public layout while it is mounted):
  *   - :root / html compounds          -> html.ent6 (+ the rest of the compound)
+ *   - .sc-on / .sc-ready / .sc-smooth  -> html.ent6.sc-on... (classes his scripts set on <html>)
  *   - token-only rules on [data-theme] -> html.ent6[data-theme..] and html.ent6 [data-theme..]
  *   - everything else                  -> :where(html.ent6) <selector>
  * :where() adds zero specificity, so Aleem's rules cascade against each other exactly as
@@ -28,6 +29,13 @@ const WHERE = `:where(${ROOT})`;
 /** Aleem's Roboto files under their own family name, so the app's Roboto is never replaced. */
 const FONT = 'Roboto ent6';
 const FILES = ['tokens.css', 'components.css', 'site.css', 'showcase.css'];
+
+/**
+ * Classes Aleem's scripts put on <html> itself (showcase head script and main.js): `.sc-on .lp-hero`
+ * means "<html> has sc-on", so it must become html.ent6.sc-on, not `:where(html.ent6) .sc-on`
+ * (a descendant, which never matches).
+ */
+const ROOT_STATE_CLASSES = new Set(['sc-on', 'sc-ready', 'sc-smooth']);
 
 const isTokenOnly = (rule) => rule.nodes.every((n) => n.type !== 'decl' || n.prop.startsWith('--'));
 
@@ -51,6 +59,9 @@ function scopeSelector(sel, tokenOnly) {
     const rest = s.slice(rootNode.sourceIndex + rootNode.toString().trim().length);
     const before = s.slice(0, rootNode.sourceIndex);
     return `${before}${ROOT}${rest}`;
+  }
+  if (firstCompound.length > 0 && firstCompound[0].type === 'class' && ROOT_STATE_CLASSES.has(firstCompound[0].value)) {
+    return `${ROOT}${s}`;
   }
   const startsWithTheme = firstCompound.length > 0 && firstCompound[0].type === 'attribute' && firstCompound[0].attribute === 'data-theme';
   if (startsWithTheme && tokenOnly) return `${ROOT}${s}, ${ROOT} ${s}`;
