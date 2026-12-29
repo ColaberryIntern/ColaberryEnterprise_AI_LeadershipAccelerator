@@ -53,11 +53,13 @@ async function board(projectId: string): Promise<Map<string, Date | null>> {
 export type PagesState = 'none' | 'building' | 'failed' | 'behind' | 'current';
 
 async function pagesOf(projectId: string, publishedVersion: number | null) {
-  const { latestRunForProject } = await import('../../sbp/platformBuild/runStore');
+  const { latestRunForProject, STALE_RUN_MINUTES } = await import('../../sbp/platformBuild/runStore');
   const { activePagePlanVersions } = await import('../../sbp/platformBuild/artifactStore');
   const [run, pages] = await Promise.all([latestRunForProject(projectId), activePagePlanVersions(projectId)]);
+  // Older than any run can take = it died without a word. The rebuild marks it failed; say so here, or its button hides.
+  const died = run && !['uploaded', 'failed'].includes(run.status) && Date.now() - new Date(run.created_at).getTime() > STALE_RUN_MINUTES * 60_000;
   const state: PagesState = !run ? 'none'
-    : run.status === 'failed' ? 'failed'
+    : run.status === 'failed' || died ? 'failed'
       : run.status !== 'uploaded' ? 'building'
         : publishedVersion !== null && publishedVersion > run.plan_version ? 'behind' : 'current';
   return {

@@ -13,6 +13,8 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import { Op } from 'sequelize';
 import EnterpriseIntake, { type ClientFile } from '../../../models/EnterpriseIntake';
+import type ProjectUnderstandingRecord from '../../../models/ProjectUnderstandingRecord';
+import type { RejectedItemRecord } from '../../../models/ProjectUnderstandingRecord';
 import type { BuildPlan } from '../../sbp/planContract';
 import { blockingViolations, type GateResult } from '../../sbp/planGate';
 import type { ProjectUnderstanding } from '../../delivery/projectUnderstanding';
@@ -96,20 +98,20 @@ export async function clientFileTexts(intakeId: string, files: ClientFile[], sto
   return out;
 }
 
-interface PlanTarget { intake: EnterpriseIntake; record: { title: string | null; items: any[]; proposed_surfaces: string[]; rejected: any[] }; projectId: string; enrollmentId: string | null }
+interface PlanTarget { intake: EnterpriseIntake; record: ProjectUnderstandingRecord; projectId: string; enrollmentId: string | null }
 
 /** The project this client's demo runs in, or null when none was started. */
 export async function clientPlanTarget(intake: EnterpriseIntake): Promise<PlanTarget | null> {
   if (!intake.understanding_id) return null;
-  const { default: ProjectUnderstandingRecord } = await import('../../../models/ProjectUnderstandingRecord');
-  const record = await ProjectUnderstandingRecord.findByPk(intake.understanding_id);
+  const { default: Understanding } = await import('../../../models/ProjectUnderstandingRecord');
+  const record = await Understanding.findByPk(intake.understanding_id);
   const handoff = record?.build_handoff as { project_id?: string; enrollment_id?: string } | null | undefined;
   if (!record || !handoff?.project_id) return null;
-  return { intake, record: record as unknown as PlanTarget['record'], projectId: handoff.project_id, enrollmentId: handoff.enrollment_id ?? null };
+  return { intake, record, projectId: handoff.project_id, enrollmentId: handoff.enrollment_id ?? null };
 }
 
-const heldBackOf = (rejected: any[]): string[] => (rejected || [])
-  .map((r) => String(r?.raw?.value ?? '').trim()).filter(Boolean);
+const heldBackOf = (rejected: RejectedItemRecord[]): string[] => (rejected || [])
+  .map((r) => String((r?.raw as { value?: unknown } | null)?.value ?? '').trim()).filter(Boolean);
 
 async function sourcesFor(t: PlanTarget): Promise<ClientPlanSources> {
   const i = t.intake;

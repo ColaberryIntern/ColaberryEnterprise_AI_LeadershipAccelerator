@@ -14,7 +14,9 @@
  *                            version is already reflected without spending another run.
  *                            Also the answer once a person has rebuilt the pages (rebuildPlatformPages):
  *                            after that a FAILED rebuild leaves no live run, and an ordinary publish
- *                            must not quietly start a paid one.
+ *                            must not quietly start a paid one. This holds once a rebuild has
+ *                            REPLACED a finished run. A rebuild that followed no finished run
+ *                            replaced nothing, so an ordinary publish may still retry it.
  *   attempts_exhausted       3 failed runs for this project. Recovery is manual: fix the cause,
  *                            then delete the failed rows (see directives/platform_build.md).
  */

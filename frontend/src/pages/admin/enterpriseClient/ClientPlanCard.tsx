@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import api from '../../../utils/api';
 import { SectionCard, StatusBadge } from '../../../components/admin/shell';
 import type { Tone } from '../../../components/admin/shell/StatusBadge';
-import { PlanFlags, PlanNotesEditor, PlanOutline, PlanPages } from './ClientPlanParts';
+import { PlanFlags, PlanNotesEditor, PlanOutline, PlanPages, PlanSources } from './ClientPlanParts';
 import { day, errorOf, type ClientPlanReview, type PlanNotes } from './clientTypes';
 
 /**
@@ -94,6 +94,7 @@ export default function ClientPlanCard({ clientId }: { clientId: string }): Reac
         {held ? <PlanFlags flags={flags} checked={checked} onCheck={(code, on) => setChecked((s) => { const n = new Set(s); if (on) n.add(code); else n.delete(code); return n; })}
           onAnswer={(question) => { setSaved(false); setNotes({ ...notes, decisions: [...notes.decisions, { question: question.slice(0, 500), answer: '' }] }); }} /> : null}
         {r.outline ? <PlanOutline outline={r.outline} /> : null}
+        <PlanSources sources={r.plan?.sources || []} />
         {canWrite ? <PlanNotesEditor value={notes} busy={busy} saved={saved} onChange={(n) => { setSaved(false); setNotes(n); }}
           onSave={async () => { if (await act(() => api.put(`${base}/notes`, notes))) setSaved(true); }} /> : null}
         {canWrite || held ? (

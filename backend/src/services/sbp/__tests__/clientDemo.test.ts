@@ -107,6 +107,9 @@ describe('who may ask for a paid build', () => {
   // Third door (RND-20, Dec 3 2026, Ali's Open House request): openHouseLiveBuild/liveBuildRunner.ts, reached ONLY
   // through the requireAdmin control route (the presenter presses Approve and build), never a public or student
   // route. It also checks the master switch and daily cap itself before spending, then goes through the same queue.
+  // Fourth door (Dec 29 2026, Ali: harden the client build process): enterpriseIntake/clientPlan/clientPlanActions.ts,
+  // the "Rebuild the pages" button. Reached ONLY through an admin route that also requires Ali or a super admin; the
+  // button asks first, and rebuildPlatformPages applies the master switch, daily cap, one live run and failure ceiling.
   it('only the sanctioned doors name platform mode; no route or student service does', () => {
     const fs = require('fs') as typeof import('fs');
     const path = require('path') as typeof import('path');
@@ -121,6 +124,6 @@ describe('who may ask for a paid build', () => {
       }
     };
     walk(src);
-    expect(hits.sort()).toEqual(['services/factory/govPlatformBuild.ts', 'services/openHouseLiveBuild/liveBuildRunner.ts', 'services/sbp/clientDemo.ts']);
+    expect(hits.sort()).toEqual(['services/enterpriseIntake/clientPlan/clientPlanActions.ts', 'services/factory/govPlatformBuild.ts', 'services/openHouseLiveBuild/liveBuildRunner.ts', 'services/sbp/clientDemo.ts']);
   });
 });

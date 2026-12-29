@@ -13,7 +13,7 @@ jest.mock('../../../sbp/sbpOrchestrator', () => ({ publishBuild: (...a: any[]) =
 jest.mock('../../../sbp/workspaceRepo', () => ({ repoForProject: async () => null }));
 jest.mock('../../../sbp/planStore', () => ({ getPlan: (...a: any[]) => mockGetPlan(...a), getPublishedPlan: (...a: any[]) => mockGetPublished(...a) }));
 jest.mock('../../../sbp/platformBuild/queue', () => ({ rebuildPlatformPages: (...a: any[]) => mockRebuild(...a) }));
-jest.mock('../../../sbp/platformBuild/runStore', () => ({ latestRunForProject: () => mockLatestRun() }));
+jest.mock('../../../sbp/platformBuild/runStore', () => ({ latestRunForProject: () => mockLatestRun(), STALE_RUN_MINUTES: 120 }));
 jest.mock('../../../sbp/platformBuild/artifactStore', () => ({ activePagePlanVersions: async () => [{ kind: 'demo', plan_version: null, built_at: 'x' }] }));
 
 import { approveClientPlan, clientPlanReview, rebuildClientPages } from '../clientPlanActions';
@@ -107,6 +107,10 @@ describe('rebuild the pages', () => {
     if (allowed) await expect(rebuildClientPages('i1')).resolves.toEqual({ planVersion: version });
     else await expect(rebuildClientPages('i1')).rejects.toMatchObject({ code: 'up_to_date' });
     expect(mockRebuild).toHaveBeenCalledTimes(allowed ? 1 : 0);
+  });
+  it.each([[119, 'building', false], [121, 'failed', true]])('a build with no word for %s minutes is %s', async (minutes, state, canRebuild) => {
+    mockLatestRun.mockResolvedValue({ status: 'dispatched', plan_version: 1, created_at: new Date(Date.now() - minutes * 60_000) });
+    expect((await clientPlanReview('i1')).pages).toMatchObject({ state, canRebuild });
   });
   it('says why it was refused', async () => {
     mockLatestRun.mockResolvedValue({ status: 'building', plan_version: 1 });

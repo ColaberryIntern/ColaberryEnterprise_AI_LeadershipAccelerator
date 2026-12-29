@@ -72,8 +72,11 @@ jest.mock('../../../sbp/materializeTasks', () => ({
 jest.mock('../../../sbp/scheduleForEnrollment', () => ({ ...jest.requireActual('../../../sbp/scheduleForEnrollment'), scheduleForEnrollment: async () => { mockDb.classCalendar++; return null; } }));
 jest.mock('../../../sbp/scheduleFromBoard', () => ({ ...jest.requireActual('../../../sbp/scheduleFromBoard'), scheduleFromBoard: async () => null }));
 jest.mock('../../../sbp/platformBuild/queue', () => ({ platformBuildOn: () => true, queuePlatformBuild: async () => { mockDb.pages++; } }));
-jest.mock('../../../sbp/platformBuild/runStore', () => ({ latestRunForProject: async () => null }));
-jest.mock('../../../sbp/platformBuild/artifactStore', () => ({ activePagePlanVersions: async () => [] }));
+jest.mock('../../../sbp/platformBuild/runStore', () => ({ STALE_RUN_MINUTES: 120, latestRunForProject: async () => (mockDb.pages ? { status: 'uploaded', plan_version: 1, created_at: new Date() } : null) }));
+jest.mock('../../../sbp/platformBuild/artifactStore', () => ({
+  activePagePlanVersions: async () => [],
+  activeArtifactSummary: async () => { const v = { version: 1, built_at: '2026-12-29T18:00:00Z' }; return mockDb.pages ? { command_center: v, demo: v, product_demo: v } : {}; },
+}));
 jest.mock('../../../sbp/workspaceRepo', () => ({ repoForProject: async () => null }));
 jest.mock('../../../sbp/repoWriteAccess', () => ({ repoWriteAccessForProject: async () => 'push' }));
 
@@ -87,8 +90,10 @@ import { isWorkingDay } from '../../../sbp/scheduleHolidays';
 import { hashPlan } from '../../../sbp/planHash';
 import { generateClientPlan } from '../clientPlanGenerate';
 import { approveClientPlan, clientPlanReview } from '../clientPlanActions';
+import { portalDemoFor } from '../../enterpriseClientPortalDemo';
 import { SOURCE_FENCE } from '../clientPlanSources';
 
+const PROJECT = '41111111-1111-4111-8111-111111111111';
 const SPEC_LINE = 'The quote desk must read the branch price list before it writes a quote';
 const CONVO = [
   'assistant: Where does the time go today?',
@@ -142,22 +147,27 @@ beforeAll(async () => {
   ] } });
   const read = await extractUnderstanding({ conversation: CONVO, source: 'chat' });
   if (!read.ok) throw new Error(read.error);
-  mockDb.understanding = { title: 'Quote desk', proposed_surfaces: [], items: read.understanding.items, rejected: read.rejected, build_handoff: { project_id: 'p1', enrollment_id: 'e1' } };
-  mockDb.buildIntake = { project_id: 'p1', setup_mode: 'platform', client_build: true, status: 'published' };
+  mockDb.understanding = { title: 'Quote desk', proposed_surfaces: [], items: read.understanding.items, rejected: read.rejected, build_handoff: { project_id: PROJECT, enrollment_id: 'e1' } };
+  mockDb.buildIntake = { project_id: PROJECT, setup_mode: 'platform', client_build: true, status: 'published' };
   mockDb.intake = {
     id: 'i1', company: 'Reyes Builders', full_name: 'Dana Reyes', understanding_id: 'u1', process: 'Retyping supplier prices', transcript: CONVO,
     client_files: [{ id: 'f1', ext: '.pdf', name: 'spec.pdf', size: 10, chars: 600 }],
     client_research: `--- spec.pdf ---\n${split(`${SPEC_LINE}. `).repeat(8)}`,
     research: { summary: 'Distributors often install telemetry dashboards for warehouse forecasting' },
+    interviewed_at: new Date(), client_sees_command_center: false,
     client_plan: null, client_plan_attempts: 0, client_plan_claimed_at: null, client_plan_claim_token: null,
     client_plan_notes: { kickoff: 'Start with the repeat customers', decisions: [{ question: 'Who gets it first?', answer: 'The Dallas branch' }] },
   };
 });
 afterAll(async () => { jest.restoreAllMocks(); await fs.rm(dir, { recursive: true, force: true }); });
 
-const publish = (sha: string) => publishBuild('p1', { enrollmentId: 'e1', expectedSha: sha, repo: null });
+const publish = (sha: string) => publishBuild(PROJECT, { enrollmentId: 'e1', expectedSha: sha, repo: null });
 const live = () => mockDb.plans.filter((p: any) => p.status === 'published').map((p: any) => p.plan.descriptor);
 const approve = (acknowledgeFlags: string[]) => approveClientPlan('i1', { expectedSha: mockDb.intake.client_plan.sha, acknowledgeFlags, by: 'ali@colaberry.com' }, NIGHT);
+
+/** What the client's own page answers, through the real portal code. Links are re-signed on every read, so the token is masked. */
+const clientSees = async () => ({ ...(await portalDemoFor(mockDb.intake)), linkExpiresAt: null, demoUrl: (await portalDemoFor(mockDb.intake)).demoUrl?.replace(/platform-view\/[^/]+/, 'platform-view/T') });
+const SAME = { state: 'ready', message: 'Your demo is ready: a presentation of how your finished product will look and work.', commandCenterUrl: null, demoUrl: expect.stringMatching(/platform-view\/T\/product-demo\/$/), videoUrl: null, linkExpiresAt: null };
 
 // One story told in order: each step starts from what the one before it left.
 describe('a client like the first real one', () => {
@@ -167,6 +177,7 @@ describe('a client like the first real one', () => {
     await publish(hashPlan(demo));
     expect(live()).toEqual(['5 stories']);
     expect([mockDb.pages, mockDb.board, mockDb.materialized]).toEqual([1, [], []]);
+    expect(await clientSees()).toEqual(SAME);
   });
 
   it('the full plan is written from the readable file, the decision and the labelled research', async () => {
@@ -189,6 +200,7 @@ describe('a client like the first real one', () => {
     expect(review.plan?.sources?.every((s) => s.readable && s.used === s.chars)).toBe(true);
     expect(live()).toEqual(['5 stories']);
     expect([mockDb.board, mockDb.materialized]).toEqual([[], []]);
+    expect(await clientSees()).toEqual(SAME);
   });
 
   it('no other publish gets it through, and approval needs every point read', async () => {
@@ -196,6 +208,7 @@ describe('a client like the first real one', () => {
     await expect(approve(['held_back', 'open_questions'])).rejects.toMatchObject({ code: 'flags' });
     expect(live()).toEqual(['5 stories']);
     expect(mockDb.board).toEqual([]);
+    expect(await clientSees()).toEqual(SAME);
   });
 
   it('approved: every story is on the board on a working day within about eight weeks, and no class homework', async () => {
@@ -210,6 +223,7 @@ describe('a client like the first real one', () => {
     expect(mockDb.materialized).toHaveLength(1);
     expect(mockDb.materialized[0].prep).toEqual([]);
     expect(mockDb.classCalendar).toBe(0);
+    expect(await clientSees()).toEqual(SAME); // the pages change only when someone rebuilds them
   });
 
   it('approving again changes nothing, and the plan is never written over', async () => {

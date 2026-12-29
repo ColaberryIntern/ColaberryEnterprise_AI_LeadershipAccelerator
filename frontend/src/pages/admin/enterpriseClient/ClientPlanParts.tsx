@@ -56,6 +56,27 @@ export function PlanOutline({ outline }: { outline: NonNullable<ClientPlanReview
   );
 }
 
+type Source = NonNullable<NonNullable<ClientPlanReview['plan']>['sources']>[number];
+const howUsed = (s: Source): string => {
+  if (!s.readable) return 'could not be read';
+  if (s.used >= s.chars) return 'used in full';
+  return s.used ? `used ${s.used.toLocaleString('en-US')} of ${s.chars.toLocaleString('en-US')} characters` : 'did not fit, not used';
+};
+
+export function PlanSources({ sources }: { sources: Source[] }): React.ReactElement | null {
+  if (!sources.length) return null;
+  return (
+    <div className="mb-3" data-testid="plan-sources">
+      <h3 className="h6">Written from</h3>
+      <ul className="small mb-0 ps-3">
+        {/* Two uploads can share a name; the list never changes order. */}
+        {/* eslint-disable-next-line react/no-array-index-key */}
+        {sources.map((s, n) => <li key={n}>{s.label}: {howUsed(s)}</li>)}
+      </ul>
+    </div>
+  );
+}
+
 export function PlanNotesEditor({ value, onChange, onSave, busy, saved }: {
   value: PlanNotes; onChange: (n: PlanNotes) => void; onSave: () => void; busy: boolean; saved: boolean;
 }): React.ReactElement {

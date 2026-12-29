@@ -63,6 +63,14 @@ it('ticks do not carry over to a new plan', async () => {
   expect(button('Approve and load tasks')!.disabled).toBe(true);
 });
 
+it('lists every source the plan was written from, and how much of it', async () => {
+  const s = (label: string, chars: number, used: number, readable = true) => ({ key: 'file', label, chars, used, readable });
+  await show(review({ plan: { ...review().plan!, sources: [s('Interview transcript', 90, 90), s('spec.pdf', 9000, 4500), s('scan.pdf', 0, 0, false), s('Our research', 50, 0)] } }));
+  expect(Array.from(container.querySelectorAll('[data-testid="plan-sources"] li')).map((l) => l.textContent)).toEqual([
+    'Interview transcript: used in full', 'spec.pdf: used 4,500 of 9,000 characters', 'scan.pdf: could not be read', 'Our research: did not fit, not used',
+  ]);
+});
+
 it('a plan with a gap cannot be approved', async () => {
   await show(review({ plan: { ...review().plan!, flags: [{ code: 'not_publishable', message: 'gap', details: [] }] } }));
   await click(container.querySelector('#flag-not_publishable'));
