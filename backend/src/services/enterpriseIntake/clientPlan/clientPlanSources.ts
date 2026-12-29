@@ -8,7 +8,7 @@
  *
  * SIZE. The generator refuses or clips a source over its cap, so both are cut to size HERE and every cut is reported.
  * Research goes first, then files, then kickoff notes; the client's own words in the transcript go last.
- * SAFETY. Every source is data written by someone else: fenced, labelled, and a copy of the fence inside it is removed.
+ * SAFETY. Every source is data written by someone else: fenced, labelled, and nothing inside can form the fence.
  */
 import type { ProjectUnderstanding } from '../../delivery/projectUnderstanding';
 import { toBuildIntake } from '../../delivery/buildIntakeAdapter';
@@ -46,7 +46,8 @@ export interface ClientPlanSources {
   research: string;
 }
 
-const clean = (s: string): string => String(s || '').split(SOURCE_FENCE).join('').trim();
+// Every long run of = is rewritten, not just whole fences: cutting out one copy could join the halves of another.
+const clean = (s: string): string => String(s || '').replace(/={5,}/g, '-----').trim();
 const wrap = (label: string, body: string): string => [label, SOURCE_FENCE, body, SOURCE_FENCE].join('\n');
 
 const LABEL = {

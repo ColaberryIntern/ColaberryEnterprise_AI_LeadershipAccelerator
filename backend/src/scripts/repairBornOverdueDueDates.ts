@@ -53,6 +53,7 @@ import { QueryTypes, Transaction } from 'sequelize';
 import { sequelize } from '../config/database';
 import { BuildPlan } from '../services/sbp/planContract';
 import { scheduleForEnrollment } from '../services/sbp/scheduleForEnrollment';
+import { datesComeFromBoard } from '../services/sbp/clientBuildGate';
 import { COMMAND_CENTER_STORY_ID } from '../services/sbp/commandCenterStory';
 
 const APPLY = process.argv.includes('--apply');
@@ -97,6 +98,8 @@ async function main(): Promise<void> {
   };
 
   for (const proj of projects) {
+    // An Enterprise client is not in a class: never re-date their board from the class calendar.
+    if (await datesComeFromBoard(proj.project_id)) { skips.no_schedule += 1; continue; }
     const schedule = await scheduleForEnrollment(
       proj.enrollment_id, proj.plan_json, null, proj.published_at,
     );

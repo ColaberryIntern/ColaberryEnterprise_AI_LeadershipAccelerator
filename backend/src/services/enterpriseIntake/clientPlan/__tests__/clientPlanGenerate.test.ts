@@ -140,6 +140,18 @@ describe('the sweep step', () => {
   });
 });
 
+describe('a server that stopped during the last try', () => {
+  it('is recorded and told once', async () => {
+    mockIntake.findAll.mockResolvedValue([row({ client_plan_attempts: 3, client_plan_claim_token: 't', client_plan_claimed_at: new Date('2027-01-05T09:00:00Z') })]);
+    await syncClientPlans(NOW);
+    expect(finalState()).toMatchObject({ status: 'failed', error_class: 'RunDied' });
+    expect(mockAlert).toHaveBeenCalledTimes(1);
+    mockIntake.findAll.mockResolvedValue([row({ client_plan_attempts: 3 })]);
+    await syncClientPlans(NOW);
+    expect(mockAlert).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('clientFileTexts', () => {
   const file = (name: string, chars: number) => ({ id: name, name, ext: '.pdf', chars }) as any;
   const stored = '--- a.pdf ---\nthe price list\n\n--- c.pdf ---\n' + 'T h e q u o t e m u s t w o r k '.repeat(20);

@@ -178,8 +178,7 @@ export async function runClientPlan(begun: Extract<BeginResult, { ok: true }>, o
     const kept = await finishClientPlan(intakeId, token, { ...before, status: 'failed', at: new Date().toISOString(), error_class, error })
       .catch((e) => { log('enterprise_client_plan_state_not_saved', 'failure', { intake_id: intakeId, message: String(e?.message || e).slice(0, 200) }, 'UpstreamUnavailable'); return false; });
     if (kept && opts.auto && (target.intake.client_plan_attempts || 0) + 1 >= MAX_AUTO_ATTEMPTS) {
-      await tellAli(target.intake, `Build plan could not be written: ${target.intake.company || target.intake.full_name}`,
-        `It was tried ${MAX_AUTO_ATTEMPTS} times (${error_class}). Use "Build the plan again" on the client page.`, 'warning');
+      await gaveUp(target.intake, error_class);
     }
     return 'failed';
   }
@@ -215,6 +214,16 @@ export function clientPlanDue(i: Pick<EnterpriseIntake, 'understanding_id' | 'in
   return !state || (state.status === 'failed' && !state.sha && now.getTime() - new Date(state.at).getTime() >= RETRY_AFTER_MS);
 }
 
+/** The process stopped during the last automatic try, so nothing recorded it: say so once instead of going quiet. */
+async function reportDiedOnLastTry(i: EnterpriseIntake, now: Date): Promise<void> {
+  if (!i.client_plan_claim_token || planRunning(i, now) || (i.client_plan_attempts || 0) < MAX_AUTO_ATTEMPTS || planStateOf(i)?.sha) return;
+  const recorded = await finishClientPlan(i.id, i.client_plan_claim_token, { status: 'failed', at: now.toISOString(), error_class: 'RunDied', error: 'The server stopped while the plan was being written.' });
+  if (recorded) await gaveUp(i, 'RunDied');
+}
+
+const gaveUp = (i: EnterpriseIntake, error_class: string) => tellAli(i, `Build plan could not be written: ${i.company || i.full_name}`,
+  `It was tried ${MAX_AUTO_ATTEMPTS} times (${error_class}). Use "Build the plan again" on the client page.`, 'warning');
+
 /** Sweep step: start at most one plan and return at once. The work itself takes minutes and is not awaited. */
 export async function syncClientPlans(now = new Date()): Promise<{ started: number; skipped_with_tasks: number }> {
   const out = { started: 0, skipped_with_tasks: 0 };
@@ -222,6 +231,7 @@ export async function syncClientPlans(now = new Date()): Promise<{ started: numb
     where: { understanding_id: { [Op.ne]: null }, interviewed_at: { [Op.gte]: new Date(now.getTime() - LOOKBACK_MS) }, lost_at: null } as Record<string, unknown>,
     order: [['interviewed_at', 'ASC']], limit: 50,
   });
+  for (const r of rows) await reportDiedOnLastTry(r, now);
   if (rows.some((r) => planRunning(r, now))) return out; // one at a time, across every client
   const { clientBuildFacts } = await import('../../sbp/clientBuildGate');
   for (const row of rows.filter((r) => clientPlanDue(r, now))) {

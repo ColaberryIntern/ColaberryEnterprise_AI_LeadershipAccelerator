@@ -150,6 +150,15 @@ export async function activeArtifact(projectId: string, kind: ArtifactKind): Pro
   return rows[0] ?? null;
 }
 
+/** Which plan version each live page was built from. Null = the page was attached by hand, or predates the record. */
+export async function activePagePlanVersions(projectId: string): Promise<Array<{ kind: ArtifactKind; plan_version: number | null; built_at: Date }>> {
+  return sequelize.query(
+    `SELECT kind, plan_version, created_at AS built_at FROM platform_build_artifacts
+      WHERE project_id = :projectId AND status = 'active' ORDER BY kind`,
+    { replacements: { projectId }, type: QueryTypes.SELECT },
+  );
+}
+
 export interface ArtifactSummary {
   command_center: { version: number; built_at: Date } | null;
   demo: { version: number; built_at: Date } | null;

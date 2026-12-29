@@ -66,7 +66,7 @@ export async function holdClientPlanClaim(intakeId: string, token: string, now =
 }
 
 /** Write the outcome and let the claim go, in one step. False = the claim was lost and nothing was written. */
-export async function finishClientPlan(intakeId: string, token: string, state: ClientPlanState): Promise<boolean> {
+export async function finishClientPlan(intakeId: string, token: string, state: ClientPlanState | null): Promise<boolean> {
   const [saved] = await EnterpriseIntake.update(
     { client_plan: state, client_plan_claimed_at: null, client_plan_claim_token: null } as Partial<EnterpriseIntake>,
     { where: { id: intakeId, client_plan_claim_token: token } },
