@@ -366,6 +366,17 @@ describe('Approve and send', () => {
     expect(mockApprove).toHaveBeenCalledWith(ID, 2, 'jordan@brightline.example');
   });
 
+  it('sends the address Ali saw, not one that arrived with the save: an address edited meanwhile is the server\'s to refuse', async () => {
+    await ready();
+    const edited = `${REVIEW.draft.body}\nCheers to the busy season.`;
+    mockSave.mockResolvedValue({ review: { ...REVIEW, revision: 2, contact: { ...REVIEW.contact, email: 'jordan@elsewhere.example' }, draft: { ...REVIEW.draft, body: edited } }, outcome: 'saved' });
+    mockApprove.mockRejectedValueOnce(refusal('RecipientChanged'));
+    typeInto(container.querySelector('textarea'), edited);
+    await click(button('Approve and send'));
+    expect(mockApprove).toHaveBeenCalledWith(ID, 2, 'jordan@brightline.example');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Nothing was sent.');
+  });
+
   it('a draft with problems is not approved; a refused approval says why; an expired card cannot be approved', async () => {
     await ready({ ...REVIEW, problems: ['em dash'] });
     await click(button('Approve and send'));
