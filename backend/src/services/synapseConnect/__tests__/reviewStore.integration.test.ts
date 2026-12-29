@@ -167,13 +167,21 @@ describeIfDb('sequelizeReviewStore against real Postgres', () => {
       expect(await claimFor(p.id, 1, 'claim-current-address', 10)).toBe(true);
     });
 
-    it('an edit while a send holds the card leaves that card alone: the send in flight uses the address Ali approved', async () => {
+    it('an email or name edit while a send holds the card (live or interrupted) is refused: nothing changes, so a retry cannot email a second address', async () => {
       const p = await prepared();
       expect(await approveFor(p.id, 1, APPROVER)).toBe(true);
+      const before = await emailOf(p.id);
       expect(await claimFor(p.id, 1, 'in-flight', 10)).toBe(true);
-      const r = await contactDeps.update(p.id, { email: `mid${seq}@elsewhere.example` }, { revokeApproval: true });
-      expect(r).toBe(true);
+      expect(await contactDeps.update(p.id, { email: `mid${seq}@elsewhere.example` }, { revokeApproval: true })).toBe('held');
+      await expect(editContact(p.id, { name: 'Jordan R. Reyes' }, contactDeps)).rejects.toMatchObject({ status: 409, errorClass: 'Sending' });
+      expect(await emailOf(p.id)).toBe(before);
       expect(await card(p.id)).toMatchObject({ approved_revision: 1, approved_by: APPROVER });
+      await editContact(p.id, { title: 'Owner' }, contactDeps);
+      await sequelize.query("UPDATE connect_cards SET updated_at = NOW() - interval '60 minutes' WHERE contact_id = :id", { replacements: { id: p.id } });
+      await expect(editContact(p.id, { email: `stale${seq}@elsewhere.example` }, contactDeps)).rejects.toMatchObject({ status: 409, errorClass: 'Sending' });
+      await sequelize.query('UPDATE connect_cards SET send_claim = NULL WHERE contact_id = :id', { replacements: { id: p.id } });
+      await editContact(p.id, { email: `after${seq}@elsewhere.example` }, contactDeps);
+      expect(await card(p.id)).toMatchObject({ approved_revision: null });
     });
 
     it('the store says withdrawn only when an approval was actually withdrawn', async () => {

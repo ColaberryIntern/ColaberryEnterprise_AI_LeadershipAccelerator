@@ -74,7 +74,7 @@ export interface Duplicates {
 }
 
 export class ContactError extends Error {
-  constructor(readonly status: 400 | 404 | 409, readonly errorClass: 'ValidationError' | 'NotFound' | 'EmailClash', message: string) {
+  constructor(readonly status: 400 | 404 | 409, readonly errorClass: 'ValidationError' | 'NotFound' | 'EmailClash' | 'Sending', message: string) {
     super(message); this.name = 'ContactError';
   }
 }
@@ -90,11 +90,11 @@ export interface ContactDeps {
   byId: (id: string) => Promise<ContactRow | null>;
   /**
    * Updates the given columns; resolves false on the source+email unique clash. With revokeApproval, the same statement
-   * also withdraws Ali's approval of the contact's unsent follow-up (connect_cards.approved_revision back to NULL), unless
-   * a send holds the card (that send already uses the address Ali approved); it then resolves 'withdrawn' when an
-   * approval was actually withdrawn.
+   * also withdraws Ali's approval of the contact's unsent follow-up (connect_cards.approved_revision back to NULL), all
+   * in the same statement; it resolves 'withdrawn' when an approval was actually withdrawn, and 'held' (nothing changed)
+   * while a send holds the card: a retry of an interrupted send to a new address could be a second email.
    */
-  update: (id: string, values: Partial<ContactRow>, opts?: { revokeApproval?: boolean }) => Promise<boolean | 'withdrawn'>;
+  update: (id: string, values: Partial<ContactRow>, opts?: { revokeApproval?: boolean }) => Promise<boolean | 'withdrawn' | 'held'>;
   leadMatches: (key: MatchKey, c: Pick<ContactRow, 'email' | 'phone' | 'name' | 'company'>) => Promise<Duplicates['leads']>;
   contactMatches: (key: MatchKey, c: Pick<ContactRow, 'id' | 'email' | 'phone' | 'name' | 'company'>) => Promise<Duplicates['contacts']>;
   bridge: (input: BridgeInput) => Promise<BridgeResult>;
@@ -177,6 +177,7 @@ export async function editContact(id: string, input: unknown, deps: ContactDeps)
   const revokeApproval = changesRecipient(before, values);
   const updated = Object.keys(values).length ? await deps.update(id, values, { revokeApproval }) : true;
   if (!updated) throw new ContactError(409, 'EmailClash', 'Another contact from this event already has that email.');
+  if (updated === 'held') throw new ContactError(409, 'Sending', 'A follow-up to this contact is being sent. Change the email or name once it has finished.');
   if (updated === 'withdrawn') logConnect({ level: 'info', event: 'synapse_connect_approval_withdrawn', correlationId: before.correlation_id, outcome: 'success', context: { contact_id: id, reason: 'recipient_edited' } });
   const contact = await load(id, deps);
   return { contact, duplicates: await findDuplicates(contact, deps) };

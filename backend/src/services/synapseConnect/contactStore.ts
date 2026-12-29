@@ -58,16 +58,30 @@ export const sequelizeContactDeps: ContactDeps = {
     const keys = Object.keys(values).filter((k) => UPDATABLE.has(k));
     if (!keys.length) return true;
     const set = `UPDATE connect_contacts SET ${keys.map((k) => `${k} = :${k}`).join(', ')}, updated_at = NOW() WHERE id = :id`;
-    // One statement: the contact edit and the approval withdrawal commit together or not at all (a clash rolls back both).
-    const sql = opts?.revokeApproval
-      ? `WITH edited AS (${set} RETURNING id)
+    if (!opts?.revokeApproval) {
+      try {
+        await sequelize.query(set, { replacements: { ...values, id } });
+        return true;
+      } catch (err) {
+        if (err instanceof UniqueConstraintError) return false;
+        throw err;
+      }
+    }
+    // One statement: the edit, refused while a send holds the card (that send could be an interrupted one, and a retry to
+    // a new address would be a second email), and the approval withdrawal commit together or not at all.
+    const sql = `WITH edited AS (${set}
+         AND NOT EXISTS (SELECT 1 FROM connect_cards h WHERE h.contact_id = :id AND h.sent_at IS NULL AND h.send_claim IS NOT NULL)
+         RETURNING id),
+       withdrawn AS (
          UPDATE connect_cards SET approved_revision = NULL, approved_by = NULL, approved_at = NULL, updated_at = NOW()
-         WHERE contact_id IN (SELECT id FROM edited) AND sent_at IS NULL AND send_claim IS NULL AND approved_revision IS NOT NULL
-         RETURNING contact_id`
-      : set;
+         WHERE contact_id IN (SELECT id FROM edited) AND sent_at IS NULL AND approved_revision IS NOT NULL
+         RETURNING contact_id)
+       SELECT (SELECT COUNT(*) FROM edited)::int AS edited, (SELECT COUNT(*) FROM withdrawn)::int AS withdrawn`;
     try {
-      const [rows] = await sequelize.query(sql, { replacements: { ...values, id } });
-      if (opts?.revokeApproval && Array.isArray(rows) && rows.length > 0) return 'withdrawn';
+      const rows = await sequelize.query<{ edited: number; withdrawn: number }>(sql, { replacements: { ...values, id }, type: QueryTypes.SELECT });
+      const r = rows[0];
+      if (!r || Number(r.edited) === 0) return 'held';
+      if (Number(r.withdrawn) > 0) return 'withdrawn';
       return true;
     } catch (err) {
       if (err instanceof UniqueConstraintError) return false;

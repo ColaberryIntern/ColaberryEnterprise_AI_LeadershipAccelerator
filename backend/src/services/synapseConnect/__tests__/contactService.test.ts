@@ -179,6 +179,14 @@ describe('edit and attach', () => {
     await editContact(c2.id, { email: 'marisol@ortega.example' }, nothingToWithdraw.deps);
     expect(withdrawn()).toEqual([]);
   });
+  it('an email or name edit while a send holds the card is a 409 Sending and logs no withdrawal', async () => {
+    const m = memoryContactDeps();
+    const { contact } = await saveCapture(capture(), null, m.deps);
+    m.deps.update = async () => 'held';
+    logs.length = 0;
+    await expect(editContact(contact.id, { email: 'marisol@ortega.example' }, m.deps)).rejects.toMatchObject({ status: 409, errorClass: 'Sending' });
+    expect(logs.filter((e) => e.event === 'synapse_connect_approval_withdrawn')).toEqual([]);
+  });
   it('a clash refuses the edit before anything is withdrawn', async () => {
     const m = memoryContactDeps();
     const a = (await saveCapture(capture(), null, m.deps)).contact;
