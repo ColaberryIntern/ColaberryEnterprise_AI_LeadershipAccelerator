@@ -9,6 +9,9 @@ import type { ProgramView } from './programStore';
 
 export type AdminPayload = { sub?: string; email?: string; role?: string };
 
+/** The one refusal for anyone else, on the brand queue and on the shared approvals path (sharedApproval.ts). */
+export const NOT_APPROVER_MESSAGE = 'Only the approver of this brand can use its queue';
+
 /** The brand's approver: approver_admin_id when set (matched on the admin id), otherwise Ali. */
 export function isProgramApprover(admin: AdminPayload, program: Pick<ProgramView, 'fields'>): boolean {
   const approverId = (program.fields.approver_admin_id as string | null | undefined) ?? null;

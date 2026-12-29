@@ -2,6 +2,7 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { z } from 'zod';
 import { approveSlot, editSlot, readWeek, rescheduleSlot, skipSlot } from '../services/brandContent/approvalQueue';
 import { sequelizeProgramStore, type ProgramView } from '../services/brandContent/programStore';
+import { NOT_APPROVER_MESSAGE } from '../services/brandContent/approverRule';
 import { WorkflowError, type Actor } from '../services/content/contentWorkflowService';
 import { sendValidated, logFailure } from './campusRoutes';
 
@@ -66,7 +67,7 @@ export function makeQueueRouter(
     const program = await programFor(q.data.brandId);
     if (!program) { res.status(404).json({ error: 'This brand has no content program', error_class: 'NoProgram' }); return null; }
     const actor = await access.actorFor(req, program);
-    if (!actor) { res.status(403).json({ error: 'Only the approver of this brand can use its queue' }); return null; }
+    if (!actor) { res.status(403).json({ error: NOT_APPROVER_MESSAGE }); return null; }
     return { program, actor };
   }
 

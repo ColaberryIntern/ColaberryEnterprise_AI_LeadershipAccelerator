@@ -21,6 +21,8 @@
  * OFFER POSTS (BE7.1, BCE-25/27): a proof_offer post ends with its own tracked link, made before the draft is saved so the
  * saved body is complete. No link, no draft: the slot stays planned (TrackedLinkError) and the next run tries again. If the
  * save loses a race, the unused link is archived.
+ * SHARED APPROVAL QUEUE (Ali, 2026-12-29): each saved draft is sent for approval right away (reviewSend.ts), so it shows
+ * in the Brands page Approvals tab while it waits. A refusal leaves it a draft with the reason on it.
  * Not handled here: media (BE3.5 renders carousels; clip media is clipProduce.ts).
  */
 import { randomUUID } from 'crypto';
@@ -37,6 +39,7 @@ import { checkFraming } from './businessFraming';
 import { checkSources } from './sourceCheck';
 import { sequelizeDrafterStore, type DraftableSlot, type DrafterStore } from './drafterStore';
 import { destinationFor, mintOfferLink, sequelizeLinkStore, type MintedLink } from './trackedLinks';
+import { ENGINE_ACTOR, sendToSharedQueue, type ReviewSendResult } from './reviewSend';
 
 export type Message = { role: 'system' | 'user' | 'assistant'; content: string };
 export interface Completion { text: string; model: string; promptTokens: number; completionTokens: number }
@@ -56,6 +59,8 @@ export interface DrafterDeps {
   notify: Pick<HealthJobDeps, 'sendOnce' | 'sendMail' | 'recipientFor' | 'killSwitch'>;
   now: () => Date;
   correlationId?: () => string;
+  /** Sends the new draft into the shared approval queue (reviewSend.ts). Absent: the draft waits as a draft (tests). */
+  review?: (itemId: string) => Promise<ReviewSendResult>;
 }
 
 export const openAiCompleter: Completer = async (messages) => {
@@ -69,6 +74,7 @@ export const defaultDrafterDeps = (): DrafterDeps => {
   return {
     programs: listPrograms, store: sequelizeDrafterStore, usage: sequelizeUsageStore, complete: openAiCompleter, now: () => new Date(),
     links: { mint: (p) => mintOfferLink(p), retire: (id) => sequelizeLinkStore.retire(id) },
+    review: (itemId) => sendToSharedQueue(itemId, ENGINE_ACTOR),
     notify: { sendOnce: h.sendOnce, sendMail: h.sendMail, recipientFor: h.recipientFor, killSwitch: h.killSwitch },
   };
 };
@@ -92,7 +98,7 @@ export function videoCta(slot: Pick<DraftableSlot, 'cta_audience' | 'pillar'>): 
 }
 
 export type SlotOutcome =
-  | { outcome: 'drafted'; item_id: string; placeholders: number; unsupported: number; valid: boolean }
+  | { outcome: 'drafted'; item_id: string; placeholders: number; unsupported: number; valid: boolean; review: 'sent' | 'refused' | 'not_sent' }
   | { outcome: 'cap' }
   | { outcome: 'skipped'; reason: string }
   | { outcome: 'failed'; error_class: string; upstream: boolean };
@@ -191,13 +197,37 @@ export async function draftSlot(program: ProgramView, slot: DraftableSlot, d: Dr
   // The draft is committed; the variant and validation are follow-ups. A failure here is logged, not thrown,
   // so the brand's run goes on. The draft is still gated: sendForApproval runs validateItem again.
   let valid = false;
+  let finished = false;
   try {
     valid = (await d.store.finish(res.item_id, link?.id ?? null)).ok;
+    finished = true;
   } catch (err) {
     log('error', 'brand_draft_finish_failed', { slot_id: slot.id, item_id: res.item_id, message: String((err as Error)?.message ?? '').slice(0, 200) }, (err as Error)?.name || 'UnknownError');
   }
   if (framing && !framing.check.ok) log('warn', 'brand_draft_framing_incomplete', { slot_id: slot.id, item_id: res.item_id, missing: framing.check.missing, next_steps: framing.check.next_steps });
-  return { outcome: 'drafted', item_id: res.item_id, placeholders: placeholders.length, unsupported: check.problems.length, valid: valid && (framing?.check.ok ?? true) };
+  const review = finished ? await sendForReview(res.item_id, slot.id, d, log) : 'not_sent';
+  return { outcome: 'drafted', item_id: res.item_id, placeholders: placeholders.length, unsupported: check.problems.length, valid: valid && (framing?.check.ok ?? true), review };
+}
+
+/**
+ * One approval process (Ali, 2026-12-29): the new draft goes straight into the shared approval queue. A refusal leaves
+ * it a draft with the reason on the post (reviewSend.ts) and is logged with its class; an unexpected error is logged
+ * too and the brand's run goes on. Either way the brand engine's Approve still sends it. With no variant (finish
+ * failed) nothing is sent: the composer gate would refuse it anyway.
+ */
+async function sendForReview(itemId: string, slotId: string, d: DrafterDeps, log: Logger): Promise<'sent' | 'refused' | 'not_sent'> {
+  if (!d.review) return 'not_sent';
+  try {
+    const r = await d.review(itemId);
+    if (r.outcome === 'refused') {
+      log('warn', 'brand_draft_review_refused', { slot_id: slotId, item_id: itemId, message: r.refusal.message.slice(0, 200) }, r.refusal.error_class);
+      return 'refused';
+    }
+    return r.outcome === 'sent' || r.outcome === 'already' ? 'sent' : 'not_sent';
+  } catch (err) {
+    log('error', 'brand_draft_review_send_failed', { slot_id: slotId, item_id: itemId, message: String((err as Error)?.message ?? '').slice(0, 200) }, (err as Error)?.name || 'UnknownError');
+    return 'not_sent';
+  }
 }
 
 /** The post was not saved, so nothing can use its link. A failed archive is logged: it must not stop the brand's other slots. */
@@ -258,7 +288,7 @@ export async function draftBrand(program: ProgramView, d: DrafterDeps, log: Logg
     upstreamInARow = 0;
     if (r.outcome === 'skipped') { report.skipped += 1; continue; }
     report.drafted += 1;
-    log('info', 'brand_draft_created', { brand_id: program.brand_id, slot_id: slot.id, item_id: r.item_id, placeholders: r.placeholders, unsupported: r.unsupported, valid: r.valid });
+    log('info', 'brand_draft_created', { brand_id: program.brand_id, slot_id: slot.id, item_id: r.item_id, placeholders: r.placeholders, unsupported: r.unsupported, valid: r.valid, review: r.review });
   }
   return report;
 }

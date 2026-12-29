@@ -30,6 +30,7 @@ import { BRAND_TABS, domainNotice, isBrandTab, setupSummary, type BrandSetupFact
 import BrandSetupTabs from './BrandSetupTabs';
 import { listItems, type ContentItem } from '../../../services/contentComposerApi';
 import BrandDetailsPanel from './BrandDetailsPanel';
+import BrandApprovalsList from './BrandApprovalsList';
 import ContentProgramPanel from './ContentProgramPanel';
 import { connectFailureText, genericConnectNotice } from './connectNotices';
 import { getProgram } from '../../../services/brandContentApi';
@@ -382,18 +383,7 @@ function AdminBrandsPage() {
           <SectionCard title="Waiting for approval" subtitle={BRAND_TABS[2].hint} icon="checkbox-circle-line">
             {awaiting === null && <p className="text-danger small mb-0">The list could not be loaded. This is a failed request, not an empty queue.</p>}
             {awaiting?.length === 0 && <p className="text-muted small mb-0">Nothing is waiting for approval on this brand.</p>}
-            {awaiting && awaiting.length > 0 && (
-              <ul className="list-unstyled mb-0">
-                {awaiting.map((it) => (
-                  <li key={it.id} className="d-flex align-items-center gap-2 py-1 border-bottom">
-                    <Link to={`/admin/marketing/composer/${it.id}?step=confirm`} className="flex-grow-1 text-truncate">
-                      {it.title || 'Untitled post'}
-                    </Link>
-                    <span className="small text-muted">revision {it.revision}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {awaiting && awaiting.length > 0 && <BrandApprovalsList items={awaiting} />}
           </SectionCard>
         )}
 
