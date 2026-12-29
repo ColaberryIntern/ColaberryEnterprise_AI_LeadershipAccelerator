@@ -20,6 +20,7 @@ if (!HAS_DB) {
 }
 
 const SOURCE = '0f1e0000-0000-4000-8000-0000000000a1';
+const STANDING = '0f1e0000-0000-4000-8000-0000000000a2';
 
 describeIfDb('sequelizePrepareStore against real Postgres', () => {
   let sequelize: import('sequelize').Sequelize;
@@ -36,16 +37,20 @@ describeIfDb('sequelizePrepareStore against real Postgres', () => {
       `INSERT INTO field_lead_sources (id, slug, code, name, kind, lead_source_id, is_default, is_active, created_at, updated_at)
        VALUES (:id, 'builders-breakfast', 'bb01', 'the Plano Builders Breakfast', 'event', gen_random_uuid(), false, true, NOW(), NOW())`,
       { replacements: { id: SOURCE } });
+    await sequelize.query(
+      `INSERT INTO field_lead_sources (id, slug, code, name, kind, lead_source_id, is_default, is_active, created_at, updated_at)
+       VALUES (:id, 'printed-card', 'pc01', 'Printed business card', 'standing', gen_random_uuid(), false, true, NOW(), NOW())`,
+      { replacements: { id: STANDING } });
   });
   afterAll(async () => { await sequelize.close(); });
 
-  async function contact(status = 'confirmed'): Promise<string> {
+  async function contact(status = 'confirmed', src = SOURCE): Promise<string> {
     seq += 1;
     const id = `c0de0000-0000-4000-8000-${String(seq).padStart(12, '0')}`;
     await sequelize.query(
       `INSERT INTO connect_contacts (id, capture_id, field_lead_source_id, capture_method, correlation_id, name, title, company, industry_id, interests, private_note, status)
        VALUES (:id, :cap, :src, 'manual', gen_random_uuid(), 'Jordan Reyes', 'Owner', 'Brightline Tile Co', 'construction', '["training"]', 'Loses money on change orders.', :status)`,
-      { replacements: { id, cap: `cap-prep-${seq}`, src: SOURCE, status } });
+      { replacements: { id, cap: `cap-prep-${seq}`, src, status } });
     return id;
   }
   const row = async (id: string) => ((await sequelize.query('SELECT status, prepare_attempts, prepare_error, prepare_claimed_at, fit FROM connect_contacts WHERE id = :id',
@@ -128,6 +133,13 @@ describeIfDb('sequelizePrepareStore against real Postgres', () => {
     expect(job?.source_name).toBe('the Plano Builders Breakfast');
     expect(job?.interests).toEqual(['training']);
     expect(job?.card).toEqual({ token: 'A'.repeat(22), expires_at: new Date('2027-05-19T15:00:00Z'), revision: 1, content_hash: 'h'.repeat(64) });
+  });
+
+  it('gives no met-at place for a standing source, so the card never says "at Printed business card"', async () => {
+    const id = await contact('confirmed', STANDING);
+    const job = await store.load(id);
+    expect(job?.company).toBe('Brightline Tile Co');
+    expect(job?.source_name).toBeNull();
   });
 
   it('three failures leave prepare_failed with the error class; Retry starts over and can succeed', async () => {
