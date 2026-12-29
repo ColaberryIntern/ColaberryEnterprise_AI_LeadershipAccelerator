@@ -1,5 +1,7 @@
 import { BRIEF_BUDGET, buildClientPlanSources, DOCUMENT_BUDGET, SOURCE_FENCE, type ClientPlanSourceInput } from '../clientPlanSources';
 import { checkClientPlan, researchOnly } from '../clientPlanChecks';
+import { ANSWER_MAX, ANSWERS_MAX, IDEA_MAX } from '../../../delivery/buildIntakeAdapter';
+import { UNDERSTANDING_DIMENSIONS } from '../../../delivery/projectUnderstanding';
 import { MAX_BRIEF_CHARS, MAX_DOCUMENT_CHARS, sourceBlocks } from '../../../sbp/decomposePrompt';
 
 const item = (dimension: string, value: string) => ({ dimension, value, classification: 'FACT', provenance: 'customer_stated' }) as any;
@@ -81,10 +83,30 @@ describe('buildClientPlanSources', () => {
       parts.filter((_, n) => n % 2 === 0).forEach((outside) => { expect(outside).not.toContain(evil); expect(outside).not.toContain('ok'); });
     }
   });
-  it('reports what the intake adapter clipped, not only its own cuts', () => {
-    const items = Array.from({ length: 30 }, (_, i) => item('problem', `${'x'.repeat(980)} end of point ${i}`));
-    const row = buildClientPlanSources(input({ understanding: { title: 'T', proposed_surfaces: [], items } as any })).report[0];
-    expect(row.used).toBeLessThan(row.chars);
+  describe('what the intake adapter clips to its own limits', () => {
+    const row = (items: object[]) => buildClientPlanSources(input({ understanding: { title: 'T', proposed_surfaces: [], items } as any })).report[0];
+    const lost = (items: object[]) => row(items).chars - row(items).used;
+    const one = item('problem', 'Quotes take three days to write');
+
+    it.each([...UNDERSTANDING_DIMENSIONS])('a short %s point is no loss, whoever said it', (dimension) => {
+      for (const classification of ['FACT', 'DECISION', 'ASSUMPTION', 'RECOMMENDATION', 'QUESTION']) {
+        for (const provenance of ['customer_stated', 'ai_inferred']) expect(lost([one, { ...item(dimension, 'Short  point <b>\n\u200b here'), classification, provenance }])).toBe(0);
+      }
+    });
+    it('an ordinary interview raises no "too long" flag', () => {
+      const report = [row([one, item('assumptions', 'They have one price list'), item('delivery_profile', 'A small build')])];
+      const plan = { stories: Array(12).fill({}), requirements: Array.from({ length: 10 }, (_, n) => ({ id: `REQ-${n}`, statement: 's' })) } as any;
+      expect(checkClientPlan({ plan, blocking: [], report, heldBack: [], openQuestions: [], said: '', research: '' })).toEqual([]);
+    });
+    it('counts the characters really lost: one long answer, a long opening, and answers past the limit', () => {
+      expect(lost([one, item('constraints', 'x'.repeat(ANSWER_MAX))])).toBe(0);
+      expect(lost([one, item('constraints', 'x'.repeat(5400))])).toBe(5400 - (ANSWER_MAX - 1));
+      expect(lost([item('problem', 'x'.repeat(IDEA_MAX))])).toBe(0);
+      expect(lost(Array.from({ length: 30 }, () => item('problem', 'x'.repeat(980))))).toBe(30 * 980 + 29 - (IDEA_MAX - 1));
+      // This many answers also pass our own budget, so compare totals: two more answers than fit add exactly their length.
+      const chars = (n: number) => row([one, ...Array.from({ length: n }, () => item('constraints', 'x'.repeat(3000)))]).chars;
+      expect(chars(ANSWERS_MAX + 2) - chars(ANSWERS_MAX)).toBe(2 * 3000);
+    });
   });
   it('lists a file nobody could read', () => {
     const s = buildClientPlanSources(input({ files: [{ name: 'scan.pdf', text: '', readable: false }] }));

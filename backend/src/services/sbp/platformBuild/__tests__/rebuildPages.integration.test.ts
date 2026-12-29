@@ -54,6 +54,15 @@ describeIfDb('rebuilding hosted pages (real rows)', () => {
     await expect(q.rebuildPlatformPages(input(2))).resolves.toBe('in_flight');
     expect(await runs()).toMatchObject([{ status: 'dispatched', plan_version: 1 }]);
   });
+  it('a run that died without a word is taken over by the button, and not a minute early', async () => {
+    await q.queuePlatformBuild(input(1));
+    const age = (minutes: number) => sequelize.query(`UPDATE platform_build_runs SET created_at = now() - interval '${minutes} minutes'`);
+    await age(119);
+    await expect(q.rebuildPlatformPages(input(2))).resolves.toBe('in_flight');
+    await age(121);
+    await expect(q.rebuildPlatformPages(input(2))).resolves.toBe('dispatched');
+    expect(await runs()).toMatchObject([{ status: 'failed', error_class: 'StaleRun' }, { status: 'dispatched', plan_version: 2 }]);
+  });
   it('an ordinary publish of a built project still queues nothing', async () => {
     await q.queuePlatformBuild(input(1));
     await upload();

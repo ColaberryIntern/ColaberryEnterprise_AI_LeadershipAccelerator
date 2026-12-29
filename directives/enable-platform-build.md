@@ -83,11 +83,13 @@ is published only by "Approve and load tasks" on the admin client page; every ot
 
 ## Edge cases / failure modes
 
+Once a rebuild has replaced a finished run, use **Rebuild the pages** wherever this table says to publish again.
+
 | What happens | What the system does | What you do |
 |---|---|---|
 | Republish of a built project | Nothing new is built (`already_built_or_running`). The Command Center reads plan, progress and schedule live, so it is already current. | Nothing. |
 | GitHub dispatch fails | Run marked `failed` with `AuthError`, `RateLimitError`, `ContractViolation` or `UpstreamUnavailable`. Next publish retries. | If `AuthError`: check the backend `GITHUB_TOKEN` scopes. |
-| Runner never starts, or dies silently | After 120 minutes the next publish marks it `StaleRun` and queues a new one. If the pages were ever rebuilt by hand, a publish does not: after the same 120 minutes the Build plan card says the build failed and offers the button. | Nothing, unless it repeats. For a project rebuilt by hand: **Rebuild the pages**. |
+| Runner never starts, or dies silently | After 120 minutes the next publish marks it `StaleRun` and queues a new one. If a rebuild ever replaced a finished run, a publish does not: after the same 120 minutes the Build plan card says the build failed and offers the button. | Nothing, unless it repeats. In that case: **Rebuild the pages**. |
 | `OPENAI_API_KEY` missing or rejected | Runner reports `AuthError` and the run fails. | Step 1. |
 | Agent fails or runs too long | Runner reports `AgentIncomplete`, `AgentTimeout` (30 min Command Center, 15 min demo), `QuotaError`, `RateLimitError` or `ModelUnavailable`; nothing is stored. | Re-publish, or raise `PLATFORM_BUILD_MINUTES_*` in the workflow. |
 | Sandbox cannot be proven | Runner reports `SandboxUnavailable` before any paid call. | Run the "Platform build sandbox check" workflow on a PR; a runner image change is the usual cause. |

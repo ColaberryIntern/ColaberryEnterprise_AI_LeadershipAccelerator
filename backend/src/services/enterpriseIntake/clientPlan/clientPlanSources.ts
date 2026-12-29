@@ -12,8 +12,8 @@
  * fence around everything of theirs, a file's name included,
  * and clean() leaves nothing inside that can form our fence or any of the generator's own <TAGS>.
  */
-import type { ProjectUnderstanding } from '../../delivery/projectUnderstanding';
-import { toBuildIntake } from '../../delivery/buildIntakeAdapter';
+import { itemsFor, type ProjectUnderstanding } from '../../delivery/projectUnderstanding';
+import { ANSWER_MAX, IDEA_DIMENSIONS, IDEA_MAX, phraseForBrief, toBuildIntake } from '../../delivery/buildIntakeAdapter';
 import { buildBriefText } from '../../sbp/buildBriefText';
 
 /** Under decomposePrompt's own caps (150,000 and 200,000), so its truncation never decides what is lost. */
@@ -81,19 +81,26 @@ function fit<T extends { head: string; text: string }>(blocks: T[], budget: numb
 const join = (blocks: Array<{ head: string; used: string }>): string => blocks.filter((b) => b.used).map((b) => wrap(b.head, b.used)).join('\n\n');
 const total = (blocks: Array<{ text: string }>): number => blocks.reduce((n, b) => n + b.text.length, 0);
 
-/** The write-up of the interview, from what the client said and nothing that could pose as our own text. */
-function writeup(u: ProjectUnderstanding): string {
-  const intake = toBuildIntake({
+/**
+ * The write-up of the interview, from what the client said and nothing that could pose as our own text. `lost` is how
+ * many characters the intake adapter clipped to its own limits. What it leaves out on purpose is not a loss.
+ */
+function writeup(u: ProjectUnderstanding): { text: string; lost: number } {
+  const cleaned: ProjectUnderstanding = {
     ...u, title: oneLine(u.title), proposed_surfaces: (u.proposed_surfaces || []).map(oneLine),
     items: (u.items || []).map((x) => ({ ...x, value: clean(x.value) })),
-  });
-  // Cleaned once more as a whole: whatever field the adapter reads next year passes here too.
-  return clean(buildBriefText({ idea: intake.idea, targetWeeks: intake.targetWeeks, answers: intake.answers }));
+  };
+  const intake = toBuildIntake(cleaned);
+  const over = (length: number, max: number): number => (length > max ? length - (max - 1) : 0); // one place goes to the …
+  const idea = IDEA_DIMENSIONS.flatMap((d) => itemsFor(cleaned, d).map(phraseForBrief)).join(' ').trim();
+  // A dropped value longer than one answer was clipped to fit one; a shorter one was left out whole.
+  const answers = intake.dropped.reduce((n, d) => n + (over(d.value.length, ANSWER_MAX) || d.value.length), 0);
+  return {
+    // Cleaned once more as a whole: whatever field the adapter reads next year passes here too.
+    text: clean(buildBriefText({ idea: intake.idea, targetWeeks: intake.targetWeeks, answers: intake.answers })),
+    lost: over(idea.length, IDEA_MAX) + answers,
+  };
 }
-
-/** Points the intake adapter clipped before the write-up was made: its own limits are not ours, and a loss is still a loss. */
-const clipped = (u: ProjectUnderstanding, text: string): number =>
-  (u.items || []).map((x) => clean(x.value)).filter((v) => !text.includes(v.slice(-30))).reduce((n, v) => n + v.length, 0);
 
 export function buildClientPlanSources(i: ClientPlanSourceInput): ClientPlanSources {
   const written = writeup(i.understanding);
@@ -104,10 +111,10 @@ export function buildClientPlanSources(i: ClientPlanSourceInput): ClientPlanSour
       head: LABEL.decisions,
       text: i.notes.decisions.filter((d) => d.question.trim() && d.answer.trim()).map((d) => `Q: ${clean(d.question)}\nDecided: ${clean(d.answer)}`).join('\n\n'),
     },
-    { head: LABEL.writeup, text: written },
+    { head: LABEL.writeup, text: written.text },
   ], BRIEF_BUDGET);
   const report: SourceReportRow[] = [{
-    key: 'brief', label: 'Interview write-up, form and decisions', chars: total(briefBlocks) + clipped(i.understanding, written), used: total(briefBlocks.map((b) => ({ text: b.used }))), readable: true,
+    key: 'brief', label: 'Interview write-up, form and decisions', chars: total(briefBlocks) + written.lost, used: total(briefBlocks.map((b) => ({ text: b.used }))), readable: true,
   }];
 
   // In the order they are KEPT; the document itself is written in reading order below.
