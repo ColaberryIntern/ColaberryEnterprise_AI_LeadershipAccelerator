@@ -6,7 +6,12 @@
 
      [data-theme-toggle]          light and dark theme (saved under ce-theme; first visit follows
                                   the device); the page body keeps its own light design, only
-                                  the chrome follows the theme
+                                  the chrome follows the theme. LOCKED LIGHT while the page body
+                                  is not ported to v6 (WS3.3): the head boot marks <html>
+                                  data-ce-theme-lock="light", and then this file keeps the page
+                                  light, never touches the saved choice, hides every theme
+                                  button and ignores clicks on them (see buildGovChrome.js and
+                                  components/publicV2/behavior/v6PortedRoutes.ts)
      [data-menu-toggle]           the phone sheet (#site-menu); Escape closes it and returns focus,
                                   a link in it or a tap on the dimmed page closes it
      .lp-navitem                  Escape shuts a wide menu until the pointer or focus leaves
@@ -19,6 +24,7 @@
   'use strict';
   var doc = document, root = doc.documentElement, KEY = 'ce-theme';
   var all = function (sel) { return Array.prototype.slice.call(doc.querySelectorAll(sel)); };
+  var locked = root.getAttribute('data-ce-theme-lock') === 'light';
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---------- Theme ---------- */
@@ -33,7 +39,10 @@
     if (!reduce && doc.startViewTransition) doc.startViewTransition(function () { setTheme(theme, true); });
     else setTheme(theme, true);
   }
-  setTheme(saved() || system(), false);
+  if (locked) {
+    setTheme('light', false);
+    all('[data-theme-toggle]').forEach(function (b) { b.hidden = true; });
+  } else setTheme(saved() || system(), false);
 
   /* ---------- Menus ---------- */
   function setMenu(open) {
@@ -48,7 +57,7 @@
     var t = e.target; if (!t || !t.closest) return;
     if (t.matches('header.is-open')) { setMenu(false); return; }
     var theme = t.closest('[data-theme-toggle]');
-    if (theme) { switchTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); return; }
+    if (theme) { if (!locked) switchTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); return; }
     var toggle = t.closest('[data-menu-toggle]');
     if (toggle) { setMenu(toggle.getAttribute('aria-expanded') !== 'true'); return; }
     if (t.closest('#site-menu a')) setMenu(false);

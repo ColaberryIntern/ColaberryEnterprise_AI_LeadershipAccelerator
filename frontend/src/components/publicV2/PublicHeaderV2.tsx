@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import MegaMenu from './chrome/MegaMenu';
 import PhoneSheet from './chrome/PhoneSheet';
+import { isV6Ported } from './behavior/v6PortedRoutes';
 import { BrandLink, ChromeLink, Ic, SunMoon } from './chrome/chromeParts';
 import { NavItem, PORTAL_LOGIN, PRIMARY_CTA, V2_NAV, currentNavKey } from './chrome/chromeNav';
 import { useNavMenus } from './navMenus';
@@ -39,6 +40,9 @@ function PublicHeaderV2({ navItems = V2_NAV }: PublicHeaderV2Props): React.React
   const headerRef = useRef<HTMLElement | null>(null);
   const menus = useNavMenus();
   const current = currentNavKey(location.pathname);
+  // Dark only on pages already ported to v6; elsewhere the theme buttons are hidden
+  // (behavior/v6PortedRoutes.ts). useEnterpriseTheme keeps the same rule on the live DOM.
+  const themeHidden = !isV6Ported(location.pathname);
 
   /*
      A menu stays open while focus is inside it (:focus-within). On a static site a click loads
@@ -100,6 +104,7 @@ function PublicHeaderV2({ navItems = V2_NAV }: PublicHeaderV2Props): React.React
           aria-label="Dark theme"
           aria-pressed="false"
           data-theme-toggle=""
+          hidden={themeHidden}
         >
           <SunMoon />
         </button>
@@ -116,7 +121,7 @@ function PublicHeaderV2({ navItems = V2_NAV }: PublicHeaderV2Props): React.React
             <i />
           </span>
         </button>
-        <PhoneSheet items={navItems} current={current} />
+        <PhoneSheet items={navItems} current={current} themeHidden={themeHidden} />
       </nav>
     </header>
   );

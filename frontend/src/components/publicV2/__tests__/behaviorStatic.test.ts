@@ -8,6 +8,7 @@
 import fs from 'fs';
 import path from 'path';
 import postcss from 'postcss';
+import { isV6Ported } from '../behavior/v6PortedRoutes';
 
 const FRONTEND = path.join(__dirname, '..', '..', '..', '..');
 const read = (p: string) => fs.readFileSync(path.join(FRONTEND, p), 'utf8');
@@ -18,6 +19,11 @@ function bootScript(): string {
   const m = page.match(/<script>(try\{if\(!\/\^\\\/\(admin[\s\S]*?)<\/script>/);
   if (!m) throw new Error('boot script not found in public/index.html');
   return m[1];
+}
+
+/** The boot script with a test list of ported routes in place of V6_PORTED_ROUTES's copy. */
+function bootWith(routes: readonly string[]): string {
+  return bootScript().replace(/var R=\[[^\]]*\];/, () => `var R=${JSON.stringify(routes)};`);
 }
 
 function runAt(pathname: string, code: string): void {
@@ -34,32 +40,34 @@ describe('public/index.html boot script', () => {
     (window as unknown as { matchMedia: unknown }).matchMedia = () => ({ matches: false });
   });
 
-  it('marks a public page dark when dark is saved, and never sets data-theme', () => {
+  // Dark is painted only on pages ported to v6 (themeV6Gate.test.tsx), so these mark the
+  // test pages as ported with bootWith().
+  it('marks a ported public page dark when dark is saved, and never sets data-theme', () => {
     localStorage.setItem('ce-theme', 'dark');
-    runAt('/services', bootScript());
+    runAt('/services', bootWith(['/services']));
     expect(html.getAttribute('data-ce-boot')).toBe('dark');
     expect(html.hasAttribute('data-theme')).toBe(false);
   });
 
   it.each(['/admin', '/admin/login', '/portal/today', '/campus'])('does nothing on %s', (p) => {
     localStorage.setItem('ce-theme', 'dark');
-    runAt(p, bootScript());
+    runAt(p, bootWith([p]));
     expect(html.hasAttribute('data-ce-boot')).toBe(false);
   });
 
   it('follows the device when nothing is saved; light marks nothing', () => {
     (window as unknown as { matchMedia: unknown }).matchMedia = () => ({ matches: true });
-    runAt('/', bootScript());
+    runAt('/', bootWith(['/']));
     expect(html.getAttribute('data-ce-boot')).toBe('dark');
     html.removeAttribute('data-ce-boot');
     localStorage.setItem('ce-theme', 'light');
-    runAt('/', bootScript());
+    runAt('/', bootWith(['/']));
     expect(html.hasAttribute('data-ce-boot')).toBe(false);
   });
 
   it('blocked storage does not throw', () => {
     const spy = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('SecurityError'); });
-    expect(() => runAt('/', bootScript())).not.toThrow();
+    expect(() => runAt('/', bootWith(['/']))).not.toThrow();
     spy.mockRestore();
   });
 
@@ -79,8 +87,12 @@ describe('forced colors (behavior.css)', () => {
       expect(forced.some((s) => s.endsWith(sel))).toBe(true);
     },
   );
-  it('every rule is inside forced colors and scoped to html.ent6', () => {
+  it('every rule is inside forced colors (but the hidden-theme-button rule) and scoped to html.ent6', () => {
     css.walkRules((r) => {
+      if (r.selector === ':where(html.ent6) [data-theme-toggle][hidden]') {
+        expect(r.parent!.type).toBe('root');
+        return;
+      }
       expect((r.parent as postcss.AtRule).params).toContain('forced-colors');
       r.selectors.forEach((s) => expect(s.startsWith(':where(html.ent6)')).toBe(true));
     });
@@ -98,11 +110,13 @@ describe('/government/ behavior (ent6-behavior.js)', () => {
     added = [];
   });
 
-  function loadChrome(): void {
+  function loadChrome(lock = false): void {
     const header = page.match(/<!-- v6-header: [^\n]*\n([\s\S]*?)\n<!-- \/v6-header -->/);
     if (!header) throw new Error('no v6-header block');
     document.body.innerHTML = header[1];
     html.removeAttribute('data-theme');
+    if (lock) html.setAttribute('data-ce-theme-lock', 'light');
+    else html.removeAttribute('data-ce-theme-lock');
     const spies = ([document, window] as EventTarget[]).map((t) => {
       const real = t.addEventListener.bind(t);
       return jest.spyOn(t, 'addEventListener').mockImplementation((...args: Parameters<EventTarget['addEventListener']>) => {
@@ -119,13 +133,51 @@ describe('/government/ behavior (ent6-behavior.js)', () => {
   it('the page loads the script and the theme boot from <head>', () => {
     const head = page.slice(0, page.indexOf('</head>'));
     expect(head).toContain('<script src="/government/ent6-behavior.js" defer></script>');
-    expect(head).toContain('localStorage.getItem("ce-theme")');
     expect(page).toContain('window.gnFillGov = function');
     expect(page).toContain('window.gnApplyFamily = function');
     expect(page).toContain('function GOV_RENDER()');
   });
 
-  it('theme toggle switches, saves and sets aria-pressed', () => {
+  /* The page body is not ported to v6 yet (WS3.3), so the page is locked light. */
+  it('while /government/ is not ported, the head boot locks the page light, and does not read storage', () => {
+    expect(isV6Ported('/government/')).toBe(false);
+    const block = page.match(/<!-- v6-behavior: [^\n]*\n([\s\S]*?)<!-- \/v6-behavior -->/);
+    if (!block) throw new Error('no v6-behavior block');
+    const boot = block[1].match(/<script>([\s\S]*?)<\/script>/)![1];
+    expect(boot).not.toContain('localStorage');
+    localStorage.setItem('ce-theme', 'dark');
+    html.removeAttribute('data-theme');
+    // eslint-disable-next-line no-new-func
+    new Function(boot)();
+    expect(html.getAttribute('data-theme')).toBe('light');
+    expect(html.getAttribute('data-ce-theme-lock')).toBe('light');
+    html.removeAttribute('data-ce-theme-lock');
+  });
+
+  it('the header markup renders every theme button hidden', () => {
+    const header = page.match(/<!-- v6-header: [^\n]*\n([\s\S]*?)\n<!-- \/v6-header -->/)![1];
+    const buttons = header.match(/<button[^>]*data-theme-toggle=""[^>]*>/g) || [];
+    expect(buttons.length).toBe(2);
+    buttons.forEach((b) => expect(b).toMatch(/\shidden(=""|\s|>)/));
+  });
+
+  it('locked: stays light with dark saved and the device dark, hides the buttons, ignores clicks, keeps storage', () => {
+    localStorage.setItem('ce-theme', 'dark');
+    (window as unknown as { matchMedia: unknown }).matchMedia = (q: string) => ({ matches: q.includes('dark') });
+    loadChrome(true);
+    expect(html.getAttribute('data-theme')).toBe('light');
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>('[data-theme-toggle]'));
+    expect(buttons.length).toBe(2);
+    buttons.forEach((b) => expect(b.hidden).toBe(true));
+    buttons[0].click();
+    expect(html.getAttribute('data-theme')).toBe('light');
+    expect(localStorage.getItem('ce-theme')).toBe('dark');
+    html.removeAttribute('data-ce-theme-lock');
+    (window as unknown as { matchMedia: unknown }).matchMedia = () => ({ matches: false });
+  });
+
+  // Unlocked (what WS3.3 turns on when it adds /government/ to V6_PORTED_ROUTES).
+  it('unlocked: theme toggle switches, saves and sets aria-pressed', () => {
     localStorage.clear();
     loadChrome();
     expect(html.getAttribute('data-theme')).toBe('light');

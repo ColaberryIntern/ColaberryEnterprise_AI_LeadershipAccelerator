@@ -10,7 +10,9 @@
  *     progress ring is drawn in system colors so how far you have read stays visible
  *   - the open phone sheet would sit on the page with no dimmed backdrop; it gets a border
  *
- * Nothing here applies outside forced colors.
+ * Nothing above applies outside forced colors. The one rule after the forced-colors block makes
+ * the `hidden` attribute win over .b-btn's display, so a theme button hidden on a page that is
+ * not ported to v6 yet (components/publicV2/behavior/v6PortedRoutes.ts) is really gone.
  */
 @media (forced-colors: active) {
   :where(html.ent6) .lp-burger i { forced-color-adjust: none; background: ButtonText; }
@@ -21,3 +23,5 @@
   :where(html.ent6) .lp-top__ring .lp-top__read { stroke: Highlight; }
   :where(html.ent6) .lp-menu { border: 1px solid CanvasText; }
 }
+
+:where(html.ent6) [data-theme-toggle][hidden] { display: none; }

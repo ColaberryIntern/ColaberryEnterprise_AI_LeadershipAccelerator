@@ -1,0 +1,206 @@
+/**
+ * Dark only on pages already ported to v6 (WS1.3 follow-up). Every page body is still the V2
+ * design until its own ticket ports it, and a V2 body under the dark theme is unreadable, so:
+ *   - on a route not in V6_PORTED_ROUTES <html> is light whatever is saved or set on the device,
+ *     the saved choice (ce-theme) is not overwritten, and every theme button is hidden;
+ *   - on a ported route the WS1.3 theme applies unchanged;
+ *   - client-side navigation between the two flips the theme before paint;
+ *   - public/index.html's pre-paint script carries the same list and the same matching.
+ */
+import fs from 'fs';
+import path from 'path';
+import React from 'react';
+import { act } from 'react-dom/test-utils';
+import { createRoot } from 'react-dom/client';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
+import useEnterpriseTheme from '../behavior/useEnterpriseTheme';
+import { PUBLIC_THEME_KEY } from '../behavior/themeCore';
+import { V6_PORTED_ROUTES, isV6Ported, routeMatches } from '../behavior/v6PortedRoutes';
+import PublicHeaderV2 from '../PublicHeaderV2';
+
+// Tell React this is a test environment that wraps updates in act().
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const html = document.documentElement;
+const FRONTEND = path.join(__dirname, '..', '..', '..', '..');
+
+let go: (to: string) => void = () => undefined;
+
+function Shell({ routes, header }: { routes?: readonly string[]; header?: boolean }): React.ReactElement {
+  useEnterpriseTheme(routes);
+  go = useNavigate();
+  return (
+    <div className="lp-page">
+      {header ? <PublicHeaderV2 /> : null}
+      <button type="button" data-theme-toggle="" aria-pressed="false" id="page-toggle">t</button>
+    </div>
+  );
+}
+
+function mount(at: string, routes?: readonly string[], header = false): { unmount: () => void } {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  act(() => { root.render(<MemoryRouter initialEntries={[at]}><Shell routes={routes} header={header} /></MemoryRouter>); });
+  return { unmount: () => { act(() => { root.unmount(); }); host.remove(); } };
+}
+
+function setDevice(dark: boolean): void {
+  (window as unknown as { matchMedia: unknown }).matchMedia = (q: string) => ({
+    matches: q.includes('prefers-color-scheme: dark') ? dark : false,
+    media: q, addEventListener: () => undefined, removeEventListener: () => undefined,
+  });
+}
+
+const toggles = () => Array.from(document.querySelectorAll<HTMLElement>('[data-theme-toggle]'));
+const theme = () => html.getAttribute('data-theme');
+
+beforeEach(() => {
+  localStorage.clear();
+  html.removeAttribute('data-theme');
+  localStorage.setItem(PUBLIC_THEME_KEY, 'dark');
+  setDevice(true);
+  (global as unknown as { fetch: unknown }).fetch = jest.fn(() => Promise.reject(new Error('offline')));
+});
+afterEach(() => { jest.restoreAllMocks(); });
+
+describe('route matching (isV6Ported)', () => {
+  it('starts empty: no page body is ported yet in Release 1 (Home joins in WS1.6)', () => {
+    expect(V6_PORTED_ROUTES).toEqual([]);
+    expect(isV6Ported('/')).toBe(false);
+  });
+
+  it('matches exact pathnames, ignoring a trailing slash', () => {
+    expect(isV6Ported('/', ['/'])).toBe(true);
+    expect(isV6Ported('/services/', ['/services'])).toBe(true);
+    expect(isV6Ported('/services', ['/services/'])).toBe(true);
+    expect(isV6Ported('/services/ai', ['/services'])).toBe(false);
+    expect(isV6Ported('/', ['/services'])).toBe(false);
+    expect(isV6Ported('/Services', ['/services'])).toBe(false);
+  });
+
+  it('a :param segment matches exactly one non-empty segment', () => {
+    expect(routeMatches('/stories/:slug', '/stories/acme')).toBe(true);
+    expect(routeMatches('/stories/:slug', '/stories/acme/')).toBe(true);
+    expect(routeMatches('/stories/:slug', '/stories')).toBe(false);
+    expect(routeMatches('/stories/:slug', '/stories/')).toBe(false);
+    expect(routeMatches('/stories/:slug', '/stories/a/b')).toBe(false);
+  });
+});
+
+describe('a page not ported to v6: light only', () => {
+  it('forces light with dark saved and the device dark, and does not overwrite the saved choice', () => {
+    const v = mount('/');
+    expect(theme()).toBe('light');
+    expect(localStorage.getItem(PUBLIC_THEME_KEY)).toBe('dark');
+    v.unmount();
+  });
+
+  it('hides every theme button: the header bar, the phone sheet and a page button', () => {
+    const v = mount('/', undefined, true);
+    const all = toggles();
+    expect(all.length).toBe(3);
+    all.forEach((b) => expect(b.hidden).toBe(true));
+    v.unmount();
+  });
+
+  it('a click on a (hidden) theme button changes nothing', () => {
+    const v = mount('/');
+    act(() => { document.getElementById('page-toggle')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(theme()).toBe('light');
+    expect(localStorage.getItem(PUBLIC_THEME_KEY)).toBe('dark');
+    v.unmount();
+  });
+});
+
+describe('a page ported to v6: the WS1.3 theme', () => {
+  it('honors the saved dark choice and shows the theme buttons', () => {
+    const v = mount('/', ['/'], true);
+    expect(theme()).toBe('dark');
+    toggles().forEach((b) => expect(b.hidden).toBe(false));
+    v.unmount();
+  });
+
+  it('a pattern route (/stories/:slug) honors dark too', () => {
+    const v = mount('/stories/acme', ['/stories/:slug']);
+    expect(theme()).toBe('dark');
+    v.unmount();
+  });
+});
+
+describe('client-side navigation', () => {
+  it('ported -> not ported -> ported flips the theme and the buttons, and keeps the saved choice', () => {
+    const v = mount('/', ['/'], true);
+    expect(theme()).toBe('dark');
+    act(() => { go('/services'); });
+    expect(theme()).toBe('light');
+    toggles().forEach((b) => expect(b.hidden).toBe(true));
+    expect(localStorage.getItem(PUBLIC_THEME_KEY)).toBe('dark');
+    act(() => { go('/'); });
+    expect(theme()).toBe('dark');
+    toggles().forEach((b) => expect(b.hidden).toBe(false));
+    v.unmount();
+  });
+
+  it('a choice made on a ported page carries over once the visitor is back on one', () => {
+    localStorage.setItem(PUBLIC_THEME_KEY, 'light');
+    const v = mount('/', ['/']);
+    act(() => { document.getElementById('page-toggle')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(theme()).toBe('dark');
+    act(() => { go('/contact'); });
+    expect(theme()).toBe('light');
+    act(() => { go('/'); });
+    expect(theme()).toBe('dark');
+    v.unmount();
+  });
+
+  it('admin isolation still holds after a non-ported page: the prior data-theme comes back', () => {
+    html.setAttribute('data-theme', 'dark');
+    const v = mount('/services');
+    expect(theme()).toBe('light');
+    v.unmount();
+    expect(theme()).toBe('dark');
+  });
+});
+
+describe('public/index.html pre-paint script uses the same list', () => {
+  const page = fs.readFileSync(path.join(FRONTEND, 'public', 'index.html'), 'utf8');
+  const boot = (): string => {
+    const m = page.match(/<script>(try\{if\(!\/\^\\\/\(admin[\s\S]*?)<\/script>/);
+    if (!m) throw new Error('boot script not found in public/index.html');
+    return m[1];
+  };
+  const listIn = (code: string): string[] => {
+    const m = code.match(/var R=(\[[^\]]*\]);/);
+    if (!m) throw new Error('no `var R=[...]` list in the boot script');
+    return JSON.parse(m[1]);
+  };
+  const runAt = (pathname: string, code: string): void => {
+    window.history.replaceState(null, '', pathname);
+    // eslint-disable-next-line no-new-func
+    new Function(code)();
+  };
+  const withList = (routes: readonly string[]): string => boot().replace(/var R=\[[^\]]*\];/, () => `var R=${JSON.stringify(routes)};`);
+
+  beforeEach(() => { html.removeAttribute('data-ce-boot'); });
+
+  it('its list equals V6_PORTED_ROUTES', () => {
+    expect(listIn(boot())).toEqual([...V6_PORTED_ROUTES]);
+  });
+
+  it('paints nothing dark on a page that is not ported, with dark saved', () => {
+    runAt('/', boot());
+    expect(html.hasAttribute('data-ce-boot')).toBe(false);
+  });
+
+  const routes = ['/', '/services', '/stories/:slug'];
+  it.each([
+    '/', '/services', '/services/', '/services/ai', '/stories/acme', '/stories', '/stories/a/b', '/contact', '/admin', '/portal/x',
+  ])('agrees with isV6Ported on %s', (p) => {
+    runAt(p, withList(routes));
+    const marked = html.getAttribute('data-ce-boot') === 'dark';
+    const admin = /^\/(admin|portal|campus)(\/|$)/.test(p);
+    expect(marked).toBe(!admin && isV6Ported(p, routes));
+    html.removeAttribute('data-ce-boot');
+  });
+});

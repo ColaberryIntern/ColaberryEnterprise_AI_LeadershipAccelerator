@@ -23,6 +23,8 @@
  *      before the first paint, so the chrome never flashes the wrong theme) and the
  *      <script defer> for ent6-behavior.js (theme switch, phone menu, Escape, the stuck bar),
  *      both in <head> between `v6-behavior` markers. ent6-behavior.js is hand written.
+ *      While /government/ is not in V6_PORTED_ROUTES (its body is not ported yet), the boot
+ *      instead locks the page light (data-ce-theme-lock) and the theme buttons render hidden.
  *
  * Live data (Proof counts, the catalog counts) is filled by the page's own menu script, from the
  * same feeds the React header reads. The markup written here is the no-data state.
@@ -144,7 +146,20 @@ const STYLESHEET = '<link rel="stylesheet" href="/government/ent6-chrome.css">';
 const THEME_BOOT = '<script>(function(){var t=null;try{t=localStorage.getItem("ce-theme")}catch(e){}'
   + 'if(t!=="dark"&&t!=="light"){try{t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch(e){t="light"}}'
   + 'document.documentElement.setAttribute("data-theme",t)})()</script>';
-const BEHAVIOR = `${THEME_BOOT}\n<script src="/government/ent6-behavior.js" defer></script>`;
+/* This page's BODY is not ported to v6 yet (WS3.3 ports it), and a V2 body is unreadable in dark.
+   Until /government/ is in V6_PORTED_ROUTES (frontend/src/components/publicV2/behavior/
+   v6PortedRoutes.ts, the same list the React site uses), the boot paints light whatever is saved,
+   leaves the saved choice alone, and marks <html> data-ce-theme-lock="light" so ent6-behavior.js
+   keeps it light and hides the theme buttons (the header markup already renders them hidden). */
+const LIGHT_LOCK_BOOT = '<script>(function(){var h=document.documentElement;h.setAttribute("data-theme","light");'
+  + 'h.setAttribute("data-ce-theme-lock","light")})()</script>';
+const behaviorBlock = (ported) => `${ported ? THEME_BOOT : LIGHT_LOCK_BOOT}\n<script src="/government/ent6-behavior.js" defer></script>`;
+
+/** Whether /government/ is on the ported list. Call after renderChrome() has registered TypeScript. */
+function govPorted() {
+  const { isV6Ported } = require(path.join(FRONTEND, 'src', 'components', 'publicV2', 'behavior', 'v6PortedRoutes.ts'));
+  return isV6Ported('/government/');
+}
 
 function replaceBlock(html, name, legacy, body) {
   const marked = new RegExp(`<!-- ${name}: [\\s\\S]*?<!-- /${name} -->`);
@@ -163,8 +178,9 @@ function main() {
     `<div class="ent6-chrome">${footer}</div>`);
   if (!html.includes(STYLESHEET)) html = html.replace('</head>', `${STYLESHEET}\n</head>`);
   if (!html.includes(STYLESHEET)) throw new Error('no </head> to link the stylesheet from');
-  const behaviorBlock = /<!-- v6-behavior: [\s\S]*?<!-- \/v6-behavior -->/;
-  if (behaviorBlock.test(html)) html = html.replace(behaviorBlock, () => mark('v6-behavior', BEHAVIOR));
+  const BEHAVIOR = behaviorBlock(govPorted());
+  const behaviorRe = /<!-- v6-behavior: [\s\S]*?<!-- \/v6-behavior -->/;
+  if (behaviorRe.test(html)) html = html.replace(behaviorRe, () => mark('v6-behavior', BEHAVIOR));
   else html = html.replace(STYLESHEET, () => `${STYLESHEET}\n${mark('v6-behavior', BEHAVIOR)}`);
   if (!fs.existsSync(path.join(GOV_DIR, 'ent6-behavior.js'))) throw new Error('ent6-behavior.js is missing');
   fs.writeFileSync(PAGE, html);

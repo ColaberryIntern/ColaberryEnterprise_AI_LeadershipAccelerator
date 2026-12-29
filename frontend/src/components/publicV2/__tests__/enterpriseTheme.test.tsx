@@ -1,6 +1,8 @@
 /**
  * The public theme (WS1.3, a port of Aleem's site.js "Theme"): device default, the saved choice
  * under his key, cross-fade where supported, and never leaving the public theme on the admin.
+ * The suites below mount at '/' and mark '/' as ported to v6 (PORTED), because dark applies only
+ * on ported pages; what happens on a page that is NOT ported is in themeV6Gate.test.tsx.
  * Plain react-dom, as the other publicV2 suites (no @testing-library/react in this app).
  */
 import React from 'react';
@@ -16,8 +18,11 @@ import { sharedListenerCount } from '../behavior/sharedListener';
 
 const html = document.documentElement;
 
+/** Mark '/' as ported so these suites exercise the full WS1.3 theme (see the header comment). */
+const PORTED: readonly string[] = ['/'];
+
 function Shell(): React.ReactElement {
-  useEnterpriseTheme();
+  useEnterpriseTheme(PORTED);
   return (
     <div>
       <button type="button" data-theme-toggle="" aria-pressed="false" id="bar">t</button>

@@ -1717,3 +1717,5 @@ html .ent6-chrome [data-theme="dark"] .b-brand{--bi:#ffffff;--bs:#9cc7da}
   .ent6-chrome .lp-top__ring .lp-top__read { stroke: Highlight; }
   .ent6-chrome .lp-menu { border: 1px solid CanvasText; }
 }
+
+.ent6-chrome [data-theme-toggle][hidden] { display: none; }

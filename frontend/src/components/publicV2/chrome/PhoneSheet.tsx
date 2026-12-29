@@ -9,9 +9,11 @@ import { ChromeLink, Ic, SunMoon } from './chromeParts';
  * ([data-theme-toggle]) are wired by the behavior layer (behavior/useHeaderMenus.ts and
  * behavior/useEnterpriseTheme.ts), not here.
  */
-export default function PhoneSheet({ items, current }: {
+export default function PhoneSheet({ items, current, themeHidden = false }: {
   readonly items: readonly NavItem[];
   readonly current: NavKey | null;
+  /** Hide the theme button: the page is not ported to v6 yet (behavior/v6PortedRoutes.ts). */
+  readonly themeHidden?: boolean;
 }): React.ReactElement {
   return (
     <div className="lp-if" id="site-menu" data-if="menuOpen" hidden>
@@ -45,7 +47,7 @@ export default function PhoneSheet({ items, current }: {
             Log in
           </ChromeLink>
         </p>
-        <button className="b-btn b-btn--secondary b-btn--block" type="button" aria-pressed="false" data-theme-toggle="">
+        <button className="b-btn b-btn--secondary b-btn--block" type="button" aria-pressed="false" data-theme-toggle="" hidden={themeHidden}>
           <SunMoon />
           Dark theme
         </button>
