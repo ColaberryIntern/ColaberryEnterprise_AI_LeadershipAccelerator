@@ -12,7 +12,7 @@
  *
  * ONE SOURCE OF TRUTH: public/index.html's pre-paint script carries a copy of this list
  * (`var R=[...]`), and scripts/enterpriseV6/buildGovChrome.js reads it for /government/.
- * v6PortedRoutes.test.ts fails if the copy in index.html differs from this array.
+ * themeV6Gate.test.tsx fails if the copy in index.html differs from this array.
  */
 export const V6_PORTED_ROUTES: readonly string[] = [];
 
