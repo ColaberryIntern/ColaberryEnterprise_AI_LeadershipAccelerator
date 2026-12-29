@@ -28,7 +28,7 @@ export interface PreparedResult {
 }
 
 export interface PrepareStore {
-  /** Puts a confirmed, ready or failed contact into the queue with a fresh attempt count. */
+  /** Puts a confirmed, ready or failed contact into the queue with a fresh attempt count; not_ready while a send holds the card. */
   request: (id: string) => Promise<RequestOutcome>;
   state: (id: string) => Promise<PrepareState | null>;
   /** Marks failed every run that used its last attempt and then went silent (a crash on attempt `max`). */
@@ -40,7 +40,10 @@ export interface PrepareStore {
    */
   claimNext: (max: number, staleMinutes: number, retryWaitMinutes?: number) => Promise<{ id: string; attempt: number } | null>;
   load: (id: string) => Promise<PrepareJob | null>;
-  /** Stores the result and sets ready; false when the claim was lost. */
+  /**
+   * Stores the result and sets ready; false when the claim was lost, or when a send claimed the card after this run
+   * started (the card a send is using is never rewritten; the run is dropped and the send decides what happens next).
+   */
   save: (id: string, attempt: number, result: PreparedResult) => Promise<boolean>;
   /** Releases the claim with the error class; prepare_failed once `max` attempts are used. */
   fail: (id: string, attempt: number, errorClass: string, max: number) => Promise<'retry' | 'failed' | 'lost'>;
@@ -55,7 +58,9 @@ export const sequelizePrepareStore: PrepareStore = {
   request: async (id) => {
     const hit = await select(
       `UPDATE connect_contacts SET status = 'preparing', prepare_attempts = 0, prepare_claimed_at = NULL, prepare_error = NULL, updated_at = NOW()
-       WHERE id = :id AND status IN (:from) RETURNING id`, { id, from: [...PREPARE_STATUSES_START] });
+       WHERE id = :id AND status IN (:from)
+         AND NOT EXISTS (SELECT 1 FROM connect_cards k WHERE k.contact_id = :id AND k.sent_at IS NULL AND k.send_claim IS NOT NULL)
+       RETURNING id`, { id, from: [...PREPARE_STATUSES_START] });
     if (hit.length === 1) return 'started';
     const now = await select('SELECT status FROM connect_contacts WHERE id = :id', { id });
     if (now.length === 0) return 'not_found';
@@ -103,7 +108,11 @@ export const sequelizePrepareStore: PrepareStore = {
     };
   },
 
+  // Card row first, then the contact: the same lock order as an email/name edit (contactStore.update), Approve and
+  // markSent, so a save and an edit finishing together queue instead of deadlocking.
   save: async (id, attempt, result) => sequelize.transaction(async (transaction) => {
+    const held = await select('SELECT send_claim FROM connect_cards WHERE contact_id = :id AND sent_at IS NULL FOR UPDATE', { id }, transaction);
+    if (held.some((r) => r.send_claim != null)) return false;
     const owned = await select(
       `UPDATE connect_contacts SET status = 'ready', fit = CAST(:fit AS JSONB), prepare_claimed_at = NULL, prepare_error = NULL, updated_at = NOW()
        WHERE id = :id AND status = 'preparing' AND prepare_attempts = :attempt RETURNING id`, { id, attempt, fit: json(result.fit) }, transaction);

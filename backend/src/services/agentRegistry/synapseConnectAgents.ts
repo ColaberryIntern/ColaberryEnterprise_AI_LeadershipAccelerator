@@ -18,8 +18,8 @@ export const SYNAPSE_CONNECT_ENTRIES: AgentSeedEntry[] = [
     category: 'operations',
     description:
       'Every minute, for contacts Ali asked to prepare on /ali/connect: reads up to three pages of the contact\'s own '
-      + 'company website, rates his offerings for them, builds their private card and drafts the follow-up email, then '
-      + 'marks them ready for his review. Sends nothing. Claim-first, at most three attempts per request, a stale run is '
+      + 'company website, rates Ali\'s offerings for them, builds their private card and drafts the follow-up email, then '
+      + 'marks them ready for Ali to review. Sends nothing. Claim-first, at most three attempts per request, a stale run is '
       + 'reclaimed after 10 minutes. Runs only while Synapse Connect is switched on.',
   },
 ];

@@ -191,4 +191,68 @@ describeIfDb('sequelizePrepareStore against real Postgres', () => {
       { replacements: { id }, type: QueryTypes.SELECT })) as Array<Record<string, unknown>>;
     expect(cards).toEqual([{ token: 'C'.repeat(22), revision: 2, recipient: { greeting: 'Great meeting you, Jordan.' }, followup_subject: 'Jordan, three ideas for Brightline Tile Co' }]);
   });
+
+  // A ready contact with its card at revision 1 (one Prepare run that finished).
+  const readyWithCard = async (token: string): Promise<string> => {
+    await drain();
+    const id = await contact();
+    await store.request(id);
+    await store.claimNext(3, 10);
+    expect(await store.save(id, 1, result(token))).toBe(true);
+    return id;
+  };
+  const cardOf = async (id: string) => ((await sequelize.query('SELECT revision, followup_subject, send_claim FROM connect_cards WHERE contact_id = :id',
+    { replacements: { id }, type: QueryTypes.SELECT })) as Array<Record<string, unknown>>)[0];
+  const later = (token: string) => ({ ...result(token, 2), card: { ...result(token, 2).card, subject: 'A rewritten subject' } });
+
+  it('while a send holds the card, Prepare is not started again and the card is not rewritten', async () => {
+    const id = await readyWithCard('S'.repeat(22));
+    await sequelize.query("UPDATE connect_cards SET send_claim = 'sending-now' WHERE contact_id = :id", { replacements: { id } });
+    expect(await store.request(id)).toBe('not_ready');
+    expect((await row(id)).status).toBe('ready');
+    await sequelize.query('UPDATE connect_cards SET send_claim = NULL WHERE contact_id = :id', { replacements: { id } });
+    expect(await store.request(id)).toBe('started');
+    await store.claimNext(3, 10);
+    // The send claims the card after this run started: the run's save is dropped and the card the send uses stays as it was.
+    await sequelize.query("UPDATE connect_cards SET send_claim = 'sending-now' WHERE contact_id = :id", { replacements: { id } });
+    expect(await store.save(id, 1, later('S'.repeat(22)))).toBe(false);
+    expect(await cardOf(id)).toMatchObject({ revision: 1, followup_subject: 'Jordan, three ideas for Brightline Tile Co', send_claim: 'sending-now' });
+  });
+
+  it('a save and an email/name edit finishing together queue on the card row instead of deadlocking', async () => {
+    const id = await readyWithCard('T'.repeat(22));
+    expect(await store.request(id)).toBe('started');
+    await store.claimNext(3, 10);
+    const { sequelizeContactDeps } = await import('../contactStore');
+    const lockWaiters = async (n: number): Promise<boolean> => {
+      for (let i = 0; i < 100; i += 1) {
+        const w = await sequelize.query(
+          `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%connect_cards%'`,
+          { type: QueryTypes.SELECT });
+        if (w.length >= n) return true;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return false;
+    };
+    let edit: Promise<boolean | 'withdrawn' | 'held'> | null = null;
+    let save: Promise<boolean> | null = null;
+    // A third session holds the card so the edit queues first and the save second (the order that deadlocked when
+    // the save took the contact row before the card).
+    const tx = await sequelize.transaction();
+    try {
+      await sequelize.query('SELECT contact_id FROM connect_cards WHERE contact_id = :id FOR UPDATE', { replacements: { id }, transaction: tx });
+      edit = sequelizeContactDeps.update(id, { name: 'Jordan R. Reyes' }, { revokeApproval: true });
+      expect(await lockWaiters(1)).toBe(true);
+      save = store.save(id, 1, later('T'.repeat(22)));
+      expect(await lockWaiters(2)).toBe(true);
+      await tx.commit();
+    } catch (err) {
+      await tx.rollback().catch(() => undefined);
+      throw err;
+    }
+    expect(await edit).toBe(true);
+    expect(await save).toBe(true);
+    expect((await row(id)).status).toBe('ready');
+    expect(await cardOf(id)).toMatchObject({ revision: 2, followup_subject: 'A rewritten subject' });
+  });
 });
