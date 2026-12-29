@@ -52,13 +52,14 @@ import { Schedule } from './buildSchedule';
 import { scheduleForEnrollment, truthForRender } from './scheduleForEnrollment';
 import { hashPlan } from './planHash';
 import {
-  saveIntake, getIntake, savePlanDraft, getPlan, publishPlan, firstPublishedAt, StoredPlan, BuildIntake, SetupMode,
+  saveIntake, getIntake, savePlanDraft, getPlan, getPublishedPlan, publishPlan, firstPublishedAt, StoredPlan, BuildIntake, SetupMode,
   listIntakesByStatus, claimStaleGeneratingIntake,
 } from './planStore';
 import { getProvisionQueue } from './boundedQueue';
 import { setProjectNameIfEmpty } from './projectNaming';
 import { buildBriefText } from './buildBriefText';
 import { queuePlatformBuild, platformBuildOn } from './platformBuild/queue';
+import { clientPublishDecision } from './clientBuildGate';
 
 // Moved to its own module (this file is past the CLAUDE.md size ceiling); re-exported so every
 // existing importer keeps working unchanged.
@@ -146,6 +147,8 @@ export interface StartBuildInput {
    * `clientDemo.ts` passes it; no student route accepts it from a request.
    */
   setupMode?: SetupMode;
+  /** An Enterprise client's build (clientBuildGate.ts). Only `clientDemo.ts` passes it. */
+  clientBuild?: boolean;
 }
 
 /**
@@ -272,6 +275,7 @@ export async function startBuild(input: StartBuildInput): Promise<{ projectId: s
     // hold the next restart quietly dropped - and the build published itself to the student.
     hold_for_review: input.holdForReview === true,
     setup_mode: input.setupMode ?? 'student',
+    client_build: input.clientBuild === true,
   });
   log('sbp_build_started', correlationId, 'success', { projectId: input.projectId, idea_chars: input.idea.length });
 
@@ -614,6 +618,7 @@ function inputFromIntake(intake: BuildIntake, enrollmentId: string): StartBuildI
     // original EXCEPT that it publishes, which is the one difference that matters.
     holdForReview: intake.hold_for_review === true,
     setupMode: intake.setup_mode === 'platform' ? 'platform' : 'student',
+    clientBuild: intake.client_build === true,
   };
 }
 
@@ -715,9 +720,20 @@ export interface PublishResult {
  */
 export async function publishBuild(
   projectId: string,
-  opts: { enrollmentId: string; expectedSha: string; repo?: { owner: string; repo: string; url: string } | null },
+  opts: {
+    enrollmentId: string;
+    expectedSha: string;
+    repo?: { owner: string; repo: string; url: string } | null;
+    /** A person approved this client plan; these are its dates. Ignored for every other build. */
+    clientApproval?: { schedule: Schedule | null };
+  },
 ): Promise<PublishResult> {
-  const draft = await getPlan(projectId);
+  // A client's build plan loads no tasks until it is approved. Every other build passes straight through.
+  const decision = await clientPublishDecision(projectId, { expectedSha: opts.expectedSha, hasApproval: Boolean(opts.clientApproval) });
+  if (decision.action === 'refuse') {
+    throw Object.assign(new Error(decision.reason), { status: decision.status, error_class: decision.errorClass });
+  }
+  const draft = decision.target === 'published' ? await getPublishedPlan(projectId) : await getPlan(projectId);
   if (!draft) {
     const e: any = new Error('no plan to publish'); e.status = 404; throw e;
   }
@@ -813,13 +829,15 @@ export async function publishBuild(
     // student completes a build and sees nothing change on screen, which is the
     // exact failure this pipeline was built to fix. Prompts fall back to
     // inlining their context instead of citing paths (FR-031).
-    const schedule = await scheduleFor(
+    const schedule = decision.client ? await clientSchedule(projectId, opts.clientApproval) : await scheduleFor(
       opts.enrollmentId, published.plan as BuildPlan, correlationId, windowOrigin,
     );
-    const m = await materializePlanAsTasks(
-      projectId, opts.enrollmentId, published.plan as BuildPlan,
-      { schedule, connectedDemo, productDemo, threeSurfaces, setupRetired },
-    );
+    const m = decision.loadTasks
+      ? await materializePlanAsTasks(
+        projectId, opts.enrollmentId, published.plan as BuildPlan,
+        { schedule, connectedDemo, productDemo, threeSurfaces, setupRetired },
+      )
+      : NO_TASKS;
     if (setupMode !== 'platform') await makeActiveProject(opts.enrollmentId, projectId, correlationId);
     // Hold it for review, IF the gate is on for this enrollment (no-op otherwise).
     // Never throws — a failed mark must not fail the publish.
@@ -846,7 +864,7 @@ export async function publishBuild(
   // `published.published_at` is what floors the build window, so a plan that
   // lands after its cohort's week-4 Thursday is dated from the plan's own
   // existence rather than from a date that has already gone by.
-  const schedule = await scheduleFor(
+  const schedule = decision.client ? await clientSchedule(projectId, opts.clientApproval) : await scheduleFor(
     opts.enrollmentId, published.plan as BuildPlan, correlationId, windowOrigin,
   );
 
@@ -907,7 +925,7 @@ export async function publishBuild(
   );
 
   // Materialize AFTER the write, so prompts can cite paths now proven to exist.
-  const materialized = await materializePlanAsTasks(projectId, opts.enrollmentId, published.plan as BuildPlan, {
+  const materialized = !decision.loadTasks ? NO_TASKS : await materializePlanAsTasks(projectId, opts.enrollmentId, published.plan as BuildPlan, {
     repoUrl: opts.repo.url,
     manifestPaths: files.map((f) => f.path),
     schedule,
@@ -955,6 +973,16 @@ export function planMatchesReviewed(plan: BuildPlan, expectedSha: string): boole
  * copy is how the two paths would drift.
  */
 const scheduleFor = scheduleForEnrollment;
+
+/** A client publish that is not an approval puts nothing on the board. */
+const NO_TASKS = { lists: 0, tasks: 0, preservedComplete: 0 };
+
+/** A client is not in a class: the approval's dates, else the board's, else none. */
+async function clientSchedule(projectId: string, approval?: { schedule: Schedule | null }): Promise<Schedule | null> {
+  if (approval?.schedule) return approval.schedule;
+  const { scheduleFromBoard } = await import('./scheduleFromBoard');
+  return scheduleFromBoard(projectId);
+}
 
 /**
  * Point the student's portal at the project they just published.

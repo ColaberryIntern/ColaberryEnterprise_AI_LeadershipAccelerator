@@ -191,6 +191,12 @@ export async function scheduleForProject(
       const fromBoard = await scheduleFromBoard(projectId);
       if (fromBoard) return fromBoard;
     }
+    const { datesComeFromBoard } = await import('./clientBuildGate');
+    if (await datesComeFromBoard(projectId)) {
+      // A client build: its board dates or none. Never the class calendar.
+      const { scheduleFromBoard } = await import('./scheduleFromBoard');
+      return await scheduleFromBoard(projectId);
+    }
     return enrollmentId
       ? await scheduleForEnrollment(enrollmentId, plan, correlationId, publishedAt ?? null)
       : null;

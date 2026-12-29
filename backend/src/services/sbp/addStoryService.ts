@@ -44,6 +44,9 @@ import type { BuildPlan, PlanStory, PlanRequirement } from './planContract';
 import { getPublishedPlan, savePlanDraft } from './planStore';
 import { gatePlan, blockingViolations, GateViolation } from './planGate';
 import { publishBuild, PublishResult } from './sbpOrchestrator';
+import { clientPublishDecision } from './clientBuildGate';
+import { withStoriesAppended } from './clientBuildSchedule';
+import { scheduleFromBoard } from './scheduleFromBoard';
 
 /**
  * A build stops accepting stories here.
@@ -99,11 +102,13 @@ export type AddStoryErrorClass =
   | 'UnknownAgent'
   | 'NoTrustLine'
   | 'PlanPredatesGate'
-  | 'GateBlocked';
+  | 'GateBlocked'
+  | 'ClientPlanNotApproved'
+  | 'ClientBuildUnknown';
 
 export class AddStoryError extends Error {
   constructor(
-    public readonly status: 404 | 409 | 422,
+    public readonly status: 404 | 409 | 422 | 503,
     public readonly error_class: AddStoryErrorClass,
     message: string,
     public readonly details: unknown = null,
@@ -321,6 +326,8 @@ export interface AddStoryResult extends PublishResult {
  * Failure modes, in order:
  *   404 NotPublished     — nothing published to add to
  *   409 HashMismatch     — the plan changed since the student loaded it
+ *   409 ClientPlanNotApproved — an Enterprise client's plan nobody has approved yet
+ *   503 ClientBuildUnknown    — could not tell whether this is a client build; retry
  *   422 (see class)      — the story itself is refused
  *   422 PlanPredatesGate — the EXISTING plan fails a blocking rule added after
  *                          it was published; not the student's story, said so
@@ -347,6 +354,14 @@ export async function addStoryToPublishedBuild(
     throw new AddStoryError(409, 'HashMismatch',
       'the plan changed since you loaded it; reload and try again',
       { current_sha256: published.plan_sha256 });
+  }
+
+  // A client plan nobody approved yet has no tasks. Adding a story publishes the WHOLE plan, so it would load them.
+  const live = await clientPublishDecision(projectId, { expectedSha: published.plan_sha256, hasApproval: false });
+  if (live.action === 'refuse') throw new AddStoryError(503, 'ClientBuildUnknown', live.reason);
+  if (live.client && !live.loadTasks) {
+    throw new AddStoryError(409, 'ClientPlanNotApproved',
+      'this client plan has not been approved yet; approve it on the client page before adding a story');
   }
 
   // A plan published before a blocking rule existed can fail the gate today
@@ -377,6 +392,8 @@ export async function addStoryToPublishedBuild(
     enrollmentId: opts.enrollmentId,
     expectedSha: draft.plan_sha256,
     repo: opts.repo,
+    // One story, added by a person to a plan already approved: existing dates stay, the new one goes last.
+    ...(live.client ? { clientApproval: { schedule: await boardDatesWith(projectId, revision.story) } } : {}),
   });
 
   return {
@@ -385,4 +402,10 @@ export async function addStoryToPublishedBuild(
     requirement_id: revision.requirement.id,
     plan_sha256: draft.plan_sha256,
   };
+}
+
+/** The board as it stands, with the new story on the next working day after the last one. Null when nothing is dated. */
+async function boardDatesWith(projectId: string, story: PlanStory) {
+  const board = await scheduleFromBoard(projectId);
+  return board && withStoriesAppended(board, [story]);
 }

@@ -69,6 +69,18 @@ Student projects are never built by the platform (Ali, 2026-11-25). No student r
 - The portal project read (`GET /api/portal/projects/<id>`) contains `platform_build.state = "ready"`
   and two `/api/platform-view/...` URLs.
 
+## A client's build plan waits for approval (2026-12-29)
+
+A client's first publish puts the plan and the hosted pages up and loads **no tasks**. A later plan version for a client
+is published only by "Approve and load tasks" on the admin client page; every other publish of it answers
+`409 ClientPlanNotApproved`. The rule is one function, `clientPublishDecision` in `services/sbp/clientBuildGate.ts`.
+
+- "Client" means `build_intake.client_build = true`, or a project an Enterprise intake's understanding was handed to.
+  It is never `setup_mode = 'platform'` alone: gov and Open House builds use that mode and are not held.
+- Dates come from `services/sbp/clientBuildSchedule.ts`: working days, about eight weeks, no demo-prep block. Until
+  tasks are loaded a client's pages show no dates.
+- If the lookup fails, a platform-mode publish answers `503 ClientBuildUnknown` and changes nothing. Try again.
+
 ## Edge cases / failure modes
 
 | What happens | What the system does | What you do |

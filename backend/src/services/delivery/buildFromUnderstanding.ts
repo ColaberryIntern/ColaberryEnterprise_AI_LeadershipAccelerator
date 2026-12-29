@@ -102,6 +102,8 @@ export async function startBuildFromUnderstanding(params: {
   holdForReview?: boolean;
   /** Who makes the Command Center and demo. Default 'student'. Only clientDemo.ts passes 'platform'. */
   setupMode?: SetupMode;
+  /** An Enterprise client's build: the demo builds itself, the build plan waits for Ali. Only clientDemo.ts passes it. */
+  clientBuild?: boolean;
 }): Promise<BuildFromUnderstandingResult> {
   const record: any = await ProjectUnderstandingRecord.findByPk(params.recordId);
   if (!record) return { ok: false, reason: 'not_found', error: `no understanding ${params.recordId}` };
@@ -163,6 +165,7 @@ export async function startBuildFromUnderstanding(params: {
       answers: intake.answers,
       holdForReview: params.holdForReview,
       setupMode: params.setupMode,
+      clientBuild: params.clientBuild,
     });
 
     const handoff: BuildHandoffRecord = {

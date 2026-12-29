@@ -20,6 +20,11 @@ jest.mock('../sbpOrchestrator', () => ({
   publishBuild: (...a: any[]) => mockPublishBuild(...a),
 }));
 
+const mockDecision = jest.fn();
+const mockBoard = jest.fn();
+jest.mock('../clientBuildGate', () => ({ clientPublishDecision: (...a: any[]) => mockDecision(...a) }));
+jest.mock('../scheduleFromBoard', () => ({ scheduleFromBoard: (...a: any[]) => mockBoard(...a) }));
+
 import {
   addStorySchema, buildStoryRevision, addStoryToPublishedBuild, AddStoryError, MAX_STORIES_PER_BUILD,
   resolveOwnerAgent, requirementStatementFor, STUDENT_ADDED_CLUSTER,
@@ -77,7 +82,10 @@ const input = () => addStorySchema.parse({
   expected_sha256: SHA,
 });
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockDecision.mockResolvedValue({ client: false, action: 'allow', loadTasks: true, target: 'latest', reason: 'not_a_client_build' });
+});
 
 // ── the fixture itself must be clean, or every assertion below is hollow ────
 describe('fixture', () => {
@@ -407,5 +415,39 @@ describe('resolveOwnerAgent — against the shape real plans actually have', () 
   it('accepts an explicit owner the plan uses, and rejects one it does not', () => {
     expect(resolveOwnerAgent(planWith(['User', 'System']), 'User')).toBe('User');
     expect(resolveOwnerAgent(planWith(['User', 'System']), 'Nobody')).toBeNull();
+  });
+});
+
+describe('adding a story to a client build', () => {
+  const add = () => addStoryToPublishedBuild('p1', input(), { enrollmentId: 'e1', repo: null });
+  const client = (over: object) => mockDecision.mockResolvedValue({ client: true, action: 'allow', target: 'published', reason: 'same_version', ...over });
+  beforeEach(() => {
+    mockGetPublishedPlan.mockResolvedValue({ plan: publishedPlan(), plan_sha256: SHA, truth_revision: 4, version: 2 });
+    mockSavePlanDraft.mockResolvedValue({ plan_sha256: 'c'.repeat(64) });
+    mockPublishBuild.mockResolvedValue({});
+  });
+  it('is refused before anything is saved while no tasks are loaded', async () => {
+    client({ loadTasks: false });
+    await expect(add()).rejects.toMatchObject({ status: 409, error_class: 'ClientPlanNotApproved' });
+    expect(mockSavePlanDraft).not.toHaveBeenCalled();
+  });
+  it('is refused with 503 when it cannot tell', async () => {
+    client({ client: false, action: 'refuse', loadTasks: false });
+    await expect(add()).rejects.toMatchObject({ status: 503, error_class: 'ClientBuildUnknown' });
+    expect(mockSavePlanDraft).not.toHaveBeenCalled();
+  });
+  it('keeps the board dates and puts the new story on the next working day after the last', async () => {
+    client({ loadTasks: true });
+    const friday = new Date('2027-02-05T00:00:00.000Z');
+    const tasks = [{ storyId: 'STORY-001', releaseKey: 'r0', dueOn: new Date('2027-02-03T00:00:00.000Z') }, { storyId: 'STORY-002', releaseKey: 'r1', dueOn: friday }];
+    mockBoard.mockResolvedValue({ tasks, prep: [], buildEnd: friday });
+    await add();
+    const dates = mockPublishBuild.mock.calls[0][1].clientApproval.schedule.tasks;
+    expect(dates.slice(0, 2)).toEqual(tasks);
+    expect(dates[2]).toMatchObject({ storyId: 'STORY-003', dueOn: new Date('2027-02-08T00:00:00.000Z') });
+  });
+  it('sends no approval for anyone else', async () => {
+    await add();
+    expect(mockPublishBuild.mock.calls[0][1].clientApproval).toBeUndefined();
   });
 });

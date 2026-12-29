@@ -62,6 +62,11 @@ jest.mock('../../services/sbp/scheduleForEnrollment', () => ({
   scheduleForEnrollment: (...a: any[]) => mockSchedule(...a),
 }));
 
+const mockIsClient = jest.fn();
+const mockBoard = jest.fn();
+jest.mock('../../services/sbp/clientBuildGate', () => ({ datesComeFromBoard: () => mockIsClient() }));
+jest.mock('../../services/sbp/scheduleFromBoard', () => ({ scheduleFromBoard: () => mockBoard() }));
+
 import sbpRoutes from '../sbpRoutes';
 import { COMMAND_CENTER_STORY_ID, COMMAND_CENTER_ACCEPTANCE } from '../../services/sbp/commandCenterStory';
 
@@ -103,6 +108,8 @@ beforeEach(() => {
   mockFindByPk.mockResolvedValue({ id: PROJECT, enrollment_id: ENROLLMENT });
   mockGetPlan.mockResolvedValue(storedPlan());
   mockSchedule.mockResolvedValue(null);
+  mockIsClient.mockResolvedValue(false);
+  mockBoard.mockResolvedValue(null);
 });
 
 const get = (storyId: string) =>
@@ -180,6 +187,17 @@ describe('STORY-000 resolves even though it is not in plan.stories', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.prompt).not.toContain('Demo day is');
+  });
+});
+
+describe('an Enterprise client build', () => {
+  it('never reads the class calendar: board dates, or none', async () => {
+    mockIsClient.mockResolvedValue(true);
+    const res = await get(COMMAND_CENTER_STORY_ID);
+    expect(res.status).toBe(200);
+    expect(res.body.prompt).not.toContain('Demo day is');
+    expect(mockBoard).toHaveBeenCalledTimes(1);
+    expect(mockSchedule).not.toHaveBeenCalled();
   });
 });
 

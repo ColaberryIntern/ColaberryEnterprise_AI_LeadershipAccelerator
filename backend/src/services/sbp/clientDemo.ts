@@ -75,6 +75,7 @@ async function start(input: { understandingId: string }): Promise<ClientDemoStar
     recordId: input.understandingId,
     enrollmentId: env.platformBuildClientEnrollment,
     setupMode: 'platform',
+    clientBuild: true,
   });
   return r.ok ? { ok: true, projectId: r.projectId, reused: r.reused } : r;
 }

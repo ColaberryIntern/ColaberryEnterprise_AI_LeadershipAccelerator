@@ -28,7 +28,7 @@ beforeEach(() => {
 describe('startClientDemo', () => {
   it('starts the one pipeline in platform mode, under the client enrollment', async () => {
     expect(await startClientDemo(U)).toEqual({ ok: true, projectId: 'p-1', reused: false });
-    expect(mockStart).toHaveBeenCalledWith({ recordId: 'u-1', enrollmentId: 'enr-1', setupMode: 'platform' });
+    expect(mockStart).toHaveBeenCalledWith({ recordId: 'u-1', enrollmentId: 'enr-1', setupMode: 'platform', clientBuild: true });
   });
 
   it.each([
