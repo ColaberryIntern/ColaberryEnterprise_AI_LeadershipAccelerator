@@ -77,7 +77,7 @@ describeIfDb('followUpSender against real Postgres', () => {
        VALUES (:id, :token, :greeting, :met, CAST(:recipient AS JSONB), CAST(:research AS JSONB), :hash, :subject, :body, 1, :exp)`,
       { replacements: { id, token, greeting: k.recipient.greeting, met: k.recipient.metAt, recipient: JSON.stringify(k.recipient),
         research: JSON.stringify({ statements: k.statements, website: k.website, reason: null }), hash: k.content_hash, subject: k.subject, body, exp: k.expires_at } });
-    if (approve) expect(await store.approve(id, 1, APPROVER)).toBe(true);
+    if (approve) expect(await approveFor(id, 1, APPROVER)).toBe(true);
     return id;
   }
   const loaded = async (id: string) => (await store.load(id)) as StoredReview & { card: StoredCard };
@@ -96,6 +96,12 @@ describeIfDb('followUpSender against real Postgres', () => {
   const ok = (): Wire => jest.fn(async () => ({ ok: true, messageId: 'm-1' }));
   const deps = (wire: Wire) => ({ store, send: fakeSend(wire), baseUrl: BASE_URL });
 
+  /** The contact's current email: what Ali's screen shows, so approve and claim run for the address on file. */
+  const emailOf = async (id: string): Promise<string | null> => (((await sequelize.query('SELECT email FROM connect_contacts WHERE id = :id',
+    { replacements: { id }, type: QueryTypes.SELECT })) as Array<{ email: string | null }>)[0]?.email ?? null);
+  const approveFor = async (id: string, revision: number, by: string | null): Promise<boolean> => store.approve(id, revision, by, await emailOf(id));
+  const claimFor = async (id: string, revision: number, claim: string, stale: number): Promise<boolean> => store.claimSend(id, revision, claim, stale, String(await emailOf(id)));
+
   it('a double tap sends once: one email, one sent ledger row, the card sent and the contact sent', async () => {
     const id = await prepared();
     const r = await loaded(id);
@@ -113,7 +119,7 @@ describeIfDb('followUpSender against real Postgres', () => {
 
   it('of ten claims racing on one approved card, exactly one wins', async () => {
     const id = await prepared();
-    const wins = await Promise.all(Array.from({ length: 10 }, (_, i) => store.claimSend(id, 1, `claim-${i}`, sender.SEND_STALE_MINUTES)));
+    const wins = await Promise.all(Array.from({ length: 10 }, (_, i) => claimFor(id, 1, `claim-${i}`, sender.SEND_STALE_MINUTES)));
     expect(wins.filter(Boolean)).toHaveLength(1);
     expect((await row(id)).send_claim).toBe(`claim-${wins.indexOf(true)}`);
   });
@@ -126,7 +132,7 @@ describeIfDb('followUpSender against real Postgres', () => {
     expect(await sender.sendApprovedFollowUp(r, 1, deps(wire))).toEqual({ kind: 'busy' });
     expect(await sender.sendApprovedFollowUp(await loaded(id), 2, deps(wire))).toEqual({ kind: 'busy' });
     expect(wire).not.toHaveBeenCalled();
-    expect(await store.approve(id, 2, APPROVER)).toBe(true);
+    expect(await approveFor(id, 2, APPROVER)).toBe(true);
     expect(await sender.sendApprovedFollowUp(await loaded(id), 2, deps(wire))).toEqual({ kind: 'sent' });
     expect(await ledger(sender.followUpEventId(id, 2))).toEqual([{ status: 'sent', attempts: 1 }]);
     expect(await ledger(sender.followUpEventId(id, 1))).toEqual([]);
@@ -158,14 +164,14 @@ describeIfDb('followUpSender against real Postgres', () => {
 
   it('a claim left by a crash is taken over after the stale window, never before; edits and approvals wait while it is held', async () => {
     const id = await prepared();
-    expect(await store.claimSend(id, 1, 'crashed', sender.SEND_STALE_MINUTES)).toBe(true);
-    expect(await store.claimSend(id, 1, 'second', sender.SEND_STALE_MINUTES)).toBe(false);
-    expect(await store.approve(id, 1, APPROVER)).toBe(false);
+    expect(await claimFor(id, 1, 'crashed', sender.SEND_STALE_MINUTES)).toBe(true);
+    expect(await claimFor(id, 1, 'second', sender.SEND_STALE_MINUTES)).toBe(false);
+    expect(await approveFor(id, 1, APPROVER)).toBe(false);
     expect(await store.saveDraft(id, 1, { subject: 's', body: 'b', revision: 2, content_hash: 'f'.repeat(64) })).toBe(false);
     expect(await store.markSent(id, 'second')).toBe(false);
     expect(await store.releaseSend(id, 'second', 'X')).toBe(false);
     await sequelize.query(`UPDATE connect_cards SET updated_at = NOW() - interval '11 minutes' WHERE contact_id = :id`, { replacements: { id } });
-    expect(await store.claimSend(id, 1, 'second', sender.SEND_STALE_MINUTES)).toBe(true);
+    expect(await claimFor(id, 1, 'second', sender.SEND_STALE_MINUTES)).toBe(true);
     expect(await store.markSent(id, 'second')).toBe(true);
     expect(await row(id)).toMatchObject({ status: 'sent', send_claim: null });
   });
@@ -182,7 +188,7 @@ describeIfDb('followUpSender against real Postgres', () => {
     return {
       get: (id: string) => request(app).get(url(id)).set('Authorization', auth),
       edit: (id: string, body: object) => request(app).patch(url(id)).set('Authorization', auth).send(body),
-      send: (id: string) => request(app).post(`${url(id)}/approve-send`).set('Authorization', auth).send({ revision: 1 }),
+      send: async (id: string) => request(app).post(`${url(id)}/approve-send`).set('Authorization', auth).send({ revision: 1, email: await emailOf(id) }),
     };
   }
   const age = (id: string, minutes: number) => sequelize.query(`UPDATE connect_cards SET updated_at = NOW() - make_interval(mins => :m) WHERE contact_id = :id`, { replacements: { id, m: minutes } });
@@ -190,7 +196,7 @@ describeIfDb('followUpSender against real Postgres', () => {
   it('through the route: an interrupted send holds the card only until the stale window, then Try sending again sends once', async () => {
     delete process.env.SYNAPSE_CONNECT_OPERATORS;
     const id = await prepared();
-    expect(await store.claimSend(id, 1, 'crashed-mid-send', sender.SEND_STALE_MINUTES)).toBe(true); // claimed, never settled
+    expect(await claimFor(id, 1, 'crashed-mid-send', sender.SEND_STALE_MINUTES)).toBe(true); // claimed, never settled
     const wire = ok();
     const app = await routeApp(wire);
     const early = await app.send(id);
@@ -215,7 +221,7 @@ describeIfDb('followUpSender against real Postgres', () => {
     const id = await prepared();
     const r = await loaded(id);
     const wire = ok();
-    expect(await store.claimSend(id, 1, 'crashed-after-send', sender.SEND_STALE_MINUTES)).toBe(true);
+    expect(await claimFor(id, 1, 'crashed-after-send', sender.SEND_STALE_MINUTES)).toBe(true);
     await fakeSend(wire)({ recipient: String(r.email), subject: r.card.subject, body: 'x', businessEventId: sender.followUpEventId(id, 1) }); // the email left
     await age(id, sender.SEND_STALE_MINUTES + 1);
     const app = await routeApp(wire);
@@ -226,15 +232,15 @@ describeIfDb('followUpSender against real Postgres', () => {
 
   it('nothing is claimed for an unapproved, expired, already sent, or not-ready card', async () => {
     const unapproved = await prepared(false);
-    expect(await store.claimSend(unapproved, 1, 'a', 10)).toBe(false);
+    expect(await claimFor(unapproved, 1, 'a', 10)).toBe(false);
     const expired = await prepared();
     await sequelize.query(`UPDATE connect_cards SET expires_at = NOW() - interval '1 minute' WHERE contact_id = :id`, { replacements: { id: expired } });
-    expect(await store.claimSend(expired, 1, 'b', 10)).toBe(false);
+    expect(await claimFor(expired, 1, 'b', 10)).toBe(false);
     const sentReady = await prepared();
     await sequelize.query('UPDATE connect_cards SET sent_at = NOW() WHERE contact_id = :id', { replacements: { id: sentReady } });
-    expect(await store.claimSend(sentReady, 1, 'd', 10)).toBe(false);
+    expect(await claimFor(sentReady, 1, 'd', 10)).toBe(false);
     const notReady = await prepared();
     await sequelize.query(`UPDATE connect_contacts SET status = 'preparing' WHERE id = :id`, { replacements: { id: notReady } });
-    expect(await store.claimSend(notReady, 1, 'c', 10)).toBe(false);
+    expect(await claimFor(notReady, 1, 'c', 10)).toBe(false);
   });
 });

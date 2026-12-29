@@ -1,4 +1,5 @@
-jest.mock('../connectLog', () => ({ logConnect: () => undefined }));
+const logs: Array<Record<string, unknown>> = [];
+jest.mock('../connectLog', () => ({ logConnect: (e: Record<string, unknown>) => { logs.push(e); } }));
 jest.mock('../connectLeadBridge', () => ({ bridgeToLead: jest.fn() }));
 jest.mock('../leadSourceService', () => ({ getCurrentSource: jest.fn() }));
 jest.mock('../leadSourceStore', () => ({ sequelizeLeadSourceStore: { findById: jest.fn() } }));
@@ -162,6 +163,21 @@ describe('edit and attach', () => {
     expect(m.revoked).toEqual([contact.id]);
     await editContact(contact.id, { name: 'Marisol O. Ortega' }, m.deps);
     expect(m.revoked).toEqual([contact.id, contact.id]);
+  });
+  it('logs the withdrawal only when the store withdrew an approval', async () => {
+    const m = memoryContactDeps();
+    const { contact } = await saveCapture(capture(), null, m.deps);
+    const withdrawn = () => logs.filter((e) => e.event === 'synapse_connect_approval_withdrawn');
+    logs.length = 0;
+    await editContact(contact.id, { email: 'marisol@ortega.example' }, m.deps);
+    expect(withdrawn()).toEqual([expect.objectContaining({ correlationId: contact.correlation_id, context: { contact_id: contact.id, reason: 'recipient_edited' } })]);
+    const nothingToWithdraw = memoryContactDeps();
+    const c2 = (await saveCapture(capture(), null, nothingToWithdraw.deps)).contact;
+    const plain = nothingToWithdraw.deps.update;
+    nothingToWithdraw.deps.update = async (id, values) => plain(id, values);
+    logs.length = 0;
+    await editContact(c2.id, { email: 'marisol@ortega.example' }, nothingToWithdraw.deps);
+    expect(withdrawn()).toEqual([]);
   });
   it('a clash refuses the edit before anything is withdrawn', async () => {
     const m = memoryContactDeps();

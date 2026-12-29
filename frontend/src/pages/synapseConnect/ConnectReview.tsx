@@ -21,7 +21,8 @@ const FAILURE: Record<string, string> = {
   ContractViolation: 'a private detail almost reached their card, so it stopped',
 };
 const REFUSED: Record<string, string> = {
-  Stale: 'This draft changed on another screen. Reload it before you continue.', Expired: 'This card has expired. Prepare it again.',
+  Stale: 'This draft changed on another screen. Reload it before you continue.',
+  RecipientChanged: 'Their email address was changed since this screen loaded. Nothing was sent. Reload it and check the To line.', Expired: 'This card has expired. Prepare it again.',
   Sent: 'This follow-up was already sent.', NotReady: 'This contact is not ready for review yet.', DraftProblems: 'Fix the draft before approving.',
   Sending: 'This follow-up is being sent now.', Interrupted: 'An earlier send was interrupted. Try sending again before you edit; it will not send twice.', NoEmail: 'There is no email address for this contact, so nothing can be sent.',
 };
@@ -88,7 +89,7 @@ export default function ConnectReview({ contactId }: { contactId: string }): Rea
 
   const refused = (e: unknown, fallback: string) => {
     const ec = errorClassOf(e);
-    if (ec === 'Stale') setStale(true);
+    if (ec === 'Stale' || ec === 'RecipientChanged') setStale(true);
     if (ec === 'Sent' || ec === 'Sending') void load().catch(() => undefined);
     setNote({ kind: ec === 'DraftProblems' ? 'warn' : 'error', text: (ec && REFUSED[ec]) || fallback });
   };
@@ -115,7 +116,7 @@ export default function ConnectReview({ contactId }: { contactId: string }): Rea
       const r = await persist();
       if (!r) return;
       if (r.problems.length) { setNote({ kind: 'warn', text: REFUSED.DraftProblems }); return; }
-      const out = await approveAndSend(contactId, r.revision);
+      const out = await approveAndSend(contactId, r.revision, review?.contact.email ?? null);
       show(out.review);
       setNote(out.outcome === 'sent'
         ? { kind: 'ok', text: `Sent to ${out.review.contact.email ?? 'them'}. A copy is in your inbox.` }

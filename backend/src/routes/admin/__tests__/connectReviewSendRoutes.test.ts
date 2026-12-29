@@ -38,7 +38,9 @@ function appWith(seed: StoredReview[] = [preparedReview()], outcomes: Array<Send
   app.use((_req, res) => { res.status(404).json({ error: 'Not found' }); });
   return { app, mem, send };
 }
-const send = (app: express.Express, body: object) => request(app).post(`${URL}/approve-send`).set('Authorization', ALI).send(body);
+/** Ali's screen: the To address shown (the fixture contact's), unless a test sets another. */
+const ON_SCREEN = { email: 'jordan@brightline.example' };
+const send = (app: express.Express, body: object) => request(app).post(`${URL}/approve-send`).set('Authorization', ALI).send('revision' in body ? { ...ON_SCREEN, ...body } : body);
 
 let spies: jest.SpyInstance[] = [];
 beforeEach(() => {
@@ -128,12 +130,31 @@ describe('POST .../card/approve-send', () => {
     expect(fake.mock.calls[0][0].businessEventId).toBe(`synapse-connect-followup-${REVIEW_ID}-r2`);
   });
 
+  it('an address edited after the screen loaded: approve-send and approve refuse RecipientChanged, approve nothing and send nothing', async () => {
+    const r = preparedReview();
+    const { app, send: fake, mem } = appWith([r]);
+    mem.rows.get(r.id)!.email = 'jordan@elsewhere.example';
+    expect((await send(app, { revision: 1 })).body).toMatchObject({ error_class: 'RecipientChanged' });
+    expect((await request(app).post(`${URL}/approve`).set('Authorization', ALI).send({ revision: 1, ...ON_SCREEN })).body.error_class).toBe('RecipientChanged');
+    expect(mem.rows.get(r.id)!.card!.approved_revision).toBeNull();
+    expect(fake).not.toHaveBeenCalled();
+    const fresh = await send(app, { revision: 1, email: 'Jordan@Elsewhere.example' });
+    expect(fresh.body.outcome).toBe('sent');
+    expect(fake).toHaveBeenCalledWith(expect.objectContaining({ recipient: 'jordan@elsewhere.example' }));
+  });
+
+  it('a body without the To address is a 400', async () => {
+    const { app } = appWith([preparedReview()]);
+    expect((await request(app).post(`${URL}/approve-send`).set('Authorization', ALI).send({ revision: 1 })).status).toBe(400);
+    expect((await request(app).post(`${URL}/approve`).set('Authorization', ALI).send({ revision: 1 })).status).toBe(400);
+  });
+
   it('while a send holds the card: approve-send, approve and edit are all 409 Sending, and the review says sending', async () => {
     const held = preparedReview();
     Object.assign(held.card!, { approved_revision: 1, send_claim: 'another-tap' });
     const { app, send: fake } = appWith([held]);
     expect((await send(app, { revision: 1 })).body.error_class).toBe('Sending');
-    expect((await request(app).post(`${URL}/approve`).set('Authorization', ALI).send({ revision: 1 })).body.error_class).toBe('Sending');
+    expect((await request(app).post(`${URL}/approve`).set('Authorization', ALI).send({ revision: 1, ...ON_SCREEN })).body.error_class).toBe('Sending');
     expect((await request(app).patch(URL).set('Authorization', ALI).send({ revision: 1, subject: 'Hi', body: 'Changed' })).body.error_class).toBe('Sending');
     expect((await request(app).get(URL).set('Authorization', ALI)).body.review).toMatchObject({ sending: true, sent_at: null });
     expect(fake).not.toHaveBeenCalled();

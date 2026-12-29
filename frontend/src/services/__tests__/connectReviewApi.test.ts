@@ -17,16 +17,16 @@ const URL = `/api/admin/connect/contacts/${ID}/card`;
 beforeEach(() => { [mockGet, mockPatch, mockPost].forEach((m) => m.mockReset().mockResolvedValue({ data: {} })); });
 
 describe('connectReviewApi', () => {
-  it('Approve and send posts the revision on screen to approve-send, quietly', async () => {
-    await approveAndSend(ID, 2);
-    expect(mockPost).toHaveBeenCalledWith(`${URL}/approve-send`, { revision: 2 }, { quiet: true });
+  it('Approve and send posts the revision and the To address on screen to approve-send, quietly', async () => {
+    await approveAndSend(ID, 2, 'jordan@brightline.example');
+    expect(mockPost).toHaveBeenCalledWith(`${URL}/approve-send`, { revision: 2, email: 'jordan@brightline.example' }, { quiet: true });
   });
 
   it('approve, read and save use their own paths and never approve-send', async () => {
-    await approveDraft(ID, 1);
+    await approveDraft(ID, 1, null);
     await getReview(ID);
     await saveDraft(ID, 1, { subject: 'S', body: 'B' });
-    expect(mockPost).toHaveBeenCalledWith(`${URL}/approve`, { revision: 1 }, { quiet: true });
+    expect(mockPost).toHaveBeenCalledWith(`${URL}/approve`, { revision: 1, email: null }, { quiet: true });
     expect(mockGet).toHaveBeenCalledWith(URL, { quiet: true });
     expect(mockPatch).toHaveBeenCalledWith(URL, { revision: 1, subject: 'S', body: 'B' }, { quiet: true });
   });

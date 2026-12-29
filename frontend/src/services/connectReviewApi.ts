@@ -39,13 +39,16 @@ export async function saveDraft(id: string, revision: number, draft: { subject: 
   return (await api.patch(path(id), { revision, subject: draft.subject, body: draft.body }, quiet)).data;
 }
 
-export async function approveDraft(id: string, revision: number): Promise<{ review: Review; outcome: ReviewOutcome }> {
-  return (await api.post(`${path(id)}/approve`, { revision }, quiet)).data;
+export async function approveDraft(id: string, revision: number, email: string | null): Promise<{ review: Review; outcome: ReviewOutcome }> {
+  return (await api.post(`${path(id)}/approve`, { revision, email }, quiet)).data;
 }
 
-/** Approves the revision on screen and sends it now. outcome send_failed means nothing went out (review.send_error says why). */
-export async function approveAndSend(id: string, revision: number): Promise<{ review: Review; outcome: ReviewOutcome }> {
-  return (await api.post(`${path(id)}/approve-send`, { revision }, quiet)).data;
+/**
+ * Approves the revision on screen, for the To address on screen, and sends it now. outcome send_failed means nothing went
+ * out (review.send_error says why). A RecipientChanged refusal means the address was edited after the screen loaded.
+ */
+export async function approveAndSend(id: string, revision: number, email: string | null): Promise<{ review: Review; outcome: ReviewOutcome }> {
+  return (await api.post(`${path(id)}/approve-send`, { revision, email }, quiet)).data;
 }
 
 /** The server's error_class on a refused call (Stale, Expired, DraftProblems, ...), or null. */

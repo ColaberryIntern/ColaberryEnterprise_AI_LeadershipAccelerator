@@ -11,14 +11,19 @@ export interface ReviewStore {
   load: (id: string) => Promise<StoredReview | null>;
   /** Stores an edited draft at `next.revision`; false when the card moved on, was sent, or the contact is not ready. */
   saveDraft: (id: string, seenRevision: number, next: { subject: string; body: string; revision: number; content_hash: string }) => Promise<boolean>;
-  /** Records the approval of `revision`; false when the card moved on, was sent, or the contact is not ready. */
-  approve: (id: string, revision: number, approvedBy: string | null) => Promise<boolean>;
+  /**
+   * Records the approval of `revision` for the address on Ali's screen (`email`); false when the card moved on, was
+   * sent, the contact is not ready, or the contact's email is no longer `email` (it was edited after the screen loaded).
+   */
+  approve: (id: string, revision: number, approvedBy: string | null, email: string | null) => Promise<boolean>;
   /**
    * SC6.4: the atomic send claim. Takes the card for `revision` only when that revision is the approved one, the card is
    * unsent and unexpired, the contact is ready, and no other send holds it (a claim older than `staleMinutes` was left by
    * a crash and is taken over; the email ledger still stops a second email). Exactly one of two racing taps gets true.
+   * The contact's email must still be `email`, the address the send is about to use, so an edit that lands between
+   * loading the review and claiming it makes the claim fail instead of sending to an address nobody approved.
    */
-  claimSend: (id: string, revision: number, claim: string, staleMinutes: number) => Promise<boolean>;
+  claimSend: (id: string, revision: number, claim: string, staleMinutes: number, email: string) => Promise<boolean>;
   /** Marks the card sent and the contact 'sent', in one statement, only while `claim` holds the card. */
   markSent: (id: string, claim: string) => Promise<boolean>;
   /** Lets go of `claim` and records why the send did not go out; the contact stays ready, so a retry is one tap. */
@@ -63,19 +68,19 @@ export const sequelizeReviewStore: ReviewStore = {
      WHERE ${WRITABLE} RETURNING id`,
     { id, seen, subject: next.subject, body: next.body, revision: next.revision, hash: next.content_hash })).length === 1,
 
-  approve: async (id, revision, approvedBy) => (await select(
+  approve: async (id, revision, approvedBy, email) => (await select(
     `UPDATE connect_cards SET approved_revision = :seen, approved_by = :by,
        approved_at = CASE WHEN approved_revision = :seen THEN approved_at ELSE NOW() END, updated_at = NOW()
-     WHERE ${WRITABLE} RETURNING id`,
-    { id, seen: revision, by: approvedBy && UUID.test(approvedBy) ? approvedBy : null })).length === 1,
+     WHERE ${WRITABLE} AND EXISTS (SELECT 1 FROM connect_contacts c WHERE c.id = :id AND c.email IS NOT DISTINCT FROM :email) RETURNING id`,
+    { id, seen: revision, by: approvedBy && UUID.test(approvedBy) ? approvedBy : null, email })).length === 1,
 
-  claimSend: async (id, revision, claim, staleMinutes) => (await select(
+  claimSend: async (id, revision, claim, staleMinutes, email) => (await select(
     `UPDATE connect_cards SET send_claim = :claim, updated_at = NOW()
      WHERE contact_id = :id AND revision = :rev AND approved_revision = :rev AND sent_at IS NULL AND expires_at > NOW()
        AND (send_claim IS NULL OR updated_at < NOW() - make_interval(mins => :stale))
-       AND EXISTS (SELECT 1 FROM connect_contacts c WHERE c.id = :id AND c.status = 'ready')
+       AND EXISTS (SELECT 1 FROM connect_contacts c WHERE c.id = :id AND c.status = 'ready' AND c.email = :email)
      RETURNING id`,
-    { id, rev: revision, claim, stale: staleMinutes })).length === 1,
+    { id, rev: revision, claim, stale: staleMinutes, email })).length === 1,
 
   markSent: async (id, claim) => (await select(
     `WITH k AS (

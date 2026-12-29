@@ -20,13 +20,14 @@ import { sendValidated } from '../campusRoutes';
  *
  * 404 unknown contact; 409 with an error_class for: NotPrepared (no card yet), NotReady, Stale (the screen is behind),
  * Expired, Sent, Sending (another tap is sending it), Interrupted (an edit while an interrupted send is unsettled), NoEmail,
- * DraftProblems. A send claim older than SEND_STALE_MINUTES shows as send_error Interrupted, and approve-send takes it over. Same guards as the rest of /api/admin/connect.
+ * DraftProblems, RecipientChanged (the contact's email is not the To address on screen: it was edited after the screen loaded). A send claim older than SEND_STALE_MINUTES shows as send_error Interrupted, and approve-send takes it over. Same guards as the rest of /api/admin/connect.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const idParam = z.object({ id: z.string().regex(UUID) }).strict();
 export const EditBody = z.object({ revision: z.number().int().min(1), subject: z.string().trim().min(1).max(200), body: z.string().min(1).max(5000) }).strict();
-export const ApproveBody = z.object({ revision: z.number().int().min(1) }).strict();
+/** The revision and the To address on Ali's screen: an approval covers exactly the email he saw, to the address he saw. */
+export const ApproveBody = z.object({ revision: z.number().int().min(1), email: z.string().trim().toLowerCase().max(320).nullable() }).strict();
 const StatementView = z.object({ text: z.string(), origin: z.enum(['told', 'card', 'website', 'assumption']), label: z.string(), page: z.string().nullable() }).strict();
 const ReviewSchema = z.object({
   contact: z.object({ id: z.string(), name: z.string().nullable(), first_name: z.string().nullable(), company: z.string().nullable(), email: z.string().nullable(), status: z.string() }).strict(),
@@ -116,7 +117,7 @@ export function createConnectReviewRouter(store: ReviewStore = sequelizeReviewSt
 
   router.post(`${BASE}/:id/card/approve`, ...guard, async (req: Request, res: Response) => {
     const b = ApproveBody.safeParse(req.body);
-    if (!b.success) { res.status(400).json({ error: 'The revision on screen is required.', error_class: 'ValidationError' }); return; }
+    if (!b.success) { res.status(400).json({ error: 'The revision and the To address on screen are required.', error_class: 'ValidationError' }); return; }
     try {
       const rc = await loadOr(req, res);
       if (!rc) return;
@@ -127,7 +128,8 @@ export function createConnectReviewRouter(store: ReviewStore = sequelizeReviewSt
       if (plan.kind === 'sent') { refuse(res, 'Sent'); return; }
       if (plan.kind === 'sending') { refuse(res, 'Sending'); return; }
       if (plan.kind === 'not_ready') { refuse(res, 'NotReady'); return; }
-      if (plan.kind === 'ok' && !(await store.approve(rc.id, b.data.revision, req.admin?.sub ?? null))) { refuse(res, 'Stale'); return; }
+      if ((rc.email ?? null) !== b.data.email) { refuse(res, 'RecipientChanged'); return; }
+      if (plan.kind === 'ok' && !(await store.approve(rc.id, b.data.revision, req.admin?.sub ?? null, b.data.email))) { refuse(res, 'Stale'); return; }
       logConnect({ level: 'info', event: 'synapse_connect_draft_approved', correlationId: correlationIdOf(res), outcome: 'success',
         context: { contact_id: rc.id, revision: b.data.revision, already: plan.kind === 'already' } });
       await reply(res, rc.id, 'synapse_connect_draft_approve', plan.kind === 'ok' ? 'approved' : 'already');
@@ -136,7 +138,7 @@ export function createConnectReviewRouter(store: ReviewStore = sequelizeReviewSt
 
   router.post(`${BASE}/:id/card/approve-send`, ...guard, async (req: Request, res: Response) => {
     const b = ApproveBody.safeParse(req.body);
-    if (!b.success) { res.status(400).json({ error: 'The revision on screen is required.', error_class: 'ValidationError' }); return; }
+    if (!b.success) { res.status(400).json({ error: 'The revision and the To address on screen are required.', error_class: 'ValidationError' }); return; }
     try {
       const rc = await loadOr(req, res);
       if (!rc) return;
@@ -148,7 +150,8 @@ export function createConnectReviewRouter(store: ReviewStore = sequelizeReviewSt
       if (plan.kind === 'sending') { refuse(res, 'Sending'); return; }
       if (plan.kind === 'not_ready') { refuse(res, 'NotReady'); return; }
       if (plan.kind === 'no_email') { refuse(res, 'NoEmail'); return; }
-      if (plan.kind === 'ok' && !(await store.approve(rc.id, b.data.revision, req.admin?.sub ?? null))) { refuse(res, 'Stale'); return; }
+      if ((rc.email ?? null) !== b.data.email) { refuse(res, 'RecipientChanged'); return; }
+      if (plan.kind === 'ok' && !(await store.approve(rc.id, b.data.revision, req.admin?.sub ?? null, b.data.email))) { refuse(res, 'Stale'); return; }
       const started = Date.now();
       const result = await sendApprovedFollowUp(rc, b.data.revision, { store, send: opts.send, baseUrl: opts.baseUrl, correlationId: correlationIdOf(res) });
       if (result.kind === 'busy') { refuse(res, 'Sending'); return; }

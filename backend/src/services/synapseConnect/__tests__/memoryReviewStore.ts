@@ -51,15 +51,15 @@ export function memoryReviewStore(seed: StoredReview[] = [preparedReview()]) {
       Object.assign(r.card, { subject: next.subject, body: next.body, revision: next.revision, content_hash: next.content_hash });
       return true;
     },
-    approve: async (id, revision, by) => {
+    approve: async (id, revision, by, email) => {
       const r = writable(id, revision);
-      if (!r || !r.card) return false;
+      if (!r || !r.card || (r.email ?? null) !== email) return false;
       r.card.approved_revision = revision; approvals.push({ id, revision, by });
       return true;
     },
-    claimSend: async (id, revision, claim) => {
+    claimSend: async (id, revision, claim, _stale, email) => {
       const r = rows.get(id);
-      if (!r || !r.card || r.status !== 'ready' || r.card.sent_at || (r.card.send_claim && !r.card.send_claim_stale) || r.card.revision !== revision || r.card.approved_revision !== revision) return false;
+      if (!r || !r.card || r.email !== email || r.status !== 'ready' || r.card.sent_at || (r.card.send_claim && !r.card.send_claim_stale) || r.card.revision !== revision || r.card.approved_revision !== revision) return false;
       if (r.card.expires_at.getTime() <= Date.now()) return false;
       r.card.send_claim = claim; r.card.send_claim_stale = false; claims.push(claim);
       return true;

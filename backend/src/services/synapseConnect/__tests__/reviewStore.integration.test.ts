@@ -56,6 +56,11 @@ describeIfDb('sequelizeReviewStore against real Postgres', () => {
         research: JSON.stringify({ statements: k.statements, website: k.website, reason: null }), hash: k.content_hash, subject: k.subject, body: k.body, rev: k.revision, exp: k.expires_at } });
     return { id, revision: k.revision, subject: k.subject, body: k.body };
   }
+  /** The contact's current email: what Ali's screen shows, so approve and claim run for the address on file. */
+  const emailOf = async (id: string): Promise<string | null> => (((await sequelize.query('SELECT email FROM connect_contacts WHERE id = :id',
+    { replacements: { id }, type: QueryTypes.SELECT })) as Array<{ email: string | null }>)[0]?.email ?? null);
+  const approveFor = async (id: string, revision: number, by: string | null): Promise<boolean> => store.approve(id, revision, by, await emailOf(id));
+  const claimFor = async (id: string, revision: number, claim: string, stale: number): Promise<boolean> => store.claimSend(id, revision, claim, stale, String(await emailOf(id)));
   const card = async (id: string) => ((await sequelize.query('SELECT revision, approved_revision, approved_by, approved_at, followup_body FROM connect_cards WHERE contact_id = :id',
     { replacements: { id }, type: QueryTypes.SELECT })) as Array<Record<string, unknown>>)[0];
 
@@ -78,19 +83,19 @@ describeIfDb('sequelizeReviewStore against real Postgres', () => {
 
   it('approve records the approver and keeps the first approval time on a repeat; an edit then clears it by moving the revision', async () => {
     const p = await prepared();
-    expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
+    expect(await approveFor(p.id, 1, APPROVER)).toBe(true);
     const first = await card(p.id);
     expect(first).toMatchObject({ approved_revision: 1, approved_by: APPROVER });
-    expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
+    expect(await approveFor(p.id, 1, APPROVER)).toBe(true);
     expect((await card(p.id)).approved_at).toEqual(first.approved_at);
     expect(await store.saveDraft(p.id, 1, { subject: p.subject, body: `${p.body} `, revision: 2, content_hash: 'j'.repeat(64) })).toBe(true);
     expect((await store.load(p.id))!.card).toMatchObject({ revision: 2, approved_revision: 1 });
-    expect(await store.approve(p.id, 1, APPROVER)).toBe(false);
+    expect(await approveFor(p.id, 1, APPROVER)).toBe(false);
   });
 
   it('ten approve taps at once on one revision: every one sees the same single approval', async () => {
     const p = await prepared();
-    const outcomes = await Promise.all(Array.from({ length: 10 }, () => store.approve(p.id, 1, APPROVER)));
+    const outcomes = await Promise.all(Array.from({ length: 10 }, () => approveFor(p.id, 1, APPROVER)));
     expect(outcomes.every(Boolean)).toBe(true);
     expect(await card(p.id)).toMatchObject({ revision: 1, approved_revision: 1 });
   });
@@ -98,13 +103,13 @@ describeIfDb('sequelizeReviewStore against real Postgres', () => {
   it('nothing is written while the contact is not ready, or once the card was sent; a non-UUID approver is stored as null', async () => {
     const preparing = await prepared('preparing');
     expect(await store.saveDraft(preparing.id, 1, { subject: 's', body: 'b', revision: 2, content_hash: 'k'.repeat(64) })).toBe(false);
-    expect(await store.approve(preparing.id, 1, APPROVER)).toBe(false);
+    expect(await approveFor(preparing.id, 1, APPROVER)).toBe(false);
     const sent = await prepared();
     await sequelize.query('UPDATE connect_cards SET sent_at = NOW() WHERE contact_id = :id', { replacements: { id: sent.id } });
-    expect(await store.approve(sent.id, 1, APPROVER)).toBe(false);
+    expect(await approveFor(sent.id, 1, APPROVER)).toBe(false);
     expect(await store.saveDraft(sent.id, 1, { subject: 's', body: 'b', revision: 2, content_hash: 'l'.repeat(64) })).toBe(false);
     const p = await prepared();
-    expect(await store.approve(p.id, 1, 'not-a-uuid')).toBe(true);
+    expect(await approveFor(p.id, 1, 'not-a-uuid')).toBe(true);
     expect((await card(p.id)).approved_by).toBeNull();
   });
 
@@ -121,19 +126,19 @@ describeIfDb('sequelizeReviewStore against real Postgres', () => {
     it('changing the email after approval clears it, and the send cannot be claimed until Ali approves again', async () => {
       const other = await prepared();
       const p = await prepared();
-      expect(await store.approve(other.id, 1, APPROVER)).toBe(true);
-      expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
+      expect(await approveFor(other.id, 1, APPROVER)).toBe(true);
+      expect(await approveFor(p.id, 1, APPROVER)).toBe(true);
       await editContact(p.id, { email: `moved${seq}@elsewhere.example` }, contactDeps);
       expect(await card(p.id)).toMatchObject({ revision: 1, approved_revision: null, approved_by: null, approved_at: null });
       expect(await card(other.id)).toMatchObject({ approved_revision: 1, approved_by: APPROVER });
-      expect(await store.claimSend(p.id, 1, 'claim-after-edit', 10)).toBe(false);
-      expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
-      expect(await store.claimSend(p.id, 1, 'claim-after-reapprove', 10)).toBe(true);
+      expect(await claimFor(p.id, 1, 'claim-after-edit', 10)).toBe(false);
+      expect(await approveFor(p.id, 1, APPROVER)).toBe(true);
+      expect(await claimFor(p.id, 1, 'claim-after-reapprove', 10)).toBe(true);
     });
 
     it('changing the name clears it too; an edit that keeps the email and name (a note, a title) keeps the approval', async () => {
       const p = await prepared();
-      expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
+      expect(await approveFor(p.id, 1, APPROVER)).toBe(true);
       const r = await store.load(p.id);
       await editContact(p.id, { private_note: 'Pilot in March.', title: 'Owner', email: r!.email, name: r!.name }, contactDeps);
       expect(await card(p.id)).toMatchObject({ approved_revision: 1 });
@@ -144,16 +149,45 @@ describeIfDb('sequelizeReviewStore against real Postgres', () => {
     it('an email clash rolls back both: the contact keeps its email and the approval stays', async () => {
       const a = await prepared();
       const b = await prepared();
-      expect(await store.approve(b.id, 1, APPROVER)).toBe(true);
+      expect(await approveFor(b.id, 1, APPROVER)).toBe(true);
       const taken = (await store.load(a.id))!.email;
       await expect(editContact(b.id, { email: taken }, contactDeps)).rejects.toMatchObject({ status: 409 });
       expect(await card(b.id)).toMatchObject({ approved_revision: 1 });
       expect((await store.load(b.id))!.email).not.toBe(taken);
     });
 
+    it('an approval or a send claim for an address that is no longer the contact\'s is refused', async () => {
+      const p = await prepared();
+      const shown = await emailOf(p.id);
+      await editContact(p.id, { email: `edited${seq}@elsewhere.example` }, contactDeps);
+      expect(await store.approve(p.id, 1, APPROVER, shown)).toBe(false);
+      expect(await card(p.id)).toMatchObject({ approved_revision: null });
+      expect(await approveFor(p.id, 1, APPROVER)).toBe(true);
+      expect(await store.claimSend(p.id, 1, 'claim-old-address', 10, String(shown))).toBe(false);
+      expect(await claimFor(p.id, 1, 'claim-current-address', 10)).toBe(true);
+    });
+
+    it('an edit while a send holds the card leaves that card alone: the send in flight uses the address Ali approved', async () => {
+      const p = await prepared();
+      expect(await approveFor(p.id, 1, APPROVER)).toBe(true);
+      expect(await claimFor(p.id, 1, 'in-flight', 10)).toBe(true);
+      const r = await contactDeps.update(p.id, { email: `mid${seq}@elsewhere.example` }, { revokeApproval: true });
+      expect(r).toBe(true);
+      expect(await card(p.id)).toMatchObject({ approved_revision: 1, approved_by: APPROVER });
+    });
+
+    it('the store says withdrawn only when an approval was actually withdrawn', async () => {
+      const unapproved = await prepared();
+      expect(await contactDeps.update(unapproved.id, { email: `u${seq}@elsewhere.example` }, { revokeApproval: true })).toBe(true);
+      const approved = await prepared();
+      expect(await approveFor(approved.id, 1, APPROVER)).toBe(true);
+      expect(await contactDeps.update(approved.id, { email: `a${seq}@elsewhere.example` }, { revokeApproval: true })).toBe('withdrawn');
+      expect(await contactDeps.update(approved.id, { title: 'Owner' })).toBe(true);
+    });
+
     it('a card already sent keeps its record of approval when the contact is edited later', async () => {
       const p = await prepared();
-      expect(await store.approve(p.id, 1, APPROVER)).toBe(true);
+      expect(await approveFor(p.id, 1, APPROVER)).toBe(true);
       await sequelize.query('UPDATE connect_cards SET sent_at = NOW() WHERE contact_id = :id', { replacements: { id: p.id } });
       await editContact(p.id, { email: `later${seq}@elsewhere.example` }, contactDeps);
       expect(await card(p.id)).toMatchObject({ approved_revision: 1, approved_by: APPROVER });

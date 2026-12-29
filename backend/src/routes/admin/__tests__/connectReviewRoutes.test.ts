@@ -32,7 +32,9 @@ function appWith(seed: StoredReview[] = [preparedReview()]) {
 }
 const get = (app: express.Express) => request(app).get(URL).set('Authorization', ALI);
 const patch = (app: express.Express, body: object) => request(app).patch(URL).set('Authorization', ALI).send(body);
-const approve = (app: express.Express, body: object) => request(app).post(`${URL}/approve`).set('Authorization', ALI).send(body);
+/** Ali's screen: the To address shown (the fixture contact's), unless a test sets another. */
+const ON_SCREEN = { email: 'jordan@brightline.example' };
+const approve = (app: express.Express, body: object) => request(app).post(`${URL}/approve`).set('Authorization', ALI).send('revision' in body ? { ...ON_SCREEN, ...body } : body);
 
 let spies: jest.SpyInstance[] = [];
 beforeEach(() => {

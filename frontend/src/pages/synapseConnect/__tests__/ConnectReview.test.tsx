@@ -283,7 +283,7 @@ describe('Approve and send', () => {
     await ready();
     mockApprove.mockResolvedValue({ review: SENT_REVIEW, outcome: 'sent' });
     await click(button('Approve and send'));
-    expect(mockApprove).toHaveBeenCalledWith(ID, 1);
+    expect(mockApprove).toHaveBeenCalledWith(ID, 1, 'jordan@brightline.example');
     expect(mockSave).not.toHaveBeenCalled();
     expect(text()).toContain('Sent to jordan@brightline.example. A copy is in your inbox.');
     expect(text()).toContain('Sent to jordan@brightline.example on Feb 18, 3:05 PM CST. A copy went to your inbox.');
@@ -291,6 +291,19 @@ describe('Approve and send', () => {
     expect(button('Save for later')).toBeUndefined();
     expect((container.querySelector('textarea') as HTMLTextAreaElement).readOnly).toBe(true);
     expect(text()).not.toContain('Nothing reaches Jordan');
+  });
+
+  it('sends the To address shown, and an address changed since the screen loaded says so, sends nothing and offers a reload', async () => {
+    await ready();
+    expect(text()).toContain('To: jordan@brightline.example');
+    mockApprove.mockRejectedValueOnce(refusal('RecipientChanged'));
+    await click(button('Approve and send'));
+    expect(mockApprove).toHaveBeenCalledWith(ID, 1, 'jordan@brightline.example');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Their email address was changed since this screen loaded. Nothing was sent. Reload it and check the To line.');
+    expect(text()).not.toContain('Sent to');
+    mockGet.mockResolvedValue({ review: { ...REVIEW, contact: { ...REVIEW.contact, email: 'jordan@elsewhere.example' } } });
+    await click(button('Reload the draft'));
+    expect(text()).toContain('To: jordan@elsewhere.example');
   });
 
   it('a send that did not go out says why, keeps the draft editable, and offers Try sending again', async () => {
@@ -350,7 +363,7 @@ describe('Approve and send', () => {
     typeInto(container.querySelector('textarea'), edited);
     await click(button('Approve and send'));
     expect(mockSave).toHaveBeenCalledWith(ID, 1, { subject: REVIEW.draft.subject, body: edited });
-    expect(mockApprove).toHaveBeenCalledWith(ID, 2);
+    expect(mockApprove).toHaveBeenCalledWith(ID, 2, 'jordan@brightline.example');
   });
 
   it('a draft with problems is not approved; a refused approval says why; an expired card cannot be approved', async () => {

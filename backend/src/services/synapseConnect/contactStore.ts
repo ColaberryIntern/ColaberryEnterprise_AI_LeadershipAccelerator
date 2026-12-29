@@ -62,10 +62,12 @@ export const sequelizeContactDeps: ContactDeps = {
     const sql = opts?.revokeApproval
       ? `WITH edited AS (${set} RETURNING id)
          UPDATE connect_cards SET approved_revision = NULL, approved_by = NULL, approved_at = NULL, updated_at = NOW()
-         WHERE contact_id IN (SELECT id FROM edited) AND sent_at IS NULL AND approved_revision IS NOT NULL`
+         WHERE contact_id IN (SELECT id FROM edited) AND sent_at IS NULL AND send_claim IS NULL AND approved_revision IS NOT NULL
+         RETURNING contact_id`
       : set;
     try {
-      await sequelize.query(sql, { replacements: { ...values, id } });
+      const [rows] = await sequelize.query(sql, { replacements: { ...values, id } });
+      if (opts?.revokeApproval && Array.isArray(rows) && rows.length > 0) return 'withdrawn';
       return true;
     } catch (err) {
       if (err instanceof UniqueConstraintError) return false;

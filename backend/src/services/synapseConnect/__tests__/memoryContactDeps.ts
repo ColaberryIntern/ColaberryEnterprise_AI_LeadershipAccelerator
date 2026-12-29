@@ -37,7 +37,7 @@ export function memoryContactDeps(over: Partial<ContactDeps> = {}) {
       const email = values.email !== undefined ? values.email : c.email;
       if (email && contacts.some((o) => o.id !== id && o.field_lead_source_id === c.field_lead_source_id && (o.email ?? '').toLowerCase() === email.toLowerCase())) return false;
       Object.assign(c, values);
-      if (opts?.revokeApproval) revoked.push(id);
+      if (opts?.revokeApproval) { revoked.push(id); return 'withdrawn'; }
       return true;
     },
     leadMatches: async (k, c) => leads.filter((l) => key(c, k, l)).map(pick) as Duplicates['leads'],

@@ -65,7 +65,7 @@ export interface SendDeps {
 /** Claims, sends and settles the card for `revision` (the caller has run planSend). Never throws for a send failure. */
 export async function sendApprovedFollowUp(r: StoredReview & { card: StoredCard }, revision: number, deps: SendDeps): Promise<SendResult> {
   const claim = (deps.newClaim ?? randomUUID)();
-  if (!(await deps.store.claimSend(r.id, revision, claim, SEND_STALE_MINUTES))) return { kind: 'busy' };
+  if (!(await deps.store.claimSend(r.id, revision, claim, SEND_STALE_MINUTES, String(r.email)))) return { kind: 'busy' };
   let outcome: SendReplyAsAliOutcome;
   try {
     outcome = await (deps.send ?? sendFirstContactAsAli)({

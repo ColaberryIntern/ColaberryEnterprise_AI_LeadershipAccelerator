@@ -64,7 +64,7 @@ describe('sendApprovedFollowUp', () => {
     const claimSend = jest.spyOn(mem.store, 'claimSend');
     const send = jest.fn(async () => ({ outcome: 'sent' as const, idempotencyKey: 'k' }));
     expect(await sendApprovedFollowUp(r, 1, { store: mem.store, send, baseUrl: BASE_URL, newClaim: () => 'claim-1' })).toEqual({ kind: 'sent' });
-    expect(claimSend).toHaveBeenCalledWith(REVIEW_ID, 1, 'claim-1', SEND_STALE_MINUTES);
+    expect(claimSend).toHaveBeenCalledWith(REVIEW_ID, 1, 'claim-1', SEND_STALE_MINUTES, 'jordan@brightline.example');
     expect(mem.rows.get(REVIEW_ID)!.card).toMatchObject({ send_claim: null, send_error: null });
     expect(mem.rows.get(REVIEW_ID)!.status).toBe('sent');
   });
