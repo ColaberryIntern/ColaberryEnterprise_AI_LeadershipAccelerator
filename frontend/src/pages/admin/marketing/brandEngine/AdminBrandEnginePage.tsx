@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { listBrands, type Brand } from '../../../../services/adminBrandApi';
 import * as queue from '../../../../services/brandEngineApi';
@@ -10,6 +10,8 @@ import VideosPanel from './VideosPanel';
 import ResultsPanel from './ResultsPanel';
 import ProfileLinkCard from './ProfileLinkCard';
 import { errorClass, errorText, shiftWeek, statusOf } from './queueView';
+import { useOptionalMarketingBrand } from '../MarketingBrandContext';
+import { ALL_BRANDS } from '../brandScope';
 import './brandEngine.css';
 
 /**
@@ -134,6 +136,26 @@ export default function AdminBrandEnginePage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [linkRefused, setLinkRefused] = useState<string | null>(null);
   const [sentBack, setSentBack] = useState<Set<string>>(new Set());
+
+  // The brand bar above every marketing page is the brand choice. Picking another brand there opens that brand's
+  // week here (before, this page kept showing the brand in its URL whatever the bar said). On arrival the URL wins
+  // (an approval email opens its own brand) and the bar is moved to match it.
+  const bar = useOptionalMarketingBrand();
+  const barBrand = bar && bar.brandId !== ALL_BRANDS ? bar.brandId : null;
+  const seenBar = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!bar) return;
+    if (seenBar.current === undefined) {
+      seenBar.current = brandId ?? barBrand;
+      if (brandId && bar.brandId !== brandId) bar.setBrandId(brandId);
+      else if (!brandId && barBrand) setParams({ brand: barBrand });
+      return;
+    }
+    if (barBrand && barBrand !== seenBar.current) {
+      seenBar.current = barBrand;
+      if (barBrand !== brandId) setParams({ brand: barBrand, tab });
+    }
+  }, [bar, barBrand, brandId, setParams, tab]);
 
   useEffect(() => {
     listBrands().then((r) => setBrands(r.brands)).catch(() => setBrands([]));
