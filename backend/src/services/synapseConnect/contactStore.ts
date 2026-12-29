@@ -74,7 +74,9 @@ export const sequelizeContactDeps: ContactDeps = {
          RETURNING id),
        withdrawn AS (
          UPDATE connect_cards SET approved_revision = NULL, approved_by = NULL, approved_at = NULL, updated_at = NOW()
-         WHERE contact_id IN (SELECT id FROM edited) AND sent_at IS NULL AND approved_revision IS NOT NULL
+         -- send_claim IS NULL again here: under READ COMMITTED a claim that commits just after the edit's check is seen
+         -- on this row's re-check, so a card a send has just taken keeps its approval.
+         WHERE contact_id IN (SELECT id FROM edited) AND sent_at IS NULL AND send_claim IS NULL AND approved_revision IS NOT NULL
          RETURNING contact_id)
        SELECT (SELECT COUNT(*) FROM edited)::int AS edited, (SELECT COUNT(*) FROM withdrawn)::int AS withdrawn`;
     try {
