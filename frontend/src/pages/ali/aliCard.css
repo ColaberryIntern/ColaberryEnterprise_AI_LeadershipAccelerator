@@ -216,6 +216,12 @@
 .ali-card .ac-qrbox img { width: 100%; height: 100%; image-rendering: pixelated; }
 .ali-card .ac-qrline { font: 400 19px var(--ac-display); margin-top: 8px; }
 .ali-card .ac-qrurl { color: var(--ac-muted); font-size: 13px; }
+/* Share my QR code (QrShare): a quiet link under the role, and the QR covering the card. */
+.ali-card .ac-sharelink { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 0; min-height: 32px; background: none; border: 0; color: inherit; font: 500 13.5px var(--ac-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ali-card .ac-sharelink i { font-size: 16px; }
+.ali-card .ac-qrshare { margin: 0 auto; min-height: calc(100vh - 72px); justify-content: center; }
+.ali-card .ac-qrshare .ac-back { align-self: flex-start; }
+.ali-card .ac-qrshare h2 { font: 500 28px/1.1 var(--ac-display); }
 /* SC4.4 Get my AI Blueprint: the save panel under the actions, and the saved page's note. */
 .ali-card .ac-getbp { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 .ali-card .ac-getbp .ac-done > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -223,3 +229,18 @@
 .ali-card .ac-getbp .ac-fine, .ali-card .ac-getbp .ac-error { text-align: left; }
 .ali-card .ac-savednote { display: flex; gap: 6px; align-items: flex-start; justify-content: flex-start; text-align: left; margin: 0 0 6px; }
 .ali-card .ac-savednote i { color: var(--ac-leaf); }
+/* SC5.5a: photograph my own card; unsure fields say "Check this" in amber (words, not color alone) */
+.ali-card .ac-form .ac-photo { position: relative; flex-direction: row; justify-content: center; cursor: pointer; }
+.ali-card .ac-form .ac-photo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ali-card .ac-photo-note { text-align: left; }
+.ali-card .ac-form .ac-unsure { color: var(--ac-amber); font-weight: 400; margin-left: 8px; display: inline-flex; gap: 4px; align-items: center; }
+.ali-card .ac-form .ac-unsure-row input { border-color: var(--ac-amber); }
+
+/* SC6.5 the personalized card page: the disclosure and its switch (a native checkbox with role=switch, the word On/Off
+   always printed so the state never rests on color). */
+.ali-card .ac-personal { gap: 14px; }
+.ali-card .ac-disclose { border: 1px solid var(--ac-line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.ali-card .ac-disclose p { margin: 0; font-size: 14px; }
+.ali-card .ac-switch { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
+.ali-card .ac-switch input { width: 20px; height: 20px; accent-color: var(--ac-berry); }
+.ali-card .ac-switch b { margin-left: auto; font-weight: 500; }

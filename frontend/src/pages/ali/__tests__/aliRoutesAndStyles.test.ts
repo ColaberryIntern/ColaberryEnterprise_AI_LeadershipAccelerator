@@ -14,6 +14,7 @@ const ROUTES: Array<[string, string]> = [
   ['/ali/qr', 'AliQrPage'],
   ['/ali', 'AliCardPage'],
   ['/ali/b/:token', 'AliBlueprintPage'],
+  ['/ali/p/:token', 'AliPersonalCardPage'],
 ];
 
 function routeCount(routePath: string, page: string): number {

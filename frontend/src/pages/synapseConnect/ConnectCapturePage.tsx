@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { activateSource, fetchSources, statusOf, type ConnectSource } from '../../services/connectCardAdminApi';
+import { fetchToday, type Today } from '../../services/connectCaptureApi';
+import ConnectCaptureFlow, { type CaptureMode } from './ConnectCaptureFlow';
 import ConnectQrOverlay from './ConnectQrOverlay';
 import ConnectSourceForm from './ConnectSourceForm';
 import './connect.css';
 
 /**
  * /ali/connect, Ali's private side of Synapse Connect (SC1.3). Release 1 holds the active lead source, New lead source,
- * Start a walk and Show my QR; the capture tiles arrive in Release 3. States come from the first API call:
+ * Start a walk and Show my QR. Release 3 (SC5.5) adds the capture tiles (Scan business card, Record meeting notes, Add
+ * contact) and today's counts for the active source; the counts are optional, so the page works without them.
+ * States come from the first API call:
  * 401 sign in, 403 private, 404 not found (the flag is off, so the page does not render), anything else retry.
  */
 type Load = 'loading' | 'ready' | 'signin' | 'private' | 'notfound' | 'error';
@@ -35,6 +39,9 @@ export default function ConnectCapturePage(): React.ReactElement {
   const [panel, setPanel] = useState<Panel>('none');
   const [qrFor, setQrFor] = useState<ConnectSource | null>(null);
   const [notice, setNotice] = useState('');
+  const [capture, setCapture] = useState<CaptureMode | null>(null);
+  const [today, setToday] = useState<Today | null>(null);
+  const loadToday = useCallback(async () => { setToday(await fetchToday().catch(() => null)); }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -42,11 +49,12 @@ export default function ConnectCapturePage(): React.ReactElement {
       setCurrent(data.current);
       setSources(data.sources);
       setLoad('ready');
+      void loadToday();
     } catch (err) {
       const s = statusOf(err);
       setLoad(s === 401 ? 'signin' : s === 403 ? 'private' : s === 404 ? 'notfound' : 'error');
     }
-  }, []);
+  }, [loadToday]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -84,14 +92,29 @@ export default function ConnectCapturePage(): React.ReactElement {
           <div><b>{current.name}</b><small>{current.is_default ? 'Default source. Start an event or a walk to track it separately.' : current.kind === 'event' ? 'Conference mode on' : 'Active now'}</small></div>
         </div>
         {notice && <p className="sc-error" role="alert">{notice}</p>}
-        {panel !== 'none' ? (
+        {capture ? (
+          <ConnectCaptureFlow mode={capture} onClose={(changed) => { setCapture(null); if (changed) void loadToday(); }} />
+        ) : panel !== 'none' ? (
           <ConnectSourceForm mode={panel} onDone={(s) => { void created(s); }} onCancel={() => setPanel('none')} />
         ) : (
           <div className="sc-tiles">
-            <button type="button" className="sc-tile sc-main-action" onClick={() => setQrFor(current)}><i className="ri-qr-code-line" aria-hidden="true" /><b>Show my QR</b><small>Let them scan it</small></button>
+            <button type="button" className="sc-tile sc-main-action" onClick={() => setCapture('card')}><i className="ri-camera-line" aria-hidden="true" /><b>Scan business card</b><small>Extract contact details</small></button>
+            <button type="button" className="sc-tile" onClick={() => setCapture('voice')}><i className="ri-mic-line" aria-hidden="true" /><b>Record meeting notes</b><small>Remember the conversation</small></button>
+            <button type="button" className="sc-tile" onClick={() => setCapture('manual')}><i className="ri-user-add-line" aria-hidden="true" /><b>Add contact</b><small>Enter details by hand</small></button>
+            <button type="button" className="sc-tile" onClick={() => setQrFor(current)}><i className="ri-qr-code-line" aria-hidden="true" /><b>Show my QR code</b><small>Share my experience</small></button>
             <button type="button" className="sc-tile" onClick={() => setPanel('source')}><i className="ri-calendar-event-line" aria-hidden="true" /><b>New lead source</b><small>An event or a meeting</small></button>
             <button type="button" className="sc-tile" onClick={() => setPanel('walk')}><i className="ri-walk-line" aria-hidden="true" /><b>Start a walk</b><small>Named for today</small></button>
           </div>
+        )}
+        {today && !capture && (
+          <section className="sc-panel" aria-label="Today's connections">
+            <h2>Today's connections</h2>
+            <div className="sc-kpis">
+              <div><b>{today.connections}</b><small>connections</small></div>
+              <div><b>{today.sent}</b><small>experiences sent</small></div>
+              <div><b>{today.interested}</b><small>interested</small></div>
+            </div>
+          </section>
         )}
         <section className="sc-panel" aria-label="Your lead sources">
           <h2>Your lead sources</h2>

@@ -54,6 +54,11 @@ describe('EVENTS_BODY', () => {
     expect(EVENTS_BODY.safeParse({ taps: [{ seq: 1, name: 'signup_sent', target: 'dana@example.com' }] }).success).toBe(false);
     expect(tapLabel('signup_sent')).toBe('Created an account (sign-in email sent)');
   });
+
+  it('qr_share_open (Share my QR code) is accepted and labelled for the lead page', () => {
+    expect(EVENTS_BODY.safeParse({ taps: [{ seq: 1, name: 'qr_share_open' }] }).success).toBe(true);
+    expect(tapLabel('qr_share_open')).toBe('Opened the QR code to share the card');
+  });
 });
 
 describe('dedupeTaps', () => {

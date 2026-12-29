@@ -120,6 +120,8 @@ CREATE TABLE IF NOT EXISTS connect_cards (
      opportunities JSONB NOT NULL DEFAULT '[]'::jsonb,
      more_ways JSONB NOT NULL DEFAULT '[]'::jsonb,
      research JSONB,
+     recipient JSONB,
+     content_hash VARCHAR(64),
      followup_subject TEXT,
      followup_body TEXT,
      revision INTEGER NOT NULL DEFAULT 1,
@@ -176,5 +178,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_enterprise_intake_drafts_enrollment ON ente
 ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS signup_email VARCHAR(255);
 
 ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS enrollment_id UUID;
+
+ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS recipient JSONB;
+
+ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64);
 
 COMMIT;

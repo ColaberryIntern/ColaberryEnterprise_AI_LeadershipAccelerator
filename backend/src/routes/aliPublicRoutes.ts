@@ -10,10 +10,13 @@ import { buildVCard, vcardConfigFromEnv, VCARD_CONTENT_TYPE, VCARD_FILENAME, typ
 import { qrSvg } from '../services/synapseConnect/leadSourceService';
 import { sendValidated } from './campusRoutes';
 import { createAliExchangeRouter } from './aliExchangeRoutes';
+import { createAliCardPhotoRouter, type CardPhotoDeps } from './aliCardPhotoRoutes';
 import type { ExchangeDeps } from '../services/synapseConnect/cardExchange';
 import { createAliSessionRouter } from './aliSessionRoutes';
 import type { AnswerDeps } from '../services/synapseConnect/connectAnswerService';
 import { createAliBlueprintRouter } from './aliBlueprintRoutes';
+import { createAliPersonalCardRouter } from './aliPersonalCardRoutes';
+import type { PersonalCardDeps } from '../services/synapseConnect/personalCardService';
 import type { BlueprintDeps } from '../services/synapseConnect/connectBlueprint';
 import { createAliEventRouter } from './aliEventRoutes';
 import type { EventDeps } from '../services/synapseConnect/connectEvents';
@@ -106,10 +109,14 @@ const failClass = (err: unknown): string => (err as { errorClass?: string })?.er
  * "Shown from my phone" source can claim the code later without changing the QR.
  */
 export const PHONE_QR_CODE = 'phone';
+/** The code on the QR a visitor opens from "Share my QR code" on /ali (GET /api/ali/qr?for=share); same fallback. */
+export const SHARE_QR_CODE = 'share';
+const qrQuery = z.object({ for: z.literal('share').optional() }).strict();
 
 export interface AliPublicDeps {
   sessions?: SessionDeps; content?: CardContent; stories?: StoryDeps; openHouse?: OpenHouseDeps; vcard?: VCardConfig;
-  exchange?: ExchangeDeps; answers?: AnswerDeps; blueprint?: BlueprintDeps; events?: EventDeps; signup?: SignupDeps;
+  exchange?: ExchangeDeps; cardPhoto?: CardPhotoDeps; answers?: AnswerDeps; blueprint?: BlueprintDeps; events?: EventDeps; signup?: SignupDeps;
+  personal?: PersonalCardDeps;
 }
 
 export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
@@ -151,14 +158,19 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
     logConnect({ level: 'info', event: 'synapse_connect_vcard_served', correlationId, outcome: 'success' });
   });
 
-  /** The QR for /ali/qr: an SVG that encodes only <site>/ali?s=phone (no name, no session, nothing private). */
-  router.get(`${ALI_PUBLIC_BASE}/qr`, cardReadLimiter(), withCorrelationId, async (_req: Request, res: Response) => {
+  /**
+   * The QR for /ali/qr: an SVG that encodes only <site>/ali?s=phone (no name, no session, nothing private).
+   * ?for=share encodes <site>/ali?s=share instead (the visitor's "Share my QR code"); any other query is refused.
+   */
+  router.get(`${ALI_PUBLIC_BASE}/qr`, cardReadLimiter(), withCorrelationId, async (req: Request, res: Response) => {
     const correlationId = correlationIdOf(res);
+    const q = qrQuery.safeParse(req.query);
+    if (!q.success) { res.status(400).json({ error: 'Invalid QR link.' }); return; }
     try {
-      const svg = await qrSvg(PHONE_QR_CODE);
+      const svg = await qrSvg(q.data.for === 'share' ? SHARE_QR_CODE : PHONE_QR_CODE);
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.type('image/svg+xml').status(200).send(svg);
-      logConnect({ level: 'info', event: 'synapse_connect_qr_served', correlationId, outcome: 'success' });
+      logConnect({ level: 'info', event: 'synapse_connect_qr_served', correlationId, outcome: 'success', context: { for: q.data.for ?? 'phone' } });
     } catch (err) {
       logConnect({ level: 'error', event: 'synapse_connect_qr_failed', correlationId, outcome: 'failure', errorClass: failClass(err), context: { message: (err as Error)?.message?.slice(0, 200) } });
       res.status(500).json({ error: 'The QR code could not load. Try again.' });
@@ -197,8 +209,10 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
 
   // Path-scoped routes only (no bare middleware), so this cannot touch any other path.
   router.use(createAliExchangeRouter(ALI_PUBLIC_BASE, deps.exchange));
+  router.use(createAliCardPhotoRouter(ALI_PUBLIC_BASE, deps.cardPhoto));
   router.use(createAliSessionRouter(ALI_PUBLIC_BASE, deps.answers));
   router.use(createAliBlueprintRouter(ALI_PUBLIC_BASE, deps.blueprint));
+  router.use(createAliPersonalCardRouter(ALI_PUBLIC_BASE, deps.personal));
   router.use(createAliEventRouter(ALI_PUBLIC_BASE, deps.events));
   router.use(createAliSignupRouter(ALI_PUBLIC_BASE, deps.signup));
 

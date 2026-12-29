@@ -8,7 +8,7 @@ import { listCardStories, MAX_CARD_STORIES } from '../../services/synapseConnect
 import { buildVCard, escapeVCard, parseVCardAddress, vcardConfigFromEnv } from '../../services/synapseConnect/cardVCard';
 import QRCode from 'qrcode';
 import { QR_OPTIONS } from '../../services/synapseConnect/leadSourceService';
-import { ALI_PUBLIC_BASE, PHONE_QR_CODE, createAliPublicRouter, type AliPublicDeps } from '../aliPublicRoutes';
+import { ALI_PUBLIC_BASE, PHONE_QR_CODE, SHARE_QR_CODE, createAliPublicRouter, type AliPublicDeps } from '../aliPublicRoutes';
 
 /**
  * SC2.1a: the card's live content. Stories come only through the public case-study path (published, approved,
@@ -251,6 +251,21 @@ describe('GET /api/ali/qr', () => {
     const a = await request(appWith()).get(`${ALI_PUBLIC_BASE}/qr`).buffer(true).parse((r, cb) => { let d = ''; r.on('data', (c) => { d += c; }); r.on('end', () => cb(null, d)); });
     const b = await request(appWith()).get(`${ALI_PUBLIC_BASE}/qr`).buffer(true).parse((r, cb) => { let d = ''; r.on('data', (c) => { d += c; }); r.on('end', () => cb(null, d)); });
     expect(a.body).toBe(b.body);
+  });
+
+  it('?for=share encodes the share code instead, so a shared card is told apart from the phone QR', async () => {
+    const res = await request(appWith()).get(`${ALI_PUBLIC_BASE}/qr?for=share`).buffer(true).parse((r, cb) => { let d = ''; r.on('data', (c) => { d += c; }); r.on('end', () => cb(null, d)); });
+    expect(res.status).toBe(200);
+    expect(SHARE_QR_CODE).toBe('share');
+    expect(res.body).toBe(await QRCode.toString('https://enterprise.colaberry.ai/ali?s=share', QR_OPTIONS));
+    expect(res.body).not.toBe(await QRCode.toString('https://enterprise.colaberry.ai/ali?s=phone', QR_OPTIONS));
+    expect(lines().find((l) => l.event === 'synapse_connect_qr_served')?.context).toEqual({ for: 'share' });
+  });
+
+  it.each(['?for=phone', '?for=', '?for=share&x=1', '?s=share'])('refuses any other query (%s) with 400', async (q) => {
+    const res = await request(appWith()).get(`${ALI_PUBLIC_BASE}/qr${q}`);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'Invalid QR link.' });
   });
 });
 

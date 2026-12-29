@@ -19,6 +19,11 @@ jest.mock('../../../services/connectCardAdminApi', () => ({
   messageOf: (e: { response?: { status?: number; data?: { error?: string } } }) =>
     (e?.response?.status === 400 && e.response.data?.error) || 'That did not save. Try again.',
 }));
+const mockToday = jest.fn();
+jest.mock('../../../services/connectCaptureApi', () => ({
+  fetchToday: (...a: unknown[]) => mockToday(...a),
+}));
+jest.mock('../ConnectCaptureFlow', () => ({ __esModule: true, default: ({ mode }: { mode: string }) => require('react').createElement('div', { 'data-testid': 'flow' }, mode) }));
 
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -42,6 +47,7 @@ let root: Root | null = null;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockToday.mockRejectedValue(new Error('no counts'));
   container = document.createElement('div');
   document.body.appendChild(container);
   window.innerWidth = 390;
@@ -99,11 +105,31 @@ describe('states from the first call', () => {
 describe('the page at 390 px', () => {
   beforeEach(() => mockFetchSources.mockResolvedValue({ current: CARD, sources: [CARD, SUMMIT] }));
 
-  it('shows the active source, the three tiles and the private label', async () => {
+  it('shows the active source, the six tiles (SC5.5 capture tiles first, Scan business card primary) and the private label', async () => {
     await render();
     expect(container.querySelector('.sc-active b')?.textContent).toBe('Printed business card');
-    expect(container.querySelectorAll('.sc-tile')).toHaveLength(3);
+    const tiles = Array.from(container.querySelectorAll('.sc-tile')).map((t) => t.querySelector('b')?.textContent);
+    expect(tiles).toEqual(['Scan business card', 'Record meeting notes', 'Add contact', 'Show my QR code', 'New lead source', 'Start a walk']);
+    expect(container.querySelector('.sc-main-action b')?.textContent).toBe('Scan business card');
+    expect(container.querySelector('[aria-label="Today\'s connections"]')).toBeNull();
     expect(container.querySelector('.sc-private')?.textContent).toContain('private');
+  });
+
+  it('SC5.5: shows today\'s counts for the active source', async () => {
+    mockToday.mockResolvedValue({ source: 'Printed business card', connections: 4, sent: 2, interested: 1 });
+    await render();
+    const kpis = Array.from(container.querySelectorAll('.sc-kpis div')).map((d) => d.textContent);
+    expect(kpis).toEqual(['4connections', '2experiences sent', '1interested']);
+  });
+
+  it('SC5.5: each capture tile opens the capture flow in its mode', async () => {
+    for (const [label, mode] of [['Scan business card', 'card'], ['Record meeting notes', 'voice'], ['Add contact', 'manual']]) {
+      await render();
+      await click(button(label));
+      expect(container.querySelector('[data-testid="flow"]')?.textContent).toBe(mode);
+      expect(container.querySelector('.sc-tiles')).toBeNull();
+      act(() => { root?.unmount(); }); root = null;
+    }
   });
 
   it('adds the scoped manifest while open and removes it on leave', async () => {

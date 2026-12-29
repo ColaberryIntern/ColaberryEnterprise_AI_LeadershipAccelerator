@@ -1,0 +1,25 @@
+/* The contact's personalized card (SC6.3 Preview, SC6.5 page). Literal values from the kit's public card palette so it
+   renders the same inside Ali's dark screen and on its own page. */
+.rc-card { background: #f7fafc; color: #14202e; border-radius: 16px; padding: 18px 16px; display: flex; flex-direction: column; gap: 14px;
+  font-family: Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.45; }
+.rc-head h3 { margin: 0 0 4px; font-family: 'Roboto Serif', Georgia, serif; font-weight: 500; font-size: 21px; }
+.rc-head p { margin: 0; }
+.rc-for { margin-top: 6px !important; font-size: 13px; color: #4a5568; }
+.rc-opps, .rc-ways { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rc-opps li { border: 1px solid #cbd5e0; border-radius: 12px; padding: 10px 12px; background: #fff; display: flex; flex-direction: column; gap: 3px; }
+.rc-opps b { font-weight: 500; }
+.rc-blurb { font-size: 13px; color: #4a5568; }
+.rc-tag { align-self: flex-start; font-size: 11px; font-weight: 600; border-radius: 10px; padding: 1px 8px; }
+.rc-tag-talked { background: #e6f4dc; color: #2f5d14; border: 1px solid #77bb4a; }
+.rc-tag-common { background: #e3f1f7; color: #1f5068; border: 1px solid #367895; }
+/* The greeting is dark on the light card. Inside /ali/p the card sits in .ali-card, whose rule makes every h1-h3 light
+   (aliCard.css), so this selector outranks it (0,2,1 over 0,1,1) whichever stylesheet loads last. */
+.ali-card .rc-card h3, .rc-card h3 { color: #14202e; }
+.rc-card h4 { margin: 0 0 6px; font-size: 14px; font-weight: 500; color: #4a5568; }
+.rc-ways li { border-bottom: 1px solid #e2e8f0; padding: 6px 0; }
+.rc-ways i { color: #2f5d14; font-style: normal; font-size: 13px; }
+.rc-by { font-size: 12px; color: #4a5568; }
+/* SC6.5: an opportunity the contact can open (their own page); the whole row is the button. */
+.rc-open { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
+.rc-open:focus-visible { outline: 2px solid #367895; outline-offset: 4px; border-radius: 6px; }
+.rc-go { font-size: 13px; color: #1f5068; font-weight: 500; display: inline-flex; gap: 4px; align-items: center; }

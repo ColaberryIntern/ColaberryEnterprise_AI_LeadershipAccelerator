@@ -20,6 +20,7 @@ import { INTAKE_PROGRESS_ENTRIES } from '../../agentRegistry/intakeProgressAgent
 import { MAYA_AUTO_APPROVE_ENTRIES } from '../../agentRegistry/mayaAutoApproveAgents';
 import { BRAND_CONTENT_ENTRIES } from '../../agentRegistry/brandContentAgents';
 import { FLEET_COVERAGE_WATCH_ENTRIES } from '../../agentRegistry/fleetCoverageWatchAgents';
+import { SYNAPSE_CONNECT_ENTRIES } from '../../agentRegistry/synapseConnectAgents';
 import {
   CronSites,
   RegistryRow,
@@ -187,7 +188,13 @@ export function readCronRegistryWorld(): CronRegistryWorld {
     triggerType: e.trigger_type,
     schedule: e.schedule,
   }));
-  const seedRows = [...parsedSeedRows, ...importedGrowthRows, ...importedPlanSyncRows, ...importedBoardSyncRows, ...importedBuzzWatchRows, ...importedRecapNudgeRows, ...importedMarketplacePurgeRows, ...importedGovProgressRows, ...importedIntakeProgressRows, ...importedBrandContentRows, ...importedMayaAutoApproveRows, ...importedCoverageWatchRows];
+  // Synapse Connect's Prepare worker (SC6.2a, 2026-12-28) reaches AGENT_REGISTRY through a spread too.
+  const importedSynapseConnectRows: SeedRow[] = SYNAPSE_CONNECT_ENTRIES.map((e) => ({
+    agentName: e.agent_name,
+    triggerType: e.trigger_type,
+    schedule: e.schedule,
+  }));
+  const seedRows = [...parsedSeedRows, ...importedGrowthRows, ...importedPlanSyncRows, ...importedBoardSyncRows, ...importedBuzzWatchRows, ...importedRecapNudgeRows, ...importedMarketplacePurgeRows, ...importedGovProgressRows, ...importedIntakeProgressRows, ...importedBrandContentRows, ...importedMayaAutoApproveRows, ...importedCoverageWatchRows, ...importedSynapseConnectRows];
 
   const sourceFiles = listSourceFiles(SRC_ROOT);
   const sources = sourceFiles.map((file) => ({ file, text: read(file) }));

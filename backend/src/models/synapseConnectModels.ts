@@ -186,6 +186,8 @@ export class ConnectCard extends Model {
   declare opportunities: unknown[];
   declare more_ways: unknown[];
   declare research: Record<string, unknown> | null;
+  declare recipient: Record<string, unknown> | null;
+  declare content_hash: string | null;
   declare followup_subject: string | null;
   declare followup_body: string | null;
   declare revision: number;
@@ -212,6 +214,8 @@ ConnectCard.init({
   opportunities: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
   more_ways: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
   research: { type: DataTypes.JSONB, allowNull: true },
+  recipient: { type: DataTypes.JSONB, allowNull: true },
+  content_hash: { type: DataTypes.STRING(64), allowNull: true },
   followup_subject: { type: DataTypes.TEXT, allowNull: true },
   followup_body: { type: DataTypes.TEXT, allowNull: true },
   revision: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },

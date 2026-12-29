@@ -9,6 +9,13 @@ import {
 } from '../../services/synapseConnect/leadSourceService';
 import type { FieldSourceRow } from '../../services/synapseConnect/leadSourceStore';
 import { sendValidated } from '../campusRoutes';
+import { createConnectContactRouter } from './connectContactRoutes';
+import { createConnectCaptureRouter, type CaptureDeps } from './connectCaptureRoutes';
+import { createConnectPrepareRouter } from './connectPrepareRoutes';
+import { createConnectReviewRouter } from './connectReviewRoutes';
+import type { ReviewStore } from '../../services/synapseConnect/reviewStore';
+import type { PrepareStore } from '../../services/synapseConnect/prepareStore';
+import type { ContactDeps } from '../../services/synapseConnect/contactService';
 
 /**
  * Synapse Connect admin API (SC1.3). Every route: requireAdmin (401/403), requireSection('synapse_connect') (403), then
@@ -21,6 +28,7 @@ import { sendValidated } from '../campusRoutes';
  *   POST /api/admin/connect/sources/deactivate-all     fall back to the printed-card default
  *   POST /api/admin/connect/sources/:id/activate       make one source active (only its creator)
  *   GET  /api/admin/connect/sources/:id/qr             the QR as SVG; it encodes only <site>/ali?s=<code>
+ *   /api/admin/connect/contacts...                     SC5.4, see connectContactRoutes.ts
  */
 export const CONNECT_ADMIN_BASE = '/api/admin/connect';
 
@@ -67,8 +75,16 @@ function fail(res: Response, event: string, err: unknown): void {
   res.status(500).json({ error: 'Something went wrong. Try again.' });
 }
 
-export function createConnectAdminRouter(deps?: Deps): Router {
+export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps, captureDeps?: CaptureDeps, prepareStore?: PrepareStore, reviewStore?: ReviewStore): Router {
   const router = Router();
+  // SC5.4: the contacts API, same guards, same flag-gated mount.
+  router.use(createConnectContactRouter(contactDeps));
+  // SC5.5: photo / voice upload and today's counts.
+  router.use(createConnectCaptureRouter(captureDeps));
+  // SC6.2a: queue Prepare and read its state; the SynapseConnectPrepare cron does the work.
+  router.use(createConnectPrepareRouter(prepareStore));
+  // SC6.3: the review screen (read, edit, approve). Sending is SC6.4.
+  router.use(createConnectReviewRouter(reviewStore));
   const guard = [withCorrelationId, requireAdmin, requireSection('synapse_connect'), requireConnectOperator];
 
   router.get(`${CONNECT_ADMIN_BASE}/sources`, ...guard, async (req: Request, res: Response) => {

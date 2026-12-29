@@ -47,3 +47,30 @@
 .sc-state { max-width: 420px; margin: 80px auto; padding: 24px; text-align: center; }
 .sc-state a { color: var(--sc-berry); }
 @media (prefers-reduced-motion: reduce) { .sc-page * { transition: none !important; animation: none !important; } }
+/* SC5.5: capture flow, review fields (unsure ones marked amber with words), note box, today's counts */
+.sc-flow { display: flex; flex-direction: column; gap: 12px; }
+.sc-flowbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sc-flowbar h2 { font-size: 18px; margin: 0; font-weight: 500; }
+.sc-pick { display: flex; align-items: center; justify-content: center; gap: 8px; position: relative; }
+.sc-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.sc-photo { width: 100%; max-height: 220px; object-fit: contain; border-radius: 10px; border: 1px solid var(--sc-line); background: var(--sc-ink); }
+.sc-review { display: flex; flex-direction: column; gap: 10px; }
+.sc-fields { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.sc-fieldrow { border: 1px solid var(--sc-line); border-radius: 10px; padding: 8px 12px; }
+.sc-fieldrow dt { font-size: 12px; color: var(--sc-muted); display: flex; gap: 8px; align-items: center; }
+.sc-fieldrow dd { margin: 2px 0 0; }
+.sc-fieldrow dd em { color: var(--sc-muted); }
+.sc-fieldrow input { width: 100%; background: var(--sc-ink); color: var(--sc-paper); border: 1px solid var(--sc-line); border-radius: 8px; padding: 10px; font: inherit; min-height: 44px; }
+.sc-fieldrow.sc-low { border-color: var(--sc-amber); background: #f0a63a14; }
+.sc-check { color: var(--sc-amber); font-size: 12px; display: inline-flex; gap: 4px; align-items: center; }
+.sc-note { display: flex; gap: 8px; align-items: flex-start; }
+.sc-note textarea { flex: 1; min-height: 110px; background: var(--sc-ink); color: var(--sc-paper); border: 1px solid var(--sc-line); border-radius: 8px; padding: 10px; font: inherit; }
+.sc-mic { flex: none; width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--sc-line); background: transparent; color: var(--sc-berry); font-size: 22px; cursor: pointer; }
+.sc-mic.sc-on { border-color: var(--sc-cherry); color: #ff6b73; }
+.sc-hint { color: var(--sc-muted); font-size: 13px; margin: 0; }
+.sc-ok { color: var(--sc-leaf); font-size: 14px; margin: 0; }
+.sc-warn { color: var(--sc-amber); font-size: 14px; margin: 0; }
+.sc-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sc-kpis div { border: 1px solid var(--sc-line); border-radius: 10px; padding: 10px; text-align: center; }
+.sc-kpis b { display: block; font-size: 22px; font-weight: 500; }
+.sc-kpis small { color: var(--sc-muted); font-size: 12px; }

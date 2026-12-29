@@ -16,6 +16,7 @@ import { AGENT_DOMAIN_PLAN_SYNC_ENTRIES } from './agentRegistry/agentDomainPlanS
 import { BOARD_TICKET_SYNC_ENTRIES } from './agentRegistry/boardTicketSyncAgents';
 import { GOV_PROGRESS_ENTRIES } from './agentRegistry/govProgressAgents';
 import { BRAND_CONTENT_ENTRIES } from './agentRegistry/brandContentAgents';
+import { SYNAPSE_CONNECT_ENTRIES } from './agentRegistry/synapseConnectAgents';
 import { INTAKE_PROGRESS_ENTRIES } from './agentRegistry/intakeProgressAgents';
 import { MAYA_AUTO_APPROVE_ENTRIES } from './agentRegistry/mayaAutoApproveAgents';
 import { WEEKLY_LIVE_BUZZ_WATCH_ENTRIES } from './agentRegistry/weeklyLiveBuzzWatchAgents';
@@ -3113,6 +3114,7 @@ const AGENT_REGISTRY: AgentSeedEntry[] = [
   ...MARKETPLACE_CONTENT_PURGE_ENTRIES,
   ...GOV_PROGRESS_ENTRIES,
   ...BRAND_CONTENT_ENTRIES,
+  ...SYNAPSE_CONNECT_ENTRIES,
   ...INTAKE_PROGRESS_ENTRIES,
   ...FLEET_COVERAGE_WATCH_ENTRIES,
   ...MAYA_AUTO_APPROVE_ENTRIES,

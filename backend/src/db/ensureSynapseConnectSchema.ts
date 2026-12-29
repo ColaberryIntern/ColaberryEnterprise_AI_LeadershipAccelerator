@@ -144,6 +144,8 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
      opportunities JSONB NOT NULL DEFAULT '[]'::jsonb,
      more_ways JSONB NOT NULL DEFAULT '[]'::jsonb,
      research JSONB,
+     recipient JSONB,
+     content_hash VARCHAR(64),
      followup_subject TEXT,
      followup_body TEXT,
      revision INTEGER NOT NULL DEFAULT 1,
@@ -198,6 +200,12 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
   // the lowercased email a card signup typed, and the enrollment that claimed the visit after signing in.
   `ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS signup_email VARCHAR(255)`,
   `ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS enrollment_id UUID`,
+
+  // SC6.2a (add-only; connect_cards already exists in production): the whole recipient-safe card exactly as Prepare
+  // built it, so what Ali approves is frozen even if the contact is edited later, and the hash planCard compares to
+  // decide whether a re-run changed anything (same hash: same revision, an approval still matches).
+  `ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS recipient JSONB`,
+  `ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64)`,
 ];
 
 /** Columns every boot checks are present (the postcondition). */
@@ -205,7 +213,7 @@ export const REQUIRED_COLUMNS: Record<string, string[]> = {
   field_lead_sources: ['id', 'slug', 'code', 'kind', 'brand_event_id', 'is_default', 'is_active', 'created_by'],
   connect_sessions: ['id', 'field_lead_source_id', 'correlation_id', 'lead_id', 'blueprint_token', 'handoff_ref', 'signup_email', 'enrollment_id'],
   connect_contacts: ['id', 'capture_id', 'field_lead_source_id', 'email', 'status', 'lead_id', 'prepare_claimed_at'],
-  connect_cards: ['id', 'contact_id', 'token', 'revision', 'approved_revision', 'send_claim', 'expires_at', 'share_engagement'],
+  connect_cards: ['id', 'contact_id', 'token', 'revision', 'approved_revision', 'send_claim', 'expires_at', 'share_engagement', 'recipient', 'content_hash'],
   connect_events: ['id', 'session_id', 'seq', 'name', 'target', 'correlation_id', 'created_at'],
   enterprise_intake_drafts: ['id', 'enrollment_id', 'org_id', 'lead_id', 'answers', 'source_session_id', 'promoted_intake_id', 'promoting_at', 'promote_attempts'],
 };
