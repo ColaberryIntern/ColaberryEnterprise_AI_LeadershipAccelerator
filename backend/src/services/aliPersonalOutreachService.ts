@@ -10,7 +10,7 @@ import { env } from '../config/env';
 import { Campaign } from '../models';
 import { enrollLeadsInCampaign } from './campaignService';
 import { redactForLogs } from '../utils/piiRedaction';
-import { aliSignatureText } from '../config/aliSignature';
+import { ALI_IDENTITY, aliSignatureText } from '../config/aliSignature';
 
 const MAX_ENROLL_PER_DAY = 50;
 /** Exported (Phase 5 T505) so the journey's setup script finds the SAME row this cron does, by the same name and type. */
@@ -44,7 +44,7 @@ export const ALI_SIGNATURE = `
 <br><br>
 --<br>
 ${aliSignatureText('full').split('\n').map(escHtml).join('<br>\n')}<br>
-200 Chisholm Place, Suite 200, Plano, TX 75075`;
+${ALI_IDENTITY.company} &middot; 200 Chisholm Place, Suite 200, Plano, TX 75075`;
 
 /**
  * Find high-intent leads who haven't been enrolled in Ali Personal Outreach yet.

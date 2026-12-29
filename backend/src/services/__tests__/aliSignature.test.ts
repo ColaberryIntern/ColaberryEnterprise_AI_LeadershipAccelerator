@@ -14,11 +14,11 @@ const asText = (html: string): string =>
 
 // The signature on Ali's executive_outreach campaigns (Red Carpet, Ali Personal Outreach).
 describe('ALI_SIGNATURE', () => {
-  it('is the canonical full text, followed by the postal address', () => {
+  it('is the canonical full text, followed by the company and postal address', () => {
     // Since 2026-12-29 the campaign signature is the short card text itself, so the mass
     // emails and Ali's own mail say the same words. Only the address is added here.
     expect(asText(ALI_SIGNATURE)).toBe(
-      `${aliSignatureText('full')}\n200 Chisholm Place, Suite 200, Plano, TX 75075`,
+      `${aliSignatureText('full')}\n${ALI_IDENTITY.company} &middot; 200 Chisholm Place, Suite 200, Plano, TX 75075`,
     );
   });
 
@@ -29,13 +29,12 @@ describe('ALI_SIGNATURE', () => {
     expect(ALI_SIGNATURE).toContain(ALI_IDENTITY.email);
     expect(ALI_SIGNATURE).toContain(ALI_IDENTITY.site);
     expect(ALI_SIGNATURE).toContain(ALI_CARD.url);
-    // CAN-SPAM: the only postal address these emails carry.
-    expect(ALI_SIGNATURE).toContain('200 Chisholm Place, Suite 200, Plano, TX 75075');
+    // CAN-SPAM: the only postal address these emails carry, with the sender's company in front of it.
+    expect(ALI_SIGNATURE).toContain(`${ALI_IDENTITY.company} &middot; 200 Chisholm Place, Suite 200, Plano, TX 75075`);
   });
 
   it('carries none of the lines removed on 2026-12-29', () => {
     for (const gone of [
-      ALI_IDENTITY.company,
       'Reimagining how humans and AI work together.',
       'AI training, business process redesign',
       'Transform Your Business with AI',
