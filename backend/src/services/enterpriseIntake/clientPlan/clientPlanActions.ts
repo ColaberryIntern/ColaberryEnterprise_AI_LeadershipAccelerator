@@ -76,7 +76,9 @@ const outline = (plan: BuildPlan) => ({
 /** Everything the plan card shows. Read only. */
 export async function clientPlanReview(intakeId: string) {
   const { intake, target } = await load(intakeId);
-  const state = planStateOf(intake);
+  // The reason in plain words is the card's job (from error_class); the raw message is in the server log only.
+  const stored = planStateOf(intake);
+  const state = stored && { ...stored, error: undefined };
   const shared = { running: planRunning(intake), notes: planNotesOf(intake), attempts: intake.client_plan_attempts || 0 };
   if (!target) return { ...shared, project: false as const, plan: state, outline: null, published: null, storiesOnBoard: 0, pages: null };
   const { getPlan, getPublishedPlan } = await import('../../sbp/planStore');
@@ -91,6 +93,8 @@ export async function clientPlanReview(intakeId: string) {
     pages: await pagesOf(target.projectId, published?.version ?? null),
   };
 }
+
+export type ClientPlanReviewData = Awaited<ReturnType<typeof clientPlanReview>>;
 
 export async function updateClientPlanNotes(intakeId: string, notes: ClientPlanNotes): Promise<ClientPlanNotes> {
   await load(intakeId);
@@ -117,7 +121,7 @@ export async function approveClientPlan(intakeId: string, input: ApproveInput, n
     return claimClientPlan(intakeId, { auto: false });
   })();
   if (!token) throw new ClientPlanRefused(409, 'running', SAY.running);
-  let state: ClientPlanState | null = null;
+  let state: ClientPlanState | null | undefined; // undefined until it has been read under the claim
   try {
     // Read again now that nothing else can change it.
     const { intake, target } = await load(intakeId);
@@ -162,7 +166,7 @@ export async function approveClientPlan(intakeId: string, input: ApproveInput, n
 }
 
 /** Let the claim go with the state as it now stands. A failure here leaves it to go stale, and is logged. */
-async function release(intakeId: string, token: string, state: ClientPlanState | null): Promise<void> {
+async function release(intakeId: string, token: string, state: ClientPlanState | null | undefined): Promise<void> {
   try {
     await finishClientPlan(intakeId, token, state);
   } catch (err) {

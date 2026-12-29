@@ -83,6 +83,19 @@ describe('approve', () => {
   });
 });
 
+it('approve: a read that fails after the claim never erases the plan, and approving again works', async () => {
+  mockIntake.findByPk.mockResolvedValueOnce(row(ready)).mockRejectedValueOnce(new Error('pool timeout'));
+  await expect(approve()).rejects.toThrow('pool timeout');
+  const last = mockIntake.update.mock.calls.pop()![0];
+  expect(last).toEqual({ client_plan_claimed_at: null, client_plan_claim_token: null });
+  await expect(approve()).resolves.toMatchObject({ status: 'approved' });
+});
+
+it('the review never carries the raw error text', async () => {
+  mockIntake.findByPk.mockResolvedValue(row({ status: 'failed', at: 'x', error: 'secret upstream body', error_class: 'TimeoutError' }));
+  expect(JSON.stringify(await clientPlanReview('i1'))).not.toContain('secret upstream');
+});
+
 describe('rebuild the pages', () => {
   it.each([
     ['never built', null, 1, true], ['built from an older plan', { status: 'uploaded', plan_version: 1 }, 2, true],

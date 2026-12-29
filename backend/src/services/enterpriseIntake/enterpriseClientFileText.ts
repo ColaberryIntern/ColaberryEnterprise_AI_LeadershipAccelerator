@@ -9,6 +9,7 @@
 import { isUnavailable, type ClientFile, type Section } from './enterpriseClientFile';
 import type { ClientDetail } from './enterpriseClientDetail';
 import { stripSignedLinks } from './enterpriseIntakeText';
+import { buildPlanText } from './clientPlan/clientPlanText';
 import { askText, optionsText, researchSourcesText, researchText } from './enterpriseClientFileResearch';
 
 /** Signed links never leave the server in this text: one guard for the whole intake service (enterpriseIntakeText). */
@@ -117,6 +118,7 @@ export function renderClientFileText(f: ClientFile, cap = TEXT_CAP): string {
   }
   parts.push(['Their own research notes', asText(f.clientResearch), null]);
   parts.push(['Command Center and demo build', `${f.build.state}${f.build.startedAt ? `, started ${when(f.build.startedAt)}` : ''}${f.build.reason ? `, reason: ${f.build.reason}` : ''}`, null]);
+  parts.push(['Build plan (internal)', sectionText(f.buildPlan, buildPlanText), null]);
   parts.push(['Client portal', sectionText(f.portal, (p) => !p ? 'no business account yet' :
     [`Switched ${p.enabled ? 'on' : 'off'} · stage ${p.stage || 'none'} · training seats ${p.trainingSeats ?? 'none'}`,
       ...Object.entries(p.sections).map(([k, rows]) => `${k}: ${rows.length ? `\n${rows.map((r) => `- ${r.title}${r.status ? ` [${r.status}]` : ''}${r.date ? ` (${when(r.date)})` : ''}`).join('\n')}` : 'none'}`)].join('\n')), null]);

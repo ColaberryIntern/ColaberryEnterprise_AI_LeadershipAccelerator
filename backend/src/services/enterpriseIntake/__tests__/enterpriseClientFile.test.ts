@@ -9,10 +9,12 @@ const mockQuery = jest.fn();
 const mockStaffRead = jest.fn();
 const mockPortal = jest.fn();
 const mockTraining = jest.fn();
+const mockPlan = jest.fn();
 
 jest.mock('../enterpriseClientDetail', () => ({ clientDetail: (...a: any[]) => mockDetail(...a) }));
 jest.mock('../enterpriseIntakeSync', () => ({ emailTouches: (...a: any[]) => mockEmails(...a) }));
 jest.mock('../../../models/EnterpriseIntake', () => ({ __esModule: true, default: { sequelize: { query: (...a: any[]) => mockQuery(...a) } } }));
+jest.mock('../clientPlan/clientPlanActions', () => ({ clientPlanReview: (...a: any[]) => mockPlan(...a) }));
 jest.mock('../../clientPortal/clientPortalReads', () => ({ staffRead: (...a: any[]) => mockStaffRead(...a) }));
 jest.mock('../../../models', () => {
   const m = (name: string) => ({ name });
@@ -48,6 +50,12 @@ const DETAIL = {
   plan: { interviewMode: 'now', interviewScheduledFor: null, meeting: null, files: [], aliBriefSentAt: null },
   businessAccount: { id: 'org-1', name: 'Middlesex Glass', status: 'active', members: 2 },
 };
+const PLAN = {
+  running: false, attempts: 1, project: true, notes: { kickoff: 'Start with one branch', decisions: [{ question: 'Who signs?', answer: 'The branch manager' }] },
+  plan: { status: 'ready', at: '2026-12-29T18:00:00Z', version: 2, sha: 'x', stories: 21, requirements: 18, releases: 1, flags: [{ code: 'open_questions', message: '1 question is open.', details: ['Which branch first?'] }], sources: [], error_class: null, error: null, approved_by: null },
+  outline: { releases: [{ key: 'r0', name: 'First pay app', goal: 'g', stories: [{ id: 'STORY-001', title: 'Draft one pay app' }] }], requirements: [] },
+  published: { version: 1, stories: 5 }, storiesOnBoard: 0, pages: { state: 'current', canRebuild: false, pages: [] },
+};
 const row = (plain: Record<string, unknown>) => ({ get: () => plain });
 
 beforeEach(() => {
@@ -58,6 +66,7 @@ beforeEach(() => {
   mockQuery.mockResolvedValue([{ created_at: new Date('2026-12-04T17:00:00Z'), direction: 'outbound', status: 'completed', transcript: 'Hi Jamie...' }]);
   mockPortal.mockResolvedValue({ get: (k: string) => ({ enabled: false, stage: 'discover' } as any)[k] });
   mockTraining.mockResolvedValue({ get: () => 5 });
+  mockPlan.mockResolvedValue(PLAN);
   mockStaffRead.mockImplementation(async (model: { name: string }) =>
     model.name === 'ClientInvoice' ? [row({ number: 'INV-1', description: 'Pilot', amount_cents: 1250000, status: 'sent', sent_on: '2026-12-05', created_at: '2026-12-05' })]
       : model.name === 'ClientMilestone' ? [row({ title: 'Parallel run', status: 'planned', due_on: '2026-12-08', created_at: '2026-12-04' })] : []);
@@ -81,6 +90,18 @@ describe('clientFileFor', () => {
     expect(f.timeline.map((t) => t.what)).toEqual(expect.arrayContaining(['Booked the demo pilot', 'AI interview finished', 'Research finished', 'Email from Jamie Morse: December parallel run', 'Call (outbound)']));
     const ats = f.timeline.map((t) => t.at);
     expect([...ats].sort()).toEqual(ats);
+  });
+
+  it('the build plan is in the file: what waits, what to check, and what was decided', async () => {
+    const text = renderClientFileText(await clientFileFor(intake(), FRONT));
+    for (const want of ['## Build plan', 'WAITING FOR ALI', 'version 1, 5 stories', 'Plan version 2: 21 stories, 18 requirements', 'Which branch first?', 'Who signs?: The branch manager', 'Start with one branch', 'STORY-001 Draft one pay app']) expect(text).toContain(want);
+  });
+
+  it('a plan that cannot be read never sinks the file', async () => {
+    mockPlan.mockRejectedValue(Object.assign(new Error('db down'), { name: 'ConnectionError' }));
+    const f = await clientFileFor(intake(), FRONT);
+    expect(f.buildPlan).toEqual({ unavailable: 'ConnectionError' });
+    expect(renderClientFileText(f)).toContain('(could not be read: ConnectionError)');
   });
 
   it('failure: one part that cannot be read is marked, logged, and the rest still builds', async () => {

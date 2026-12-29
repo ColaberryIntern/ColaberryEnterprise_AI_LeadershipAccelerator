@@ -98,3 +98,21 @@ export const errorOf = (e: unknown): string => {
   const err = e as { response?: { data?: { error?: string } }; message?: string } | null;
   return err?.response?.data?.error || err?.message || 'Something went wrong';
 };
+
+/** 2026-12-29: the full build plan held for approval (backend clientPlanActions.clientPlanReview). */
+export interface PlanFlag { code: string; message: string; details: string[] }
+export interface PlanNotes { kickoff: string; decisions: Array<{ question: string; answer: string }> }
+export interface ClientPlanReview {
+  project: boolean;
+  running: boolean;
+  notes: PlanNotes;
+  attempts: number;
+  plan: {
+    status: 'ready' | 'failed' | 'approved'; at: string; version?: number; sha?: string; stories?: number; requirements?: number; releases?: number;
+    flags?: PlanFlag[]; sources?: Array<{ key: string; label: string; chars: number; used: number; readable: boolean }>; error_class?: string; approved_by?: string;
+  } | null;
+  outline: { releases: Array<{ key: string; name: string; goal: string; stories: Array<{ id: string; title: string }> }>; requirements: Array<{ id: string; statement: string }> } | null;
+  published: { version: number; stories: number } | null;
+  storiesOnBoard: number;
+  pages: { state: 'none' | 'building' | 'failed' | 'behind' | 'current'; canRebuild: boolean; pages: Array<{ kind: string; planVersion: number | null; builtAt: string }> } | null;
+}

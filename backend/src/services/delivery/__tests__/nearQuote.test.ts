@@ -8,21 +8,21 @@ import { extractUnderstanding } from '../projectUnderstandingExtractor';
 
 const CONVO = [
   'assistant: Would you like the assistant to email every overdue account on Friday afternoon for you?',
-  'user: Honestly I lose about six hours every week, you know, cleaning up duplicate contacts and overdue tasks by hand.',
+  'user: Honestly I lose about six hours every week, you know, cleaning up duplicate part numbers and old price lists by hand.',
   'user: Nothing should ever go out to a customer without me approving it first.',
 ].join('\n');
 const index = buildQuoteIndex(CONVO, 'chat');
 
 describe('nearestCustomerPassage', () => {
   it('finds the real passage when the model skipped filler words', () => {
-    expect(nearestCustomerPassage('I lose about six hours every week cleaning up duplicate contacts and overdue tasks', index))
-      .toBe('i lose about six hours every week, you know, cleaning up duplicate contacts and overdue tasks');
+    expect(nearestCustomerPassage('I lose about six hours every week cleaning up duplicate part numbers and old price lists', index))
+      .toBe('i lose about six hours every week, you know, cleaning up duplicate part numbers and old price lists');
   });
   it.each([
     ['invented', 'We pay forty thousand dollars a year for the reporting tool'],
     ['the interviewer speaking', 'the assistant to email every overdue account on Friday afternoon'],
     ['too short to mean anything', 'about six hours weekly'],
-    ['the right words in the wrong order', 'tasks overdue and contacts duplicate up cleaning week every hours six about lose'],
+    ['the right words in the wrong order', 'lists price old and numbers part duplicate up cleaning week every hours six about lose'],
   ])('finds nothing for a quote that is %s', (_name, quote) => {
     expect(nearestCustomerPassage(quote, index)).toBeNull();
   });
@@ -47,14 +47,14 @@ describe('the extractor', () => {
   };
 
   it('keeps a near miss as our unconfirmed reading, without the quote, and lists it with what they really said', async () => {
-    const r = await run('I lose about six hours every week cleaning up duplicate contacts');
+    const r = await run('I lose about six hours every week cleaning up duplicate part numbers');
     expect(r.understanding.items[1]).toEqual({ dimension: 'pain_points', value: 'Six hours a week lost to cleanup', classification: 'ASSUMPTION', provenance: 'ai_inferred' });
     expect(r.rejected).toHaveLength(1);
     expect(r.rejected[0].reason).toContain(NEAR_QUOTE_REASON);
     expect(r.rejected[0].reason).toContain('i lose about six hours every week, you know, cleaning');
   });
   it('never lets a near miss stand as a decision', async () => {
-    expect((await run('I lose about six hours every week cleaning up duplicate contacts', 'DECISION')).understanding.items[1].classification).toBe('ASSUMPTION');
+    expect((await run('I lose about six hours every week cleaning up duplicate part numbers', 'DECISION')).understanding.items[1].classification).toBe('ASSUMPTION');
   });
   it('still drops an invented quote', async () => {
     const r = await run('We pay forty thousand dollars a year for the reporting tool');
@@ -62,7 +62,7 @@ describe('the extractor', () => {
     expect(r.rejected[0].reason).toBe('source_quote does not appear in the conversation');
   });
   it('leaves an exact quote exactly as it was', async () => {
-    const r = await run('cleaning up duplicate contacts and overdue tasks by hand');
+    const r = await run('cleaning up duplicate part numbers and old price lists by hand');
     expect(r.understanding.items[1].provenance).toBe('source_message');
     expect(r.rejected).toEqual([]);
   });
