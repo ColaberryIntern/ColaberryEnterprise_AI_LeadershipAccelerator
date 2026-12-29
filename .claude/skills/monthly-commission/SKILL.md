@@ -48,13 +48,13 @@ CM_YEAR=$YR CM_MONTH=${MM#0} CM_DIR="$DIR" CM_DATA_DIR="$WORK" \
 # 6. THE GATE - nothing sends unless this exits 0
 python "$REPO/scripts/commission/preflight.py" --month $YM --dir "$DIR"
 # 7. dry run, read the body, then send - both run LOCALLY off the .env sourced above.
-#    The sender embeds Ali's REAL Outlook signature (logo + button) from the kit and refuses to
+#    The sender embeds Ali's REAL signature (card QR code) from the kit and refuses to
 #    send without it. The kit is .claude/skills/inbox-zero/assets/{ali_signature.html,
-#    ali_signature_logo.png}; if this checkout lacks it, point ALI_SIG_DIR at a tree that has it.
+#    ali_signature_qr.png}; if this checkout lacks it, point ALI_SIG_DIR at a tree that has it.
 export ALI_SIG_DIR="$REPO/.claude/skills/inbox-zero/assets"
 node "$REPO/scripts/commission/send_commission_email.js" --dir "$DIR"
 node "$REPO/scripts/commission/send_commission_email.js" --dir "$DIR" --send
-#    then CONFIRM IN GMAIL (one signature block, the button, the two figures). The SMTP 250 is
+#    then CONFIRM IN GMAIL (one signature block, the QR code, the two figures). The SMTP 250 is
 #    a signal, not the thing. Then archive Jackie's email AND the BCC copy: both are addressed.
 # 8. close the loop, then archive
 python "$REPO/scripts/commission/preflight.py" --month $YM --dir "$DIR" --record
@@ -358,13 +358,13 @@ Ali Commission: $<from step 3>
 
 <staff commission table image>
 
-<Ali's real Outlook signature: logo, name, title, Colaberry Inc., address, email + site, button>
+<Ali's real signature: card QR code, name, title, tagline, email + site, Colaberry link>
 ```
 
 Amounts carry thousands separators and 2 decimals. No em-dashes in body copy; the sender asserts
 this on the text part. The signature is **not typed into the script** (Ali, 2026-09-15: "I have a
 valid signature - use that and don't duplicate"): `send_commission_email.js` reads
-`ali_signature.html` and attaches `ali_signature_logo.png` inline under the cid the block names,
+`ali_signature.html` and attaches `ali_signature_qr.png` inline under the cid the block names,
 asserts the block appears exactly once, and aborts if the kit is missing (`ALI_SIG_DIR`, then
 `.claude/skills/inbox-zero/assets`, `/tmp/ali-signature`, `/root/ali-signature`). The text/plain
 part carries the plain fallback block with the slash title, same as `sendAsAli.js`.

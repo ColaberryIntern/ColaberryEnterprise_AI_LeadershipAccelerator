@@ -59,13 +59,15 @@ function esc(s: unknown): string {
  * the pipe, a postal address he had dropped, and no tagline at all. Nothing caught it,
  * because nothing tied this copy to any other.
  *
- * `letter` rather than `full` is deliberate. The two calls to action in the full block
- * invite the reader to the free class, and the reader here is a member who has already
- * paid and is being asked for the next term. Inviting them to an introductory class in
- * the same breath reads as though we have forgotten who they are.
+ * `letter` rather than `full` is deliberate. The full block ends with a link to Ali's
+ * digital card, an invitation to start a conversation, and the reader here is a member who
+ * has already paid and is being asked for the next term. A billing notice should carry
+ * only the way to reach him.
  *
- * The visual treatment is unchanged: this markup is tuned to the body it sits under, and
- * the approved HTML block is built for Ali's own mail client, not for a billing notice.
+ * Since 2026-12-29 the signature is the short card: no company line, one tagline line.
+ * This markup follows the same words. The visual treatment is unchanged: it is tuned to
+ * the body it sits under, and the approved HTML block is built for Ali's own mail client,
+ * not for a billing notice.
  */
 export const SIG_TEXT = aliSignatureText('letter');
 
@@ -73,7 +75,6 @@ export const SIG_HTML = `<table cellpadding="0" cellspacing="0" border="0" style
   <tr><td>
     <div style="font-weight: 700; font-size: 16px; color: #1a365d;">${esc(ALI_IDENTITY.name)}</div>
     <div style="color: #2b6cb0; font-weight: 600;">${esc(ALI_IDENTITY.title)}</div>
-    <div style="color: #718096;">${esc(ALI_IDENTITY.company)}</div>
     <div style="margin-top: 10px; color: #2d3748;">${ALI_TAGLINE_LINES.map((l) => esc(l)).join('<br>')}</div>
     <div style="margin-top: 10px; color: #2d3748;"><a href="mailto:${esc(ALI_IDENTITY.email)}" style="color: #2b6cb0; text-decoration: none;">${esc(ALI_IDENTITY.email)}</a> &nbsp; <a href="https://${esc(ALI_IDENTITY.site)}" style="color: #2b6cb0; text-decoration: none;">${esc(ALI_IDENTITY.site)}</a></div>
   </td></tr>

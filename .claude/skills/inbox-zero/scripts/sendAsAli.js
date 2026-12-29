@@ -1,8 +1,11 @@
-// sendAsAli.js: the ONLY way this tab sends mail as Ali. Real client signature (HTML + inline logo), plain-text fallback,
-// hard guards: the body is PLAIN TEXT (no HTML, ever), no dashes in the body, no sign-off/name at the end, signature
-// exactly once, Ali always BCC'd.
+// sendAsAli.js: the ONLY way this tab sends mail as Ali. Real client signature (HTML + inline QR code), plain-text
+// fallback, hard guards: the body is PLAIN TEXT (no HTML, ever), no dashes in the body, no sign-off/name at the end,
+// signature exactly once, Ali always BCC'd.
 // Input JSON on env SEND_JSON: { to, cc?, bcc?, subject, body, inReplyToMsgId?, attachments?: [{filename, path}], dry?: true }
-// The kit (ali_signature.html + ali_signature_logo.png) must be at /tmp/ali-signature inside the container.
+// The kit (ali_signature.html + ali_signature_qr.png) must be at /tmp/ali-signature inside the container.
+// 29 Dec 2026: the signature became a short card. The logo, the company line, the two description lines and both
+// call-to-action buttons came out; a QR code that opens Ali's digital card (https://enterprise.colaberry.ai/ali?s=sig,
+// attributed to the "Email signature" lead source) replaced them, because the card page covers those paths.
 //
 // C122 (11 Nov 2026): a session sent Jackie a body written in HTML. This script escapes the body (it is text), so the
 // email arrived showing literal <p> tags, and the link-maker wrapped a URL that was already inside <a href="..."> a
@@ -29,13 +32,14 @@ const KIT = '/tmp/ali-signature';
  * It cannot catch a host where EVERY file is equally old, because nothing on the host knows what
  * the repo says. verifyKit.sh is the half that catches that, by comparing from the repo side.
  */
-const EXPECTED_SIG_SHA256 = '4c1105afc886506b85b174f89ced7f73a7601abdab7cb185791b5e08c1d1c3cc';
+const EXPECTED_SIG_SHA256 = 'b065418531e097ea8f8341434b121eeaff62830427a4d317fb247f121fcd0986';
 const sigFingerprint = (html) => require('crypto').createHash('sha256').update(String(html).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
 // The text half of multipart/alternative. It mirrors ali_signature.html line for line, because a reader whose client
-// shows the text part must see the same person, the same promise and the same two offers, not an older signature.
+// shows the text part must see the same person, the same promise and the same card, not an older signature.
 // 9 Dec 2026: rebranded with the HTML block. The postal address came out on Ali's instruction; this path is his 1:1
 // and staff mail. The campaign senders keep theirs, because commercial mail needs it under CAN-SPAM.
-const PLAIN_SIG = ['Ali Muwwakkil', 'Managing Director | Forward Deployed AI Engineer', 'Colaberry Inc.', '', 'We Build AI Systems. We Build AI Talent.', 'Reimagining how humans and AI work together.', 'AI training, business process redesign & custom AI software.', '', 'ali@colaberry.com  |  enterprise.colaberry.ai', 'Transform Your Business with AI: https://enterprise.colaberry.ai', 'Become a Forward Deployed AI Engineer: https://myfreeaiclass.com'].join('\n');
+// 29 Dec 2026: the short card. The QR code's target is the last line, so a text-only reader still reaches the card.
+const PLAIN_SIG = ['Ali Muwwakkil', 'Managing Director | Forward Deployed AI Engineer', 'We Build AI Systems. We Build AI Talent.', 'ali@colaberry.com  |  enterprise.colaberry.ai', 'My card: https://enterprise.colaberry.ai/ali?s=sig'].join('\n');
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 // 4 Dec 2026 (Ali: "You are sending out fake links. Prevent that from happening"). Two faults, both fixed here:
 //  1. Sentence punctuation after a URL became part of the link: "...open-house." pointed at /open-house. (a dead page).
@@ -113,7 +117,7 @@ async function main() {
     console.log(JSON.stringify({
       error: 'the signature on this host is not the one this sender expects',
       expected: EXPECTED_SIG_SHA256.slice(0, 16), found: sigSha.slice(0, 16),
-      fix: 'copy .claude/skills/inbox-zero/{assets/ali_signature.html,assets/ali_signature_logo.png,scripts/sendAsAli.js} to /root/ali-signature together, then retry',
+      fix: 'copy .claude/skills/inbox-zero/{assets/ali_signature.html,assets/ali_signature_qr.png,scripts/sendAsAli.js} to /root/ali-signature together, then retry',
     }));
     process.exit(1);
   }
@@ -132,10 +136,10 @@ async function main() {
     const h = {}; for (const x of o.data.payload.headers || []) h[x.name.toLowerCase()] = x.value;
     headers = { inReplyTo: h['message-id'], references: [h.references, h['message-id']].filter(Boolean).join(' ') };
   }
-  const attachments = [{ filename: 'colaberry-logo.png', path: `${KIT}/ali_signature_logo.png`, cid, contentDisposition: 'inline' }, ...(j.attachments || []).map((a) => ({ filename: a.filename, path: a.path }))];
+  const attachments = [{ filename: 'ali-card-qr.png', path: `${KIT}/ali_signature_qr.png`, cid, contentDisposition: 'inline' }, ...(j.attachments || []).map((a) => ({ filename: a.filename, path: a.path }))];
   const bcc = [j.bcc, 'ali@colaberry.com'].filter(Boolean).join(', ');
   const links = [...paragraphs.matchAll(/href="([^"]*)"/gi)].map((m) => m[1]);
-  const summary = { to: j.to, cc: j.cc || null, bcc, subject: j.subject, threaded: !!headers.inReplyTo, click_tracking: 'off', links, html_signature: /alt="Colaberry"/.test(html), signature_sha: sigSha.slice(0, 16), signature_title: (sigHtml.match(/Managing Director[^<]*/) || [''])[0], logo_cid: cid, attachments: attachments.slice(1).map((a) => a.filename) };
+  const summary = { to: j.to, cc: j.cc || null, bcc, subject: j.subject, threaded: !!headers.inReplyTo, click_tracking: 'off', links, html_signature: /alt="Scan for Ali's card"/.test(html), signature_sha: sigSha.slice(0, 16), signature_title: (sigHtml.match(/Managing Director[^<]*/) || [''])[0], qr_cid: cid, attachments: attachments.slice(1).map((a) => a.filename) };
   if (j.dry) { console.log(JSON.stringify({ dry: true, ...summary })); console.log('\n' + text); process.exit(0); }
   const nodemailer = require('nodemailer');
   const t = nodemailer.createTransport({ host: 'smtp.mandrillapp.com', port: 587, secure: false, auth: { user: 'apikey', pass: process.env.MANDRILL_API_KEY } });

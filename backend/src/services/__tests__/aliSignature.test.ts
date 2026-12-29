@@ -6,18 +6,43 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { ALI_SIGNATURE } from '../aliPersonalOutreachService';
-import { ALI_IDENTITY, ALI_TITLE_PATTERN } from '../../config/aliSignature';
+import { ALI_CARD, ALI_IDENTITY, ALI_TITLE_PATTERN, aliSignatureText } from '../../config/aliSignature';
+
+/** The signature as the reader sees it: <br> back to newlines, the leading "--" rule dropped. */
+const asText = (html: string): string =>
+  html.replace(/<br>\n?/g, '\n').replace(/^\s*--\n/, '').trim();
 
 // The signature on Ali's executive_outreach campaigns (Red Carpet, Ali Personal Outreach).
 describe('ALI_SIGNATURE', () => {
-  it('carries the name, title, company, contact line and postal address', () => {
+  it('is the canonical full text, followed by the postal address', () => {
+    // Since 2026-12-29 the campaign signature is the short card text itself, so the mass
+    // emails and Ali's own mail say the same words. Only the address is added here.
+    expect(asText(ALI_SIGNATURE)).toBe(
+      `${aliSignatureText('full')}\n200 Chisholm Place, Suite 200, Plano, TX 75075`,
+    );
+  });
+
+  it('carries the name, title, tagline, contact line, card link and postal address', () => {
     expect(ALI_SIGNATURE).toContain(ALI_IDENTITY.name);
     expect(ALI_SIGNATURE).toContain(ALI_IDENTITY.title);
     expect(ALI_SIGNATURE).toContain('We Build AI Systems. We Build AI Talent.');
     expect(ALI_SIGNATURE).toContain(ALI_IDENTITY.email);
     expect(ALI_SIGNATURE).toContain(ALI_IDENTITY.site);
+    expect(ALI_SIGNATURE).toContain(ALI_CARD.url);
     // CAN-SPAM: the only postal address these emails carry.
     expect(ALI_SIGNATURE).toContain('200 Chisholm Place, Suite 200, Plano, TX 75075');
+  });
+
+  it('carries none of the lines removed on 2026-12-29', () => {
+    for (const gone of [
+      ALI_IDENTITY.company,
+      'Reimagining how humans and AI work together.',
+      'AI training, business process redesign',
+      'Transform Your Business with AI',
+      'Become a Forward Deployed AI Engineer',
+    ]) {
+      expect(ALI_SIGNATURE).not.toContain(gone);
+    }
   });
 
   it('carries the approved title, not the AI-less one it had until 2026-12-11', () => {
@@ -28,33 +53,26 @@ describe('ALI_SIGNATURE', () => {
     expect(ALI_TITLE_PATTERN.test(ALI_SIGNATURE)).toBe(true);
   });
 
-  it('reads the identity rather than freezing a copy of it', () => {
-    // This is the whole point of the change: if someone edits ALI_IDENTITY and this block
-    // does not follow, the campaign signature has drifted again.
-    for (const part of [ALI_IDENTITY.name, ALI_IDENTITY.title, ALI_IDENTITY.company]) {
-      expect(ALI_SIGNATURE).toContain(part);
-    }
-  });
-
-  it('interpolates the identity in source, rather than retyping the words', () => {
+  it('reads the canonical text in source, rather than retyping the words', () => {
     // The assertions above pass either way, because a frozen copy of today's correct words
     // still contains today's correct words. Mutation M2 on 2026-12-11 proved that: typing
     // the right title out by hand survived every other check here AND the ratchet, because
-    // the ratchet needs his NAME and his TITLE as literals in the SAME file, and this file
-    // interpolates the name. So the structural read is the check that actually holds.
+    // the ratchet needs his NAME and his TITLE as literals in the SAME file. So the
+    // structural read is the check that actually holds.
     const src = fs.readFileSync(
       path.join(__dirname, '..', 'aliPersonalOutreachService.ts'),
       'utf8',
     );
     const block = src.slice(src.indexOf('export const ALI_SIGNATURE'));
-    for (const field of ['name', 'title', 'company', 'email', 'site']) {
-      expect(block).toContain('${ALI_IDENTITY.' + field + '}');
-    }
+    expect(block).toContain("${aliSignatureText('full')");
     expect(block).not.toMatch(/Managing Director/);
     expect(block).not.toMatch(/Ali Muwwakkil/);
+    expect(block).not.toMatch(/We Build AI/);
   });
 
   it('stays plain: no images, no links, no buttons, no dashes Ali bans', () => {
+    // The card URL is written as text, never an <a>: Ali chose a signature with no extra
+    // tracked links for cold email on 2026-12-09.
     expect(ALI_SIGNATURE).not.toMatch(/<img|<a\s|<table|<button|data:image/i);
     expect(ALI_SIGNATURE).not.toMatch(/[—–]/);
     expect(ALI_SIGNATURE.toLowerCase()).not.toContain('free');

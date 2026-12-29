@@ -8,7 +8,7 @@
 //
 // The asset is not free-form HTML. sendAsAli.js reads it at runtime and depends on four things that
 // are invisible until a send fails or, worse, succeeds and looks wrong:
-//   1. it must carry a cid: reference, or the logo attachment is built with cid undefined;
+//   1. it must carry a cid: reference, or the QR code attachment is built with cid undefined;
 //   2. "Managing Director" must appear exactly once, or the send aborts on the count check;
 //   3. it must be a FRAGMENT, because the sender nests it inside its own <div>;
 //   4. a data: URI cannot be used, however well it previews, because Outlook strips it.
@@ -46,27 +46,54 @@ test('he is named exactly once, so no email can read as double signed', () => {
   assert.strictEqual(count(PLAIN_SIG, /Ali Muwwakkil/g), 1);
 });
 
-test('the logo is an inline cid attachment, never a data: URI', () => {
+test('the QR code is an inline cid attachment, never a data: URI', () => {
   const cid = (SIG.match(/cid:([^"']+)/) || [])[1];
-  assert.ok(cid, 'no cid: in the signature, so sendAsAli would attach the logo with cid undefined');
+  assert.ok(cid, 'no cid: in the signature, so sendAsAli would attach the QR code with cid undefined');
   assert.strictEqual(count(SIG, /cid:/g), 1);
   // Outlook desktop drops data: images. It previews perfectly in a browser and then ships broken.
   assert.doesNotMatch(SIG, /data:image/);
-  assert.ok(fs.existsSync(path.join(ASSETS, 'ali_signature_logo.png')), 'the cid points at a file that is not here');
+  assert.ok(fs.existsSync(path.join(ASSETS, 'ali_signature_qr.png')), 'the cid points at a file that is not here');
 });
 
-test('the logo file is big enough not to look soft on a high-DPI screen', () => {
-  const png = fs.readFileSync(path.join(ASSETS, 'ali_signature_logo.png'));
+test('the QR file is big enough not to look soft on a high-DPI screen', () => {
+  const png = fs.readFileSync(path.join(ASSETS, 'ali_signature_qr.png'));
   const i = png.indexOf('IHDR');
   const width = png.readUInt32BE(i + 4);
-  const shown = Number((SIG.match(/width="(\d+)"/) || [])[1]);
-  assert.ok(shown > 0, 'the img has no width, so clients will guess');
-  // 2x is the floor. The file Ali exported inline was 166px wide shown at 166px, which is 1x.
-  assert.ok(width >= shown * 2, `logo is ${width}px for a ${shown}px slot; needs ${shown * 2}px`);
+  const shown = Number((SIG.match(/<img[^>]*width="(\d+)"/) || [])[1]);
+  assert.strictEqual(shown, 96, 'the QR code is shown at 96px, as Ali approved on 2026-12-29');
+  // 2x is the floor. A QR code that renders soft is a QR code a phone camera may not read.
+  assert.ok(width >= shown * 2, `QR is ${width}px for a ${shown}px slot; needs ${shown * 2}px`);
 });
 
-test('exactly one alt="Colaberry", which is what the send summary reports as html_signature', () => {
-  assert.strictEqual(count(SIG, /alt="Colaberry"/g), 1);
+test('exactly one alt="Scan for Ali\'s card", which is what the send summary reports as html_signature', () => {
+  assert.strictEqual(count(SIG, /alt="Scan for Ali's card"/g), 1);
+});
+
+/** The card link. `sig` is the live "Email signature" lead source, so a scan or click is attributed to it. */
+const CARD_URL = 'https://enterprise.colaberry.ai/ali?s=sig';
+
+test('the QR code links to the card, and is captioned so a reader knows to scan or click it', () => {
+  assert.match(SIG, /<a href="https:\/\/enterprise\.colaberry\.ai\/ali\?s=sig"[^>]*><img [^>]*src="cid:/);
+  assert.ok(SIG.includes('Scan or click'), 'the caption under the QR code is missing');
+  assert.ok(PLAIN_SIG.endsWith(`My card: ${CARD_URL}`), 'the plain text must end with the card link');
+});
+
+test('the lines removed on 2026-12-29 are gone from both halves', () => {
+  // Ali cut the block to a short card: the QR code and his card page cover these paths now.
+  for (const gone of ['Colaberry Inc.', 'Reimagining how humans and AI work together.', 'AI training, business process redesign', 'Transform Your Business with AI', 'Become a Forward Deployed AI Engineer', 'myfreeaiclass', 'alt="Colaberry"', 'bgcolor=']) {
+    assert.ok(!SIG.includes(gone), `ali_signature.html still carries: ${gone}`);
+    assert.ok(!PLAIN_SIG.includes(gone), `the plain-text signature still carries: ${gone}`);
+  }
+});
+
+test('the plain text is exactly the five approved lines', () => {
+  assert.deepStrictEqual(PLAIN_SIG.split('\n'), [
+    'Ali Muwwakkil',
+    TITLE,
+    'We Build AI Systems. We Build AI Talent.',
+    'ali@colaberry.com  |  enterprise.colaberry.ai',
+    `My card: ${CARD_URL}`,
+  ]);
 });
 
 test('it is a fragment, because sendAsAli nests it inside its own div', () => {
@@ -86,19 +113,14 @@ test('no em or en dash, the rule the body guard enforces and preflight rejects o
 });
 
 /**
- * Only the buttons. The contact line's enterprise.colaberry.ai is a plain reference link whose text
- * IS the domain, and it has never been tagged; tagging it would show a long tracking URL on hover
- * under clean text. The buttons are the marketing surface, and the old single CTA carried these
- * three parameters, so dropping them on the redesign would have lost attribution silently.
+ * Attribution moved from the buttons' UTMs to the card link. The buttons came out on 2026-12-29;
+ * the one tracked link left is the card, and its `s=sig` is what credits a scan to the "Email
+ * signature" lead source. A card link without it would count every scan as unattributed.
  */
-test('both call-to-action buttons carry the signature UTMs', () => {
-  const buttons = [...SIG.matchAll(/bgcolor="[^"]*"[\s\S]*?<a href="(https?:[^"]+)"/g)].map((m) => m[1]);
-  assert.strictEqual(buttons.length, 2, 'expected exactly two call-to-action buttons');
-  for (const url of buttons) {
-    assert.match(url, /utm_source=email/, `${url} has no utm_source, so its clicks are unattributable`);
-    assert.match(url, /utm_medium=ali_personal/, url);
-    assert.match(url, /utm_campaign=signature/, url);
-  }
+test('every link to the card carries the signature source code', () => {
+  const card = [...SIG.matchAll(/href="(https:\/\/enterprise\.colaberry\.ai\/ali[^"]*)"/g)].map((m) => m[1]);
+  assert.strictEqual(card.length, 1, 'expected exactly one card link, on the QR code');
+  for (const url of card) assert.strictEqual(url, CARD_URL);
 });
 
 test('the contact line stays a bare mailto and a bare domain', () => {
@@ -116,8 +138,8 @@ test('links are real absolute URLs and never a click tracker', () => {
 });
 
 test('the plain-text half says everything the HTML half says', () => {
-  // A reader on a text-only client must get the same offers, not a thinner signature.
-  for (const line of ['Ali Muwwakkil', TITLE, 'Colaberry Inc.', 'We Build AI Systems. We Build AI Talent.', 'ali@colaberry.com', 'enterprise.colaberry.ai', 'myfreeaiclass.com']) {
+  // A reader on a text-only client must get the same card, not a thinner signature.
+  for (const line of ['Ali Muwwakkil', TITLE, 'We Build AI Systems. We Build AI Talent.', 'ali@colaberry.com', 'enterprise.colaberry.ai', CARD_URL]) {
     assert.ok(PLAIN_SIG.includes(line), `the plain-text signature is missing: ${line}`);
   }
   assert.doesNotMatch(PLAIN_SIG, /<[a-z/]/i, 'the plain-text signature contains markup');
@@ -148,12 +170,15 @@ test('the fingerprint ignores line endings, so a Windows checkout is not read as
 });
 
 test('any edit to the signature changes the fingerprint', () => {
-  assert.notStrictEqual(sigFingerprint(SIG.replace('Colaberry Inc.', 'Colaberry')), EXPECTED_SIG_SHA256);
+  const edited = SIG.replace('Scan or click', 'Scan');
+  assert.notStrictEqual(edited, SIG, 'the edit below must actually change the file, or this test proves nothing');
+  assert.notStrictEqual(sigFingerprint(edited), EXPECTED_SIG_SHA256);
 });
 
 test('verifyKit.sh exists, is read only, and names the three files that must move together', () => {
   const sh = fs.readFileSync(path.join(__dirname, 'verifyKit.sh'), 'utf8');
-  for (const f of ['ali_signature.html', 'sendAsAli.js', 'ali_signature_logo.png']) assert.ok(sh.includes(f), f);
+  for (const f of ['ali_signature.html', 'sendAsAli.js', 'ali_signature_qr.png']) assert.ok(sh.includes(f), f);
+  assert.ok(!sh.includes('ali_signature_logo.png'), 'verifyKit.sh still checks the retired logo');
   // A verifier that writes is not a verifier. It must never mutate the host.
   assert.doesNotMatch(sh, /\bscp\s+[^\n]*\$HOST|\brm\s+-|\bdocker\s+(cp|exec)/);
   // Exit 0 must mean "checked and in sync", never "could not reach the host".
