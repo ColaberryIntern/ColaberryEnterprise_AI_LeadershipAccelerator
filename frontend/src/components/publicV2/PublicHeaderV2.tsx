@@ -22,9 +22,11 @@ export type { NavItem } from './chrome/chromeNav';
  *
  * Proof and the Government column are built from live data (navMenus.ts).
  *
- * NOT HERE (WS1.3, the behavior layer): opening the phone sheet ([data-menu-toggle]), the theme
- * switch ([data-theme-toggle]), Escape closing a menu, and the is-stuck shadow and progress
- * line. Their markup and data- attributes are in place for it.
+ * Behavior lives in behavior/ (WS1.3), wired through these data- attributes from the layout, the
+ * way Aleem's site.js is: the phone sheet ([data-menu-toggle], #site-menu) and Escape on a wide
+ * menu (.lp-navitem is-shut) in useHeaderMenus, the theme switch ([data-theme-toggle]) in
+ * useEnterpriseTheme, the is-stuck shadow and the --read line in useScrollChrome. /government/
+ * gets the same from public/government/ent6-behavior.js.
  */
 
 export interface PublicHeaderV2Props {

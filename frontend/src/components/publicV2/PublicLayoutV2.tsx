@@ -20,7 +20,12 @@ import '../../styles/enterpriseV6/components.css';
 import '../../styles/enterpriseV6/site.css';
 import '../../styles/enterpriseV6/showcase.css';
 import '../../styles/enterpriseV6/boxModel.css';
+// Hand written: forced-colors rules for the pieces the behavior layer drives (WS1.3).
+import '../../styles/enterpriseV6/behavior.css';
 import useEnterpriseShell from './useEnterpriseShell';
+import useEnterpriseTheme from './behavior/useEnterpriseTheme';
+import useHeaderMenus from './behavior/useHeaderMenus';
+import useScrollChrome from './behavior/useScrollChrome';
 import EnterpriseSprite from './chrome/EnterpriseSprite';
 import { Ic } from './chrome/chromeParts';
 
@@ -70,6 +75,10 @@ const MayaChatWidget = lazy(() => import('../MayaChatWidget'));
 function PublicLayoutV2(): React.ReactElement {
   const [started, setStarted] = useState(false);
   useEnterpriseShell();
+  // Aleem's site.js behaviors (WS1.3): theme, header menus, the stuck bar and back to top.
+  useEnterpriseTheme();
+  useHeaderMenus();
+  useScrollChrome();
   useReveal();
 
   const startAttribution = useCallback(() => {
@@ -95,10 +104,14 @@ function PublicLayoutV2(): React.ReactElement {
       <EnterpriseSprite />
       <PublicHeaderV2 />
       <main id="cbv2-main" className="cbv2-main" tabIndex={-1}>
-        <Outlet />
+        {/* A lazy page suspends here, not at the app root, so the header (and the saved theme)
+            are on screen while its chunk loads instead of a blank light page. */}
+        <Suspense fallback={<div style={{ minHeight: '100vh' }} />}>
+          <Outlet />
+        </Suspense>
       </main>
       <PublicFooterV2 />
-      {/* Back to top. Shown on scroll by the behavior layer (WS1.3, [data-top]); hidden until then. */}
+      {/* Back to top: shown after the first screen and its ring filled by useScrollChrome ([data-top]). */}
       <a className="lp-top" href="#top" aria-label="Back to top" data-top="">
         <svg className="lp-top__ring" viewBox="0 0 48 48" aria-hidden="true">
           <circle cx="24" cy="24" r="22" />

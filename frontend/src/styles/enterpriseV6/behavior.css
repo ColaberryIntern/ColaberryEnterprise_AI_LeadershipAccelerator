@@ -1,0 +1,23 @@
+/*
+ * Hand written (not generated), WS1.3. Forced colors (Windows High Contrast and similar) for the
+ * pieces the behavior layer drives. In forced colors the browser replaces background colors with
+ * the system Canvas, so anything Aleem draws with a background loses its ink:
+ *
+ *   - the menu button's two bars (.lp-burger i, background: currentColor) would vanish, leaving
+ *     an empty button; they are drawn in the button's text color instead
+ *   - the reading line along the bar (.b-nav::after) would vanish; it is drawn in Highlight
+ *   - the back-to-top button would lose its edge on the page; it gets a system border, and its
+ *     progress ring is drawn in system colors so how far you have read stays visible
+ *   - the open phone sheet would sit on the page with no dimmed backdrop; it gets a border
+ *
+ * Nothing here applies outside forced colors.
+ */
+@media (forced-colors: active) {
+  :where(html.ent6) .lp-burger i { forced-color-adjust: none; background: ButtonText; }
+  :where(html.ent6) .b-nav::after { forced-color-adjust: none; background: Highlight; }
+  :where(html.ent6) .lp-top { border: 2px solid ButtonText; }
+  :where(html.ent6) .lp-top__ring { forced-color-adjust: none; }
+  :where(html.ent6) .lp-top__ring circle { stroke: GrayText; }
+  :where(html.ent6) .lp-top__ring .lp-top__read { stroke: Highlight; }
+  :where(html.ent6) .lp-menu { border: 1px solid CanvasText; }
+}

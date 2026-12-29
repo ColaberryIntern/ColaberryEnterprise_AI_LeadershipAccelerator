@@ -1706,3 +1706,14 @@ html .ent6-chrome [data-theme="dark"] .b-brand{--bi:#ffffff;--bs:#9cc7da}
 .ent6-chrome :where([data-v6]) *:not(v6-none)::after {
   box-sizing: content-box;
 }
+
+/* from frontend/src/styles/enterpriseV6/behavior.css */
+@media (forced-colors: active) {
+  .ent6-chrome .lp-burger i { forced-color-adjust: none; background: ButtonText; }
+  .ent6-chrome .b-nav::after { forced-color-adjust: none; background: Highlight; }
+  .ent6-chrome .lp-top { border: 2px solid ButtonText; }
+  .ent6-chrome .lp-top__ring { forced-color-adjust: none; }
+  .ent6-chrome .lp-top__ring circle { stroke: GrayText; }
+  .ent6-chrome .lp-top__ring .lp-top__read { stroke: Highlight; }
+  .ent6-chrome .lp-menu { border: 1px solid CanvasText; }
+}

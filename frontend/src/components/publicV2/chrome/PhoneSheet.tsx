@@ -6,7 +6,8 @@ import { ChromeLink, Ic, SunMoon } from './chromeParts';
  * The phone sheet (#site-menu): under 1090px of bar width the links move here. The five places
  * are rows with an icon tile, a label and one line; the pages that live inside menus follow as
  * a small list. Rendered `hidden`; opening it ([data-menu-toggle]) and the theme switch
- * ([data-theme-toggle]) are wired by the behavior layer (WS1.3), not here.
+ * ([data-theme-toggle]) are wired by the behavior layer (behavior/useHeaderMenus.ts and
+ * behavior/useEnterpriseTheme.ts), not here.
  */
 export default function PhoneSheet({ items, current }: {
   readonly items: readonly NavItem[];
