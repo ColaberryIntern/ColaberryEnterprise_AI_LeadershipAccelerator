@@ -184,6 +184,37 @@ describeIfDb('sequelizeReviewStore against real Postgres', () => {
       expect(await card(p.id)).toMatchObject({ approved_revision: null });
     });
 
+    it('a send claim that commits while an edit is already running keeps its approval (the withdrawal re-checks the claim)', async () => {
+      const p = await prepared();
+      expect(await approveFor(p.id, 1, APPROVER)).toBe(true);
+      const before = await emailOf(p.id);
+      // The claim is taken in an open transaction, so the edit's held-claim check (its snapshot) does not see it yet.
+      const tx = await sequelize.transaction();
+      let edit: Promise<boolean | 'withdrawn' | 'held'> | null = null;
+      try {
+        await sequelize.query("UPDATE connect_cards SET send_claim = 'racing-claim', updated_at = NOW() WHERE contact_id = :id", { replacements: { id: p.id }, transaction: tx });
+        edit = contactDeps.update(p.id, { email: `race${seq}@elsewhere.example` }, { revokeApproval: true });
+        // Wait until the edit is blocked on the claimed card row: it has passed its check and is waiting to withdraw.
+        let waiting = false;
+        for (let i = 0; i < 100 && !waiting; i += 1) {
+          const w = await sequelize.query(
+            `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%WITH edited AS%'`,
+            { type: QueryTypes.SELECT });
+          waiting = w.length > 0;
+          if (!waiting) await new Promise((r) => setTimeout(r, 50));
+        }
+        expect(waiting).toBe(true);
+        await tx.commit();
+      } catch (err) {
+        await tx.rollback().catch(() => undefined);
+        throw err;
+      }
+      // The edit itself went through (its check ran before the claim committed), but the claimed card keeps its approval.
+      expect(await edit).toBe(true);
+      expect(await emailOf(p.id)).not.toBe(before);
+      expect(await card(p.id)).toMatchObject({ approved_revision: 1, approved_by: APPROVER });
+    });
+
     it('the store says withdrawn only when an approval was actually withdrawn', async () => {
       const unapproved = await prepared();
       expect(await contactDeps.update(unapproved.id, { email: `u${seq}@elsewhere.example` }, { revokeApproval: true })).toBe(true);
