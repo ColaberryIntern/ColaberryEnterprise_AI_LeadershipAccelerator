@@ -4,6 +4,7 @@ import {
 } from '../autoApproveSettings';
 import { evaluateEligibility, qualityIsClean, type AutoApproveCandidate } from '../autoApproveEligibility';
 import { copySubject } from '../autoApproveCopy';
+import { exclamationFixNote, isExclamationFixNote } from '../../../explorerGrowth/drafts/exclamationFixNote';
 
 /**
  * The pure rules behind Explorer auto-approval (Ali, 2026-12-21): "Add all the rules so I can't
@@ -171,9 +172,28 @@ describe('eligibility: only a fresh, clean, current Explorer email qualifies', (
     [{ draft_status: null }, 'draft_not_current'],
     [{ quality_gate: null }, 'quality_not_clean'],
     [{ quality_gate: { valid: true, issues: [], auto_fixed: ['x'] } }, 'quality_not_clean'],
+    // The exclamation repair is accepted only ALONE: beside any other fix the draft still waits.
+    [{ quality_gate: { valid: true, issues: [], auto_fixed: [
+      'replaced 1 exclamation mark(s) with a period (brand voice v1)',
+      'absolutised 1 relative link(s) against https://enterprise.colaberry.ai',
+    ] } }, 'quality_not_clean'],
+    [{ quality_gate: { valid: true, issues: [], auto_fixed: 'replaced 1 exclamation mark(s) with a period (brand voice v1)' } }, 'quality_not_clean'],
+    [{ quality_gate: { valid: true, issues: ['x'], auto_fixed: ['replaced 1 exclamation mark(s) with a period (brand voice v1)'] } }, 'quality_not_clean'],
     [{ body: 'Class on December 18' }, 'names_a_past_date'],
   ])('refuses %j as %s', (over, why) => {
     expect(reason(over as Partial<AutoApproveCandidate>)).toMatchObject({ eligible: false, reason: why });
+  });
+
+  it('accepts a draft whose ONLY fix was the exclamation repair, as the renderer writes it (Ali, 12-29 option A)', () => {
+    const note = exclamationFixNote(2);
+    expect(qualityIsClean({ valid: true, issues: [], auto_fixed: [note] })).toBe(true);
+    expect(qualityIsClean({ valid: true, issues: [], auto_fixed: [exclamationFixNote(1), note] })).toBe(true);
+    expect(reason({ quality_gate: { valid: true, issues: [], auto_fixed: [note] } }).eligible).toBe(true);
+    // Lookalikes are not the note: a different count format, a prefix, a different fix.
+    expect(isExclamationFixNote('replaced 0 exclamation mark(s) with a period (brand voice v1)')).toBe(false);
+    expect(isExclamationFixNote(`${note} and rewrote a link`)).toBe(false);
+    expect(isExclamationFixNote('stripped a subject label: "a" -> "b" (brand voice v1)')).toBe(false);
+    expect(isExclamationFixNote(null)).toBe(false);
   });
 
   it('applies the score only when a minimum is set', () => {
