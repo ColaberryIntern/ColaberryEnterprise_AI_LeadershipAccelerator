@@ -21,6 +21,8 @@ jest.mock('../../../../services/domainToolRunApi', () => ({
   reviewDomainToolRun: (...a: unknown[]) => mockReview(...a),
 }));
 jest.mock('../../shell/trust', () => ({ timeAgo: () => 'just now' }));
+// The batch panel has its own test; here it only matters which tools get one.
+jest.mock('../ToolRunBatchPanel', () => ({ __esModule: true, default: ({ toolName }: { toolName: string }) => <div data-testid="batch">{toolName}</div> }));
 
 // eslint-disable-next-line import/first
 import AgentDomainToolRunner from '../AgentDomainToolRunner';
@@ -212,6 +214,12 @@ it('a failed run shows the reason, not a blank', async () => {
 
 // ── read_timer_registry_entry (CC-20261210-b9e0): a tool with a required input ──────────────
 const TIMER_TOOL = 'read_timer_registry_entry';
+
+it('only the timer tool offers a batch', async () => {
+  mockList.mockResolvedValue([tool(), tool({ tool_name: TIMER_TOOL, required_inputs: ['timer'] })]);
+  await mount();
+  expect(Array.from(host.querySelectorAll('[data-testid="batch"]')).map((x) => x.textContent)).toEqual([TIMER_TOOL]);
+});
 const timerRecord = (o: Record<string, unknown> = {}) => ({
   status: 'ok', checked_at: '2026-12-10T18:00:00Z', timer_name: 'WeeklyStrategicBriefing', agent_name: 'WeeklyStrategicBriefing',
   registry_schedule: '45 6 * * 1', enabled: true, trigger_type: 'cron', override_schedule: '45 7 * * 1', override_enabled: true,

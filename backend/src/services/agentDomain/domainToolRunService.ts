@@ -35,6 +35,8 @@
  * - Review: once per run. The same verdict from the same reviewer again returns the run unchanged
  *   (idempotent); a different one is refused (AlreadyReviewed), so a verdict is never silently
  *   overwritten.
+ * - Runs that belong to a batch (toolRunBatchService) are signed off with the batch, never one by one
+ *   (PartOfBatch), and are left out of the run list, which they would fill.
  */
 import AiAgent from '../../models/AiAgent';
 import AgentDomainToolRun, { type ToolRunByKind, type ToolRunReviewVerdict } from '../../models/AgentDomainToolRun';
@@ -65,7 +67,9 @@ export const machineRunner = (agentName: string, software = 'agent_runtime'): To
 
 export type DomainToolRunErrorClass =
   | 'AgentNotFound' | 'ToolNotRegistered' | 'ToolNotGranted' | 'AgentDisabled'
-  | 'ValidationError' | 'RunNotFound' | 'AlreadyReviewed' | 'NotApprover';
+  | 'ValidationError' | 'RunNotFound' | 'AlreadyReviewed' | 'NotApprover'
+  // Batches only (toolRunBatchService.ts).
+  | 'NoBatchTask' | 'BatchNotFound' | 'BatchNotReviewable' | 'PartOfBatch' | 'SourceCommitUnknown';
 
 export class DomainToolRunError extends Error {
   constructor(readonly errorClass: DomainToolRunErrorClass, message: string) { super(message); this.name = errorClass; }
@@ -111,7 +115,7 @@ export function runnerLabel(kind: ToolRunByKind, identity: string): string {
   return kind === 'human' ? `Person: ${identity}` : `Machine: ${identity}`;
 }
 
-type AgentRow = { id: string; agent_name: string; enabled: boolean; tools_granted: string[] | null };
+export type AgentRow = { id: string; agent_name: string; enabled: boolean; tools_granted: string[] | null };
 
 /** Pure. Why this agent may not run this tool, or null when it may. Same order as the refusals. */
 export function refusalFor(agent: AgentRow, toolName: string): DomainToolRunError | null {
@@ -142,7 +146,7 @@ function toView(r: AgentDomainToolRun | (Record<string, unknown> & { id: string 
   };
 }
 
-async function loadAgent(agentId: string): Promise<AgentRow> {
+export async function loadAgent(agentId: string): Promise<AgentRow> {
   const agent = await AiAgent.findByPk(agentId);
   if (!agent) throw new DomainToolRunError('AgentNotFound', 'No such agent.');
   return agent as unknown as AgentRow;
@@ -175,6 +179,8 @@ export async function domainToolsFor(agentId: string, caller?: string): Promise<
 /** Run one tool for one agent and record who ran it. Throws DomainToolRunError for a refusal only. */
 export async function runDomainTool(input: {
   agentId: string; toolName: string; args?: Record<string, unknown>; runBy: ToolRunner; surface: string;
+  /** Set only by toolRunBatchService: the batch this run is part of, and is signed off with. */
+  batchId?: string;
 }): Promise<ToolRunView> {
   const identity = String(input.runBy?.identity ?? '').trim();
   if (!identity || (input.runBy.kind !== 'human' && input.runBy.kind !== 'machine')) {
@@ -194,7 +200,7 @@ export async function runDomainTool(input: {
   const ok = !(result && typeof result === 'object' && 'error' in (result as object));
   const row = {
     agent_id: agent.id, tool_name: input.toolName, run_by_kind: input.runBy.kind, run_by_identity: identity,
-    surface: input.surface, ok, duration_ms, result,
+    surface: input.surface, ok, duration_ms, result, ...(input.batchId ? { batch_id: input.batchId } : {}),
   };
   try {
     return toView(await AgentDomainToolRun.create(row));
@@ -211,7 +217,7 @@ export async function runDomainTool(input: {
 /** The most recent runs of a tool on an agent, newest first. */
 export async function listDomainToolRuns(agentId: string, toolName: string, limit = 20): Promise<ToolRunView[]> {
   const rows = await AgentDomainToolRun.findAll({
-    where: { agent_id: agentId, tool_name: toolName }, order: [['created_at', 'DESC']], limit: Math.min(Math.max(limit, 1), 100),
+    where: { agent_id: agentId, tool_name: toolName, batch_id: null }, order: [['created_at', 'DESC']], limit: Math.min(Math.max(limit, 1), 100),
   });
   return rows.map((r) => toView(r));
 }
@@ -227,6 +233,7 @@ export async function reviewDomainToolRun(input: {
   }
   const run = await AgentDomainToolRun.findOne({ where: { id: input.runId, agent_id: input.agentId } });
   if (!run) throw new DomainToolRunError('RunNotFound', 'No such run on this agent.');
+  if (run.batch_id) throw new DomainToolRunError('PartOfBatch', 'This run is part of a batch. Sign off the batch instead.');
   const settled = (r: AgentDomainToolRun): ToolRunView => {
     if (r.review_verdict === input.verdict && r.reviewed_by === reviewer) return toView(r);
     throw new DomainToolRunError('AlreadyReviewed', `This run was already reviewed by ${r.reviewed_by}.`);

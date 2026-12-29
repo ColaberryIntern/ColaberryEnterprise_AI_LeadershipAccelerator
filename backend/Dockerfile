@@ -86,6 +86,11 @@ COPY --from=builder /app/backend/src/services/agentDomain/capabilities ./dist/se
 COPY backend/geoip/ ./geoip/
 RUN mkdir -p /app/uploads/strategy-prep /data/screenshots /data/browser-profiles
 
+# The commit this image was built from, so a record made at runtime can say which source it describes
+# (toolRunBatchService). Last on purpose: it changes every build. An image built on the host without the
+# argument says "unknown", and a batch then refuses to start rather than record a guess.
+ARG SOURCE_COMMIT=unknown
+ENV SOURCE_COMMIT=$SOURCE_COMMIT
 ENV NODE_ENV=production
 ENV DISPLAY=:99
 EXPOSE 3001

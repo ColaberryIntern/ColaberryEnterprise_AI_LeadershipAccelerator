@@ -95,6 +95,19 @@ describe('runDomainTool', () => {
   });
 });
 
+describe('runs that belong to a batch (change request 65be66d8)', () => {
+  it('carry the batch id, are left out of the run list, and cannot be signed one by one', async () => {
+    await runDomainTool({ agentId: AGENT, toolName: TOOL, runBy: machineRunner('PlatformDomainAgent'), surface: 'agent_batch', batchId: 'b1' });
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ batch_id: 'b1', run_by_kind: 'machine' }));
+    mockFindAll.mockResolvedValue([]);
+    await listDomainToolRuns(AGENT, TOOL);
+    expect(mockFindAll).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ batch_id: null }) }));
+    mockFindOne.mockResolvedValue({ id: 'run-1', batch_id: 'b1' });
+    await expect(reviewDomainToolRun({ agentId: AGENT, runId: 'run-1', verdict: 'matches', reviewer: 'kes@example.com' })).rejects.toMatchObject({ errorClass: 'PartOfBatch' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+});
+
 describe('domainToolsFor', () => {
   it('says why the button cannot run yet, in plain words', async () => {
     mockFindByPk.mockResolvedValue(agent({ tools_granted: [], enabled: false }));
