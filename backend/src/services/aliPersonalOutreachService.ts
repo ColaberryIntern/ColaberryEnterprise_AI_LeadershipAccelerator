@@ -10,7 +10,7 @@ import { env } from '../config/env';
 import { Campaign } from '../models';
 import { enrollLeadsInCampaign } from './campaignService';
 import { redactForLogs } from '../utils/piiRedaction';
-import { ALI_IDENTITY } from '../config/aliSignature';
+import { ALI_IDENTITY, aliSignatureText } from '../config/aliSignature';
 
 const MAX_ENROLL_PER_DAY = 50;
 /** Exported (Phase 5 T505) so the journey's setup script finds the SAME row this cron does, by the same name and type. */
@@ -25,26 +25,26 @@ export const CAMPAIGN_TYPE = 'executive_outreach';
  * The site and address are deliberately NOT <a> links (no extra tracked links). The postal address
  * must stay: this is the only place these emails carry it (CAN-SPAM).
  *
- * The name, title, company, email and site are READ from config/aliSignature.ts rather than
- * typed here. Until 2026-12-11 this block wrote its own title, and it read "Managing Director
+ * The words are READ from config/aliSignature.ts rather than typed here. Until 2026-12-11
+ * this block wrote its own title, and it read "Managing Director
  * | Forward Deployed Engineer" with no AI in it, against the program rename of 2026-11-17. It
  * was the last surface still carrying that wording, and it survived two passes of the ratchet
  * because the ratchet's matcher only knew the two titles that contain "AI". Reading the title
  * instead of repeating it is what stops it drifting again.
  *
- * The tagline line and the postal address stay local, deliberately. The canonical variants
- * carry three tagline lines and no address, which is right for a letter and wrong here: this
- * is commercial mail, so it needs the address (CAN-SPAM), and cold email needs one short line
- * of positioning rather than three of marketing.
+ * Since 2026-12-29 the words are the canonical text itself, aliSignatureText('full'): the
+ * short card signature Ali approved that day (name, title, one tagline line, contact line,
+ * card link). The card link is plain text here too, never an <a>, so the no-extra-links rule
+ * above still holds. Only the postal address stays local, deliberately: the canonical
+ * variants carry none, which is right for a letter and wrong here, because this is commercial
+ * mail and needs it (CAN-SPAM).
  */
+const escHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 export const ALI_SIGNATURE = `
 <br><br>
 --<br>
-${ALI_IDENTITY.name}<br>
-${ALI_IDENTITY.title}<br>
-${ALI_IDENTITY.company} &middot; We Build AI Systems. We Build AI Talent.<br>
-${ALI_IDENTITY.email} &middot; ${ALI_IDENTITY.site}<br>
-200 Chisholm Place, Suite 200, Plano, TX 75075`;
+${aliSignatureText('full').split('\n').map(escHtml).join('<br>\n')}<br>
+${ALI_IDENTITY.company} &middot; 200 Chisholm Place, Suite 200, Plano, TX 75075`;
 
 /**
  * Find high-intent leads who haven't been enrolled in Ali Personal Outreach yet.

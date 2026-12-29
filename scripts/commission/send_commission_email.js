@@ -48,7 +48,7 @@ const STAFF = money(m.staff_commission);
 const ALI = money(m.ali_comm);
 
 // Ali's REAL Outlook signature (Ali, 2026-09-15: "I have a valid signature - use that and
-// don't duplicate"). The kit is ali_signature.html + ali_signature_logo.png, canonical copy at
+// don't duplicate"). The kit is ali_signature.html + ali_signature_qr.png, canonical copy at
 // .claude/skills/inbox-zero/assets, staged at /root/ali-signature on the prod host and
 // /tmp/ali-signature in the backend container. No kit, no send: a hand-typed lookalike is
 // exactly the "messed up signature" this replaces.
@@ -59,9 +59,9 @@ const SIG_DIRS = [
   '/root/ali-signature',
 ].filter(Boolean);
 const SIG_DIR = SIG_DIRS.find(d => fs.existsSync(path.join(d, 'ali_signature.html')) &&
-                                   fs.existsSync(path.join(d, 'ali_signature_logo.png')));
+                                   fs.existsSync(path.join(d, 'ali_signature_qr.png')));
 if (!SIG_DIR) {
-  console.error('ABORT: signature kit not found (ali_signature.html + ali_signature_logo.png) in any of:\n  ' +
+  console.error('ABORT: signature kit not found (ali_signature.html + ali_signature_qr.png) in any of:\n  ' +
                 SIG_DIRS.join('\n  ') + '\nSet ALI_SIG_DIR. Never send with a typed-in signature.');
   process.exit(1);
 }
@@ -118,9 +118,10 @@ async function main() {
   }
   if (bad) { console.error('\nABORT: ' + bad + ' attachment(s) failed integrity check.'); process.exit(1); }
   if (attachments.length !== 4) { console.error('\nABORT: expected 4 attachments, have ' + attachments.length); process.exit(1); }
-  attachments.push({ filename: 'colaberry-logo.png', path: path.join(SIG_DIR, 'ali_signature_logo.png'), cid: LOGO_CID, contentDisposition: 'inline' });
-  // the real block exactly once, with its logo wired to the inline attachment
-  if ((html.match(/alt="Colaberry"/g) || []).length !== 1 || !html.includes('cid:' + LOGO_CID)) {
+  attachments.push({ filename: 'ali-card-qr.png', path: path.join(SIG_DIR, 'ali_signature_qr.png'), cid: LOGO_CID, contentDisposition: 'inline' });
+  // the real block exactly once, with its QR code wired to the inline attachment (the kit's
+  // image became Ali's card QR code on 2026-12-29; LOGO_CID keeps its old name)
+  if ((html.match(/alt="Scan for Ali's card"/g) || []).length !== 1 || !html.includes('cid:' + LOGO_CID)) {
     console.error('\nABORT: signature block count != 1 or logo cid missing'); process.exit(1);
   }
   console.log('signature: real kit from ' + SIG_DIR + ' (logo cid ' + LOGO_CID + ')');

@@ -108,3 +108,11 @@ export function useMarketingBrand(): MarketingBrandValue {
   if (!value) throw new Error('useMarketingBrand must be used inside <MarketingBrandProvider>.');
   return value;
 }
+
+/**
+ * The same value, or null outside the provider. Only for a page that is ALSO reached on its own with its brand in
+ * the URL (the brand engine, opened from the approval email): it follows the brand bar when there is one.
+ */
+export function useOptionalMarketingBrand(): MarketingBrandValue | null {
+  return useContext(MarketingBrandContext);
+}

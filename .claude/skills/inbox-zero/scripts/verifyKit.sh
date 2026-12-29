@@ -30,7 +30,7 @@ local_sha() { tr -d '\r' < "$1" | sha256sum | cut -d' ' -f1; }
 printf '%s\n' "Comparing $KIT on $HOST against this checkout."
 
 REMOTE=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" \
-  "for f in ali_signature.html sendAsAli.js send.sh; do if [ -f $KIT/\$f ]; then printf '%s %s\n' \"\$f\" \"\$(tr -d '\r' < $KIT/\$f | sha256sum | cut -d' ' -f1)\"; else printf '%s MISSING\n' \"\$f\"; fi; done; if [ -f $KIT/ali_signature_logo.png ]; then printf 'ali_signature_logo.png %s\n' \"\$(sha256sum $KIT/ali_signature_logo.png | cut -d' ' -f1)\"; else printf 'ali_signature_logo.png MISSING\n'; fi" 2>/dev/null) || {
+  "for f in ali_signature.html sendAsAli.js send.sh; do if [ -f $KIT/\$f ]; then printf '%s %s\n' \"\$f\" \"\$(tr -d '\r' < $KIT/\$f | sha256sum | cut -d' ' -f1)\"; else printf '%s MISSING\n' \"\$f\"; fi; done; if [ -f $KIT/ali_signature_qr.png ]; then printf 'ali_signature_qr.png %s\n' \"\$(sha256sum $KIT/ali_signature_qr.png | cut -d' ' -f1)\"; else printf 'ali_signature_qr.png MISSING\n'; fi" 2>/dev/null) || {
   printf '%s\n' "CANNOT TELL: $HOST did not answer. The signature in production is unverified." >&2
   exit 2
 }
@@ -62,7 +62,7 @@ check sendAsAli.js            "$(local_sha "$HERE/sendAsAli.js")"
 # not of the wrapper that put it there. Found by refreshing the host and noticing the guard
 # reported "in sync" over a file it had never looked at.
 check send.sh                 "$(local_sha "$HERE/send.sh")"
-check ali_signature_logo.png  "$(sha256sum "$SKILL/assets/ali_signature_logo.png" | cut -d' ' -f1)"
+check ali_signature_qr.png    "$(sha256sum "$SKILL/assets/ali_signature_qr.png" | cut -d' ' -f1)"
 
 if [ "$drift" -eq 0 ]; then
   printf '\n%s\n' "In sync. Mail going out as Ali carries the signature in this checkout."
@@ -77,7 +77,7 @@ Copy all three up together, never one of them, because sendAsAli.js checks the s
 and will refuse to send on a half-updated kit:
 
   scp .claude/skills/inbox-zero/assets/ali_signature.html \
-      .claude/skills/inbox-zero/assets/ali_signature_logo.png \
+      .claude/skills/inbox-zero/assets/ali_signature_qr.png \
       .claude/skills/inbox-zero/scripts/sendAsAli.js \
       .claude/skills/inbox-zero/scripts/send.sh \
       root@95.216.199.47:/root/ali-signature/

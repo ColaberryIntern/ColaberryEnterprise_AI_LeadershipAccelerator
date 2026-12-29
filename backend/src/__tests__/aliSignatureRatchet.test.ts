@@ -104,7 +104,7 @@ describe('Ali signature ratchet', () => {
               'Import it instead:',
               "  import { aliSignatureText } from '../config/aliSignature';",
               '',
-              'Use the "letter" variant where a marketing call to action is the wrong',
+              'Use the "letter" variant where the link to his card is the wrong',
               'register: a partner support queue, or a transactional note to an enrolled',
               'student.',
               '',

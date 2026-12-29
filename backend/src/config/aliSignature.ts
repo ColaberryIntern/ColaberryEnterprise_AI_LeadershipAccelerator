@@ -1,6 +1,15 @@
 /**
  * aliSignature.ts - the one definition of Ali's email signature for backend code.
  *
+ * WHAT CHANGED ON 2026-12-29
+ *
+ * Ali approved a shorter, card-style signature: name, title, the one tagline, the contact
+ * line, and his digital card. The company line, the two description lines ("Reimagining
+ * how humans and AI work together." and "AI training, business process redesign & custom
+ * AI software.") and both calls to action came out. His reason: the QR code in the HTML
+ * block and the card page it opens cover those paths. The card link carries `s=sig`, the
+ * live "Email signature" lead source, so every scan or click is attributed to it.
+ *
  * WHY THIS EXISTS
  *
  * On 2026-12-10 Ali asked why mail sent on his behalf sometimes carries a different
@@ -22,9 +31,9 @@
  *
  * WHAT THIS FILE IS, AND IS NOT
  *
- * It is the source of the WORDS: his name, his title, the company, the tagline, the
- * contact line and the two calls to action. Those must never differ between surfaces,
- * because that is the difference Ali can see.
+ * It is the source of the WORDS: his name, his title, the tagline, the contact line and
+ * the card link. Those must never differ between surfaces, because that is the difference
+ * Ali can see.
  *
  * It is not a layout. An email to a partner support queue is deliberately unstyled, and
  * a student note is deliberately plain; forcing one HTML shell on both would be a worse
@@ -45,16 +54,15 @@ export const ALI_IDENTITY = {
    * title is retired and must not be reintroduced.
    */
   title: 'Managing Director | Forward Deployed AI Engineer',
+  /** Kept for other uses (legal lines, the campaign address). Not a signature line since 2026-12-29. */
   company: 'Colaberry Inc.',
   email: 'ali@colaberry.com',
   site: 'enterprise.colaberry.ai',
 } as const;
 
-/** The three tagline lines, in order. */
+/** The tagline. One line since 2026-12-29; the two description lines under it came out. */
 export const ALI_TAGLINE_LINES: readonly string[] = [
   'We Build AI Systems. We Build AI Talent.',
-  'Reimagining how humans and AI work together.',
-  'AI training, business process redesign & custom AI software.',
 ];
 
 /**
@@ -63,24 +71,24 @@ export const ALI_TAGLINE_LINES: readonly string[] = [
  */
 export const ALI_CONTACT_LINE = `${ALI_IDENTITY.email}  |  ${ALI_IDENTITY.site}`;
 
-/** The calls to action, label and target kept together so a label can never point elsewhere. */
-export const ALI_CALLS_TO_ACTION: readonly { label: string; url: string }[] = [
-  { label: 'Transform Your Business with AI', url: 'https://enterprise.colaberry.ai' },
-  /**
-   * The utm_source on the live signature's own button is settled and must not be edited.
-   * This plain-text form carries the bare URL, as the approved block does.
-   */
-  { label: 'Become a Forward Deployed AI Engineer', url: 'https://myfreeaiclass.com' },
-];
+/**
+ * Ali's digital card, which the HTML block's QR code opens. Label and target kept together
+ * so the label can never point elsewhere. `s=sig` is the "Email signature" lead source: drop
+ * it and every visit from a signature is counted as unattributed.
+ */
+export const ALI_CARD: { readonly label: string; readonly url: string } = {
+  label: 'My card',
+  url: 'https://enterprise.colaberry.ai/ali?s=sig',
+};
 
 /**
- * `full` is the approved block, calls to action included. It is the default because the
- * surface Ali reads most is his own mail, and that is what his own mail carries.
+ * `full` is the approved block, card link included. It is the default because the surface
+ * Ali reads most is his own mail, and that is what his own mail carries.
  *
- * `letter` stops after the contact line. It exists for surfaces where a marketing button
- * is the wrong register rather than a missing feature: a partner support queue that a
- * human reads inside a ticketing system, and a transactional note to a student who is
- * already enrolled and cannot be "converted" by an invitation to the free class.
+ * `letter` stops after the contact line. It exists for surfaces where a link that invites
+ * a new conversation is the wrong register: a partner support queue that a human reads
+ * inside a ticketing system, and a transactional note to a student who is already
+ * enrolled.
  */
 export type AliSignatureVariant = 'full' | 'letter';
 
@@ -89,15 +97,10 @@ export function aliSignatureText(variant: AliSignatureVariant = 'full'): string 
   const lines: string[] = [
     ALI_IDENTITY.name,
     ALI_IDENTITY.title,
-    ALI_IDENTITY.company,
-    '',
     ...ALI_TAGLINE_LINES,
-    '',
     ALI_CONTACT_LINE,
   ];
-  if (variant === 'full') {
-    for (const cta of ALI_CALLS_TO_ACTION) lines.push(`${cta.label}: ${cta.url}`);
-  }
+  if (variant === 'full') lines.push(`${ALI_CARD.label}: ${ALI_CARD.url}`);
   return lines.join('\n');
 }
 

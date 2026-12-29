@@ -30,7 +30,9 @@
  *     Personal Outreach). Fixed 2026-12-11: it now reads name, title, company, email and
  *     site from the canonical module, and keeps only its own one-line tagline and its postal
  *     address, which commercial mail needs under CAN-SPAM and the canonical variants do not
- *     carry. It never appeared in this list and could not have: its title read "Managing
+ *     carry. Since 2026-12-29 it takes the whole canonical text, aliSignatureText('full'),
+ *     and adds only the address.
+ *     It never appeared in this list and could not have: its title read "Managing
  *     Director | Forward Deployed Engineer", with no AI in it, and the detector below only
  *     knew the two titles that contain "AI". The matcher was widened in the same change, so
  *     a stale title is now reported rather than unseen.
