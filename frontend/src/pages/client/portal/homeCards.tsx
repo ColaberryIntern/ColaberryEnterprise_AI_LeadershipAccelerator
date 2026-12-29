@@ -4,6 +4,7 @@ import { card, h2, muted, pillBtn } from '../../portal/company/companyUi';
 import type { ClientDemo, ClientHome, PortalStage } from '../../../services/clientPortalApi';
 import { fmtAgo, fmtDay, fmtInstant, TEAM_ROLE_LABEL } from './clientPortalFormat';
 import DemoPreview from './DemoPreview';
+import CommandCenterLink from '../../portal/company/CommandCenterLink';
 
 /**
  * The Home cards (EP1.2), one per question a client asked us by email: what do you need from me and by
@@ -79,10 +80,11 @@ export function DemoCard({ demo }: { demo: ClientDemo }): React.ReactElement {
     <section style={card} data-testid="card-demo" aria-labelledby="demo-h">
       <h2 id="demo-h" style={h2}>Your demo</h2>
       <p style={{ ...muted, marginBottom: 'var(--space-4)' }}>{demo.message}</p>
-      {/* 2026-12-11: the client sees only their demo; the Command Center stays on the admin page. */}
+      {/* 2026-12-11: a client sees only their demo. CommandCenterLink shows only when the server sends a link. */}
       {demo.state === 'ready' && demo.demoUrl && (
         <DemoPreview url={demo.demoUrl} videoUrl={demo.videoUrl} />
       )}
+      <CommandCenterLink demo={demo} />
     </section>
   );
 }

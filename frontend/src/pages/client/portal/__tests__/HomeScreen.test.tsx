@@ -24,7 +24,7 @@ const FULL = {
   stage: 'build',
   needed: [{ id: 'r1', title: 'Upload November pay applications', detail: null, ownerName: 'Dana', dueOn: '2026-12-04', status: 'open' }],
   nextMeeting: { id: 'm1', startsAt: '2026-12-03T21:00:00.000Z', endsAt: '2026-12-03T21:30:00.000Z', link: 'https://zoom.example/j/1' },
-  demo: { state: 'ready', message: 'Your demo is ready.', commandCenterUrl: 'https://cc.example', demoUrl: 'https://demo.example', videoUrl: 'https://watch.example/walkthrough/', linkExpiresAt: '2026-12-03T03:00:00Z' },
+  demo: { state: 'ready', message: 'Your demo is ready.', commandCenterUrl: null, demoUrl: 'https://demo.example', videoUrl: 'https://watch.example/walkthrough/', linkExpiresAt: '2026-12-03T03:00:00Z' },
   team: [{ name: 'William', role: 'account_lead' }],
   activity: [{ kind: 'file', title: 'job list (Nov)', at: '2026-12-01T10:00:00.000Z' }],
 };
@@ -77,8 +77,19 @@ describe('EP1.2 HomeScreen', () => {
     expect(q('card-stage')!.querySelectorAll('[data-state="done"]')).toHaveLength(2);
   });
 
+  it('the Command Center button shows only when the server sends its link (2026-12-29)', async () => {
+    mockHome.mockResolvedValue(FULL);
+    await render();
+    expect(q('command-center-link')).toBeNull();
+    act(() => root?.unmount()); container.remove();
+    mockHome.mockResolvedValue({ ...FULL, demo: { ...FULL.demo, commandCenterUrl: 'https://cc.example' } });
+    await render();
+    const a = q('command-center-link')!.querySelector('a')!;
+    expect([a.textContent, a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')]).toEqual(['Open Command Center', 'https://cc.example', '_blank', 'noopener noreferrer']);
+  });
+
   it('a demo that is not ready shows no buttons, even if links are present', async () => {
-    mockHome.mockResolvedValue({ ...FULL, demo: { ...FULL.demo, state: 'building', message: 'Your demo is being rebuilt.' } });
+    mockHome.mockResolvedValue({ ...FULL, demo: { ...FULL.demo, commandCenterUrl: 'https://cc.example', state: 'building', message: 'Your demo is being rebuilt.' } });
     await render();
     expect(q('card-demo')!.querySelectorAll('a')).toHaveLength(0);
     expect(q('card-demo')!.textContent).toContain('Your demo is being rebuilt.');

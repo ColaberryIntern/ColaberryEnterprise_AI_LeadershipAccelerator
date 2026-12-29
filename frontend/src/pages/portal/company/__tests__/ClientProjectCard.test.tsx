@@ -34,8 +34,8 @@ const base = { message: 'Words.', commandCenterUrl: null, demoUrl: null, videoUr
 const links = () => [...container.querySelectorAll('a')].map((a) => [a.textContent?.trim(), a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')]);
 
 describe('ClientProjectCard', () => {
-  it('ready with no walkthrough: one button, Open my demo, opening in a new tab (no Command Center for the client)', async () => {
-    mockGet.mockResolvedValue({ ...base, state: 'ready', commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/' });
+  it('ready with no walkthrough: one button, Open my demo, opening in a new tab (no Command Center link sent)', async () => {
+    mockGet.mockResolvedValue({ ...base, state: 'ready', demoUrl: 'https://x/cc/demo/' });
     await render();
     expect(container.textContent).toContain(CLIENT_PROJECT_TITLE);
     expect(container.textContent).toContain('Words.');
@@ -46,7 +46,7 @@ describe('ClientProjectCard', () => {
 
   it('ready with a walkthrough: Watch appears beside Open, with the movie mark (2026-12-14)', async () => {
     mockGet.mockResolvedValue({
-      ...base, state: 'ready', commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', videoUrl: 'https://x/cc/walkthrough/',
+      ...base, state: 'ready', demoUrl: 'https://x/cc/demo/', videoUrl: 'https://x/cc/walkthrough/',
     });
     await render();
     expect(links()).toEqual([
@@ -54,6 +54,15 @@ describe('ClientProjectCard', () => {
       ['Watch the walkthrough', 'https://x/cc/walkthrough/', '_blank', 'noopener noreferrer'],
     ]);
     expect(container.querySelector('[data-testid="client-project-watch"] svg')).not.toBeNull();
+  });
+
+  it('a Command Center link from the server adds its button (2026-12-29)', async () => {
+    mockGet.mockResolvedValue({ ...base, state: 'ready', commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/' });
+    await render();
+    expect(links()).toEqual([
+      ['Open my demo', 'https://x/cc/demo/', '_blank', 'noopener noreferrer'],
+      ['Open Command Center', 'https://x/cc/', '_blank', 'noopener noreferrer'],
+    ]);
   });
 
   it.each(['waiting', 'building', 'unavailable'])('%s: the message and no buttons', async (state) => {

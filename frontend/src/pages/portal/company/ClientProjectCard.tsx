@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { card, h2, muted, pillBtn } from './companyUi';
 import { getOrgClientDemo, OrgClientDemo } from '../../../services/orgApi';
+import CommandCenterLink from './CommandCenterLink';
 
 /**
  * ClientProjectCard (W40) - an Enterprise Client's own Command Center and demo, on their company
@@ -23,7 +24,7 @@ const ClientProjectCard: React.FC = () => {
   }, []);
 
   if (!demo || demo.state === 'none') return null;
-  // 2026-12-11: the client sees only their demo; the Command Center stays on the admin page.
+  // 2026-12-11: a client sees only their demo. CommandCenterLink shows only when the server sends a link.
   const ready = demo.state === 'ready' && demo.demoUrl;
 
   return (
@@ -48,6 +49,7 @@ const ClientProjectCard: React.FC = () => {
           ) : null}
         </div>
       ) : null}
+      <CommandCenterLink demo={demo} />
     </section>
   );
 };

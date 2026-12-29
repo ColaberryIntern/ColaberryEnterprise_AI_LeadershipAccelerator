@@ -134,6 +134,8 @@ export interface EnterpriseIntakeAttributes {
   org_id?: string | null;
   /** EV1.1: an admin's choice of engagement (build | guide | train), else null = the form's service answer. */
   engagement_override?: string | null;
+  /** True = this client also sees their Command Center, not only their demo. Off for everyone unless Ali approves it. */
+  client_sees_command_center?: boolean;
   train_answers?: unknown | null;
   train_answered_at?: Date | null;
   createdAt?: Date;
@@ -232,6 +234,7 @@ class EnterpriseIntake extends Model<EnterpriseIntakeAttributes> implements Ente
   declare demo_ready_email_attempts: number;
   declare org_id: string | null;
   declare engagement_override: string | null;
+  declare client_sees_command_center: boolean;
   /** Train questionnaire (2026-12-05): the answers, or { skipped: true }. See enterpriseIntakeTraining.ts. */
   declare train_answers: unknown | null;
   declare train_answered_at: Date | null;
@@ -320,6 +323,7 @@ EnterpriseIntake.init(
     demo_ready_email_attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     org_id: { type: DataTypes.UUID, allowNull: true },
     engagement_override: { type: DataTypes.STRING(10), allowNull: true },
+    client_sees_command_center: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     train_answers: { type: DataTypes.JSONB, allowNull: true },
     train_answered_at: { type: DataTypes.DATE, allowNull: true },
   },
