@@ -44,6 +44,7 @@ import {
   type Provenance,
 } from './projectUnderstanding';
 import { buildQuoteIndex, normalizeQuote, quoteViolation, type QuoteIndex } from './extractionQuotes';
+import { NEAR_QUOTE_REASON, nearestCustomerPassage } from './nearQuote';
 export { buildQuoteIndex, normalizeQuote, quoteNeedle, quoteViolation } from './extractionQuotes';
 export type { QuoteIndex, QuoteSource } from './extractionQuotes';
 
@@ -370,7 +371,19 @@ export async function extractUnderstanding(params: {
     // A quote is the only thing making a sourced claim checkable, so it is checked.
     const badQuote = checked.item.source_quote ? quoteViolation(checked.item.source_quote, quotes) : null;
     if (badQuote) {
-      rejected.push({ index, reason: badQuote, raw });
+      const passage = nearestCustomerPassage(checked.item.source_quote as string, quotes);
+      if (!passage) {
+        rejected.push({ index, reason: badQuote, raw });
+        return;
+      }
+      // Close, not exact: kept as our reading, never as their words, and listed so a person can confirm it.
+      rejected.push({ index, reason: `${NEAR_QUOTE_REASON} kept as unconfirmed; the closest thing they said is "${passage}"`, raw });
+      const { source_quote: _notTheirWords, ...unquoted } = checked.item;
+      items.push({
+        ...unquoted,
+        provenance: 'ai_inferred' as Provenance,
+        classification: unquoted.classification === 'FACT' || unquoted.classification === 'DECISION' ? 'ASSUMPTION' : unquoted.classification,
+      });
       return;
     }
 
