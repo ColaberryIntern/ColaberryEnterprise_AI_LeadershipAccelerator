@@ -80,6 +80,7 @@ export default function ClientPlanCard({ clientId }: { clientId: string }): Reac
   const held = Boolean(sha) && r.plan?.status !== 'approved' && !r.running;
   const gap = flags.some((f) => f.code === 'not_publishable');
   const ready = held && !gap && flags.every((f) => checked.has(f.code));
+  const unfinished = notes.decisions.some((d) => !d.question.trim() || !d.answer.trim());
   const canWrite = r.project && !r.running && !r.storiesOnBoard;
 
   return (
@@ -98,7 +99,10 @@ export default function ClientPlanCard({ clientId }: { clientId: string }): Reac
         {canWrite || held ? (
           <div className="d-flex flex-wrap gap-2 align-items-center mb-3">
             {held ? <button type="button" className="btn btn-sm btn-primary" disabled={busy || !ready} onClick={() => act(() => api.post(`${base}/approve`, { expectedSha: sha, acknowledgeFlags: flags.map((f) => f.code) }))}>Approve and load tasks</button> : null}
-            {canWrite ? <button type="button" className="btn btn-sm btn-outline-primary" disabled={busy} onClick={() => act(() => api.post(`${base}/generate`, {}))}>{r.plan ? 'Build the plan again' : 'Write the plan now'}</button> : null}
+            {canWrite ? <button type="button" className="btn btn-sm btn-outline-primary" disabled={busy || unfinished} onClick={() => act(async () => {
+              if (JSON.stringify(notes) !== JSON.stringify(r.notes)) await api.put(`${base}/notes`, notes); // what is on screen is what the plan uses
+              await api.post(`${base}/generate`, {});
+            })}>{r.plan ? 'Build the plan again' : 'Write the plan now'}</button> : null}
             {held && !ready ? <span className="small text-muted">{gap ? 'This plan has a gap. Build it again.' : 'Tick each point above to approve.'}</span> : null}
           </div>
         ) : null}

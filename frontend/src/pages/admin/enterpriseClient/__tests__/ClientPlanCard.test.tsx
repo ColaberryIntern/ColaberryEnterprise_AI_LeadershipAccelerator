@@ -79,6 +79,16 @@ it('an open question becomes a decision, saved once it is answered', async () =>
   expect(container.textContent).toContain('Build the plan again to use them');
 });
 
+it('building again saves what was typed first, and waits for a half-written decision', async () => {
+  await show(review());
+  await type(container.querySelector('#plan-kickoff'), 'yard first');
+  await click(button('Build the plan again'));
+  expect(m.put).toHaveBeenCalledWith(`${BASE}/notes`, { kickoff: 'yard first', decisions: [] });
+  expect(m.put.mock.invocationCallOrder[0]).toBeLessThan(m.post.mock.invocationCallOrder[0]);
+  await click(button('Add a decision'));
+  expect(button('Build the plan again')!.disabled).toBe(true);
+});
+
 it('a refusal is shown in its own words and nothing typed is lost', async () => {
   await show(review({ plan: { ...review().plan!, flags: [] } }));
   await type(container.querySelector('#plan-kickoff'), 'call the yard first');
