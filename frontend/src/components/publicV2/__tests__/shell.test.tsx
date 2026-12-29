@@ -25,54 +25,56 @@ describe('PublicHeaderV2', () => {
     });
   });
 
-  it('exposes an accessible primary landmark and a log-in route', () => {
+  it('exposes an accessible main navigation landmark and a log-in route', () => {
     const html = at('/', <PublicHeaderV2 />);
-    expect(html).toContain('aria-label="Primary"');
+    expect(html).toContain('aria-label="Main"');
     expect(html).toContain('href="/portal/login"');
   });
 
-  it('marks the active route with aria-current', () => {
-    // Nav moved under /v2 in 1.11; the old '/platform' never existed as a route.
+  it('marks the active route with aria-current, on the bar and in the phone sheet', () => {
     const html = at('/platform', <PublicHeaderV2 />);
-    expect(html).toContain('aria-current="page"');
+    expect((html.match(/data-nav="platform" aria-current="page"/g) || []).length).toBe(2);
+    expect((html.match(/aria-current="page"/g) || []).length).toBe(2);
+  });
+
+  it('lights up the parent of a page that lives inside a menu', () => {
+    expect(at('/how-it-works', <PublicHeaderV2 />)).toContain('data-nav="services" aria-current="page"');
+    expect(at('/book', <PublicHeaderV2 />)).toContain('data-nav="proof" aria-current="page"');
+    expect(at('/stories/some-record', <PublicHeaderV2 />)).toContain('data-nav="proof" aria-current="page"');
+    expect(at('/higher-education', <PublicHeaderV2 />)).toContain('data-nav="who" aria-current="page"');
   });
 
   it('does not mark aria-current on an unrelated route', () => {
     expect(at('/contact', <PublicHeaderV2 />)).not.toContain('aria-current="page"');
   });
 
-  it('wires the menu toggle to the panel it controls, for screen readers', () => {
+  it('wires the menu toggle to the sheet it controls, for screen readers', () => {
     const html = at('/', <PublicHeaderV2 />);
-    expect(html).toContain('aria-controls="cbv2-navlinks"');
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('id="cbv2-navlinks"');
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-controls="site-menu"[^>]*data-menu-toggle=""/);
+    expect(html).toContain('id="site-menu"');
   });
 
   /*
-      ONE CTA now, not two. The header used to carry "Talk to an Architect"
-      beside "Explore the Platform"; the v5 site model points every primary
-      button at the demo pilot, and with the nav at seven items two buttons
-      pushed the links into wrapping. The original reason for this test holds
-      and is what it still checks: the CTA must live INSIDE the mobile menu
-      rather than merely being hidden, because hiding it still overflowed the
-      bar at 390px.
+      The CTA must live INSIDE the phone sheet rather than merely being hidden,
+      because hiding it overflowed the bar at 390px.
   */
-  it('keeps the primary CTA available inside the mobile menu, not merely hidden', () => {
+  it('keeps the primary CTA available inside the phone sheet, not merely hidden', () => {
     const html = at('/', <PublicHeaderV2 />);
-    expect(html).toContain('cbv2-navcta-mobile');
-    const ctaBlock = html.slice(html.indexOf('cbv2-navcta-mobile'));
-    expect(ctaBlock).toContain('Book a demo pilot');
+    const sheet = html.slice(html.indexOf('id="site-menu"'));
+    expect(sheet).toContain('Book a demo pilot');
   });
 
   it('offers exactly one primary call to action, pointing at the demo pilot', () => {
     const html = at('/', <PublicHeaderV2 />);
-    expect((html.match(/Book a demo pilot/g) || []).length).toBe(2); // desktop + mobile
+    // Aleem's bar: the full button, the compact bar button, and the one in the phone sheet.
+    expect((html.match(/Book a demo pilot/g) || []).length).toBe(3);
+    expect((html.match(/href="\/demo-pilot">Book a demo pilot/g) || []).length).toBe(3);
     expect(textOf(html)).not.toContain('Talk to an Architect');
     expect(textOf(html)).not.toContain('Explore the Platform');
   });
 
   it('accepts an overridden nav, so IA changes do not require editing markup', () => {
-    const html = at('/', <PublicHeaderV2 navItems={[{ label: 'Only', to: '/only' }]} />);
+    const html = at('/', <PublicHeaderV2 navItems={[{ label: 'Only', to: '/only', key: 'platform', icon: 'i-dash', blurb: 'x' }]} />);
     expect(html).toContain('href="/only"');
     expect(textOf(html)).not.toContain('Proof');
   });

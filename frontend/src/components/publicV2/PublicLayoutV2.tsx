@@ -20,6 +20,8 @@ import '../../styles/enterpriseV6/components.css';
 import '../../styles/enterpriseV6/site.css';
 import '../../styles/enterpriseV6/showcase.css';
 import useEnterpriseShell from './useEnterpriseShell';
+import EnterpriseSprite from './chrome/EnterpriseSprite';
+import { Ic } from './chrome/chromeParts';
 
 /**
  * PublicLayoutV2 — the shell every V2 public page renders inside.
@@ -82,15 +84,27 @@ function PublicLayoutV2(): React.ReactElement {
   }, [startAttribution]);
 
   return (
-    <div className="cbv2-shell">
+    // lp-page: Aleem's page frame. His header rules target `.lp-page > header`, so the header
+    // stays a direct child.
+    <div className="cbv2-shell lp-page">
       <a className="cbv2-skip" href="#cbv2-main">
         Skip to main content
       </a>
+      {/* The v6 sprite (logo symbols and icons), once per page; header, footer and pages <use> it. */}
+      <EnterpriseSprite />
       <PublicHeaderV2 />
       <main id="cbv2-main" className="cbv2-main" tabIndex={-1}>
         <Outlet />
       </main>
       <PublicFooterV2 />
+      {/* Back to top. Shown on scroll by the behavior layer (WS1.3, [data-top]); hidden until then. */}
+      <a className="lp-top" href="#top" aria-label="Back to top" data-top="">
+        <svg className="lp-top__ring" viewBox="0 0 48 48" aria-hidden="true">
+          <circle cx="24" cy="24" r="22" />
+          <circle className="lp-top__read" cx="24" cy="24" r="22" pathLength={1} />
+        </svg>
+        <Ic name="i-arrow" />
+      </a>
       {/* Starts attribution on grant without requiring a reload; on decline the
           banner has already purged prior identifiers. */}
       <ConsentBanner onChoice={(granted) => granted && startAttribution()} />
