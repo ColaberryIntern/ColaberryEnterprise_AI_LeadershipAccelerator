@@ -65,13 +65,13 @@ describe('outbound style rules', () => {
     }
   });
 
-  test('does not invite a paying member to the introductory class', () => {
-    // This is why the signature is the `letter` variant. The full block ends with
-    // "Become a Forward Deployed AI Engineer: myfreeaiclass.com", which is an
-    // invitation to someone who has not enrolled. The reader here has, and is being
-    // asked for the next term. The two sentences do not belong in one email.
+  test('signs with the letter variant: no card link, no call to action', () => {
+    // This is why the signature is the `letter` variant. The full block ends with a link
+    // to Ali's card, an invitation to someone new. The reader here is a member being
+    // asked for the next term, and a billing notice carries only how to reach him.
     const m = r();
     for (const body of [m.text, m.html]) {
+      expect(body).not.toContain('/ali?s=sig');
       expect(body).not.toContain('myfreeaiclass');
       expect(body).not.toContain('Become a Forward Deployed AI Engineer');
     }
@@ -83,14 +83,17 @@ describe('outbound style rules', () => {
     expect(m.html).not.toMatch(/Chisholm/i);
   });
 
-  test('escapes the ampersand in the tagline, so the HTML stays valid', () => {
-    // The third tagline line contains an "&". Unescaped in HTML it is an invalid
-    // entity, and Outlook renders the rest of the line unpredictably. The plain-text
-    // body must keep the bare character.
+  test('carries the short card signature of 2026-12-29, with none of the removed lines', () => {
+    // The company line, the two description lines and both calls to action came out of
+    // the signature on 2026-12-29. This markup is local, so it is checked separately
+    // from the text, which comes straight from the canonical module.
     const m = r();
-    expect(m.html).toContain('business process redesign &amp; custom AI software');
-    expect(m.html).not.toContain('redesign & custom');
-    expect(m.text).toContain('business process redesign & custom AI software');
+    for (const body of [m.text, m.html]) {
+      expect(body).not.toContain(ALI_IDENTITY.company);
+      expect(body).not.toContain('Reimagining how humans and AI work together');
+      expect(body).not.toContain('business process redesign');
+      expect(body).not.toContain('Transform Your Business with AI');
+    }
   });
 
   test('does not sign off with a bare "Ali" on top of the signature', () => {

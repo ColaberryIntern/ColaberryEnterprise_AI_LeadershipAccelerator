@@ -16,5 +16,5 @@ set -e
 KIT=/root/ali-signature
 docker exec accelerator-backend mkdir -p /tmp/ali-signature
 docker cp "$KIT/ali_signature.html" accelerator-backend:/tmp/ali-signature/ali_signature.html
-docker cp "$KIT/ali_signature_logo.png" accelerator-backend:/tmp/ali-signature/ali_signature_logo.png
+docker cp "$KIT/ali_signature_qr.png" accelerator-backend:/tmp/ali-signature/ali_signature_qr.png
 docker exec -i -e SEND_JSON="$(cat "$1")" accelerator-backend node - < "$KIT/sendAsAli.js"

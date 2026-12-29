@@ -13,7 +13,7 @@ import {
   ALI_IDENTITY,
   ALI_TAGLINE_LINES,
   ALI_CONTACT_LINE,
-  ALI_CALLS_TO_ACTION,
+  ALI_CARD,
   ALI_TITLE_PATTERN,
   aliSignatureText,
 } from '../aliSignature';
@@ -80,32 +80,65 @@ describe('aliSignature identity', () => {
     expect(aliSignatureText('full')).not.toMatch(/Chisholm/i);
   });
 
-  it('pairs every call to action label with the target it names', () => {
-    const byLabel = new Map(ALI_CALLS_TO_ACTION.map((c) => [c.label, c.url]));
-    expect(byLabel.get('Transform Your Business with AI')).toBe('https://enterprise.colaberry.ai');
-    expect(byLabel.get('Become a Forward Deployed AI Engineer')).toBe('https://myfreeaiclass.com');
+  it('links the card with the signature lead source, so a scan is attributed', () => {
+    // `sig` is the live "Email signature" source. The QR code in the HTML block encodes
+    // this same URL, and the text version must send a text-only reader to the same place.
+    expect(ALI_CARD).toEqual({ label: 'My card', url: 'https://enterprise.colaberry.ai/ali?s=sig' });
+  });
+});
+
+describe('the short card signature approved on 2026-12-29', () => {
+  it('full is exactly the five approved lines', () => {
+    expect(aliSignatureText('full').split('\n')).toEqual([
+      ALI_IDENTITY.name,
+      ALI_IDENTITY.title,
+      'We Build AI Systems. We Build AI Talent.',
+      'ali@colaberry.com  |  enterprise.colaberry.ai',
+      'My card: https://enterprise.colaberry.ai/ali?s=sig',
+    ]);
+  });
+
+  it('full carries the card link and none of the lines Ali removed', () => {
+    const full = aliSignatureText('full');
+    expect(full).toContain('https://enterprise.colaberry.ai/ali?s=sig');
+    for (const gone of [
+      'Reimagining how humans and AI work together.',
+      'AI training, business process redesign & custom AI software.',
+      'Transform Your Business with AI',
+      'Become a Forward Deployed AI Engineer',
+      'myfreeaiclass',
+    ]) {
+      expect(full).not.toContain(gone);
+      expect(aliSignatureText('letter')).not.toContain(gone);
+    }
+  });
+
+  it('no longer carries the company as a line of its own', () => {
+    // The company stays in ALI_IDENTITY for other uses; the signature dropped it.
+    for (const variant of ['full', 'letter'] as const) {
+      expect(aliSignatureText(variant)).not.toContain(ALI_IDENTITY.company);
+    }
   });
 });
 
 describe('aliSignature variants', () => {
-  it('letter drops both calls to action and keeps everything above them', () => {
+  it('letter is full without the card line, and keeps everything above it', () => {
     const full = aliSignatureText('full');
     const letter = aliSignatureText('letter');
 
     expect(full.startsWith(letter)).toBe(true);
-    for (const cta of ALI_CALLS_TO_ACTION) {
-      expect(full).toContain(cta.url);
-      expect(letter).not.toContain(cta.url);
-    }
+    expect(full).toContain(ALI_CARD.url);
+    expect(letter).not.toContain(ALI_CARD.url);
+    expect(letter.split('\n')).toHaveLength(4);
     expect(letter.endsWith(ALI_CONTACT_LINE)).toBe(true);
   });
 
-  it('carries the name, title, company and every tagline line in both variants', () => {
+  it('carries the name, title and the tagline in both variants', () => {
+    expect(ALI_TAGLINE_LINES).toEqual(['We Build AI Systems. We Build AI Talent.']);
     for (const variant of ['full', 'letter'] as const) {
       const out = aliSignatureText(variant);
       expect(out).toContain(ALI_IDENTITY.name);
       expect(out).toContain(ALI_IDENTITY.title);
-      expect(out).toContain(ALI_IDENTITY.company);
       for (const line of ALI_TAGLINE_LINES) expect(out).toContain(line);
     }
   });
