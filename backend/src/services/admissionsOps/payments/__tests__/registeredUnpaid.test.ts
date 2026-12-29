@@ -6,9 +6,9 @@
 import { classifyRegisteredUnpaid, isRealPayment, type EnrollmentRecord, type PaySimpleView } from '../registeredUnpaid';
 
 const paidTrack = (over: Partial<EnrollmentRecord> = {}): EnrollmentRecord =>
-  ({ status: 'active', enrollment_type: 'standard', tier: 'member', comp_seat: false, payment_status: 'paid', registered_at: '2026-07-17T15:00:00Z', ...over });
+  ({ status: 'active', enrollment_type: 'standard', tier: 'member', comp_seat: false, paid_plan: false, payment_status: 'paid', registered_at: '2026-07-17T15:00:00Z', ...over });
 const explorer = (over: Partial<EnrollmentRecord> = {}): EnrollmentRecord =>
-  ({ status: 'active', enrollment_type: 'explorer', tier: 'guest', comp_seat: false, payment_status: 'pending', registered_at: '2026-12-02T15:00:00Z', ...over });
+  ({ status: 'active', enrollment_type: 'explorer', tier: 'guest', comp_seat: false, paid_plan: false, payment_status: 'pending', registered_at: '2026-12-02T15:00:00Z', ...over });
 const read = (payments: Array<[string, string | null]>, over: Partial<Extract<PaySimpleView, { kind: 'read' }>> = {}): PaySimpleView =>
   ({ kind: 'read', payments: payments.map(([status, date]) => ({ status, date })), paymentsComplete: true, schedules: [], notes: [], ...over });
 const NONE: PaySimpleView = { kind: 'no_customer' };
@@ -82,6 +82,76 @@ describe('no-charge accounts that are not Explorers', () => {
   });
   it('a member-tier standard enrollment with no seat is still a paid track', () => {
     expect(classifyRegisteredUnpaid([paidTrack({ payment_status: null })], NONE).answer).toBe('payment_pending');
+  });
+});
+
+/**
+ * The 29 Dec 2026 retest on the real records (record shapes only, no name, email or amount). Before these two rules the
+ * checker agreed with the step 1 answers for 3 of 10; these are the people the rules were written for.
+ */
+describe('several accounts on one email: the one live account is judged', () => {
+  const withdrawn = (base: EnrollmentRecord) => ({ ...base, status: 'withdrawn' });
+  it('a paid account plus a withdrawn Explorer: judged on the paid one (retest Person 1)', () => {
+    const v = classifyRegisteredUnpaid([paidTrack(), withdrawn(explorer())], read([['Settled', '2026-07-28']]));
+    expect(v.answer).toBe('no');
+    expect(v.registered_on).toBe('2026-07-17');
+    expect(v.reasons[0]).toMatch(/1 other withdrawn app\.colaberry account on this email was set aside/);
+  });
+  it('the live account\'s only payment was reversed and refunded: payment pending (retest Person 4)', () => {
+    const v = classifyRegisteredUnpaid([paidTrack({ paid_plan: true }), withdrawn(paidTrack()), withdrawn(explorer())],
+      read([['Reversed', '2026-07-17'], ['RefundSettled', '2026-07-22']]));
+    expect(v.answer).toBe('payment_pending');
+    expect(v.reasons[0]).toMatch(/2 other withdrawn app\.colaberry accounts on this email were set aside/);
+    expect(v.mismatches[0]).toMatch(/shows paid, but PaySimple has no payment/);
+  });
+  it('a withdrawn $0 account does not hide the live paid one (retest Person 6)', () => {
+    const v = classifyRegisteredUnpaid([withdrawn(paidTrack()), withdrawn(paidTrack()), paidTrack(), withdrawn(explorer())],
+      read([['Settled', '2026-07-17']]));
+    expect(v.answer).toBe('no');
+  });
+  it('a live $0 account next to a withdrawn one is still a $0 account, with the set-aside reason first', () => {
+    const v = classifyRegisteredUnpaid([withdrawn(paidTrack()), explorer()], NONE);
+    expect(v.answer).toBe('free_account');
+    expect(v.reasons[0]).toMatch(/set aside/);
+  });
+  it('two live accounts is still Can\'t tell', () => {
+    const v = classifyRegisteredUnpaid([paidTrack(), paidTrack({ registered_at: '2026-08-01T00:00:00Z' }), withdrawn(explorer())], NONE);
+    expect(v.answer).toBe('cant_tell');
+    expect(v.reasons[0]).toMatch(/3 app\.colaberry accounts share this email and 2 of them are not withdrawn/);
+  });
+  it('every account withdrawn is still Can\'t tell', () => {
+    const v = classifyRegisteredUnpaid([withdrawn(paidTrack()), withdrawn(explorer())], read([['Settled', '2026-07-28']]));
+    expect(v.answer).toBe('cant_tell');
+    expect(v.reasons[0]).toMatch(/0 of them are not withdrawn/);
+  });
+});
+
+describe('an active paid plan beats a $0 label', () => {
+  it('an Explorer with a live paid plan and no PaySimple payment: payment pending (retest Persons 7 and 9)', () => {
+    const v = classifyRegisteredUnpaid([explorer({ paid_plan: true, payment_status: 'paid' })], read([]));
+    expect(v.answer).toBe('payment_pending');
+    expect(v.reasons[0]).toMatch(/Marked as an Explorer account, but it also has an active paid plan in app\.colaberry/);
+    expect(v.mismatches).toEqual(['app.colaberry shows paid, but PaySimple has no payment.']);
+  });
+  it('a comp seat with an active PaySimple plan whose last draw bounced: No, past due (retest Person 8)', () => {
+    const v = classifyRegisteredUnpaid([paidTrack({ comp_seat: true })],
+      read([['Settled', '2026-11-08'], ['ReverseNSF', '2026-12-08']], { schedules: [active] }));
+    expect(v.answer).toBe('no');
+    expect(v.reasons[0]).toMatch(/Has a granted \$0 seat, but it also has an active PaySimple payment plan/);
+    expect(v.mismatches[0]).toMatch(/latest PaySimple payment failed/);
+  });
+  it('a guest-tier account with a live paid plan is judged as paid', () => {
+    expect(classifyRegisteredUnpaid([paidTrack({ tier: 'guest', paid_plan: true })], read([['Settled', '2026-12-01']])).answer).toBe('no');
+  });
+  it('a one-off PaySimple payment alone does not override the label (the Person 6 call stands)', () => {
+    expect(classifyRegisteredUnpaid([explorer()], read([['Settled', '2026-07-19']])).answer).toBe('free_account');
+  });
+  it('a suspended or unknown PaySimple plan does not override the label', () => {
+    const ps = read([], { schedules: [{ state: 'inactive', evidence: 'ScheduleStatus=Suspended' }, { state: 'unknown', evidence: 'x' }] });
+    expect(classifyRegisteredUnpaid([paidTrack({ comp_seat: true })], ps).answer).toBe('free_account');
+  });
+  it('PaySimple unreadable on a $0-labeled account with a live paid plan: Can\'t tell, not $0', () => {
+    expect(classifyRegisteredUnpaid([explorer({ paid_plan: true })], { kind: 'unavailable', error_class: 'TimeoutError' }).answer).toBe('cant_tell');
   });
 });
 

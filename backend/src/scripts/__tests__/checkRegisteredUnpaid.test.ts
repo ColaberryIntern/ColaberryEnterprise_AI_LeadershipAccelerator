@@ -32,7 +32,7 @@ describe('checkPeople and formatResults', () => {
   it('answers each person in order and prints only labels, with totals', async () => {
     const deps = {
       findEnrollments: jest.fn(async (email: string) => email === 'free@b.co'
-        ? [{ status: 'active', enrollment_type: 'explorer', tier: 'guest', comp_seat: false, payment_status: 'pending', registered_at: '2026-12-02T00:00:00Z', paysimple_customer_id: null }]
+        ? [{ status: 'active', enrollment_type: 'explorer', tier: 'guest', comp_seat: false, paid_plan: false, payment_status: 'pending', registered_at: '2026-12-02T00:00:00Z', paysimple_customer_id: null }]
         : []),
       paysimpleGet: null,
     };
