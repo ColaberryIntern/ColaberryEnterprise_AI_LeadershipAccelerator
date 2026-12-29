@@ -1,5 +1,6 @@
 /**
- * enterpriseClientPortalDemo - the client's own view of their demo (W40; Command Center admin-only since 2026-12-11).
+ * enterpriseClientPortalDemo - the client's own view of their demo (W40; Command Center admin-only since 2026-12-11,
+ * except where client_sees_command_center is on for that client, 2026-12-29).
  *
  * Shown on /portal/company to the signed-in owner or manager of the business account that W38
  * linked to their intake. The org comes from the authenticated session (requireOrgManager), never
@@ -36,8 +37,10 @@ const say = (state: PortalClientDemo['state'], message: string): PortalClientDem
 
 // 2026-12-11 (Ali, on the client emails: "No command center talk - just demo"; then "go with your
 // recommendation" for the site): the client sees ONE thing, their demo, a presentation of how the
-// finished product will look and work. The Command Center link stays on the admin page only, so
-// commandCenterUrl is always null here, and "ready" needs a demo, the same rule as the ready email.
+// finished product will look and work. The Command Center link stays on the admin page, so
+// commandCenterUrl is null here, and "ready" needs a demo, the same rule as the ready email.
+// 2026-12-29 (Ali): one exception, per client. A client whose build is tracked in the Command Center
+// sees it when client_sees_command_center is true on their intake. It is false for every other client.
 export const PORTAL_WORDS = {
   waiting: 'Your demo is built after your AI interview.',
   building: 'We are building your demo now. This page will show it when it is ready.',
@@ -56,7 +59,7 @@ export async function portalDemoFor(intake: EnterpriseIntake, now = new Date()):
       return {
         state: 'ready',
         message: PORTAL_WORDS.ready,
-        commandCenterUrl: null,
+        commandCenterUrl: intake.client_sees_command_center === true ? v.commandCenterUrl : null,
         demoUrl: v.productDemoUrl ?? v.demoUrl,
         videoUrl: v.walkthroughVideoUrl,
         linkExpiresAt: v.linkExpiresAt,

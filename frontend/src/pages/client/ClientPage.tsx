@@ -4,6 +4,7 @@ import ClientLayout, { TRAINING_HOME } from './ClientLayout';
 import DemoPreview from './portal/DemoPreview';
 import ClientIntake from './ClientIntake';
 import { card, h2, muted, pillBtn, sub, inputStyle } from '../portal/company/companyUi';
+import CommandCenterLink from '../portal/company/CommandCenterLink';
 import { getOrgClientOverview, OrgClientOverview, ClientStep, inviteMembers } from '../../services/orgApi';
 
 /**
@@ -117,7 +118,7 @@ const ClientPage: React.FC = () => {
   }
 
   const { client, demo, meeting, steps } = o;
-  // 2026-12-11: the client sees only their demo; the Command Center stays on the admin page.
+  // 2026-12-11: a client sees only their demo. CommandCenterLink shows only when the server sends a link.
   const ready = demo.state === 'ready' && demo.demoUrl;
   return (
     <ClientLayout company={client.company}>
@@ -135,6 +136,7 @@ const ClientPage: React.FC = () => {
             {ready && demo.demoUrl ? (
               <DemoPreview url={demo.demoUrl} videoUrl={demo.videoUrl} />
             ) : null}
+            <CommandCenterLink demo={demo} />
           </section>
 
           <section data-testid="client-meeting" style={card} aria-labelledby="cp-meet">

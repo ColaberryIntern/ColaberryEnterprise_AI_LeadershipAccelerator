@@ -76,6 +76,20 @@ describe('clientDemoForOrg', () => {
     });
   });
 
+  it.each([[true, 'https://x/cc/'], [false, null], [null, null], [undefined, null], ['true', null]])(
+    'client_sees_command_center = %p answers commandCenterUrl %p (2026-12-29)', async (flag, url) => {
+      mockFindOne.mockResolvedValue({ id: 'i-1', client_sees_command_center: flag });
+      mockView.mockResolvedValue(view('ready', { commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', linkExpiresAt: 'T' }));
+      const out = await clientDemoForOrg('org-A');
+      expect(out).toMatchObject({ state: 'ready', commandCenterUrl: url, demoUrl: 'https://x/cc/demo/' });
+    });
+
+  it('the switch never opens a link before the demo is ready', async () => {
+    mockFindOne.mockResolvedValue({ id: 'i-1', client_sees_command_center: true });
+    mockView.mockResolvedValue(view('building', { commandCenterUrl: 'https://x/cc/' }));
+    expect((await clientDemoForOrg('org-A')).commandCenterUrl).toBeNull();
+  });
+
   it('a build with no walkthrough answers videoUrl null, so no Watch button is drawn', async () => {
     mockFindOne.mockResolvedValue({ id: 'i-1' });
     mockView.mockResolvedValue(view('ready', { commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', linkExpiresAt: 'T' }));

@@ -43,7 +43,7 @@ const OVERVIEW = {
     { key: 'proposal', label: 'Your proposal', state: 'next', at: null },
   ],
   meeting: { start: '2026-12-02T16:00:00Z', link: 'https://meet.example/abc' },
-  demo: { state: 'ready', message: 'Your Command Center and demo are ready.', commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', videoUrl: 'https://x/cc/walkthrough/', linkExpiresAt: null },
+  demo: { state: 'ready', message: 'Your Command Center and demo are ready.', commandCenterUrl: null, demoUrl: 'https://x/cc/demo/', videoUrl: 'https://x/cc/walkthrough/', linkExpiresAt: null },
 };
 const hrefs = () => [...container.querySelectorAll('a')].map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
 
@@ -109,6 +109,12 @@ describe('ClientPage', () => {
     expect(text).toContain('1,040');
     expect(text).toContain('Dispatchers re-key orders.');
     expect([...container.querySelectorAll('[data-testid="client-steps"] li')].map((l) => l.getAttribute('data-state'))).toEqual(['done', 'done', 'done', 'current', 'next', 'next']);
+  });
+
+  it('a client whose server answer carries a Command Center link gets the button (2026-12-29)', async () => {
+    mockGet.mockResolvedValue({ ...OVERVIEW, demo: { ...OVERVIEW.demo, commandCenterUrl: 'https://x/cc/' } });
+    await render();
+    expect(hrefs()).toEqual(expect.arrayContaining([['Open Command Center', 'https://x/cc/']]));
   });
 
   it('building: the message and no Command Center or demo buttons; no meeting yet says so', async () => {

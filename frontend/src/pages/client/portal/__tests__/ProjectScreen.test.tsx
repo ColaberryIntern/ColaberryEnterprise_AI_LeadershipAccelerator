@@ -11,7 +11,7 @@ import ProjectScreen from '../ProjectScreen';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const DEMO = { state: 'ready', message: 'Ready.', commandCenterUrl: 'https://cc.example', demoUrl: 'https://demo.example', linkExpiresAt: null };
+const DEMO = { state: 'ready', message: 'Ready.', commandCenterUrl: null, demoUrl: 'https://demo.example', linkExpiresAt: null };
 let container: HTMLDivElement;
 let root: Root | undefined;
 async function render(): Promise<void> {
