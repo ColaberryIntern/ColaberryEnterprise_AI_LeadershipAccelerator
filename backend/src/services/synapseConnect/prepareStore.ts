@@ -17,6 +17,8 @@ export interface CardRow { token: string; expires_at: Date; revision: number; co
 export interface PrepareJob {
   id: string; correlation_id: string; name: string | null; title: string | null; company: string | null; email: string | null;
   phone: string | null; website: string | null; city: string | null; industry_id: string | null; interests: string[];
+  // The event where Ali met them, or null: a standing source ("Printed business card"), a walk or a meeting is how
+  // the contact came in, not a place, so it never reaches "Great meeting you at ...".
   private_note: string | null; source_name: string | null; card: CardRow | null;
 }
 export interface PrepareState { status: string; attempts: number; error_class: string | null; claimed: boolean }
@@ -94,7 +96,7 @@ export const sequelizePrepareStore: PrepareStore = {
   load: async (id) => {
     const r = await select(
       `SELECT c.id, c.correlation_id, c.name, c.title, c.company, c.email, c.phone, c.website, c.city, c.industry_id, c.interests, c.private_note,
-              s.name AS source_name, k.token, k.expires_at, k.revision, k.content_hash
+              CASE WHEN s.kind = 'event' THEN s.name END AS source_name, k.token, k.expires_at, k.revision, k.content_hash
        FROM connect_contacts c JOIN field_lead_sources s ON s.id = c.field_lead_source_id
        LEFT JOIN connect_cards k ON k.contact_id = c.id WHERE c.id = :id`, { id });
     if (r.length === 0) return null;
