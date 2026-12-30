@@ -32,7 +32,7 @@ import { SampleBadge } from './Claim';
  * seeders.ts line 42, `requires_ai_approval: true`.
  */
 
-interface Level {
+export interface Level {
   k: string;
   who: string;
   v: string;
@@ -41,7 +41,7 @@ interface Level {
   foot: string;
 }
 
-const LEVELS: Level[] = [
+export const LEVELS: readonly Level[] = [
   {
     k: 'Organization',
     who: 'Northwind Logistics',
@@ -113,8 +113,9 @@ export default function ReceiptsDrilldown(): React.ReactElement {
 /**
  * The drill-down and its boundary note, without the band chrome around them.
  *
- * /platform renders this as the figure for its "for your people" surface, where
- * the heading above it belongs to the surface rather than to this component.
+ * Unrouted since WS2.3 (2026-12-30): /platform now draws Aleem's v6 readiness
+ * card (pages/publicV2/platformV6/ReadinessArt.tsx), which reads LEVELS above,
+ * so the thresholds these guards pin are still the ones the page shows.
  *
  * It is defined BELOW `export default` on purpose. Two guards in
  * `architectExperience.test.tsx` slice this file from `export default` onwards

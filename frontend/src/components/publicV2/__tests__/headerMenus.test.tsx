@@ -143,7 +143,7 @@ describe('keyboard and assistive tech, as Aleem marks them up', () => {
     // '/' is ported to v6 (WS1.6), so the theme switch shows there; on a route not ported yet it
     // renders hidden (themeV6Gate.test.tsx).
     expect(html).toContain('<button class="b-btn b-btn--ghost b-btn--icon lp-theme" type="button" aria-label="Dark theme" aria-pressed="false" data-theme-toggle="">');
-    expect(at('/platform', <PublicHeaderV2 />)).toContain('<button class="b-btn b-btn--ghost b-btn--icon lp-theme" type="button" aria-label="Dark theme" aria-pressed="false" data-theme-toggle="" hidden="">');
+    expect(at('/pricing', <PublicHeaderV2 />)).toContain('<button class="b-btn b-btn--ghost b-btn--icon lp-theme" type="button" aria-label="Dark theme" aria-pressed="false" data-theme-toggle="" hidden="">');
     expect(html).toContain('<button class="b-btn b-btn--ghost b-btn--icon b-nav__menu" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="site-menu" data-menu-toggle="">');
     expect(html).toMatch(/<div class="lp-if" id="site-menu" data-if="menuOpen" hidden="">/);
     // Decorative icons stay out of the accessibility tree.

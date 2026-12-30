@@ -65,13 +65,13 @@ beforeEach(() => {
 afterEach(() => { jest.restoreAllMocks(); });
 
 describe('route matching (isV6Ported)', () => {
-  it('holds Home (WS1.6), Services with its three live slugs (WS2.1) and How it works (WS2.2), nothing else yet', () => {
-    expect(V6_PORTED_ROUTES).toEqual(['/', '/services', '/services/build', '/services/guide', '/services/train', '/how-it-works']);
-    ['/', '/services', '/services/build', '/services/guide/', '/services/train', '/how-it-works', '/how-it-works/']
+  it('holds Home (WS1.6), Services with its three live slugs (WS2.1), How it works (WS2.2) and Platform (WS2.3), nothing else yet', () => {
+    expect(V6_PORTED_ROUTES).toEqual(['/', '/services', '/services/build', '/services/guide', '/services/train', '/how-it-works', '/platform']);
+    ['/', '/services', '/services/build', '/services/guide/', '/services/train', '/how-it-works', '/how-it-works/', '/platform', '/platform/']
       .forEach((p) => expect([p, isV6Ported(p)]).toEqual([p, true]));
     // Every other public page body is still V2 until its own ticket ports it; an unknown or
     // retired service slug renders the 404 page or a redirect, never a v6 body, so it stays light.
-    ['/platform', '/how-it-works/x', '/demo-pilot', '/free-workspace', '/try', '/government/',
+    ['/pricing', '/how-it-works/x', '/platform/x', '/demo-pilot', '/free-workspace', '/try', '/government/',
       '/services/unknown', '/services/claude-production-pilot', '/services/build/x']
       .forEach((p) => expect([p, isV6Ported(p)]).toEqual([p, false]));
   });
@@ -96,14 +96,14 @@ describe('route matching (isV6Ported)', () => {
 
 describe('a page not ported to v6: light only', () => {
   it('forces light with dark saved and the device dark, and does not overwrite the saved choice', () => {
-    const v = mount('/platform');
+    const v = mount('/pricing');
     expect(theme()).toBe('light');
     expect(localStorage.getItem(PUBLIC_THEME_KEY)).toBe('dark');
     v.unmount();
   });
 
   it('hides every theme button: the header bar, the phone sheet and a page button', () => {
-    const v = mount('/platform', undefined, true);
+    const v = mount('/pricing', undefined, true);
     const all = toggles();
     expect(all.length).toBe(3);
     all.forEach((b) => expect(b.hidden).toBe(true));
@@ -111,7 +111,7 @@ describe('a page not ported to v6: light only', () => {
   });
 
   it('a click on a (hidden) theme button changes nothing', () => {
-    const v = mount('/platform');
+    const v = mount('/pricing');
     act(() => { document.getElementById('page-toggle')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(theme()).toBe('light');
     expect(localStorage.getItem(PUBLIC_THEME_KEY)).toBe('dark');
@@ -138,7 +138,7 @@ describe('client-side navigation', () => {
   it('ported -> not ported -> ported flips the theme and the buttons, and keeps the saved choice', () => {
     const v = mount('/', ['/'], true);
     expect(theme()).toBe('dark');
-    act(() => { go('/platform'); });
+    act(() => { go('/pricing'); });
     expect(theme()).toBe('light');
     toggles().forEach((b) => expect(b.hidden).toBe(true));
     expect(localStorage.getItem(PUBLIC_THEME_KEY)).toBe('dark');
@@ -162,7 +162,7 @@ describe('client-side navigation', () => {
 
   it('admin isolation still holds after a non-ported page: the prior data-theme comes back', () => {
     html.setAttribute('data-theme', 'dark');
-    const v = mount('/platform');
+    const v = mount('/pricing');
     expect(theme()).toBe('light');
     v.unmount();
     expect(theme()).toBe('dark');
@@ -195,7 +195,7 @@ describe('public/index.html pre-paint script uses the same list', () => {
   });
 
   it('paints nothing dark on a page that is not ported, with dark saved', () => {
-    runAt('/platform', boot());
+    runAt('/pricing', boot());
     expect(html.hasAttribute('data-ce-boot')).toBe(false);
   });
 
@@ -219,6 +219,12 @@ describe('public/index.html pre-paint script uses the same list', () => {
 
   it('paints How it works dark before React with dark saved (WS2.2)', () => {
     runAt('/how-it-works', boot());
+    expect(html.getAttribute('data-ce-boot')).toBe('dark');
+    html.removeAttribute('data-ce-boot');
+  });
+
+  it('paints Platform dark before React with dark saved (WS2.3)', () => {
+    runAt('/platform', boot());
     expect(html.getAttribute('data-ce-boot')).toBe('dark');
     html.removeAttribute('data-ce-boot');
   });
