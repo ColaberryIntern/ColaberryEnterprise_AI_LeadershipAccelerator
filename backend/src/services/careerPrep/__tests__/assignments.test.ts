@@ -8,11 +8,13 @@ jest.mock('../../../config/database', () => ({
 jest.mock('../../settingsService', () => ({ getSetting: jest.fn() }));
 
 import {
-  AssignmentNotFoundError, availableSimulation, availableSimulations, buildView, getAssignment, isComplete, setSelfChecks, startAssignment,
+  AssignmentNotFoundError, availableSimulation, availableSimulations, buildView, getAssignment, isComplete, questionIndexes, setSelfChecks, startAssignment,
 } from '../assignments';
-import { roleMatches, SIMULATIONS, simulationById } from '../simulations/catalog';
+import { SIMULATIONS, simulationById } from '../simulations/catalog';
 
 const SIM = simulationById('fde-returns-assistant')!;
+const FULL = { sim: SIM, scope: 'full' as const };
+const SHORT = { sim: SIM, scope: 'short' as const };
 const none = async () => null;
 const sqlOf = (i: number) => String(mockQuery.mock.calls[i][0]);
 beforeEach(() => { mockQuery.mockReset().mockResolvedValue([[], 0]); });
@@ -25,12 +27,9 @@ describe('catalog', () => {
     expect(SIM.source.commit).toMatch(/^[0-9a-f]{40}$/);
     expect(SIM.fictionNote).toMatch(/made up/);
   });
-  it('matches FDE roles, including the short key only as a whole word', () => {
-    expect(roleMatches(SIM, 'Forward Deployed Engineer')).toBe(true);
-    expect(roleMatches(SIM, 'Senior FDE, Agentic Systems')).toBe(true);
-    expect(roleMatches(SIM, 'forward-deployed AI engineer')).toBe(true);
-    expect(roleMatches(SIM, 'Data Analyst')).toBe(false);
-    expect(roleMatches(SIM, 'Fdex platform lead')).toBe(false);
+  it('carries a short set of five distinct questions across four stakeholder groups', () => {
+    expect(SIM.shortSet).toEqual([0, 2, 4, 7, 8]);
+    expect(new Set(SIM.shortSet.map((i) => SIM.questions[i].asker)).size).toBe(4);
   });
 });
 
@@ -54,30 +53,61 @@ describe('buildView', () => {
   });
 });
 
-describe('availableSimulations', () => {
-  it('offers the simulation when an interview role matches', async () => {
-    mockQuery.mockResolvedValueOnce([[{ role: 'Forward Deployed Engineer' }], 1]);
-    expect((await availableSimulations('e1', none)).map((s) => s.id)).toEqual(['fde-returns-assistant']);
-    expect(mockQuery.mock.calls[0][1].replacements).toEqual({ e: 'e1' });
+describe('availableSimulations (R2: earned by preparation hours)', () => {
+  const NOW = new Date('2026-12-30T16:00:00Z');
+  const plan = (hours: number, startsAt = '2027-01-08T15:00:00Z', madeAt = '2026-12-30T15:00:00Z') =>
+    ({ kind: 'days', prep_hours: hours, created_at: madeAt, starts_at: startsAt });
+  it('offers the short set for 5-9 hours on a plan more than 3 days out', async () => {
+    mockQuery.mockResolvedValueOnce([[plan(6)], 1]).mockResolvedValueOnce([[], 0]);
+    expect(await availableSimulations('e1', none, NOW)).toEqual([SHORT]);
+    expect(sqlOf(0)).toContain("p.status = 'active' AND p.kind = 'days' AND p.prep_hours IS NOT NULL AND i.starts_at > :now");
+    expect(mockQuery.mock.calls[0][1].replacements).toEqual({ e: 'e1', now: NOW });
   });
-  it('offers it when the enrollment is listed in the setting, with no matching interview', async () => {
-    mockQuery.mockResolvedValueOnce([[{ role: 'Data Analyst' }], 1]);
+  it('offers every question for 10 hours or more, the widest of several plans', async () => {
+    mockQuery.mockResolvedValueOnce([[plan(6), plan(12)], 2]).mockResolvedValueOnce([[], 0]);
+    expect(await availableSimulations('e1', none, NOW)).toEqual([FULL]);
+  });
+  it('offers nothing under 5 hours, or for an interview 3 days out or fewer when the plan was made', async () => {
+    mockQuery.mockResolvedValueOnce([[plan(4)], 1]).mockResolvedValueOnce([[], 0]);
+    expect(await availableSimulations('e1', none, NOW)).toEqual([]);
+    mockQuery.mockResolvedValueOnce([[plan(12, '2027-01-02T15:00:00Z')], 1]).mockResolvedValueOnce([[], 0]);
+    expect(await availableSimulations('e1', none, NOW)).toEqual([]);
+  });
+  it('keeps a started assignment visible even when no plan earns it any more', async () => {
+    mockQuery.mockResolvedValueOnce([[], 0]).mockResolvedValueOnce([[{ simulation_id: 'fde-returns-assistant' }], 1]);
+    expect(await availableSimulations('e1', none, NOW)).toEqual([FULL]);
+  });
+  it('offers every question when the enrollment is listed in the setting, with no plan', async () => {
     const read = async () => JSON.stringify({ 'fde-returns-assistant': ['e1'] });
-    expect(await availableSimulations('e1', read)).toHaveLength(1);
+    expect(await availableSimulations('e1', read, NOW)).toEqual([FULL]);
   });
-  it('fails closed to role match on a malformed or unreadable setting', async () => {
+  it('fails closed on a malformed or unreadable setting', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
-    mockQuery.mockResolvedValue([[{ role: 'Data Analyst' }], 1]);
-    expect(await availableSimulations('e1', async () => '{not json')).toHaveLength(0);
-    expect(await availableSimulations('e1', async () => ({ 'fde-returns-assistant': 'e1' }))).toHaveLength(0);
-    expect(await availableSimulations('e1', async () => { throw new Error('down'); })).toHaveLength(0);
+    expect(await availableSimulations('e1', async () => '{not json', NOW)).toHaveLength(0);
+    expect(await availableSimulations('e1', async () => ({ 'fde-returns-assistant': 'e1' }), NOW)).toHaveLength(0);
+    expect(await availableSimulations('e1', async () => { throw new Error('down'); }, NOW)).toHaveLength(0);
     expect(warn.mock.calls.map((c) => JSON.parse(String(c[0])).error_class)).toEqual(['ValidationError', 'ValidationError', 'UpstreamUnavailable']);
     warn.mockRestore();
   });
-  it('availableSimulation is NotFound for an unknown id or one the student may not open', async () => {
+  it('availableSimulation is NotFound for an unknown id or one the student has not earned', async () => {
     await expect(availableSimulation('e1', 'nope', none)).rejects.toBeInstanceOf(AssignmentNotFoundError);
-    mockQuery.mockResolvedValueOnce([[{ role: 'Data Analyst' }], 1]);
     await expect(availableSimulation('e1', 'fde-returns-assistant', none)).rejects.toBeInstanceOf(AssignmentNotFoundError);
+  });
+});
+
+describe('questionIndexes', () => {
+  it('uses the set fixed at start, else every question for a row started before R2, else the scope', () => {
+    expect(questionIndexes(SIM, 'full', { questions: [0, 2, 4, 7, 8] })).toEqual([0, 2, 4, 7, 8]);
+    expect(questionIndexes(SIM, 'short', { questions: null })).toHaveLength(10);
+    expect(questionIndexes(SIM, 'short', { questions: [99, -1, 'x'] })).toHaveLength(10);
+    expect(questionIndexes(SIM, 'short', null)).toEqual([0, 2, 4, 7, 8]);
+    expect(questionIndexes(SIM, 'full', null)).toHaveLength(10);
+  });
+  it('the view numbers a short defense by segment, with the catalog question at each position', () => {
+    const v = buildView(SIM, null, new Set([1]), [0, 2, 4, 7, 8]);
+    expect(v.questions.map((q) => q.index)).toEqual([0, 1, 2, 3, 4]);
+    expect(v.questions[1]).toMatchObject({ text: SIM.questions[2].text, answered: true, goodAnswer: SIM.questions[2].goodAnswer });
+    expect(v).toMatchObject({ answered: 1, total: 5 });
   });
 });
 
@@ -90,7 +120,7 @@ describe('startAssignment', () => {
       .mockResolvedValueOnce([[], 1]) // assignment upsert
       .mockResolvedValueOnce([[{ session_id: 's-new', self_checks: [], started_at: '2026-12-30T10:00:00Z', completed_at: null }], 1])
       .mockResolvedValueOnce([[], 0]); // no answers yet
-    const v = await startAssignment('e1', SIM, new Date('2026-12-30T10:00:00Z'));
+    const v = await startAssignment('e1', FULL, new Date('2026-12-30T10:00:00Z'));
     expect(sqlOf(0)).toContain('pg_advisory_xact_lock');
     expect(mockQuery.mock.calls[0][1].replacements.k).toBe('prep_assignment:e1:fde-returns-assistant');
     expect(sqlOf(2)).toContain("'running', 'assignment'");
@@ -100,13 +130,25 @@ describe('startAssignment', () => {
     expect(sqlOf(3)).toContain('ON CONFLICT (enrollment_id, simulation_id)');
     expect(v).toMatchObject({ sessionId: 's-new', answered: 0, total: 10 });
   });
+  it('a short-scope first start records five segments and fixes that question set on the assignment', async () => {
+    mockQuery
+      .mockResolvedValueOnce([[], 0]).mockResolvedValueOnce([[], 0])
+      .mockResolvedValueOnce([[{ id: 's-new' }], 1]).mockResolvedValueOnce([[], 1])
+      .mockResolvedValueOnce([[{ session_id: 's-new', self_checks: [], started_at: '2026-12-30T10:00:00Z', completed_at: null, questions: [0, 2, 4, 7, 8] }], 1])
+      .mockResolvedValueOnce([[], 0]);
+    const v = await startAssignment('e1', SHORT);
+    expect(JSON.parse(mockQuery.mock.calls[2][1].replacements.segs)).toHaveLength(5);
+    expect(mockQuery.mock.calls[3][1].replacements.q).toBe('[0,2,4,7,8]');
+    expect(sqlOf(3)).toContain('questions = EXCLUDED.questions');
+    expect(v).toMatchObject({ total: 5 });
+  });
   it('a second start returns the same session and creates nothing', async () => {
     mockQuery
       .mockResolvedValueOnce([[], 0])
       .mockResolvedValueOnce([[{ session_id: 's1', status: 'running' }], 1])
       .mockResolvedValueOnce([[{ session_id: 's1', self_checks: [], started_at: '2026-12-30T10:00:00Z', completed_at: null }], 1])
       .mockResolvedValueOnce([[{ segment_index: 3 }], 1]);
-    const v = await startAssignment('e1', SIM);
+    const v = await startAssignment('e1', FULL);
     expect(mockQuery.mock.calls.some((c) => /INSERT/.test(String(c[0])))).toBe(false);
     expect(v).toMatchObject({ sessionId: 's1', answered: 1 });
   });
@@ -117,7 +159,7 @@ describe('startAssignment', () => {
       .mockResolvedValueOnce([[], 1])
       .mockResolvedValueOnce([[{ session_id: 's1', self_checks: [], started_at: '2026-12-30T10:00:00Z', completed_at: null }], 1])
       .mockResolvedValueOnce([[], 0]);
-    await startAssignment('e1', SIM);
+    await startAssignment('e1', FULL);
     expect(sqlOf(2)).toContain("SET status = 'running', ended_at = NULL");
     expect(mockQuery.mock.calls.some((c) => /INSERT/.test(String(c[0])))).toBe(false);
   });
@@ -127,25 +169,25 @@ describe('getAssignment', () => {
   const all = SIM.questions.map((_, i) => ({ segment_index: i }));
   it('counts only scored Try answers in the assignment session, scoped to the student', async () => {
     mockQuery.mockResolvedValueOnce([[{ session_id: 's1', self_checks: [], started_at: '2026-12-30T10:00:00Z', completed_at: null }], 1]).mockResolvedValueOnce([[], 0]);
-    await getAssignment('e1', SIM);
+    await getAssignment('e1', FULL);
     expect(sqlOf(1)).toContain("status = 'done' AND kind = 'try'");
     expect(mockQuery.mock.calls[1][1].replacements).toEqual({ s: 's1', e: 'e1' });
   });
   it('writes completed_at once, only when it is not already set', async () => {
     mockQuery.mockResolvedValueOnce([[{ session_id: 's1', self_checks: [0, 1, 2, 3, 4], started_at: '2026-12-30T10:00:00Z', completed_at: null }], 1]).mockResolvedValueOnce([all, 10]);
     const now = new Date('2026-12-30T12:00:00Z');
-    const v = await getAssignment('e1', SIM, now);
+    const v = await getAssignment('e1', FULL, now);
     expect(sqlOf(2)).toContain('completed_at IS NULL');
     expect(v.completedAt).toBe(now.toISOString());
   });
   it('never moves an existing completed_at', async () => {
     mockQuery.mockResolvedValueOnce([[{ session_id: 's1', self_checks: [0, 1, 2, 3, 4], started_at: '2026-12-30T10:00:00Z', completed_at: '2026-12-30T11:00:00Z' }], 1]).mockResolvedValueOnce([all, 10]);
-    const v = await getAssignment('e1', SIM);
+    const v = await getAssignment('e1', FULL);
     expect(mockQuery).toHaveBeenCalledTimes(2);
     expect(v.completedAt).toBe('2026-12-30T11:00:00.000Z');
   });
   it('a student who has not started reads no attempts and writes nothing', async () => {
-    const v = await getAssignment('e1', SIM);
+    const v = await getAssignment('e1', FULL);
     expect(mockQuery).toHaveBeenCalledTimes(1);
     expect(v.sessionId).toBeNull();
   });
@@ -154,10 +196,10 @@ describe('getAssignment', () => {
 describe('setSelfChecks', () => {
   it('stores only valid indexes, sorted and de-duplicated', async () => {
     mockQuery.mockResolvedValueOnce([[{ ok: 1 }], 1]).mockResolvedValueOnce([[{ session_id: 's1', self_checks: [0, 2], started_at: '2026-12-30T10:00:00Z', completed_at: null }], 1]);
-    await setSelfChecks('e1', SIM, [2, 0, 2, 9]);
+    await setSelfChecks('e1', FULL, [2, 0, 2, 9]);
     expect(mockQuery.mock.calls[0][1].replacements).toMatchObject({ c: '[0,2]', e: 'e1', sim: 'fde-returns-assistant' });
   });
   it('is NotFound before the assignment is started', async () => {
-    await expect(setSelfChecks('e1', SIM, [0])).rejects.toBeInstanceOf(AssignmentNotFoundError);
+    await expect(setSelfChecks('e1', FULL, [0])).rejects.toBeInstanceOf(AssignmentNotFoundError);
   });
 });

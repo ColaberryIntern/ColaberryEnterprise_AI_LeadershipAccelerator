@@ -164,6 +164,8 @@ const PlanBody = z.object({
   kind: z.enum(['days', 'tonight', 'full', 'custom']),
   minutes: z.union([z.literal(10), z.literal(20), z.literal(45)]).optional(),
   focusSkill: z.string().max(40).optional(),
+  // JS R2: hours the student will spend preparing (asked for a day-by-day plan more than 3 days out).
+  prepHours: z.number().int().min(0).max(200).optional(),
 }).strict();
 const PlanQuery = z.object({ interviewId: z.string().uuid() }).strict();
 

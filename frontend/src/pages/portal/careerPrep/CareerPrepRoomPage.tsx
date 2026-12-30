@@ -79,6 +79,10 @@ function Room({ tabs, onClose }: { tabs?: CareerPrepRoomPageProps['tabs']; onClo
   }, [focusKey]);
   // JS R1: the job simulation assignment, when one fits this student (one per student in Release 1).
   const asg = useAssignments();
+  // JS R2: a plan whose preparation hours earned the simulation shows the Assignment tab at once, not on the next visit.
+  const earned = room.plan?.assignment;
+  const { refresh: refreshAssignments } = asg;
+  useEffect(() => { if (earned) void refreshAssignments(); }, [earned, room.plan?.id, refreshAssignments]);
   const assignment = asg.list?.[0] ?? null;
   const assignmentTab = tabs?.assignment ?? (assignment ? (
     <AssignmentView a={assignment} busy={asg.busy} problem={asg.problem} initials={initials}
