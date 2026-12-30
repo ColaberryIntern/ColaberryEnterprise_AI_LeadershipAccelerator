@@ -18,7 +18,7 @@ import {
  * The try-it demo (SP1.2): start (settings + the visitor's website), one turn, and the summary.
  *
  * Model wiring is the Connect wiring, exactly: connectModelClient.jsonCall (the instrumented OpenAI client, JSON reply,
- * temperature 0, no client retries), the repo text model (AI_MODEL, else gpt-4o-mini), and the shared Synapse Connect
+ * no client retries), the repo text model (AI_MODEL, else gpt-4o-mini), and the shared Synapse Connect
  * daily dollar cap (connectSpend; this workflow id starts with synapse_connect). No new provider, no new dependency.
  *
  * Caps, every one failing CLOSED with a friendly message:
@@ -32,7 +32,12 @@ import {
  *    day (skipped past it); the per-IP limit is on the route. A site that cannot be read leaves the demo working on
  *    the form alone, and the prompt says the site could not be read.
  * Each start purges demos older than 30 days (lazy retention, no cron); the admin page has "purge now".
+ *
+ * Temperature: a demo REPLY samples at DEMO_TEMPERATURE (0.7), so it never says the same thing every time ("we don't do
+ * scripts"). The hard rules are held by the prompt, guardReply and the acceptance checker, never by temperature. The
+ * SUMMARY stays at the client default (0): the same conversation should yield the same fields.
  */
+export const DEMO_TEMPERATURE = 0.7;
 export const WORKFLOW_ID = 'synapse_connect_pack_demo';
 export const PROMPT_VERSION = 'solution-pack-demo-v2';
 export const TIMEOUT_MS = 10_000;
@@ -57,7 +62,7 @@ const positiveInt = (raw: string | undefined, fallback: number): number => {
 export const dailyCallCeiling = (raw: string | undefined = process.env.PACK_DEMO_DAILY_CALLS): number => positiveInt(raw, DEFAULT_DAILY_CALLS);
 export const siteReadsPerDay = (raw: string | undefined = process.env.PACK_SITE_READS_PER_DAY): number => positiveInt(raw, DEFAULT_SITE_READS_PER_DAY);
 
-export type CompleteFn = (request: { model: string; system: string; user: string; maxTokens: number }, signal: AbortSignal) => Promise<string | null>;
+export type CompleteFn = (request: { model: string; system: string; user: string; maxTokens: number; temperature?: number }, signal: AbortSignal) => Promise<string | null>;
 
 export interface DemoDeps {
   store: DemoStore;
@@ -77,7 +82,10 @@ export interface DemoDeps {
 
 export function modelComplete(): CompleteFn {
   const call = jsonCall({ workflow_id: WORKFLOW_ID, prompt_version: PROMPT_VERSION }, TIMEOUT_MS);
-  return (req, signal) => call({ model: req.model, maxTokens: req.maxTokens, messages: [{ role: 'system', content: req.system }, { role: 'user', content: req.user }] }, signal);
+  return (req, signal) => call({
+    model: req.model, maxTokens: req.maxTokens, messages: [{ role: 'system', content: req.system }, { role: 'user', content: req.user }],
+    ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
+  }, signal);
 }
 
 export function defaultDemoDeps(sessions: SessionDeps): DemoDeps {
@@ -158,14 +166,14 @@ class DemoTimeout extends Error {
 }
 
 /** One model call under the timeout; throws DemoTimeout or the client's error. */
-async function callModel(deps: DemoDeps, prompt: { system: string; user: string }, maxTokens: number): Promise<string | null> {
+async function callModel(deps: DemoDeps, prompt: { system: string; user: string }, maxTokens: number, temperature?: number): Promise<string | null> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => { controller.abort(); reject(new DemoTimeout(deps.timeoutMs)); }, deps.timeoutMs);
   });
   try {
-    return await Promise.race([deps.complete({ model: deps.model, ...prompt, maxTokens }, controller.signal), timeout]);
+    return await Promise.race([deps.complete({ model: deps.model, ...prompt, maxTokens, ...(temperature !== undefined ? { temperature } : {}) }, controller.signal), timeout]);
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -203,7 +211,7 @@ export async function demoTurn(pack: SolutionPackRow, sessionId: string, input: 
 
   let raw: string | null;
   try {
-    raw = await callModel(deps, buildDemoPrompt(pack, demo.settings, demo.site, history, message.text, deps.now(), { reference: deps.nonce?.(), conversation: deps.nonce?.() }), MAX_OUTPUT_TOKENS);
+    raw = await callModel(deps, buildDemoPrompt(pack, demo.settings, demo.site, history, message.text, deps.now(), { reference: deps.nonce?.(), conversation: deps.nonce?.() }), MAX_OUTPUT_TOKENS, DEMO_TEMPERATURE);
   } catch (err) {
     const errorClass = err instanceof DemoTimeout ? 'TimeoutError' : errClass(err);
     logConnect({ level: 'error', event: 'pack_demo_model_failed', correlationId, outcome: 'failure', errorClass, durationMs: Date.now() - t0,

@@ -124,7 +124,7 @@ export interface World {
   packs: ReturnType<typeof memoryPackStore>;
   knowledge: ReturnType<typeof memoryKnowledgeStore>;
   store: ReturnType<typeof memoryDemoStore>;
-  model: { calls: { system: string; user: string }[]; next: (string | Error | 'hang')[] };
+  model: { calls: { system: string; user: string; temperature?: number }[]; next: (string | Error | 'hang')[] };
   pages: Map<string, SitePage>;
   demo: DemoDeps;
 }
@@ -141,7 +141,7 @@ export function world(seed: SolutionPackInput[] = [livePack()]): World {
   const model: World['model'] = { calls: [], next: [] };
   const pages = new Map<string, SitePage>();
   const complete: CompleteFn = async (req, signal) => {
-    model.calls.push({ system: req.system, user: req.user });
+    model.calls.push({ system: req.system, user: req.user, temperature: req.temperature });
     const next = model.next.shift() ?? reply('Happy to help. What is your name?');
     if (next instanceof Error) throw next;
     if (next === 'hang') return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));

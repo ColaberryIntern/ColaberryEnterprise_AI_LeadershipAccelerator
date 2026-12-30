@@ -3,7 +3,7 @@
  * ensureSynapseConnectSchema at every boot, after the tables exist:
  *
  * - one registry lead_sources row, slug `synapse-connect` (domain enterprise.colaberry.ai, no API key, source_type field);
- * - five entry_points under it, one per arrival method;
+ * - seven entry_points under it, one per arrival method plus the demo-pilot hand-off (pack_demo is SP1.2);
  *   both seeded INACTIVE (SC2.5 audit): they exist only as provenance ids for connectLeadBridge, which never checks
  *   is_active. Active, they would open the public registry ingest (POST /api/leads/ingest?source=synapse-connect)
  *   around the bridge, with the hyphenated source outside EXTERNAL_SOURCES, so a lead posted there could reach warm
@@ -45,6 +45,8 @@ export const ENTRY_POINTS = [
   { slug: 'card_handoff', name: 'Card: demo-pilot hand-off', entry_type: 'cta' },
   { slug: 'captured_card', name: 'Card: captured by Ali', entry_type: 'intake' },
   { slug: 'captured_voice', name: 'Voice: captured by Ali', entry_type: 'intake' },
+  // SP1.2: "send me this" after a Solution Pack try-it demo (connectLeadBridge arrival method pack_demo).
+  { slug: 'pack_demo', name: 'Solution pack: try-it demo', entry_type: 'form' },
 ] as const;
 
 export const DEFAULT_FIELD_SOURCE = {

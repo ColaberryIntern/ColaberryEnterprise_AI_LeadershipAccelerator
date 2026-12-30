@@ -20,7 +20,7 @@ import fs from 'fs';
 import { sequelize } from '../config/database';
 import { jsonCall, textModel } from '../services/synapseConnect/connectModelClient';
 import { buildDemoPrompt, guardReply, type HistoryItem, type SiteKnowledge } from '../services/solutionPacks/packDemoPrompt';
-import { MAX_OUTPUT_TOKENS, SUMMARY_OUTPUT_TOKENS, TIMEOUT_MS, type CompleteFn } from '../services/solutionPacks/packDemo';
+import { DEMO_TEMPERATURE, MAX_OUTPUT_TOKENS, SUMMARY_OUTPUT_TOKENS, TIMEOUT_MS, type CompleteFn } from '../services/solutionPacks/packDemo';
 import { acceptSummary, summaryPrompt } from '../services/solutionPacks/packSummary';
 import type { DemoSettings } from '../services/solutionPacks/packDemoSettings';
 import { parsePack, linesOf, type SolutionPackInput } from '../services/solutionPacks/packSchema';
@@ -66,10 +66,13 @@ function rawReply(raw: string | null): string {
   try { const j = JSON.parse(raw ?? '') as { reply?: unknown }; return typeof j.reply === 'string' ? j.reply : ''; } catch { return ''; }
 }
 
-async function callModel(complete: CompleteFn, system: string, user: string, maxTokens: number): Promise<string | null> {
+/** Same sampling as the live demo: replies at DEMO_TEMPERATURE, the summary at the client default. */
+async function callModel(complete: CompleteFn, system: string, user: string, maxTokens: number, temperature?: number): Promise<string | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try { return await complete({ model: textModel(), system, user, maxTokens }, controller.signal); } finally { clearTimeout(timer); }
+  try {
+    return await complete({ model: textModel(), system, user, maxTokens, ...(temperature !== undefined ? { temperature } : {}) }, controller.signal);
+  } finally { clearTimeout(timer); }
 }
 
 export interface Run { transcript: Transcript; refusals: string[] }
@@ -83,7 +86,7 @@ export async function runConversation(pack: SolutionPackInput, turns: string[], 
   const refusals: string[] = [];
   for (const message of turns) {
     const prompt = buildDemoPrompt(pack, settings, NO_SITE, history, message, now);
-    const raw = await callModel(complete, prompt.system, prompt.user, MAX_OUTPUT_TOKENS);
+    const raw = await callModel(complete, prompt.system, prompt.user, MAX_OUTPUT_TOKENS, DEMO_TEMPERATURE);
     const guarded = guardReply(raw, pack);
     if (guarded.refused) refusals.push(guarded.refused);
     replies.push(rawReply(raw) || guarded.reply);
@@ -129,7 +132,10 @@ async function main(): Promise<void> {
   if (!file) throw new Error('Usage: runSolutionPackAcceptance <pack.json>');
   const pack = parsePack(JSON.parse(fs.readFileSync(file, 'utf8')));
   const call = jsonCall({ workflow_id: ACCEPTANCE_WORKFLOW, prompt_version: 'solution-pack-acceptance-v1' }, TIMEOUT_MS);
-  const complete: CompleteFn = (req, signal) => call({ model: req.model, maxTokens: req.maxTokens, messages: [{ role: 'system', content: req.system }, { role: 'user', content: req.user }] }, signal);
+  const complete: CompleteFn = (req, signal) => call({
+    model: req.model, maxTokens: req.maxTokens, messages: [{ role: 'system', content: req.system }, { role: 'user', content: req.user }],
+    ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
+  }, signal);
   const checks = await runAcceptance(pack, complete);
   console.log(formatChecks(checks));
   if (checks.some((c) => !c.pass)) process.exitCode = 1;
