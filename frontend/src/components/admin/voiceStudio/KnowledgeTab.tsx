@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { EmptyState, SectionCard, StatusBadge } from '../shell';
+import KnowledgeImportPanel from './KnowledgeImportPanel';
 import {
   addKnowledgeEntry, changeKnowledgeEntry, createKnowledgeSource, listKnowledgeEntries, listKnowledgeSources, statusOf, studioErrorMessage,
   type KnowledgeEntry, type KnowledgeSource,
@@ -91,6 +92,7 @@ export default function KnowledgeTab(): React.ReactElement {
       <div className="col-lg-8">
         {selected && (
           <SectionCard title={`Answers in ${sources.find((s) => s.source_key === selected)?.name ?? selected}`} icon="file-list-3-line">
+            <KnowledgeImportPanel key={selected} sourceKey={selected} onApplied={() => { listKnowledgeEntries(selected).then(setEntries).catch(() => setEntries([])); load(); }} />
             {entries.length === 0 ? <p className="small text-muted" data-testid="kb-entries-none">No answers yet.</p> : (
               <ul className="list-unstyled d-grid gap-2 mb-3" data-testid="kb-entries">
                 {entries.map((en) => (

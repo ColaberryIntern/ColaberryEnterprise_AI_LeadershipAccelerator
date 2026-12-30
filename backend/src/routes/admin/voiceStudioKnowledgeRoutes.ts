@@ -8,6 +8,9 @@
  *   GET  /api/admin/voice-studio/knowledge/sources/:key/entries         entries, active first
  *   POST /api/admin/voice-studio/knowledge/sources/:key/entries         { title, content }
  *   POST /api/admin/voice-studio/knowledge/sources/:key/entries/:id     { title?, content?, status? }  edit or retire
+ *   POST /api/admin/voice-studio/knowledge/sources/:key/imports         { url }  read the website into DRAFTS (202)
+ *   GET  /api/admin/voice-studio/knowledge/sources/:key/imports/latest  the newest import, drafts marked new/changed/same
+ *   POST /api/admin/voice-studio/knowledge/sources/:key/imports/:id/apply  { draftIds }  approved drafts become entries
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
@@ -15,12 +18,28 @@ import * as Auth from '../../middlewares/authMiddleware';
 import { tapVoiceLog } from '../../services/voice/ops/opsMetrics';
 import { loadVoiceConfig } from '../../services/voice/voiceConfig';
 import type { knowledgeStore as Store } from '../../services/voice/knowledge/knowledgeStore';
+import type { siteImportStore as ImportStore } from '../../services/voice/knowledge/siteImportStore';
+import { normalizeSiteUrl } from '../../services/enterpriseIntake/companySiteFetch';
 
-export interface KnowledgeRouteDeps { enabled: () => boolean; store: () => typeof Store }
+export interface KnowledgeRouteDeps {
+  enabled: () => boolean; store: () => typeof Store;
+  imports: () => typeof ImportStore;
+  /** Start the background read of an import (not awaited; it records its own outcome). */
+  runImport: (id: string, url: string) => void;
+}
+type ImportModule = typeof import('../../services/voice/knowledge/siteImportStore');
+// eslint-disable-next-line @typescript-eslint/no-var-requires -- lazy: the import store pulls the database and the model client in
+const importModule = (): ImportModule => require('../../services/voice/knowledge/siteImportStore') as ImportModule;
 export const productionKnowledgeRouteDeps = (): KnowledgeRouteDeps => ({
   enabled: () => { const c = loadVoiceConfig(); return c.valid && c.VOICE_STUDIO_UI_ENABLED; },
   // eslint-disable-next-line @typescript-eslint/no-var-requires -- lazy: the store pulls the database in
   store: () => (require('../../services/voice/knowledge/knowledgeStore') as typeof import('../../services/voice/knowledge/knowledgeStore')).knowledgeStore,
+  imports: () => importModule().siteImportStore,
+  runImport: (id, url) => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires -- lazy, as above
+    const { runSiteImport } = require('../../services/voice/knowledge/siteImportRun') as typeof import('../../services/voice/knowledge/siteImportRun');
+    void runSiteImport(id, url, importModule().productionRunDeps());
+  },
 });
 
 const requireAdmin = (req: Request, res: Response, next: NextFunction): void => Auth.requireAdmin(req, res, next);
@@ -34,6 +53,8 @@ const NewSource = z.object({ key: Key, name: z.string().trim().min(3).max(120), 
 const NewEntry = z.object({ title: z.string().trim().min(3).max(200), content: z.string().trim().min(10).max(4000) }).strict();
 const EntryChange = z.object({ title: z.string().trim().min(3).max(200).optional(), content: z.string().trim().min(10).max(4000).optional(), status: z.enum(['active', 'retired']).optional() })
   .strict().refine((c) => Object.keys(c).length > 0, 'nothing to change');
+const NewImport = z.object({ url: z.string().trim().min(4).max(500) }).strict();
+const ApplyImport = z.object({ draftIds: z.array(z.string().regex(/^[0-9a-f]{16}$/)).min(1).max(50) }).strict();
 const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`);
 
 export function buildVoiceStudioKnowledgeRouter(deps: () => KnowledgeRouteDeps = productionKnowledgeRouteDeps): Router {
@@ -85,6 +106,35 @@ export function buildVoiceStudioKnowledgeRouter(deps: () => KnowledgeRouteDeps =
     const ok = await deps().store().changeEntry(k.data, id.data, b.data, actor(req));
     if (ok === 'title_taken') { res.status(409).json({ error: 'EntryTitleTaken' }); return; }
     res.status(ok ? 200 : 404).json(ok ? { changed: true } : { error: 'NotFound' });
+  }));
+
+  router.post(`${P}/:key/imports`, gate, requireAdmin, requireFullAdmin, (req, res) => run(res, 'voice_knowledge_import_start_failed', async () => {
+    const k = Key.safeParse(req.params.key);
+    const b = NewImport.safeParse(req.body ?? {});
+    const url = b.success ? normalizeSiteUrl(b.data.url) : null;
+    if (!k.success || !b.success || !url || !actor(req)) { res.status(400).json({ error: 'ValidationError', issues: b.success ? (url ? [] : ['url: a public website address, like mavis.com']) : issues(b.error) }); return; }
+    if (!(await deps().store().sourceKeys()).has(k.data)) { res.status(404).json({ error: 'NotFound' }); return; }
+    // Idempotent: while this source has a run going, the same run comes back and no second read starts.
+    const r = await deps().imports().start(k.data, url.toString(), actor(req));
+    if (r.started) deps().runImport(r.id, url.toString());
+    res.status(202).json({ importId: r.id, started: r.started });
+  }));
+
+  router.get(`${P}/:key/imports/latest`, gate, requireAdmin, (req, res) => run(res, 'voice_knowledge_import_read_failed', async () => {
+    const k = Key.safeParse(req.params.key);
+    if (!k.success) { res.status(400).json({ error: 'ValidationError' }); return; }
+    if (!(await deps().store().sourceKeys()).has(k.data)) { res.status(404).json({ error: 'NotFound' }); return; }
+    res.json({ import: await deps().imports().latest(k.data) });
+  }));
+
+  router.post(`${P}/:key/imports/:id/apply`, gate, requireAdmin, requireFullAdmin, (req, res) => run(res, 'voice_knowledge_import_apply_failed', async () => {
+    const k = Key.safeParse(req.params.key);
+    const id = z.string().uuid().safeParse(req.params.id);
+    const b = ApplyImport.safeParse(req.body ?? {});
+    if (!k.success || !id.success || !b.success || !actor(req)) { res.status(400).json({ error: 'ValidationError', issues: b.success ? [] : issues(b.error) }); return; }
+    const r = await deps().imports().apply(k.data, id.data, b.data.draftIds, actor(req));
+    if (r === 'not_ready') { res.status(409).json({ error: 'ImportNotReady' }); return; }
+    res.json(r);
   }));
 
   return router;

@@ -1,5 +1,5 @@
 -- Voice AI Studio (VS1.4) rollback. REVIEWED, NEVER RUN WITHOUT ALI'S APPROVAL.
--- Drops only the 23 voice_* tables the Voice Studio created (voiceStudioTableSpecs.ts; a test keeps
+-- Drops only the 24 voice_* tables the Voice Studio created (voiceStudioTableSpecs.ts; a test keeps
 -- this list in step). It does not touch voice_dial_log, communication_logs or any legacy table. Run
 -- only after confirming the tables hold no rows you need (SELECT count(*) on each), and only while
 -- VOICE_STUDIO_ENABLED is off.
@@ -10,6 +10,7 @@ DROP TABLE IF EXISTS voice_webhook_deliveries;
 DROP TABLE IF EXISTS voice_job_request_emails;
 DROP TABLE IF EXISTS voice_post_call_hooks;
 DROP TABLE IF EXISTS voice_custom_tools;
+DROP TABLE IF EXISTS voice_knowledge_imports;
 DROP TABLE IF EXISTS voice_knowledge_entries;
 DROP TABLE IF EXISTS voice_knowledge_sources;
 DROP TABLE IF EXISTS voice_phone_mocks;
