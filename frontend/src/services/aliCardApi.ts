@@ -39,12 +39,21 @@ export function storeSession(id: string): void {
   try { window.localStorage.setItem(SESSION_KEY, id); } catch { /* storage blocked (private mode): the next visit opens a new session */ }
 }
 
-export async function fetchCard(code: string | null): Promise<CardResponse> {
+/** SP1.3: a Solution Pack code answers a same-site path to the pack's try-it page, and opens no card session. */
+export interface CardRedirect { redirect_to: string }
+const SAFE_REDIRECT = /^\/solutions\/[a-z0-9-]+(\?s=[a-z0-9]+)?$/;
+
+export async function fetchCard(code: string | null): Promise<CardResponse | CardRedirect> {
   const params: Record<string, string> = {};
   if (code) params.s = code;
   const session = storedSession();
   if (session) params.session = session;
-  const res = await api.get<CardResponse>('/api/ali/card', { params, quiet: true });
+  const res = await api.get<CardResponse | CardRedirect>('/api/ali/card', { params, quiet: true });
+  if ('redirect_to' in res.data) {
+    // Only ever a same-site pack path is followed: anything else is an error (never an open redirect).
+    if (SAFE_REDIRECT.test(res.data.redirect_to)) return { redirect_to: res.data.redirect_to };
+    throw Object.assign(new Error('unexpected card redirect'), { response: { status: 500 } });
+  }
   storeSession(res.data.session_id);
   return res.data;
 }

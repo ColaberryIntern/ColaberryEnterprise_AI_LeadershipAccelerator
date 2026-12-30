@@ -26,7 +26,7 @@ jest.mock('../../../services/aliCardApi', () => ({
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import AliCardPage from '../AliCardPage';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -379,5 +379,24 @@ describe('SC4.1: the business question and "Your opportunities"', () => {
     await render();
     await click(byText('.ac-samples .ac-chip', 'Logistics'));
     expect((container.querySelector('.ac-ask textarea') as HTMLTextAreaElement).value).toBe('We run 50 trucks.');
+  });
+});
+
+describe('a Solution Pack code (SP1.3)', () => {
+  it('follows the server redirect to the pack page and shows no card', async () => {
+    mockFetchCard.mockResolvedValue({ redirect_to: '/solutions/insurance?s=ins7ab' });
+    await act(async () => {
+      root = createRoot(container);
+      root.render(
+        <MemoryRouter initialEntries={['/ali?s=ins7ab']}>
+          <Routes>
+            <Route path="/ali" element={<AliCardPage />} />
+            <Route path="/solutions/:slug" element={<p className="pack-landed">pack page</p>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    expect(container.querySelector('.pack-landed')?.textContent).toBe('pack page');
+    expect(container.querySelectorAll('.ac-tile')).toHaveLength(0);
   });
 });

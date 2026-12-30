@@ -50,6 +50,8 @@ export interface SourceRow {
   roi_status: RoiStatus;
   lead_rate_pct: number | null;
   lead_to_customer_pct: number | null;
+  /** SP1.3: visits that started a Solution Pack demo (pack codes); absent on older servers. */
+  demos_tried?: number;
 }
 
 export interface EventRow extends SourceRow { city: string | null; starts_on: string | null; ends_on: string | null }
