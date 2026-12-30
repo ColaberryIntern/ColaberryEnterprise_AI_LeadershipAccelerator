@@ -259,6 +259,22 @@ export async function changeKnowledgeEntry(key: string, id: string, change: { ti
   await api.post(`${KB}/${encodeURIComponent(key)}/entries/${encodeURIComponent(id)}`, change);
 }
 
+/** Website import: a run that reads a site into DRAFT answers; nothing reaches a call until applied. */
+export interface ImportDraft { id: string; title: string; content: string; url: string; state: 'new' | 'changed' | 'same'; entryId: string | null; applied: boolean }
+export interface KnowledgeImport {
+  id: string; url: string; state: 'running' | 'ready' | 'failed'; errorClass: string | null;
+  pages: Array<{ url: string; title: string }>; failedPages: number; dropped: number; drafts: ImportDraft[]; createdAt: string;
+}
+export async function startKnowledgeImport(key: string, url: string): Promise<{ importId: string; started: boolean }> {
+  return (await api.post(`${KB}/${encodeURIComponent(key)}/imports`, { url })).data;
+}
+export async function latestKnowledgeImport(key: string): Promise<KnowledgeImport | null> {
+  return (await api.get<{ import: KnowledgeImport | null }>(`${KB}/${encodeURIComponent(key)}/imports/latest`)).data.import;
+}
+export async function applyKnowledgeImport(key: string, importId: string, draftIds: string[]): Promise<{ added: number; changed: number; unchanged: number }> {
+  return (await api.post(`${KB}/${encodeURIComponent(key)}/imports/${encodeURIComponent(importId)}/apply`, { draftIds })).data;
+}
+
 /* -- Custom tools (AB3.1) ---------------------------------------------------- */
 
 export interface CustomToolRow { id: string; name: string; description: string; endpoint_url: string; timeout_ms: number; mode: 'read_only' | 'approval_required'; status: 'active' | 'disabled' }

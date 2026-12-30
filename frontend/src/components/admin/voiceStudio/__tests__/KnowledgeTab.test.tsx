@@ -4,7 +4,7 @@ import { act } from 'react-dom/test-utils';
 import axe from 'axe-core';
 import KnowledgeTab from '../KnowledgeTab';
 
-const mockApi = { listKnowledgeSources: jest.fn(), listKnowledgeEntries: jest.fn(), createKnowledgeSource: jest.fn(), addKnowledgeEntry: jest.fn(), changeKnowledgeEntry: jest.fn() };
+const mockApi = { listKnowledgeSources: jest.fn(), listKnowledgeEntries: jest.fn(), createKnowledgeSource: jest.fn(), addKnowledgeEntry: jest.fn(), changeKnowledgeEntry: jest.fn(), latestKnowledgeImport: jest.fn() };
 jest.mock('../../../../services/voiceStudioApi', () => ({
   ...jest.requireActual('../../../../services/voiceStudioApi'),
   listKnowledgeSources: (...a: unknown[]) => mockApi.listKnowledgeSources(...a),
@@ -12,11 +12,12 @@ jest.mock('../../../../services/voiceStudioApi', () => ({
   createKnowledgeSource: (...a: unknown[]) => mockApi.createKnowledgeSource(...a),
   addKnowledgeEntry: (...a: unknown[]) => mockApi.addKnowledgeEntry(...a),
   changeKnowledgeEntry: (...a: unknown[]) => mockApi.changeKnowledgeEntry(...a),
+  latestKnowledgeImport: (...a: unknown[]) => mockApi.latestKnowledgeImport(...a),
 }));
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root; let host: HTMLDivElement;
-beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); Object.values(mockApi).forEach((m) => m.mockReset()); });
+beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); Object.values(mockApi).forEach((m) => m.mockReset()); mockApi.latestKnowledgeImport.mockResolvedValue(null); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 const settle = async () => { for (let i = 0; i < 6; i += 1) await act(async () => { await Promise.resolve(); }); };
 const $ = <T extends Element>(s: string) => host.querySelector(s) as T;

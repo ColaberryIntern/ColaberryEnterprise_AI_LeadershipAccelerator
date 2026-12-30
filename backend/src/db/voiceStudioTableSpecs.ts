@@ -322,6 +322,20 @@ export const VOICE_TABLE_SPECS: TableSpec[] = [
     indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS voice_job_request_emails_call_uq ON voice_job_request_emails (call_id)',
       'CREATE INDEX IF NOT EXISTS voice_job_request_emails_due_idx ON voice_job_request_emails (state, claimed_at)'],
   },
+  {
+    // Website import (knowledge/siteImportStore.ts): one run that reads a business's site and holds DRAFT answers
+    // until a full admin approves them into a knowledge source. One running import per source (partial unique
+    // index). Holds the address, page titles and drafted answers; nothing a caller said.
+    table: 'voice_knowledge_imports', model: 'VoiceKnowledgeImport',
+    columns: [id(), tenant(), c('source_key', 'VARCHAR(41) NOT NULL', DataTypes.STRING(41)), c('url', 'VARCHAR(500) NOT NULL', DataTypes.STRING(500)),
+      c('state', "VARCHAR(10) NOT NULL DEFAULT 'running'", DataTypes.STRING(10)), c('error_class', 'VARCHAR(80)', DataTypes.STRING(80)),
+      c('pages', "JSONB NOT NULL DEFAULT '[]'::jsonb", DataTypes.JSONB), c('drafts', "JSONB NOT NULL DEFAULT '[]'::jsonb", DataTypes.JSONB),
+      c('applied', "JSONB NOT NULL DEFAULT '[]'::jsonb", DataTypes.JSONB), c('failed_pages', 'INTEGER NOT NULL DEFAULT 0', DataTypes.INTEGER),
+      c('dropped', 'INTEGER NOT NULL DEFAULT 0', DataTypes.INTEGER), c('created_by', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)), created(), updated()],
+    constraints: ["CONSTRAINT voice_knowledge_imports_state_chk CHECK (state IN ('running','ready','failed'))"],
+    indexes: ['CREATE INDEX IF NOT EXISTS voice_knowledge_imports_source_idx ON voice_knowledge_imports (tenant_id, source_key, created_at)',
+      "CREATE UNIQUE INDEX IF NOT EXISTS voice_knowledge_imports_running_uq ON voice_knowledge_imports (tenant_id, source_key) WHERE state = 'running'"],
+  },
 ];
 
 /** CREATE TABLE ... IF NOT EXISTS for one spec (columns, then table constraints). */
