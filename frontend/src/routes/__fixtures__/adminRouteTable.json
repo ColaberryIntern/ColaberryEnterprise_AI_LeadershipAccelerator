@@ -393,6 +393,15 @@
    "section": "program"
   },
   {
+   "path": "/admin/card-performance",
+   "element": "lazy:pages/admin/AdminCardPerformancePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "synapse_connect"
+  },
+  {
    "path": "/admin/career-review",
    "element": "lazy:pages/admin/CareerReviewPage",
    "guards": [

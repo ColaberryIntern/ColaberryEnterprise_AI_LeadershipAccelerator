@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { CARD_CONTENT, type CardContent } from '../services/synapseConnect/cardContent';
 import { correlationIdOf, logConnect, withCorrelationId } from '../services/synapseConnect/connectLog';
 import { startOrResume, type SessionDeps } from '../services/synapseConnect/connectSessionService';
+import { isAdminBearer } from '../middlewares/optionalAdminBearer';
 import { nextOpenHouse, type OpenHouseDeps } from '../services/synapseConnect/cardOpenHouse';
 import { listCardStories, type StoryDeps } from '../services/synapseConnect/cardStories';
 import { buildVCard, vcardConfigFromEnv, VCARD_CONTENT_TYPE, VCARD_FILENAME, type VCardConfig } from '../services/synapseConnect/cardVCard';
@@ -129,16 +130,19 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
     const q = cardQuery.safeParse(req.query);
     if (!q.success) { res.status(400).json({ error: 'Invalid card link.' }); return; }
     try {
-      const { session, resumed, matched } = await startOrResume({ code: q.data.s, sessionId: q.data.session, correlationId }, deps.sessions);
+      // An admin signed in on this browser (the shared api client sends the bearer) marks the visit internal. Any other
+      // token, or none, is an outside visit: never a 401 here, and the token is never logged.
+      const internal = isAdminBearer(req.headers.authorization);
+      const { session, resumed, matched } = await startOrResume({ code: q.data.s, sessionId: q.data.session, correlationId, internal }, deps.sessions);
       if (!resumed) {
         logConnect({
           level: 'info', event: 'synapse_connect_session_started', correlationId, outcome: 'success',
-          context: { session_id: session.id, field_lead_source_id: session.field_lead_source_id, code_matched: matched },
+          context: { session_id: session.id, field_lead_source_id: session.field_lead_source_id, code_matched: matched, internal },
         });
       }
       res.setHeader('Cache-Control', 'private, no-store');
       sendValidated(res, CardResponse, { session_id: session.id, card: content }, 'synapse_connect_card');
-      logConnect({ level: 'info', event: 'synapse_connect_card_served', correlationId, outcome: 'success', durationMs: Date.now() - started, context: { resumed } });
+      logConnect({ level: 'info', event: 'synapse_connect_card_served', correlationId, outcome: 'success', durationMs: Date.now() - started, context: { resumed, internal } });
     } catch (err) {
       logConnect({
         level: 'error', event: 'synapse_connect_card_failed', correlationId, outcome: 'failure', durationMs: Date.now() - started,

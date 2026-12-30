@@ -1,0 +1,89 @@
+/* Card performance page. Palette, type and spacing ported from the approved preview (scratchpad cardreport/card_report.css
+   plus the CSS block in sample_report2.py), scoped to .cperf so nothing leaks into the rest of the admin app. The page is
+   capped near the preview's width so the charts read at the same size. Text colors meet WCAG AA on their backgrounds. */
+.cperf { max-width: 880px; margin: 0 auto; padding: 16px 12px 32px; color: #14212b; font-family: Arial, Helvetica, sans-serif;
+  display: flex; flex-direction: column; gap: 10px; }
+.cperf *, .cperf *::before, .cperf *::after { box-sizing: border-box; }
+.cperf-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-bottom: 2px solid #17566D; padding-bottom: 8px; }
+.cperf-head2 { margin-top: 14px; }
+.cperf .eyebrow { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: #17566D; }
+.cperf h1 { font-family: Georgia, serif; font-weight: normal; font-size: 26px; margin: 4px 0 0; color: #14212b; }
+.cperf .gen { font-size: 10px; color: #4a5d6b; text-align: right; line-height: 1.5; }
+.cperf-controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.cperf-select { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #4a5d6b; margin: 0; }
+.cperf-select select { min-width: 180px; }
+.cperf-banner { background: #fff4e0; border: 1px solid #f2a93b; border-radius: 10px; padding: 7px 12px; font-size: 12px; }
+.cperf-takeaway { background: #0b1a26; color: #fff; border-radius: 10px; padding: 9px 14px; font-family: Georgia, serif; font-size: 14.5px; }
+
+.cperf-kgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cperf-k2 { position: relative; background: #fff; border: 1px solid #dde3e8; border-left-width: 5px; border-radius: 10px; padding: 8px 10px; }
+.cperf-k2.g { border-left-color: #3aa35a; } .cperf-k2.a { border-left-color: #e0a21b; }
+.cperf-k2.r { border-left-color: #d0453a; } .cperf-k2.n { border-left-color: #9fb2bf; }
+.cperf-k2 .top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.cperf-k2 .kl { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: #4a5d6b; }
+.cperf-k2 .kv { font-size: 24px; font-weight: bold; color: #0b1a26; }
+.cperf .chg { font-size: 10.5px; font-weight: bold; } .cperf .chg.up { color: #2d8a4a; } .cperf .chg.dn { color: #c0392b; }
+.cperf .chg.flat { color: #4a5d6b; font-weight: normal; }
+.cperf-k2 ul { list-style: none; margin: 3px 0 0; padding: 0; font-size: 11px; color: #33454f; line-height: 1.45; }
+.cperf-k2 li::before { content: '\2022  '; color: #9fb2bf; }
+
+.cperf-rules { font-size: 10.5px; color: #4a5d6b; display: flex; gap: 12px; flex-wrap: wrap; }
+.cperf-rules b { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 3px; vertical-align: -1px; }
+
+.cperf-panel { position: relative; background: #fff; border: 1px solid #dde3e8; border-radius: 10px; padding: 12px 14px; min-width: 0; }
+/* Sample panels get the dashed orange border. As in the preview, KPI tiles keep their solid border and tone stripe;
+   their "Sample data" tag marks them. */
+.cperf-panel.cperf-sample { border: 2px dashed #f2a93b; }
+.cperf-sample-tag { position: absolute; top: -9px; right: 12px; background: #f2a93b; color: #0b1a26; font-size: 9px; font-weight: bold;
+  letter-spacing: 1.5px; text-transform: uppercase; padding: 2px 8px; border-radius: 8px; z-index: 2; }
+.cperf h2 { font-size: 13px; font-weight: bold; margin: 0 0 8px; color: #0b1a26; }
+.cperf-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cperf-chart { display: block; height: auto; }
+.cperf-legend2 { display: flex; gap: 14px; flex-wrap: wrap; font-size: 10.5px; color: #33454f; margin-top: 2px; }
+.cperf-legend2 i { display: inline-block; width: 12px; height: 8px; margin-right: 4px; vertical-align: middle; }
+
+.cperf-fr { display: grid; grid-template-columns: 46% 1fr 30px; align-items: center; gap: 8px; font-size: 11px; margin: 3px 0; }
+.cperf-fr .fb { background: #eef1f4; border-radius: 4px; height: 12px; overflow: hidden; }
+.cperf-fr .fb i { display: block; height: 100%; border-radius: 4px; }
+.cperf-fr b { text-align: right; }
+.cperf-muted { color: #5d6e7a; }
+.cperf-small { font-size: 11px; margin: 8px 0 0; }
+
+/* position: relative keeps Bootstrap's absolutely positioned .visually-hidden words inside the scroller, so they
+   cannot widen the page on a phone. */
+.cperf-scroll { position: relative; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.cperf table { width: 100%; border-collapse: collapse; font-size: 11px; margin: 0; }
+.cperf th { text-align: left; font-size: 9.5px; letter-spacing: 1px; text-transform: uppercase; color: #4a5d6b; border-bottom: 1px solid #dde3e8; padding: 5px 4px; white-space: nowrap; }
+.cperf td { border-bottom: 1px solid #eef1f4; padding: 6px 4px; vertical-align: top; }
+.cperf table.cperf-f td, .cperf table.cperf-f th { padding: 4px; font-size: 11px; }
+.cperf table.cperf-f th { font-size: 9.5px; }
+.cperf td.n, .cperf th.n { text-align: right; }
+.cperf tr.tot td { font-weight: bold; border-top: 1px solid #c9d3da; }
+.cperf td.g { background: #e3f4e7; color: #1f6b35; font-weight: bold; }
+.cperf td.a { background: #fdf1d8; color: #8a5a00; font-weight: bold; }
+.cperf td.r { background: #fbe3e0; color: #a3271c; font-weight: bold; }
+.cperf-kind { font-size: 9.5px; padding: 1px 6px; border-radius: 8px; background: #e7eef3; color: #17566D; font-weight: bold; }
+.cperf-kind.run { background: #e8f6e6; color: #2d6b28; }
+.cperf-pill { font-size: 9.5px; font-weight: bold; padding: 2px 7px; border-radius: 10px; }
+.cperf-pill.smp { background: #fff0d6; color: #8a5a00; }
+.cperf-link { background: none; border: 0; padding: 0 2px; color: #17566D; text-decoration: underline; font-size: inherit; font-weight: normal; cursor: pointer; }
+.cperf-cost { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; font-weight: normal; color: #14212b; }
+.cperf-cost input { width: 80px; font-size: 11px; padding: 1px 4px; border: 1px solid #b9c7d1; border-radius: 4px; }
+.cperf-err { color: #a3271c; font-size: 10.5px; width: 100%; }
+
+.cperf-cloud { display: flex; flex-wrap: wrap; gap: 3px 11px; align-items: baseline; line-height: 1.12; font-family: Georgia, serif; }
+.cperf-today { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cperf-today div { background: #f2f5f7; border-radius: 8px; padding: 6px 10px; font-size: 11px; color: #4a5d6b; }
+.cperf-today b { display: block; font-size: 19px; color: #0b1a26; }
+.cperf-gaps ul { margin: 0; padding-left: 18px; font-size: 11.5px; line-height: 1.5; }
+.cperf-foot { font-size: 10px; color: #5d6e7a; border-top: 1px solid #dde3e8; padding-top: 6px; margin: 0; }
+
+/* Phones: KPI tiles 2 per row, panels stacked, tables scroll sideways inside their panel, charts already scale by viewBox. */
+@media (max-width: 767.98px) {
+  .cperf-kgrid { grid-template-columns: repeat(2, 1fr); }
+  .cperf-two { grid-template-columns: 1fr; }
+  .cperf-today { grid-template-columns: repeat(2, 1fr); }
+  .cperf-head { flex-direction: column; align-items: flex-start; }
+  .cperf .gen { text-align: left; }
+  .cperf h1 { font-size: 22px; }
+}

@@ -6,7 +6,7 @@ import { logConnect } from '../services/synapseConnect/connectLog';
 /**
  * Synapse Connect schema (SC1.1, docs/synapse-connect/R0_DESIGN_NOTE.md). Additive raw SQL, idempotent, lazy-created at
  * boot whether or not ENABLE_SYNAPSE_CONNECT is on (as lifecycleEnforcement does). No table outside Synapse Connect is
- * altered; Synapse Connect's own tables only ever gain nullable columns (ALTER ... ADD COLUMN IF NOT EXISTS, SC8.3).
+ * altered; Synapse Connect's own tables only ever gain nullable or defaulted columns (ALTER ... ADD COLUMN IF NOT EXISTS, SC8.3).
  *
  * - field_lead_sources: where Ali met someone (event, walk, meeting, or the standing printed card). `code` is the short
  *   code a source's QR carries. `brand_event_id` (nullable, no foreign key yet) links an event to the Brand Events
@@ -59,6 +59,7 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
      is_default BOOLEAN NOT NULL DEFAULT false,
      is_active BOOLEAN NOT NULL DEFAULT false,
      created_by UUID,
+     cost_cents INTEGER,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      CONSTRAINT field_lead_sources_dates_check CHECK (ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on)
@@ -88,6 +89,9 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
      handoff_expires_at TIMESTAMPTZ,
      signup_email VARCHAR(255),
      enrollment_id UUID,
+     is_internal BOOLEAN NOT NULL DEFAULT false,
+     visit_count INTEGER NOT NULL DEFAULT 1,
+     last_seen_at TIMESTAMPTZ,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
@@ -206,12 +210,25 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
   // decide whether a re-run changed anything (same hash: same revision, an approval still matches).
   `ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS recipient JSONB`,
   `ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64)`,
+
+  // Card performance (add-only, Ali 2026-12-30). is_internal: an admin signed in on the same browser opened the card,
+  // so the visit is ours and stays out of every live number; it only ever turns on (connectSessionService.startOrResume).
+  // visit_count + last_seen_at: a returning browser bumps the count instead of opening a second session. No fingerprint:
+  // a "unique device" is a card session. NOT NULL with a default is a metadata-only add in Postgres 11+.
+  `ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS is_internal BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS visit_count INTEGER NOT NULL DEFAULT 1`,
+  `ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ`,
+  `CREATE INDEX IF NOT EXISTS ix_connect_sessions_created ON connect_sessions (created_at)`,
+  // What a source cost (cards printed, an event fee), in cents, set by Ali on the card performance page. NULL means not
+  // entered yet, which the page shows as "Add cost", never as zero.
+  `ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS cost_cents INTEGER`,
 ];
 
 /** Columns every boot checks are present (the postcondition). */
 export const REQUIRED_COLUMNS: Record<string, string[]> = {
-  field_lead_sources: ['id', 'slug', 'code', 'kind', 'brand_event_id', 'is_default', 'is_active', 'created_by'],
-  connect_sessions: ['id', 'field_lead_source_id', 'correlation_id', 'lead_id', 'blueprint_token', 'handoff_ref', 'signup_email', 'enrollment_id'],
+  field_lead_sources: ['id', 'slug', 'code', 'kind', 'brand_event_id', 'is_default', 'is_active', 'created_by', 'cost_cents'],
+  connect_sessions: ['id', 'field_lead_source_id', 'correlation_id', 'lead_id', 'blueprint_token', 'handoff_ref', 'signup_email', 'enrollment_id',
+    'is_internal', 'visit_count', 'last_seen_at'],
   connect_contacts: ['id', 'capture_id', 'field_lead_source_id', 'email', 'status', 'lead_id', 'prepare_claimed_at'],
   connect_cards: ['id', 'contact_id', 'token', 'revision', 'approved_revision', 'send_claim', 'expires_at', 'share_engagement', 'recipient', 'content_hash'],
   connect_events: ['id', 'session_id', 'seq', 'name', 'target', 'correlation_id', 'created_at'],

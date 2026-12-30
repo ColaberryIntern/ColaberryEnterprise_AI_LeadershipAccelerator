@@ -31,6 +31,8 @@ export class FieldLeadSource extends Model {
   declare is_default: boolean;
   declare is_active: boolean;
   declare created_by: string | null;
+  /** Card performance: what this source cost in cents (cards printed, an event fee); null until Ali enters it. */
+  declare cost_cents: number | null;
   declare created_at: Date;
   declare updated_at: Date;
 }
@@ -54,6 +56,7 @@ FieldLeadSource.init({
   is_default: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   created_by: { type: DataTypes.UUID, allowNull: true },
+  cost_cents: { type: DataTypes.INTEGER, allowNull: true },
   ...stamps,
 }, opts('field_lead_sources'));
 
@@ -78,6 +81,11 @@ export class ConnectSession extends Model {
   declare signup_email: string | null;
   /** SC8.3: the enrollment that claimed this visit after signing in (set once). */
   declare enrollment_id: string | null;
+  /** Card performance: an admin signed in on this browser opened the card; only ever turns on. */
+  declare is_internal: boolean;
+  /** Card performance: how many times this browser opened the card (1 on the first load). */
+  declare visit_count: number;
+  declare last_seen_at: Date | null;
   declare created_at: Date;
   declare updated_at: Date;
 }
@@ -101,6 +109,9 @@ ConnectSession.init({
   handoff_expires_at: { type: DataTypes.DATE, allowNull: true },
   signup_email: { type: DataTypes.STRING(255), allowNull: true },
   enrollment_id: { type: DataTypes.UUID, allowNull: true },
+  is_internal: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  visit_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
+  last_seen_at: { type: DataTypes.DATE, allowNull: true },
   ...stamps,
 }, opts('connect_sessions'));
 
