@@ -9,8 +9,26 @@
   :where(html.ent6) .lp-demo.dp6-demo { grid-template-areas: "intro" "more" "form"; }
 }
 
-/* The process label and its live count on one line; the count drops below the label when they do not fit. */
+/* Dark: native radios and checkboxes draw dark, as on his page. The generated site.css turns his bare
+   `html{color-scheme:light}` into `html.ent6{...}` (weight 0,1,1), which beats its own zero-weight dark rule, so on
+   our v6 pages they stayed light in dark. Fixed here for this page only; the shared fix is scopeCss.js (proposed). */
+html.ent6[data-theme="dark"] [data-v6] { color-scheme: dark; }
+
+/* The process label and its live count on one line. His form has no count, so the count must never add height. */
+:where(html.ent6) .dp6-procbox { display: flex; flex-direction: column; gap: 6px; position: relative; container: dp6proc / inline-size; }
 :where(html.ent6) .dp6-labelrow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--space-3); }
+
+/* Where the label (208 px) and the count (115 px) cannot share a line (a phone: 273 px at 390), the count sits in the
+   box's bottom corner, on the box's own fill, and the box keeps room under the text for it. The box stays 104 px tall
+   (its min-height), so nothing below moves. Over the limit the count stays in the flow, red, under the label, beside
+   the field's error, so the warning is never covered. */
+@container dp6proc (max-width: 340px) {
+  :where(html.ent6) .dp6-procbox #dp-process-count.b-help {
+    position: absolute; right: 18px; bottom: 7px; z-index: 1; padding: 0 4px;
+    background: var(--bg-elevated); border-radius: 4px; pointer-events: none;
+  }
+  :where(html.ent6) .dp6-procbox:has(#dp-process-count.b-help) .b-textarea { padding-bottom: 32px; }
+}
 
 /* "What you get back": his window panel (the line drawing's frame: elevated fill, 1.5px strong line,
    14px corners, a bar with window dots) holding the real slides. */

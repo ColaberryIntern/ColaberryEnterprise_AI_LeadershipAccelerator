@@ -199,6 +199,22 @@ describe('boundary: the shared 5,000-character limit', () => {
     setValue('dp-process', 'Twelve chars');
     expect(q('#dp-process-count')!.textContent).toBe('12 / 5,000 characters');
   });
+
+  it('the counter never adds height: label line where it fits, the box corner on a phone, in the flow when red', () => {
+    const h = renderToStaticMarkup(<MemoryRouter initialEntries={['/demo-pilot']}><DemoPilotV2 /></MemoryRouter>);
+    // The count sits in the label's row, and both are inside the box's positioning wrapper with the textarea.
+    expect(h).toMatch(/<div class="dp6-procbox"><div class="dp6-labelrow"><label for="dp-process">[^<]+<\/label><p id="dp-process-count"[^>]*>[^]*?<\/p><\/div><textarea/);
+    const cssText = fs.readFileSync(path.resolve(__dirname, '../demoPilotV6/demoPilotV6.css'), 'utf8');
+    expect(cssText).toMatch(/container: dp6proc \/ inline-size/);
+    // Only the calm (b-help) count is lifted into the corner; the red one stays in the flow.
+    expect(cssText).toMatch(/@container dp6proc \(max-width: 340px\)[^]*#dp-process-count\.b-help \{[^}]*position: absolute/);
+    expect(cssText).not.toMatch(/#dp-process-count\.b-error-text[^{]*\{[^}]*position: absolute/);
+  });
+
+  it('dark draws the native radios and checkboxes dark (site.css html.ent6 light would otherwise win)', () => {
+    const cssText = fs.readFileSync(path.resolve(__dirname, '../demoPilotV6/demoPilotV6.css'), 'utf8');
+    expect(cssText).toMatch(/html\.ent6\[data-theme="dark"\] \[data-v6\] \{ color-scheme: dark; \}/);
+  });
 });
 
 describe('Aleem\'s markup, scoped to this page', () => {

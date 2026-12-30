@@ -98,21 +98,25 @@ export function ProcessField({ kit }: { kit: FieldKit }): React.ReactElement {
   const bad = Boolean(kit.errors.process);
   return (
     <div className="b-field" style={DP.field}>
-      {/* The live count shares the label's line, so the box sits where his does (his form has no count). */}
-      <div className="dp6-labelrow">
-        <label htmlFor="dp-process">The process you would start with</label>
-        <ProcessCount length={kit.form.process.trim().length} />
+      {/* His form has no count, so ours must not add height. The count shares the label's line where both fit
+          (label 208 px + count 115 px); where they cannot (a phone), demoPilotV6.css tucks it into the box's
+          bottom corner instead. Over the limit it stays in the flow, red, under the label. */}
+      <div className="dp6-procbox">
+        <div className="dp6-labelrow">
+          <label htmlFor="dp-process">The process you would start with</label>
+          <ProcessCount length={kit.form.process.trim().length} />
+        </div>
+        <textarea
+          className="b-textarea"
+          id="dp-process"
+          name="process"
+          placeholder="What happens today, who does it, and where it hurts."
+          value={kit.form.process}
+          onChange={kit.onChange}
+          aria-invalid={bad}
+          aria-describedby={`dp-process-count${bad ? ' dp-process-err' : ''}`}
+        />
       </div>
-      <textarea
-        className="b-textarea"
-        id="dp-process"
-        name="process"
-        placeholder="What happens today, who does it, and where it hurts."
-        value={kit.form.process}
-        onChange={kit.onChange}
-        aria-invalid={bad}
-        aria-describedby={`dp-process-count${bad ? ' dp-process-err' : ''}`}
-      />
       <ErrText kit={kit} name="process" id="dp-process-err" />
     </div>
   );
