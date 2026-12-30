@@ -92,5 +92,12 @@ html.ent6[data-theme="dark"] .cbv2-shell {
   font-family: var(--font-heading); font-size: 20px; font-weight: 700; color: inherit;
 }
 
+/* The same for his `.h3` over bootstrap's (WS2.4, first used on Pricing's "Not sure which service
+   fits?"): bootstrap's 28px weight 500 made that band 3.6 px taller than dist/ and moved every
+   band under it. */
+:where(html.ent6 main [data-v6]) .h3:not(v6-none) {
+  font-family: var(--font-heading); font-size: 25px; font-weight: 700; color: inherit;
+}
+
 /* His base link: accent, underlined as the browser underlines it. */
 :where(html.ent6 main [data-v6]) a:not(v6-none) { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }

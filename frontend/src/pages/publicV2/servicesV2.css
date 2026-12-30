@@ -197,9 +197,9 @@
 /* ------------------------------------------------- three-service rebuild -- */
 /*
    Added when /services went from five engagements to Build / Guide / Train.
-   The offer cards and the comparison table are NOT here -- they are shared with
-   /pricing via `.cbv2-shape*` and `.cbv2-compare*` in pricingV2.css, so the two
-   pages cannot describe the same three services differently. Only the pieces
+   The offer cards and the comparison table were NOT here -- they were shared with
+   /pricing via `.cbv2-shape*` and `.cbv2-compare*` in pricingV2.css (deleted in WS2.4,
+   when /pricing became Aleem's v6 page). Only the pieces
    that exist solely on the services pages live below.
 */
 

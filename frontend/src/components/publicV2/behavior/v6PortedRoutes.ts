@@ -16,6 +16,7 @@
  *        fails if a slug in SERVICE_PAGES is missing here.
  *   '/how-it-works'  How it works (WS2.2)
  *   '/platform'  Platform (WS2.3)
+ *   '/pricing'  Pricing (WS2.4)
  *
  * ONE SOURCE OF TRUTH: public/index.html's pre-paint script carries a copy of this list
  * (`var R=[...]`), and scripts/enterpriseV6/buildGovChrome.js reads it for /government/.
@@ -29,6 +30,7 @@ export const V6_PORTED_ROUTES: readonly string[] = [
   '/services/train',
   '/how-it-works',
   '/platform',
+  '/pricing',
 ];
 
 function trimSlash(p: string): string {

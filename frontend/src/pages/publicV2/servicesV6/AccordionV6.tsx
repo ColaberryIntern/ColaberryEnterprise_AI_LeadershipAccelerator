@@ -10,7 +10,8 @@ import { Ic } from '../../../components/publicV2/chrome/chromeParts';
 
 export interface AccordionItem {
   readonly q: string;
-  readonly a: string;
+  /** Text, or nodes where part of the answer is a figure read from config (the Pricing FAQ). */
+  readonly a: React.ReactNode;
 }
 
 export default function AccordionV6({ items, generated = false }: {

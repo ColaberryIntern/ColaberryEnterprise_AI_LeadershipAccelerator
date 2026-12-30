@@ -244,7 +244,6 @@
     "frontend/src/config/claimsRegistry.ts": 5,
     "frontend/src/config/programSchedule.ts": 5,
     "frontend/src/config/v2Platform.ts": 2,
-    "frontend/src/config/v2Pricing.ts": 1,
     "frontend/src/constants/surfaces.ts": 1,
     "frontend/src/pages/AIArchitectLandingPage.tsx": 3,
     "frontend/src/pages/AIXceleratorLandingPage.tsx": 1,
@@ -725,7 +724,7 @@
     "frontend/src/components/timeline/SkillsJarPanel.tsx": 5,
     "frontend/src/components/timeline/cardDocs.ts": 1,
     "frontend/src/config/caseStudySurfaces.ts": 1,
-    "frontend/src/config/v2Pricing.ts": 10,
+    "frontend/src/config/v2Pricing.ts": 5,
     "frontend/src/pages/AIArchitectLandingPage.tsx": 7,
     "frontend/src/pages/AIPilotLandingPage.tsx": 2,
     "frontend/src/pages/AIPilotVerticalPage.tsx": 2,
@@ -789,8 +788,6 @@
     "frontend/src/pages/portal/today/TodayCommandBand.tsx": 3,
     "frontend/src/pages/portal/today/TodayNextStepBanner.tsx": 1,
     "frontend/src/pages/portal/today/TodayNextStepCondensed.tsx": 1,
-    "frontend/src/pages/publicV2/BuildLadder.tsx": 4,
-    "frontend/src/pages/publicV2/FundingPicture.tsx": 9,
     "frontend/src/pages/publicV2/demoPilotModel.ts": 5,
     "frontend/src/pages/publicV2/fundingModel.ts": 11
   }

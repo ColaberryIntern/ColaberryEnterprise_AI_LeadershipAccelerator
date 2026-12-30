@@ -772,8 +772,8 @@
 /* =========================================================================
    14. INNER PAGES (2026-11-16, page group 1: /services and the three service
    pages). Shared by every inner page, so it lives here, not in a page chunk.
-   Suffix-5 names: servicesV2.css and pricingV2.css already own (platformV2.css,
-   the other, was removed in WS2.3) .cbv2-svc, .cbv2-split, .cbv2-faq and .cbv2-compare.
+   Suffix-5 names: servicesV2.css already owns (platformV2.css and pricingV2.css,
+   the others, were removed in WS2.3 and WS2.4) .cbv2-svc, .cbv2-split, .cbv2-faq and .cbv2-compare.
    ========================================================================= */
 
 /* Labels the model writes as `.k`: mono 12px, tracked .14em. The accent opener

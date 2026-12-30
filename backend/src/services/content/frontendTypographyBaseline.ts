@@ -134,7 +134,11 @@ export const FRONTEND_TYPOGRAPHY_BASELINE_TOTALS: Readonly<Record<string, number
   // components/admin/session/AttendanceModal.tsx, and the dash in its title (between
   // "Attendance" and the class name) became a colon on the way. AdminAcceleratorPage's entry drops 16 -> 15; the
   // new component gets no entry, because it has no violation.
-  [DASH_RULE.id]: 2086,
+  //
+  // 2026-12-30: 2086 -> 2085. WS2.4 (Pricing): the team plan's unit line in config/v2Pricing.ts
+  // takes Aleem's wording ("per seat, per year, with volume pricing as you scale"); its one dash
+  // went with it, so the entry is DELETED.
+  [DASH_RULE.id]: 2085,
   // 2026-11-15: 74 -> 72. The v5 site adoption rewrote HomeV2 and ServicesV2,
   // and the four new pages were written to house style, so the two entries
   // those files held are gone rather than carried over.
@@ -184,7 +188,12 @@ export const FRONTEND_TYPOGRAPHY_BASELINE_TOTALS: Readonly<Record<string, number
   // 2026-12-30: 727 -> 717. WS2.2 replaced /how-it-works with Aleem's v6 page, which carries no
   // emoji. GrowthSections.tsx (How it works only) is deleted, so its entry (8) is DELETED, and
   // HowItWorksV2.tsx's two (the pace cards) went with its rewrite, so its entry is DELETED too.
-  [EMOJI_RULE.id]: 717,
+  //
+  // 2026-12-30: 717 -> 699. WS2.4 replaced /pricing with Aleem's v6 page, which carries no emoji.
+  // BuildLadder.tsx (4) and FundingPicture.tsx (9), pricing only, are deleted, so their entries
+  // are DELETED; the ladder's emoji field in config/v2Pricing.ts went with BuildLadder (10 -> 5;
+  // the five left are the comparison table's, still rendered on /services).
+  [EMOJI_RULE.id]: 699,
 };
 
 /**
