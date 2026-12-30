@@ -5,8 +5,11 @@
  * agent tenant (LEGACY_TENANT_ID), where console agents and knowledge live, and is audited by the stores it calls.
  *
  *   node dist/scripts/voice/seedDemoAutoShopAgent.js
- *       knowledge source demo_auto_shop with three entries (added only if missing) + the agent and its first draft
- *   node dist/scripts/voice/seedDemoAutoShopAgent.js --shop-name "…" [--hours "…"] [--services "…"]
+ *       knowledge source demo_auto_shop with its entries (added only if missing) + the agent and its first draft
+ *   node dist/scripts/voice/seedDemoAutoShopAgent.js --new-draft
+ *       the agent exists and its script changed: add any missing knowledge entries, then write the CURRENT script as a
+ *       new draft version for Ali to review, approve and publish (same content twice = the same draft, nothing new)
+ *   node dist/scripts/voice/seedDemoAutoShopAgent.js --shop-name "…" [--hours "…"] [--services "…"] [--prices "…"]
  *       swap the shop before a demo: changes only those entries (live on the next call, no new version); prints the
  *       previous values so the swap can be undone by running it again with them
  *   node dist/scripts/voice/seedDemoAutoShopAgent.js --assign --number-id <uuid> --expect-ref test-line
@@ -30,11 +33,13 @@ export const KB_NAME = 'Demo auto shop (swappable before each demo)';
 export const BRAND = 'colaberry';
 
 /** Entry titles are the knowledge "fields"; the agent asks for them by these words. */
-export const ENTRY = { shop: 'Shop name', hours: 'Hours', services: 'Services' } as const;
+export const ENTRY = { shop: 'Shop name', hours: 'Hours', services: 'Services', prices: 'Prices' } as const;
+/** Placeholder shop for rehearsals. The prices are the placeholder shop's "listed prices"; swap them with --prices for a real shop. */
 export const PLACEHOLDERS: Record<keyof typeof ENTRY, string> = {
   shop: 'Lakeside Auto Care',
   hours: 'Monday to Friday 8 AM to 6 PM, Saturday 9 AM to 1 PM, closed Sunday',
   services: 'Oil changes, brakes, diagnostics and check-engine lights, tires and alignment, AC repair, batteries',
+  prices: 'Listed prices: oil change from $49; brake pads from $149 per axle; check-engine diagnostic $99, credited toward the repair; tire rotation $25; battery replacement from $159 installed',
 };
 
 export const DISCLOSURE = "Hi, you've reached the shop's AI assistant. I'm an AI, not a person.";
@@ -43,7 +48,7 @@ export const PROMPT = `You are the front-desk assistant for an auto-repair shop,
 The caller has already heard that you are an AI assistant.
 
 Before you say anything else, call agent_knowledge with "shop name", then say "Thanks for calling <shop name>, how can I help?".
-Use agent_knowledge again whenever the caller asks about hours or services. Never make up the shop name, hours or services.
+Use agent_knowledge again whenever the caller asks about hours, services or prices. Never make up the shop name, hours, services or prices.
 
 Your job is to take a job request. Collect, one at a time and conversationally:
 1. the caller's name,
@@ -56,7 +61,10 @@ Finish with: "Thanks, I've passed this to the shop. Someone will call you to con
 
 Rules:
 - Keep every reply to one or two short sentences. Speak naturally, like a friendly front desk.
-- Never quote a price or estimate. Say: "The shop will give you a quote once they've had a look."
+- Prices: when asked, call agent_knowledge with "prices". Quote ONLY a price that is listed there, as listed, for example "Their listed price for an oil change starts at <the listed price>."
+  Every time you quote a price, add: "The final price is confirmed once the shop has had a look."
+  If the service has no listed price, say: "The shop will give you a quote once they've had a look."
+  Never estimate, add prices up, discount, or guess a price for anything not listed.
 - Never promise or confirm a time slot. The shop confirms.
 - If asked "are you a robot?" or "is this a real person?", say yes, you're the shop's AI assistant, and keep helping.
 - If the caller wants a person, say: "Of course, I'll have someone from the shop call you back." Make sure you have their name and number.
@@ -137,6 +145,22 @@ async function runAssign(argv: string[], d: SeedDeps, unassign: boolean): Promis
   return { code: r.status === 200 ? 0 : 2, out: { action: unassign ? 'unassign' : 'assign', ...r.body } };
 }
 
+/** Same rule as createAgent's 409: the key is ours only if name, brand and direction all match. */
+const isTheDemoAgent = (p: { name: string; brand_slug: string; direction: string }): boolean =>
+  p.name === AGENT_NAME && p.brand_slug === BRAND && p.direction === 'inbound';
+
+/** The agent exists and the script changed: missing knowledge first (so the new draft can find it), then the draft. */
+async function runNewDraft(d: SeedDeps): Promise<RunResult> {
+  const { LEGACY_TENANT_ID } = await import('../../services/voice/gateway/legacyFacade');
+  const agent = await d.agents.findProfileByKey(LEGACY_TENANT_ID, AGENT_KEY);
+  if (!agent) return { code: 2, out: { refused: 'agent_not_found', hint: 'run the plain seed first' } };
+  if (!isTheDemoAgent(agent)) return { code: 2, out: { refused: 'agent_key_taken_by_a_different_agent', profileId: agent.id } };
+  const knowledge = await ensureKnowledge(d.knowledge, null);
+  const { version, created } = await d.agents.createDraftVersion(agent.id, demoDraftContent(), ACTOR);
+  return { code: 0, out: { action: 'new_draft', knowledge, profileId: agent.id, versionId: version.id, draftCreated: created,
+    next: 'Ali: Voice Studio > Agents > "Demo: auto-shop front desk": review the new draft, approve, publish. The number keeps the agent.' } };
+}
+
 export async function runSeed(argv: string[], deps: () => Promise<SeedDeps>): Promise<RunResult> {
   const assign = argv.includes('--assign'); const unassign = argv.includes('--unassign');
   if (assign && unassign) return { code: 2, out: { refused: 'pick one of --assign / --unassign' } };
@@ -144,17 +168,18 @@ export async function runSeed(argv: string[], deps: () => Promise<SeedDeps>): Pr
   if (assign || unassign) return runAssign(argv, d, unassign);
 
   const values: Partial<Record<keyof typeof ENTRY, string>> = {};
-  for (const [field, flag] of [['shop', '--shop-name'], ['hours', '--hours'], ['services', '--services']] as const) {
+  for (const [field, flag] of [['shop', '--shop-name'], ['hours', '--hours'], ['services', '--services'], ['prices', '--prices']] as const) {
     const v = arg(argv, flag);
     if (argv.includes(flag) && (!v || v.startsWith('--') || v.trim().length < 2 || v.length > 500)) return { code: 2, out: { refused: `${flag} needs a value of 2 to 500 characters` } };
     if (v) values[field] = v.trim();
   }
   if (Object.keys(values).length > 0) return { code: 0, out: { action: 'swap', ...(await ensureKnowledge(d.knowledge, values)) } };
+  if (argv.includes('--new-draft')) return runNewDraft(d);
 
   // Refuse a key held by a different agent BEFORE any knowledge is written (same rule as createAgent's 409).
   const { LEGACY_TENANT_ID } = await import('../../services/voice/gateway/legacyFacade');
   const held = await d.agents.findProfileByKey(LEGACY_TENANT_ID, AGENT_KEY);
-  if (held && !(held.name === AGENT_NAME && held.brand_slug === BRAND && held.direction === 'inbound')) {
+  if (held && !isTheDemoAgent(held)) {
     return { code: 2, out: { refused: 'agent_key_taken_by_a_different_agent', profileId: held.id } };
   }
   const knowledge = await ensureKnowledge(d.knowledge, null);
