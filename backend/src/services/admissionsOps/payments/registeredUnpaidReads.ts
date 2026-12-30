@@ -115,10 +115,14 @@ export async function readPerson(email: string, deps: ReadDeps): Promise<{ enrol
 
 const ATTRS = ['id', 'status', 'enrollment_type', 'tier', 'payment_status', 'paysimple_customer_id', 'created_at'];
 
-/** A granted $0 seat that still holds access open (the same statuses conversionState.ts counts). */
-async function hasCompSeat(enrollmentId: string): Promise<boolean> {
-  const row = await Subscription.findOne({ where: { enrollment_id: enrollmentId, plan: 'comp', status: { [Op.in]: ['active', 'past_due'] } }, attributes: ['id'] });
-  return row !== null;
+/**
+ * The plans that still hold access open (the same statuses conversionState.ts counts): a comp row is a granted $0 seat, a
+ * monthly or annual row is a paid plan. One read answers both.
+ */
+async function livePlans(enrollmentId: string): Promise<{ comp_seat: boolean; paid_plan: boolean }> {
+  const rows = await Subscription.findAll({ where: { enrollment_id: enrollmentId, status: { [Op.in]: ['active', 'past_due'] } }, attributes: ['plan'] });
+  const plans = rows.map((r) => String(r.get('plan')));
+  return { comp_seat: plans.includes('comp'), paid_plan: plans.some((p) => p === 'monthly' || p === 'annual') };
 }
 
 /** The live dependencies: the platform database (read only) and PaySimple GETs. */
@@ -130,7 +134,7 @@ export const liveReadDeps: ReadDeps = {
       const created = g('created_at');
       return {
         status: g('status') as string | null, enrollment_type: g('enrollment_type') as string | null,
-        tier: g('tier') as string | null, comp_seat: await hasCompSeat(String(g('id'))),
+        tier: g('tier') as string | null, ...(await livePlans(String(g('id')))),
         payment_status: g('payment_status') as string | null,
         paysimple_customer_id: g('paysimple_customer_id') === null ? null : String(g('paysimple_customer_id')),
         registered_at: created ? new Date(created as string).toISOString() : null,
