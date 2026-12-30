@@ -13,6 +13,7 @@ const roiStatus = z.enum(['ok', 'add_cost', 'no_cost', 'no_revenue']);
 const sourceFields = {
   source_id: z.string(), slug: z.string(), name: z.string(), kind: z.string(), visits: int, contacts: int, leads: int,
   customers: int, revenue_cents: money, cost_cents: money, roi: pct, roi_status: roiStatus, lead_rate_pct: pct, lead_to_customer_pct: pct,
+  demos_tried: int,
 };
 const change = z.object({ previous: z.number().nullable(), change_pct: pct, direction: z.enum(['up', 'down', 'flat', 'none']) }).strict();
 
@@ -48,6 +49,6 @@ export const CardPerformanceResponse: z.ZodType<CardPerformance> = z.object({
     status: z.string(), is_lead: z.boolean(), is_customer: z.boolean(), page_sent: z.boolean(), page_first_opened_at: z.string().nullable(),
   }).strict()),
   latest_visits: z.array(z.object({ at: z.string(), source_name: z.string().nullable(), actions: z.array(z.string()) }).strict()),
-  excluded: z.object({ internal_sessions: int, internal_contacts: int }).strict(),
+  excluded: z.object({ internal_sessions: int, scanner_sessions: int, internal_contacts: int }).strict(),
   definitions: z.object({ customer: z.string(), revenue: z.string() }).strict(),
 }).strict();

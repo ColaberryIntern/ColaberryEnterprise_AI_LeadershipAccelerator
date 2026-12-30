@@ -35,7 +35,7 @@ function contact(over: Partial<ContactFact> = {}): ContactFact {
   };
 }
 const raw = (over: Partial<RawCardReport> = {}): RawCardReport => ({
-  window: { previous_from: '2026-12-17', from: '2026-12-24', today: '2026-12-30' }, sessions: [], events: [], contacts: [], sources: SOURCES, customers: [], internalSessions: 0, ...over,
+  window: { previous_from: '2026-12-17', from: '2026-12-24', today: '2026-12-30' }, sessions: [], events: [], contacts: [], sources: SOURCES, customers: [], internalSessions: 0, scannerSessions: 0, ...over,
 });
 const NOW = new Date('2026-12-30T18:00:00Z');
 
@@ -166,14 +166,14 @@ describe('shapeCardPerformance', () => {
     const ours = contact({ domain: 'colaberry.com', lead_id: 50 });
     const scanned = contact({ lead_id: 2, capture_method: 'card_photo', industry_id: 'construction' });
     const r = shapeCardPerformance(raw({
-      sessions: [s2, s1], contacts: [scanned, ours], internalSessions: 4,
+      sessions: [s2, s1], contacts: [scanned, ours], internalSessions: 4, scannerSessions: 3,
       events: [{ session_id: s1.id, name: 'save_contact', target: null }],
       customers: [{ enrollment_id: 'e1', lead_id: 1, checkout_cents: 100_000 }, { enrollment_id: 'e2', lead_id: 50, checkout_cents: 999_999 }],
     }), 7, NOW);
     expect(r.kpis).toMatchObject({ visits: 4, unique_devices: 2, repeat_visits: 2, engaged: 1, leads: 2, leads_from_card: 1, leads_scanned: 1, customers: 1, lead_to_customer_pct: 50 });
     // Revenue only from the live customer; the internal contact's lead (50) never counts.
     expect(r.kpis.revenue_cents).toBe(100_000);
-    expect(r.excluded).toEqual({ internal_sessions: 4, internal_contacts: 1 });
+    expect(r.excluded).toEqual({ internal_sessions: 4, scanner_sessions: 3, internal_contacts: 1 });
     expect(r.contacts.map((c) => c.id)).toEqual([scanned.id]);
     const card = r.sources.find((s) => s.slug === 'printed-card');
     expect(card).toMatchObject({ visits: 3, leads: 2, customers: 1, revenue_cents: 100_000, cost_cents: 35_000, roi: 1.9, roi_status: 'ok' });
@@ -235,6 +235,21 @@ describe('change math', () => {
   it('rates: one decimal, null with no denominator', () => {
     expect(ratePct(41, 214)).toBe(19.2);
     expect(ratePct(3, 0)).toBeNull();
+  });
+});
+
+describe('demos tried (SP1.3)', () => {
+  it('counts the sessions of a source that started a Solution Pack demo, once each', () => {
+    const pack: SourceFact = { id: 'p1', slug: 'pack-insurance-ins01', name: 'INS01 Example Harbor Insurance', kind: 'walk', cost_cents: null, city: 'Sampletown', starts_on: null, ends_on: null };
+    const sessions = [session({ source_id: 'p1' }), session({ source_id: 'p1' }), session({ source_id: 'p1' })];
+    const taps = new Map([
+      [sessions[0].id, [{ name: 'pack_demo_started', target: 'insurance' }, { name: 'pack_demo_message', target: 'insurance' }]],
+      [sessions[1].id, [{ name: 'pack_demo_started', target: 'insurance' }]],
+      [sessions[2].id, [{ name: 'save_contact', target: '' }]],
+    ]);
+    const row = sourceRow(pack, sessions, [], leadBook(sessions, []), new Map(), taps);
+    expect(row).toMatchObject({ visits: 3, demos_tried: 2 });
+    expect(sourceRow(pack, sessions, [], leadBook(sessions, []), new Map()).demos_tried).toBe(0);
   });
 });
 

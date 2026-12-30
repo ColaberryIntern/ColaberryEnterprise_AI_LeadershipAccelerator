@@ -402,6 +402,32 @@
    "section": "synapse_connect"
   },
   {
+   "path": "/admin/card-performance/packs",
+   "element": "lazy:pages/admin/solutionPacks/AdminSolutionPacksPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "synapse_connect"
+  },
+  {
+   "path": "/admin/card-performance/packs/:slug",
+   "element": "lazy:pages/admin/solutionPacks/AdminSolutionPacksPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "synapse_connect"
+  },
+  {
+   "path": "/admin/card-performance/packs/:slug/flyer",
+   "element": "lazy:pages/admin/solutionPacks/SolutionPackFlyerPage",
+   "guards": [
+    "ProtectedRoute"
+   ],
+   "section": "synapse_connect"
+  },
+  {
    "path": "/admin/career-review",
    "element": "lazy:pages/admin/CareerReviewPage",
    "guards": [

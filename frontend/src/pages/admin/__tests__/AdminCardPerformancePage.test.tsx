@@ -59,6 +59,7 @@ describe('AdminCardPerformancePage', () => {
     expect(text()).toContain('Real Person');
     expect(text()).toContain('What this cannot tell you');
     expect(text()).toContain('51build and test visits left out');
+    expect(text()).toContain('7scanner visits excluded');
     expect(container.querySelector('.cperf-sample')).toBeNull();
     expect(text()).not.toContain('Sample data');
     expect(text()).not.toContain('No outside scans yet');
@@ -76,6 +77,7 @@ describe('AdminCardPerformancePage', () => {
     const live = panels().filter((p) => !p.classList.contains('cperf-sample'));
     expect(live.map((p) => p.getAttribute('aria-label'))).toEqual(['Where we are today (real numbers)', 'What this cannot tell you']);
     expect(live[0].textContent).toContain('51build and test visits left out');
+    expect(live[0].textContent).toContain('7scanner visits excluded');
   });
 
   it('the toggle switches between sample and real numbers', async () => {

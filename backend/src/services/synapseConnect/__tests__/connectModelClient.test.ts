@@ -75,6 +75,15 @@ describe('jsonCall', () => {
     expect(opts).toEqual({ signal, timeout: 4321, maxRetries: 0 });
   });
 
+  it('a caller may name a temperature; naming none keeps the default 0', async () => {
+    const call = jsonCall(TAG, 1000);
+    const signal = new AbortController().signal;
+    await call({ model: 'm', maxTokens: 1, messages: [], temperature: 0.7 }, signal);
+    await call({ model: 'm', maxTokens: 1, messages: [] }, signal);
+    const temps = instrumented[0].create.mock.calls.map((c) => (c as unknown as [{ temperature: number }])[0].temperature);
+    expect(temps).toEqual([0.7, 0]);
+  });
+
   it('returns null when the model sent no choice or no content', async () => {
     const call = jsonCall(TAG, 1000);
     reply = { choices: [] };

@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 337,
+ "total": 339,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -9,7 +9,7 @@
   "CONFIG": 20,
   "UI": 38,
   "CONSUMER": 98,
-  "MENTION": 157
+  "MENTION": 159
  },
  "rows": [
   {
@@ -1534,6 +1534,18 @@
   },
   {
    "path": "backend/src/services/voice/knowledge/knowledgeStore.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/knowledge/siteImportRun.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/knowledge/siteImportStore.ts",
    "role": "MENTION",
    "callTypes": [],
    "envVars": []

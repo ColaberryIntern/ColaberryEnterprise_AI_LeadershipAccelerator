@@ -28,7 +28,7 @@ function appWith() {
   const photos = new Map<string, Buffer>();
   const removed: string[] = [];
   const admin = createConnectAdminRouter({ store: memoryStore(), now: () => new Date('2026-12-30T18:00:00Z'), code: () => 'cod222' },
-    undefined, undefined, undefined, undefined, undefined,
+    undefined, undefined, undefined, undefined, undefined, undefined,
     { store: mem.store, mintToken: () => LINK_TOKEN, baseUrl: 'https://example.test', now: () => new Date('2027-06-01T00:00:00Z'),
       readPhoto: async (ref) => { const b = photos.get(ref); if (!b) throw Object.assign(new Error('gone'), { code: 'ENOENT' }); return b; },
       removePhoto: async (ref) => { removed.push(ref); photos.delete(ref); } });
@@ -77,7 +77,7 @@ describe('create', () => {
   it('round 1 size: 30 sources (P01 to P30) by prefix or by ids, with the handoff QR and card list in the one answer', async () => {
     const thirty = Array.from({ length: 30 }, (_v, i) => fakeSource(i + 1));
     const mem = memoryFlyerStore([...thirty, fakeSource(99, 'other-source')]);
-    const admin = createConnectAdminRouter({ store: memoryStore(), now: () => new Date(), code: () => 'cod333' }, undefined, undefined, undefined, undefined, undefined,
+    const admin = createConnectAdminRouter({ store: memoryStore(), now: () => new Date(), code: () => 'cod333' }, undefined, undefined, undefined, undefined, undefined, undefined,
       { store: mem.store, mintToken: () => LINK_TOKEN, baseUrl: 'https://example.test' });
     const app = express();
     app.use(express.json());

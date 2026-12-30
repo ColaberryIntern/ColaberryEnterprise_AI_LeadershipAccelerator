@@ -333,3 +333,39 @@ export function isForumProjectAlert(
   if (from !== 'discussions@school.colaberry.com') return false;
   return /^new project alert\b/i.test((subject || '').trim());
 }
+
+/** The hard-rule id for Ali's copy of mail sent on his behalf; the state manager stops there. */
+export const OWN_SENT_RECEIPT_RULE_ID = 'own_sent_receipt_0r';
+
+/** Ali's sending address. Mail FROM it is something sent in his name. */
+const ALI_SENDING_ADDRESS = 'ali@colaberry.com';
+
+/** Bare lowercase address from "Name <addr>", a plain string, or an {address|email} object. */
+function addressOf(a: unknown): string {
+  const o = (a && typeof a === 'object' ? a : {}) as { address?: unknown; email?: unknown };
+  const raw = typeof a === 'string' ? a : (o.address || o.email || '');
+  const s = String(raw).trim().toLowerCase();
+  const angled = s.match(/<([^>]+)>/);
+  return (angled ? angled[1] : s).trim();
+}
+
+/**
+ * Ali's copy of mail sent on his behalf (Ali 2026-12-30: "The automated inbox
+ * process should not pick up emails that were sent by me (my AI: I'm bcc'd on
+ * them). I need to see what was sent on my behalf.").
+ *
+ * Every send in his name bcc's him, and that copy is his receipt. Before this
+ * rule the copy went through triage like mail someone wrote TO him: the
+ * classifier marked 52 of 178 in two weeks as needing a reply, so a draft
+ * answering his own email piled up for approval, and a few were filed as
+ * automation and archived out of his inbox.
+ *
+ * True when the From is Ali AND the mail went to at least one other person
+ * (To or Cc). Mail he sends only to himself (Morning Five, Internship Report,
+ * [Alert]) is NOT a receipt and keeps its own rules.
+ */
+export function isOwnSentReceipt(email: Pick<NormalizedEmail, 'from_address' | 'to_addresses' | 'cc_addresses'>): boolean {
+  if (addressOf(email.from_address) !== ALI_SENDING_ADDRESS) return false;
+  const recipients = [...(email.to_addresses || []), ...(email.cc_addresses || [])].map(addressOf).filter(Boolean);
+  return recipients.some((r) => r !== ALI_SENDING_ADDRESS);
+}

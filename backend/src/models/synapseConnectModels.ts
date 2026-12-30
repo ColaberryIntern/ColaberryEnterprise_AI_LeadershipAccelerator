@@ -33,6 +33,8 @@ export class FieldLeadSource extends Model {
   declare created_by: string | null;
   /** Card performance: what this source cost in cents (cards printed, an event fee); null until Ali enters it. */
   declare cost_cents: number | null;
+  /** SP1.3: the Solution Pack whose try-it page this code opens (by value, no foreign key); null opens the card. */
+  declare solution_pack_id: string | null;
   declare created_at: Date;
   declare updated_at: Date;
 }
@@ -57,6 +59,7 @@ FieldLeadSource.init({
   is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   created_by: { type: DataTypes.UUID, allowNull: true },
   cost_cents: { type: DataTypes.INTEGER, allowNull: true },
+  solution_pack_id: { type: DataTypes.UUID, allowNull: true },
   ...stamps,
 }, opts('field_lead_sources'));
 
@@ -86,6 +89,10 @@ export class ConnectSession extends Model {
   /** Card performance: how many times this browser opened the card (1 on the first load). */
   declare visit_count: number;
   declare last_seen_at: Date | null;
+  /** Card performance: an email link scanner or bot opened the card (connectScanner.ts); only ever turns on. */
+  declare is_scanner: boolean;
+  /** HMAC of the client IP (connectScanner.clientKeyOf), never the IP; groups a scanner's burst. */
+  declare client_key: string | null;
   declare created_at: Date;
   declare updated_at: Date;
 }
@@ -112,6 +119,8 @@ ConnectSession.init({
   is_internal: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   visit_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
   last_seen_at: { type: DataTypes.DATE, allowNull: true },
+  is_scanner: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  client_key: { type: DataTypes.TEXT, allowNull: true },
   ...stamps,
 }, opts('connect_sessions'));
 

@@ -18,6 +18,8 @@ export const EVENT_KINDS: readonly string[] = ['event', 'walk', 'meeting'];
 export const TOP_ACTIONS = 9;
 export const TOP_IDEAS = 8;
 export const TOP_INDUSTRIES = 24;
+/** The server-recorded event a Solution Pack demo start writes (solutionPacks/packDemoStore.ts). */
+export const PACK_DEMO_STARTED = 'pack_demo_started';
 
 export const CUSTOMER_DEFINITION = 'A lead whose enrollment carries a payment our app checkout recorded (a PaySimple payment id on the enrollment or its subscription). Test payments never count.';
 export const REVENUE_DEFINITION = 'The checkout amounts our app recorded for those customers. Monthly renewals are not itemized yet, so this is a floor.';
@@ -118,16 +120,19 @@ export function ideasOf(sessions: readonly SessionFact[], contacts: readonly Con
 }
 
 /** Everything the source and event tables need, one row per source (unfiltered). */
-export function sourceRow(src: SourceFact, sessions: readonly SessionFact[], contacts: readonly ContactFact[], book: LeadBook, cust: Map<number, number | null>): SourceRow {
+export function sourceRow(src: SourceFact, sessions: readonly SessionFact[], contacts: readonly ContactFact[], book: LeadBook, cust: Map<number, number | null>,
+  taps: Taps = new Map()): SourceRow {
   const leads = [...book.firstTouch].filter(([, t]) => t.source === src.id).map(([l]) => l);
   const custLeads = leads.filter((l) => cust.has(l));
   const revenue = custLeads.length ? sumKnown(custLeads.map((l) => cust.get(l) ?? null)) : null;
-  const visits = sessions.filter((s) => s.source_id === src.id).reduce((a, s) => a + s.visit_count, 0);
+  const mine = sessions.filter((s) => s.source_id === src.id);
+  const visits = mine.reduce((a, s) => a + s.visit_count, 0);
   return {
     source_id: src.id, slug: src.slug, name: src.name, kind: src.kind, visits,
     contacts: contacts.filter((c) => c.source_id === src.id).length,
     leads: leads.length, customers: custLeads.length, revenue_cents: revenue, cost_cents: src.cost_cents, ...roiOf(revenue, src.cost_cents),
     lead_rate_pct: ratePct(leads.length, visits), lead_to_customer_pct: ratePct(custLeads.length, leads.length),
+    demos_tried: mine.filter((s) => has(taps.get(s.id), [PACK_DEMO_STARTED])).length,
   };
 }
 
@@ -167,7 +172,7 @@ export function coreOf(sessions: readonly SessionFact[], contacts: readonly Cont
   const cust = customersByLead(customers, sessions, leads);
   const shared = contacts.filter((c) => EXCHANGE_METHODS.includes(c.capture_method)).length;
   const funnel = funnelSteps(sessions, taps, shared, leads.size, cust.size);
-  const rows = sources.map((s) => sourceRow(s, sessions, contacts, book, cust));
+  const rows = sources.map((s) => sourceRow(s, sessions, contacts, book, cust, taps));
   const totals = totalsOf(sourceTable(rows));
   const visits = sessions.reduce((a, s) => a + s.visit_count, 0);
   const revenue = cust.size ? sumKnown([...cust.values()]) : null;

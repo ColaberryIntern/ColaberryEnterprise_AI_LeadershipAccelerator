@@ -56,6 +56,8 @@ const AliBlueprintPage = React.lazy(() => import('./pages/ali/AliBlueprintPage')
 const AliPersonalCardPage = React.lazy(() => import('./pages/ali/AliPersonalCardPage'));
 // FJ1: a flyer tasker's private job link. Lazy, so the public bundle never carries it.
 const FlyerJobPage = React.lazy(() => import('./pages/flyer/FlyerJobPage'));
+// SP1.2: a Solution Pack's public try-it page (the flyer QR opens it). Lazy, standalone like /ali.
+const SolutionPackPage = React.lazy(() => import('./pages/solutions/SolutionPackPage'));
 
 function App() {
   return (
@@ -106,6 +108,9 @@ function App() {
           <Route path="/ali/p/:token" element={<AliPersonalCardPage />} />
           {/* FJ1: the tasker's job link (no login; the token is the credential). Standalone: no site chrome, no tracker. */}
           <Route path="/flyer/:token" element={<FlyerJobPage />} />
+          {/* SP1.2: Solution Pack try-it page (?s=<code> attributes the visit). Standalone: no site chrome. */}
+          <Route path="/solutions/:slug" element={<SolutionPackPage />} />
+
           {adminRoutes}
           {/* W48: the Enterprise Client site, outside the portal (training) tree. */}
           {clientRoutes}

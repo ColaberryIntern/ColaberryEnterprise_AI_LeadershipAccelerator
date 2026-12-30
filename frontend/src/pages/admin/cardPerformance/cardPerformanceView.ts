@@ -129,7 +129,7 @@ export function toCardView(r: CardPerformance): CardView {
     },
     dailyNote: 'Bars are visits (left axis); the line is the share of visits that became leads (right axis). A day with no visits has no lead rate.',
     funnel: r.funnel.map((f) => ({ label: f.label, value: f.count })),
-    sources: r.sources.map((s) => sourceLine(s, s.source_id, s.name)),
+    sources: r.sources.map((s) => sourceLine(s, s.source_id, s.demos_tried ? `${s.name} (${s.demos_tried} tried the demo)` : s.name)),
     total: r.sources.length ? sourceLine({ ...r.totals, kind: 'total' }, null, 'Total') : null,
     events: r.events.map((e) => ({
       name: e.name, kind: KIND_LABEL[e.kind] ?? 'Event', when: [shortDate(e.starts_on), e.city].filter(Boolean).join(' · '),

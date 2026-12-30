@@ -1,0 +1,38 @@
+[
+  {
+    "code": "INS01",
+    "name": "Example Harbor Insurance",
+    "agent": "Sam Example",
+    "type": "independent",
+    "address": "100 Example Way",
+    "city": "Sampletown",
+    "zip": "00000",
+    "phone": "555-0100",
+    "website": "https://agency-one.example.com",
+    "source": "synthetic test row"
+  },
+  {
+    "code": "INS02",
+    "name": "Placeholder Shield Agency",
+    "agent": "Riley Sample",
+    "type": "captive",
+    "address": "200 Sample Road",
+    "city": "Testville",
+    "zip": "00000",
+    "phone": "555-0101",
+    "website": "http://192.0.2.10",
+    "source": "synthetic test row"
+  },
+  {
+    "code": "INS03",
+    "name": "Demo Lantern Insurance Group",
+    "agent": "Casey Demo",
+    "type": "independent",
+    "address": "300 Demo Street",
+    "city": "Sampletown",
+    "zip": "00000",
+    "phone": "555-0102",
+    "website": "https://agency-three.example.org",
+    "source": "synthetic test row"
+  }
+]

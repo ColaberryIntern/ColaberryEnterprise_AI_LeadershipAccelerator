@@ -65,3 +65,15 @@ describe('aliCardApi', () => {
     expect(mockGet).toHaveBeenLastCalledWith('/api/ali/open-house', { quiet: true });
   });
 });
+
+describe('a Solution Pack redirect (SP1.3)', () => {
+  it('returns a same-site pack path and stores no session', async () => {
+    mockGet.mockResolvedValue({ data: { redirect_to: '/solutions/insurance?s=ins7ab' } });
+    await expect(fetchCard('ins7ab')).resolves.toEqual({ redirect_to: '/solutions/insurance?s=ins7ab' });
+    expect(storedSession()).toBeNull();
+  });
+  it.each(['https://evil.example/solutions/x', '//evil.example', '/admin', '/solutions/x?s=a&next=/y'])('refuses %s (never an open redirect)', async (to) => {
+    mockGet.mockResolvedValue({ data: { redirect_to: to } });
+    await expect(fetchCard('x')).rejects.toThrow('unexpected card redirect');
+  });
+});

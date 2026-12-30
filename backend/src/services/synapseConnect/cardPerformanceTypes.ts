@@ -55,6 +55,8 @@ export interface SourceRow {
   roi_status: RoiStatus;
   lead_rate_pct: number | null;
   lead_to_customer_pct: number | null;
+  /** SP1.3: visits on this source that started a Solution Pack demo (a pack_demo_started event). */
+  demos_tried: number;
 }
 
 /** One event (kind event), run (kind walk) or meeting, with its own dates and city. */
@@ -115,7 +117,8 @@ export interface CardPerformance {
   ideas: IdeaRow[];
   contacts: ContactRow[];
   latest_visits: VisitRow[];
-  excluded: { internal_sessions: number; internal_contacts: number };
+  /** Left out of every number above: our own sessions, email link scanners and bots (not also internal), our own contacts. */
+  excluded: { internal_sessions: number; scanner_sessions: number; internal_contacts: number };
   /** Plain sentences for the page: how customers and revenue are defined, and what is not known. */
   definitions: { customer: string; revenue: string };
 }

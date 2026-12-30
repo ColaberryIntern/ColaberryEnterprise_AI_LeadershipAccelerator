@@ -8,8 +8,9 @@ import { sequelize } from '../../config/database';
  * slow plan ends as an error the route logs and answers 500, never a hang, and a later edit that adds a write here
  * fails loudly (SQLSTATE 25006). No retry: the page asks again on the next load.
  *
- * Exclusions happen at the source: sessions with is_internal are never read as facts (only counted), so no shaping
- * bug can leak our own visits into a live number. Internal-domain contacts are read with their domain and filtered by
+ * Exclusions happen at the source: sessions with is_internal or is_scanner (an email link scanner or bot,
+ * connectScanner.ts) are never read as facts (only counted), so no shaping bug can leak our own visits or a scanner's
+ * into a live number. Internal-domain contacts are read with their domain and filtered by
  * cardPerformanceShape (isInternalDomain), which also counts them.
  *
  * Windows are whole Central days. The current window runs from midnight Central `days - 1` days ago through now; the
@@ -64,6 +65,8 @@ export interface RawCardReport {
   customers: CustomerFact[];
   /** Internal sessions in the CURRENT window. */
   internalSessions: number;
+  /** Scanner sessions in the CURRENT window that are not also internal (each excluded session is counted once). */
+  scannerSessions: number;
 }
 
 export interface CardPerformanceStore {
@@ -96,15 +99,18 @@ export const SESSIONS_SQL = `SELECT s.id::text AS id, s.field_lead_source_id::te
   CASE WHEN jsonb_typeof(s.profile) = 'object' THEN s.profile->>'industry_id' END AS profile_industry,
   ${KEYS_OF('s.opportunities')} AS opportunity_keys
 FROM connect_sessions s
-WHERE s.created_at >= :since AND s.is_internal = false AND ${SCOPE_SESSIONS}
+WHERE s.created_at >= :since AND s.is_internal = false AND s.is_scanner = false AND ${SCOPE_SESSIONS}
 ORDER BY s.created_at DESC`;
 
 export const EVENTS_SQL = `SELECT e.session_id::text AS session_id, e.name, e.target
 FROM connect_events e JOIN connect_sessions s ON s.id = e.session_id
-WHERE s.created_at >= :since AND s.is_internal = false AND ${SCOPE_SESSIONS}
+WHERE s.created_at >= :since AND s.is_internal = false AND s.is_scanner = false AND ${SCOPE_SESSIONS}
 ORDER BY e.session_id, e.seq`;
 
 export const INTERNAL_COUNT_SQL = `SELECT COUNT(*)::int AS n FROM connect_sessions s WHERE s.created_at >= :since AND s.is_internal = true AND ${SCOPE_SESSIONS}`;
+
+export const SCANNER_COUNT_SQL = `SELECT COUNT(*)::int AS n FROM connect_sessions s
+WHERE s.created_at >= :since AND s.is_scanner = true AND s.is_internal = false AND ${SCOPE_SESSIONS}`;
 
 export const CONTACTS_SQL = `SELECT c.id::text AS id, c.name, c.title, c.company, lower(split_part(c.email, '@', 2)) AS domain, c.status,
   c.lead_id, c.interests, c.capture_method, c.field_lead_source_id::text AS source_id, c.industry_id, c.created_at,
@@ -179,6 +185,7 @@ export const sequelizeCardPerformanceStore: CardPerformanceStore = {
       }));
       const sources = (await select<SourceFact>(SOURCES_SQL, {}, t)).map((s) => ({ ...s, cost_cents: num(s.cost_cents) }));
       const internal = await select<{ n: number }>(INTERNAL_COUNT_SQL, { since: w.since, sourceId }, t);
+      const scanner = await select<{ n: number }>(SCANNER_COUNT_SQL, { since: w.since, sourceId }, t);
       const keys = customerKeys(sessions, contacts);
       const customers = keys
         ? (await select<CustomerFact>(CUSTOMER_SQL, keys, t)).map((c) => ({ ...c, lead_id: num(c.lead_id), checkout_cents: num(c.checkout_cents) }))
@@ -186,6 +193,7 @@ export const sequelizeCardPerformanceStore: CardPerformanceStore = {
       return {
         window: { previous_from: w.previous_from_day, from: w.from_day, today: w.today }, sessions, events, contacts, sources, customers,
         internalSessions: Number(internal[0]?.n ?? 0),
+        scannerSessions: Number(scanner[0]?.n ?? 0),
       };
     });
   },

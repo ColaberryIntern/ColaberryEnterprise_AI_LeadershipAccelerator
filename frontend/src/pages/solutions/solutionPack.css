@@ -1,0 +1,58 @@
+/* SP1.2: the Solution Pack try-it page. Calm, plain, phone first; brand navy and blue from the card. */
+.sp-page { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; color: #0b1a26; font-size: 16px; line-height: 1.5; }
+.sp-page h1 { font-size: 1.9rem; font-weight: 700; margin: 6px 0 10px; }
+.sp-page h2 { font-size: 1.2rem; font-weight: 700; margin: 28px 0 12px; }
+.sp-page h3 { font-size: 1.05rem; font-weight: 700; margin: 0 0 10px; }
+.sp-kicker { display: inline-block; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; color: #17566d; text-transform: uppercase; }
+.sp-promise { color: #3c4b57; margin: 0; }
+.sp-preview { background: #fff4d6; border: 1px solid #e8c766; border-radius: 6px; padding: 8px 12px; font-size: 0.9rem; }
+.sp-how ol { padding-left: 1.2rem; margin: 18px 0 0; }
+.sp-how li { margin-bottom: 4px; }
+
+.sp-form { display: grid; gap: 14px; }
+.sp-field { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; }
+.sp-label { font-weight: 600; font-size: 0.95rem; }
+.sp-req { color: #b42318; }
+.sp-opt, .sp-note { color: #5b6b78; font-size: 0.85rem; font-weight: 400; }
+.sp-chips, .sp-personas { display: flex; flex-wrap: wrap; gap: 8px; }
+.sp-chip, .sp-persona { border: 1px solid #c9d3db; border-radius: 8px; padding: 8px 12px; cursor: pointer; background: #fff; }
+.sp-chip.on, .sp-persona.on { border-color: #17566d; background: #eef5f8; }
+.sp-chip input, .sp-persona input { margin-right: 6px; }
+.sp-persona { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; min-width: 150px; }
+.sp-persona span { grid-column: 2; color: #5b6b78; font-size: 0.85rem; }
+.sp-chip:focus-within, .sp-persona:focus-within { outline: 2px solid #2b8fb8; outline-offset: 2px; }
+.sp-go { justify-self: start; min-height: 44px; padding: 0 22px; }
+.sp-problem { color: #b42318; margin: 0; }
+
+.sp-chat { margin-top: 24px; display: grid; gap: 12px; }
+.sp-site-note { background: #eef5f8; border-radius: 6px; padding: 8px 12px; font-size: 0.9rem; margin: 0; }
+.sp-log { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; min-height: 120px; }
+.sp-hint { color: #5b6b78; font-style: italic; }
+.sp-msg { border-radius: 10px; padding: 10px 12px; max-width: 88%; white-space: pre-wrap; }
+.sp-msg.visitor { background: #17566d; color: #fff; justify-self: end; }
+.sp-msg.desk { background: #f1f4f6; justify-self: start; }
+.sp-who { display: block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.75; }
+.sp-send { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+.sp-send .sp-note { grid-column: 1 / -1; }
+.sp-send button, .sp-summary-btn { min-height: 44px; }
+.sp-summary-btn { justify-self: start; }
+.sp-summary { border: 1px solid #c9d3db; border-radius: 10px; padding: 16px; background: #fff; }
+.sp-summary dl { display: grid; grid-template-columns: minmax(120px, 40%) 1fr; gap: 6px 12px; margin: 0 0 8px; }
+.sp-summary dt { color: #5b6b78; font-weight: 600; }
+.sp-summary dd { margin: 0; }
+.sp-missing { color: #8a6d00; }
+.sp-urgent { color: #b42318; font-weight: 700; margin: 0 0 8px; }
+.sp-share { display: grid; gap: 10px; border-top: 1px solid #e3e8ec; padding-top: 16px; }
+.sp-share button { justify-self: start; min-height: 44px; }
+.sp-consent { font-size: 0.9rem; }
+.sp-consent input { margin-right: 6px; }
+.sp-done { background: #eaf6ee; border-radius: 6px; padding: 10px 12px; }
+
+.sp-get ul { padding-left: 1.2rem; }
+.sp-price { font-weight: 700; }
+.sp-fine { color: #5b6b78; font-size: 0.8rem; }
+
+@media (max-width: 480px) {
+  .sp-page h1 { font-size: 1.5rem; }
+  .sp-send { grid-template-columns: 1fr; }
+}

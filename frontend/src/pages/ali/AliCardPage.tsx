@@ -64,17 +64,20 @@ export default function AliCardPage(): React.ReactElement {
   const opener = useRef<HTMLElement | null>(null);
   const savedY = useRef(0);
   const tap = useCardTapSender(sessionId);
+  const navigate = useNavigate();
 
   const loadCard = useCallback(async () => {
     try {
       const res = await fetchCard(code);
+      // SP1.3: a code printed on a Solution Pack flyer lands on that pack's try-it page instead of the card.
+      if ('redirect_to' in res) { navigate(res.redirect_to, { replace: true }); return; }
       setCard(res.card);
       setSessionId(res.session_id);
       setLoad('ready');
     } catch (err) {
       setLoad(statusOf(err) === 404 ? 'notfound' : 'error');
     }
-  }, [code]);
+  }, [code, navigate]);
 
   useEffect(() => { void loadCard(); }, [loadCard]);
 
@@ -132,7 +135,6 @@ export default function AliCardPage(): React.ReactElement {
   // SC9.4 (R5_DESIGN_NOTE.md D7): "Build this with Ali" is the account. Signed in: the claim (links this visit, then the
   // AI project). Signed out: AiBlueprint opens the sign-up form (buildSignup). No visit: Exchange, as before (defensive:
   // without a visit the ask flow does not reach a library blueprint today).
-  const navigate = useNavigate();
   const signedIn = (): boolean => hasLiveParticipantSession() && !isReadOnlyParticipantSession();
   const buildWithAli = (fallback: () => void): void => {
     if (!sessionId) fallback();

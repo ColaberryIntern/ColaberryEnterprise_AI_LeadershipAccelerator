@@ -29,6 +29,11 @@ export const ACTION_LABELS: Readonly<Record<string, string | null>> = {
   copy_link: 'Copied the private link',
   story_open: 'Read a customer story',
   signup_sent: 'Signed up',
+  // SP1.2: server-recorded Solution Pack demo events (solutionPacks/packDemoStore.ts).
+  pack_demo_started: 'Tried a Solution Pack demo',
+  pack_demo_message: 'Chatted with the Solution Pack demo',
+  pack_demo_summary: 'Saw the ready-to-quote summary',
+  pack_lead_shared: 'Shared details after the demo',
   sheet_close: null,
   back: null,
 };

@@ -36,6 +36,9 @@ export const FIELD_SOURCE_KINDS = ['event', 'walk', 'meeting', 'standing'] as co
 export const CAPTURE_METHODS = ['card_photo', 'voice', 'manual', 'exchange', 'exchange_photo'] as const;
 export const CONTACT_STATUSES = ['captured', 'confirmed', 'preparing', 'ready', 'prepare_failed', 'sent', 'opened'] as const;
 export const ANALYZERS = ['model', 'matcher'] as const;
+export const SOLUTION_PACK_STATUSES = ['draft', 'live'] as const;
+/** How a demo got its site text: read now, reused from a read in the last 24 h, failed, skipped (a cap), or none given. */
+export const SITE_STATUSES = ['read', 'cached', 'failed', 'skipped', 'none'] as const;
 
 const list = (xs: readonly string[]): string => xs.map((x) => `'${x}'`).join(', ');
 
@@ -60,6 +63,7 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
      is_active BOOLEAN NOT NULL DEFAULT false,
      created_by UUID,
      cost_cents INTEGER,
+     solution_pack_id UUID,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      CONSTRAINT field_lead_sources_dates_check CHECK (ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on)
@@ -92,6 +96,8 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
      is_internal BOOLEAN NOT NULL DEFAULT false,
      visit_count INTEGER NOT NULL DEFAULT 1,
      last_seen_at TIMESTAMPTZ,
+     is_scanner BOOLEAN NOT NULL DEFAULT false,
+     client_key TEXT,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
@@ -222,13 +228,56 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
   // What a source cost (cards printed, an event fee), in cents, set by Ali on the card performance page. NULL means not
   // entered yet, which the page shows as "Add cost", never as zero.
   `ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS cost_cents INTEGER`,
+  // Scanner visits (add-only, Ali 2026-12-30, connectScanner.ts). is_scanner: an email link scanner or bot opened the
+  // card, so the visit stays out of every live number like is_internal. client_key: an HMAC of the client IP keyed
+  // with the server secret, never the IP; the index serves the burst lookup (same key, last few seconds).
+  `ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS is_scanner BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS client_key TEXT`,
+  `CREATE INDEX IF NOT EXISTS ix_connect_sessions_client_key_created ON connect_sessions (client_key, created_at) WHERE client_key IS NOT NULL`,
+
+  // Solution Packs (SP1.1, Ali 2026-12-30): one industry's AI front-desk blueprint. The try-it page, the demo, the
+  // codes and the flyer are all generated from this one row. `content` holds the rest of the record (names, job,
+  // form, personas, prompt, intake groups, FAQs, summary, never-say/ask, flyer, acceptance), validated whole by
+  // services/solutionPacks/packSchema.ts before any write and again on every read. Only 'live' packs are public.
+  `CREATE TABLE IF NOT EXISTS solution_packs (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     slug VARCHAR(80) NOT NULL,
+     industry VARCHAR(80) NOT NULL,
+     status VARCHAR(8) NOT NULL DEFAULT 'draft' CONSTRAINT solution_packs_status_check CHECK (status IN (${list(SOLUTION_PACK_STATUSES)})),
+     content JSONB NOT NULL DEFAULT '{}'::jsonb,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_solution_packs_slug ON solution_packs (slug)`,
+  // SP1.2: one try-it demo's settings and the visitor's website text, kept for THAT demo session only and purged after
+  // 30 days (lazily on each new demo, and by the admin "purge now" button; no cron). site_key is the normalized site
+  // origin, so a site read in the last 24 hours is reused instead of read again (one visitor cannot make us re-read).
+  `CREATE TABLE IF NOT EXISTS solution_pack_demos (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     session_id UUID NOT NULL REFERENCES connect_sessions(id) ON DELETE CASCADE,
+     pack_slug VARCHAR(80) NOT NULL,
+     settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+     site_key VARCHAR(255),
+     site_text TEXT,
+     site_status VARCHAR(16) NOT NULL DEFAULT 'none' CONSTRAINT solution_pack_demos_site_status_check CHECK (site_status IN (${list(SITE_STATUSES)})),
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_solution_pack_demos_session ON solution_pack_demos (session_id)`,
+  `CREATE INDEX IF NOT EXISTS ix_solution_pack_demos_site ON solution_pack_demos (site_key, created_at)`,
+  `CREATE INDEX IF NOT EXISTS ix_solution_pack_demos_created ON solution_pack_demos (created_at)`,
+  // SP1.3 (add-only): a code that lands on a pack's try-it page instead of the card. By value, no foreign key, like
+  // brand_event_id: boot order cannot break the ensure, and a pack is never deleted (it goes back to draft).
+  `ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS solution_pack_id UUID`,
 ];
 
 /** Columns every boot checks are present (the postcondition). */
 export const REQUIRED_COLUMNS: Record<string, string[]> = {
-  field_lead_sources: ['id', 'slug', 'code', 'kind', 'brand_event_id', 'is_default', 'is_active', 'created_by', 'cost_cents'],
+  field_lead_sources: ['id', 'slug', 'code', 'kind', 'brand_event_id', 'is_default', 'is_active', 'created_by', 'cost_cents', 'solution_pack_id'],
+  solution_packs: ['id', 'slug', 'industry', 'status', 'content'],
+  solution_pack_demos: ['id', 'session_id', 'pack_slug', 'settings', 'site_key', 'site_text', 'site_status', 'created_at'],
   connect_sessions: ['id', 'field_lead_source_id', 'correlation_id', 'lead_id', 'blueprint_token', 'handoff_ref', 'signup_email', 'enrollment_id',
-    'is_internal', 'visit_count', 'last_seen_at'],
+    'is_internal', 'visit_count', 'last_seen_at', 'is_scanner', 'client_key'],
   connect_contacts: ['id', 'capture_id', 'field_lead_source_id', 'email', 'status', 'lead_id', 'prepare_claimed_at'],
   connect_cards: ['id', 'contact_id', 'token', 'revision', 'approved_revision', 'send_claim', 'expires_at', 'share_engagement', 'recipient', 'content_hash'],
   connect_events: ['id', 'session_id', 'seq', 'name', 'target', 'correlation_id', 'created_at'],

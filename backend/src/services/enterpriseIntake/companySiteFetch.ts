@@ -183,8 +183,12 @@ export function pageText(html: string): { title: string; description: string; te
   return { title, description, text };
 }
 
-/** Fetch one public page as text, or null. Never throws. */
-export async function fetchCompanyPage(raw: string): Promise<SitePage | null> {
+/**
+ * Fetch one public HTML or plain-text document, raw, or null. Never throws. Same guards as fetchCompanyPage
+ * (it is what fetchCompanyPage reads through); exported for callers that need the page's links as well as
+ * its text (Voice Studio website import).
+ */
+export async function fetchCompanyDocument(raw: string): Promise<{ url: string; type: string; body: string } | null> {
   const first = normalizeSiteUrl(raw);
   if (!first) return null;
   let u: URL = first;
@@ -200,11 +204,21 @@ export async function fetchCompanyPage(raw: string): Promise<SitePage | null> {
       }
       if (got.status < 200 || got.status >= 300) return null;
       if (got.type && !/text\/html|text\/plain|application\/xhtml/i.test(got.type)) return null;
-      const page = /html/i.test(got.type) || /<html|<body/i.test(got.body) ? pageText(got.body) : { title: '', description: '', text: got.body.replace(/\s+/g, ' ').slice(0, 6000) };
-      return { url: u.toString(), ...page };
+      return { url: u.toString(), type: got.type, body: got.body };
     }
     return null;
   } catch {
     return null;
   }
+}
+
+/** True when the document is HTML (by its type, or by its first tags when the type is missing). Pure. */
+export const isHtmlDocument = (d: { type: string; body: string }): boolean => /html/i.test(d.type) || /<html|<body/i.test(d.body);
+
+/** Fetch one public page as text, or null. Never throws. */
+export async function fetchCompanyPage(raw: string): Promise<SitePage | null> {
+  const doc = await fetchCompanyDocument(raw);
+  if (!doc) return null;
+  const page = isHtmlDocument(doc) ? pageText(doc.body) : { title: '', description: '', text: doc.body.replace(/\s+/g, ' ').slice(0, 6000) };
+  return { url: doc.url, ...page };
 }
