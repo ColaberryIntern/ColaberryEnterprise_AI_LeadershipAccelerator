@@ -238,6 +238,21 @@ describe('change math', () => {
   });
 });
 
+describe('demos tried (SP1.3)', () => {
+  it('counts the sessions of a source that started a Solution Pack demo, once each', () => {
+    const pack: SourceFact = { id: 'p1', slug: 'pack-insurance-ins01', name: 'INS01 Example Harbor Insurance', kind: 'walk', cost_cents: null, city: 'Sampletown', starts_on: null, ends_on: null };
+    const sessions = [session({ source_id: 'p1' }), session({ source_id: 'p1' }), session({ source_id: 'p1' })];
+    const taps = new Map([
+      [sessions[0].id, [{ name: 'pack_demo_started', target: 'insurance' }, { name: 'pack_demo_message', target: 'insurance' }]],
+      [sessions[1].id, [{ name: 'pack_demo_started', target: 'insurance' }]],
+      [sessions[2].id, [{ name: 'save_contact', target: '' }]],
+    ]);
+    const row = sourceRow(pack, sessions, [], leadBook(sessions, []), new Map(), taps);
+    expect(row).toMatchObject({ visits: 3, demos_tried: 2 });
+    expect(sourceRow(pack, sessions, [], leadBook(sessions, []), new Map()).demos_tried).toBe(0);
+  });
+});
+
 describe('events and runs table', () => {
   it('events, runs and meetings with activity or dated in the window, sorted by leads, with city and dates', () => {
     const walk: SourceFact = { id: 'w1', slug: 'walk-deep-ellum', name: 'Walk: Deep Ellum', kind: 'walk', cost_cents: 2000, city: 'Dallas', starts_on: '2026-12-29', ends_on: null };

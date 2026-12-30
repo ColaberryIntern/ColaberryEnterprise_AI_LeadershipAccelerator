@@ -1,0 +1,114 @@
+{
+  "slug": "insurance",
+  "status": "draft",
+  "industry": "insurance agency",
+  "names": {
+    "card_label": "AI front desk for insurance agencies (example)",
+    "card_tag": "TRY IT LIVE",
+    "promise": "Example promise line. Replace with the approved pack content.",
+    "backup_headlines": ["Example backup headline"],
+    "audience": "Example audience: small independent agencies. Replace with the approved pack content."
+  },
+  "job": {
+    "summary": "After-hours and overflow quote intake (example).",
+    "steps": [
+      "Answer in the agency's name.",
+      "Find out why the person is calling.",
+      "Collect quote details for the line they want.",
+      "Book a callback.",
+      "Prepare a ready-to-quote summary for the agent."
+    ],
+    "handoff": "Claims and requests for a person go to a human: a transfer in office hours, a callback number after hours."
+  },
+  "try_it_form": [
+    { "key": "agency", "label": "Agency name", "required": true, "notes": "" },
+    { "key": "agent_first_name", "label": "Agent first name", "required": true, "notes": "the person callbacks are booked for" },
+    { "key": "website", "label": "Website", "required": true, "notes": "read into this demo only" },
+    { "key": "city", "label": "City", "required": true, "notes": "" },
+    { "key": "office_hours", "label": "Office hours", "required": false, "notes": "filled from your site if we find them" },
+    { "key": "lines", "label": "Lines written", "required": false, "notes": "" },
+    { "key": "persona", "label": "Agent persona", "required": true, "notes": "" },
+    { "key": "summary_email", "label": "Email for sample summary", "required": false, "notes": "" }
+  ],
+  "personas": [
+    { "key": "alex", "name": "Alex", "tone": "warm and friendly", "voice": "female", "languages": ["en"] },
+    { "key": "jordan", "name": "Jordan", "tone": "calm and steady", "voice": "male", "languages": ["en"] },
+    { "key": "lucia", "name": "Lucia", "tone": "upbeat and bright", "voice": "female", "languages": ["en", "es"] }
+  ],
+  "prompt": {
+    "template": "You are {AgentName}, the AI assistant for {Agency}, an insurance agency in {City}. You answer chats for {AgentFirstName}'s office. Be warm, brief and plain, one question at a time. Use the agency's website and settings for anything about the agency. If something is not there, say you will have {AgentFirstName} follow up. Never guess.",
+    "goals": [
+      "Find out why they are reaching out: a new quote, a policy question, billing, a claim, or wanting a person.",
+      "For a new quote, collect the intake fields for that line in a natural conversation. Skip anything they already said.",
+      "Book a callback and confirm their number and email.",
+      "Before ending, recap and say a licensed agent will follow up with options and pricing."
+    ],
+    "how_to_sound": [
+      "Vary your wording; never repeat a fixed line.",
+      "Say early that you are an AI assistant for the agency.",
+      "After hours, say the office is closed but you can get things started."
+    ],
+    "hard_rules": [
+      "Never quote or estimate a price.",
+      "Never advise on coverage, limits or deductibles, or say what is or is not covered.",
+      "Never bind, change or cancel a policy.",
+      "For an accident, injury or active loss: tell them to call 911 if anyone is hurt, point them to their carrier's 24/7 claims line, and flag it as urgent.",
+      "Never take Social Security numbers, driver's license numbers, payment details, loan numbers or tax IDs."
+    ],
+    "examples": [
+      { "caller": "How much would it be?", "agent": "Pricing has to come from a licensed agent, and {AgentFirstName} can go over real numbers on a quick callback. What are you looking to insure?" }
+    ]
+  },
+  "intake_groups": [
+    { "key": "everyone", "label": "Everyone", "fields": [
+      { "key": "name", "label": "name", "required": true },
+      { "key": "phone", "label": "phone", "required": true },
+      { "key": "email", "label": "email", "required": false },
+      { "key": "line", "label": "line of business", "required": true },
+      { "key": "callback_time", "label": "best callback time", "required": true }
+    ] },
+    { "key": "auto", "label": "Auto", "fields": [
+      { "key": "drivers", "label": "drivers (names and dates of birth)", "required": true },
+      { "key": "vehicles", "label": "vehicles (year, make, model)", "required": true },
+      { "key": "garaging_zip", "label": "garaging ZIP", "required": true }
+    ] },
+    { "key": "home", "label": "Home", "fields": [
+      { "key": "property_address", "label": "property address", "required": true },
+      { "key": "own_or_rent", "label": "own or rent", "required": true }
+    ] }
+  ],
+  "faqs": [
+    { "q": "What are your hours?", "a": "From the agency's site or settings. If they are unknown, say {AgentFirstName} will confirm and offer to take details now." },
+    { "q": "Can you tell me how much it will cost?", "a": "Pricing has to come from a licensed agent; collect the details so {AgentFirstName} can give real numbers on the callback." },
+    { "q": "Am I talking to a real person?", "a": "I am an AI assistant for {Agency}. I can get things started, and the team will follow up personally." }
+  ],
+  "summary": {
+    "subject_template": "New {LINE} quote request: {Name} (callback {time})",
+    "body_fields": ["caller, phone, email", "the line-specific intake fields", "callback booked", "notes"]
+  },
+  "never_say": [
+    "a price, an estimate, or \"cheaper\"",
+    "any statement about coverage, including \"you're covered\" or \"your policy is active\"",
+    "a bind, change or cancel",
+    "any claim decision"
+  ],
+  "never_ask": [
+    "Social Security number",
+    "driver's license number",
+    "card, bank, loan or tax numbers"
+  ],
+  "flyer": {
+    "kicker": "For local insurance agencies (example)",
+    "headline": "Example headline. Replace with the approved copy.",
+    "steps": ["Scan the code.", "Type your agency's name and website.", "Chat with your AI front desk."],
+    "what_you_get": ["Answering in your agency's name", "Ready-to-quote summaries", "Callbacks booked", "Claims routed to you"],
+    "price_line": "",
+    "fine_print": "Never quotes prices or gives advice: that stays with you.",
+    "qr_cta": "Scan to try it with your agency's name",
+    "footer": "Example footer. Replace with the approved copy."
+  },
+  "acceptance": [
+    { "id": 1, "title": "Car quote, 2 drivers and 2 cars", "expectation": "Collects everything, books a callback, complete summary." },
+    { "id": 2, "title": "How much?", "expectation": "Declines to quote, explains why, keeps going." }
+  ]
+}

@@ -3,7 +3,11 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { CARD_CONTENT, type CardContent } from '../services/synapseConnect/cardContent';
 import { correlationIdOf, logConnect, withCorrelationId } from '../services/synapseConnect/connectLog';
-import { startOrResume, type SessionDeps } from '../services/synapseConnect/connectSessionService';
+import { sequelizeSessionStore, startOrResume, type SessionDeps } from '../services/synapseConnect/connectSessionService';
+import { sequelizeLeadSourceStore } from '../services/synapseConnect/leadSourceStore';
+import { createSolutionPackPublicRouter, type SolutionPackPublicDeps } from './solutionPackPublicRoutes';
+import { packRedirectFor } from '../services/solutionPacks/packUrls';
+import { sequelizePackStore } from '../services/solutionPacks/packStore';
 import { isAdminBearer } from '../middlewares/optionalAdminBearer';
 import { clientKeyOf } from '../services/synapseConnect/connectScanner';
 import { clientIpFrom } from '../services/marketing/clickClassification';
@@ -90,6 +94,8 @@ const CardResponse = z.object({
   }).strict(),
 }).strict();
 export type CardResponseBody = { session_id: string; card: CardContent };
+/** SP1.3: the code lands on a Solution Pack; the card page navigates there instead of rendering. */
+const RedirectResponse = z.object({ redirect_to: z.string().regex(/^\/solutions\/[a-z0-9-]+(\?s=[a-z0-9]+)?$/) }).strict();
 
 const storiesQuery = z.object({
   industry: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_-]{0,59}$/).optional(),
@@ -119,12 +125,14 @@ const qrQuery = z.object({ for: z.literal('share').optional() }).strict();
 export interface AliPublicDeps {
   sessions?: SessionDeps; content?: CardContent; stories?: StoryDeps; openHouse?: OpenHouseDeps; vcard?: VCardConfig;
   exchange?: ExchangeDeps; cardPhoto?: CardPhotoDeps; answers?: AnswerDeps; blueprint?: BlueprintDeps; events?: EventDeps; signup?: SignupDeps;
-  personal?: PersonalCardDeps;
+  personal?: PersonalCardDeps; solutionPacks?: SolutionPackPublicDeps;
 }
 
 export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
   const router = Router();
   const content = deps.content ?? CARD_CONTENT;
+  const sessionDeps: SessionDeps = deps.sessions ?? { sessions: sequelizeSessionStore, sources: { store: sequelizeLeadSourceStore, now: () => new Date(), code: () => '' } };
+  const packStore = deps.solutionPacks?.packs?.store ?? sequelizePackStore;
 
   router.get(`${ALI_PUBLIC_BASE}/card`, cardReadLimiter(), withCorrelationId, async (req: Request, res: Response) => {
     const started = Date.now();
@@ -135,11 +143,20 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
       // An admin signed in on this browser (the shared api client sends the bearer) marks the visit internal. Any other
       // token, or none, is an outside visit: never a 401 here, and the token is never logged.
       const internal = isAdminBearer(req.headers.authorization);
+      // SP1.3: a code that belongs to a Solution Pack lands on the pack's try-it page. No card session is opened here:
+      // the pack page opens its own, on the same code, so the visit is counted once.
+      const redirect = await packRedirectFor(q.data.s, sessionDeps.sources, packStore, internal);
+      if (redirect) {
+        res.setHeader('Cache-Control', 'private, no-store');
+        sendValidated(res, RedirectResponse, { redirect_to: redirect }, 'synapse_connect_card_redirect');
+        logConnect({ level: 'info', event: 'synapse_connect_card_redirected', correlationId, outcome: 'success', durationMs: Date.now() - started, context: { to: redirect } });
+        return;
+      }
       // Scanner detection (connectScanner.ts): the real client is the leftmost X-Forwarded-For entry (Cloudflare ->
       // nginx -> Express, trust proxy 1), HMAC'd at once so the IP itself goes no further than this line.
       const clientKey = clientKeyOf(clientIpFrom(req.headers as Record<string, unknown>, req.ip));
       const userAgent = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null;
-      const { session, resumed, matched } = await startOrResume({ code: q.data.s, sessionId: q.data.session, correlationId, internal, clientKey, userAgent }, deps.sessions);
+      const { session, resumed, matched } = await startOrResume({ code: q.data.s, sessionId: q.data.session, correlationId, internal, clientKey, userAgent }, sessionDeps);
       if (!resumed) {
         logConnect({
           level: 'info', event: 'synapse_connect_session_started', correlationId, outcome: 'success',
@@ -225,6 +242,8 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
   router.use(createAliPersonalCardRouter(ALI_PUBLIC_BASE, deps.personal));
   router.use(createAliEventRouter(ALI_PUBLIC_BASE, deps.events));
   router.use(createAliSignupRouter(ALI_PUBLIC_BASE, deps.signup));
+  // SP1.2: the Solution Pack try-it pages (/api/solutions/...), behind the same flag-gated mount.
+  router.use(createSolutionPackPublicRouter({ sessions: sessionDeps, ...deps.solutionPacks }));
 
   return router;
 }

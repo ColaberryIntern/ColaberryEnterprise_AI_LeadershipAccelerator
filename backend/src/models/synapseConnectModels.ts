@@ -33,6 +33,8 @@ export class FieldLeadSource extends Model {
   declare created_by: string | null;
   /** Card performance: what this source cost in cents (cards printed, an event fee); null until Ali enters it. */
   declare cost_cents: number | null;
+  /** SP1.3: the Solution Pack whose try-it page this code opens (by value, no foreign key); null opens the card. */
+  declare solution_pack_id: string | null;
   declare created_at: Date;
   declare updated_at: Date;
 }
@@ -57,6 +59,7 @@ FieldLeadSource.init({
   is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   created_by: { type: DataTypes.UUID, allowNull: true },
   cost_cents: { type: DataTypes.INTEGER, allowNull: true },
+  solution_pack_id: { type: DataTypes.UUID, allowNull: true },
   ...stamps,
 }, opts('field_lead_sources'));
 

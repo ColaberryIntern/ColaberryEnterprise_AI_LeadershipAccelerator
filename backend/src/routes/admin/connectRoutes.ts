@@ -4,7 +4,7 @@ import { requireAdmin, requireSection } from '../../middlewares/authMiddleware';
 import { requireConnectOperator } from '../../services/synapseConnect/connectAccess';
 import { correlationIdOf, logConnect, withCorrelationId } from '../../services/synapseConnect/connectLog';
 import {
-  LeadSourceError, activateSource, connectUrl, createSource, deactivateAll, getCurrentSource, getSource, listSources, qrSvg, startWalk,
+  LeadSourceError, activateSource, connectUrl, createSource, deactivateAll, getCurrentSource, getSource, listSources, qrSvg, qrSvgForUrl, startWalk,
   type Deps,
 } from '../../services/synapseConnect/leadSourceService';
 import type { FieldSourceRow } from '../../services/synapseConnect/leadSourceStore';
@@ -18,6 +18,9 @@ import type { PrepareStore } from '../../services/synapseConnect/prepareStore';
 import type { ContactDeps } from '../../services/synapseConnect/contactService';
 import { createConnectCardPerformanceRouter } from './connectCardPerformanceRoutes';
 import type { CardPerformanceDeps } from '../../services/synapseConnect/cardPerformance';
+import { createConnectSolutionPackRouter, type SolutionPackAdminDeps } from './connectSolutionPackRoutes';
+import { landingUrlOf } from '../../services/solutionPacks/packUrls';
+import { sequelizePackStore } from '../../services/solutionPacks/packStore';
 
 /**
  * Synapse Connect admin API (SC1.3). Every route: requireAdmin (401/403), requireSection('synapse_connect') (403), then
@@ -79,7 +82,8 @@ function fail(res: Response, event: string, err: unknown): void {
 }
 
 export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps, captureDeps?: CaptureDeps, prepareStore?: PrepareStore, reviewStore?: ReviewStore,
-  performanceDeps?: CardPerformanceDeps): Router {
+  performanceDeps?: CardPerformanceDeps, packDeps?: SolutionPackAdminDeps): Router {
+  const packStore = packDeps?.packs?.store;
   const router = Router();
   // SC5.4: the contacts API, same guards, same flag-gated mount.
   router.use(createConnectContactRouter(contactDeps));
@@ -91,6 +95,9 @@ export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps,
   router.use(createConnectReviewRouter(reviewStore));
   // Card performance: the report and the per-source cost the ROI needs.
   router.use(createConnectCardPerformanceRouter(performanceDeps));
+  // SP1.1/SP1.4: Solution Packs (record, codes, flyer, demo-knowledge purge), same guards.
+  // Codes come from the same source store as the rest of this router unless the caller names another.
+  router.use(createConnectSolutionPackRouter({ ...(deps?.store ? { sources: deps.store } : {}), ...packDeps }));
   const guard = [withCorrelationId, requireAdmin, requireSection('synapse_connect'), requireConnectOperator];
 
   router.get(`${CONNECT_ADMIN_BASE}/sources`, ...guard, async (req: Request, res: Response) => {
@@ -144,7 +151,9 @@ export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps,
     if (!params.success) { res.status(400).json({ error: 'Invalid source id.' }); return; }
     try {
       const source = await getSource(params.data.id, deps);
-      res.set('Cache-Control', 'private, no-store').type('image/svg+xml').send(await qrSvg(source.code));
+      // SP1.3: a code with a Solution Pack encodes the pack's try-it page directly; any other code, the card.
+      const svg = source.solution_pack_id ? await qrSvgForUrl(await landingUrlOf(source, packStore ?? sequelizePackStore)) : await qrSvg(source.code);
+      res.set('Cache-Control', 'private, no-store').type('image/svg+xml').send(svg);
     } catch (err) { fail(res, 'synapse_connect_qr_failed', err); }
   });
 
