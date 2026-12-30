@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 336,
+ "total": 337,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -8,7 +8,7 @@
   "CALLER": 12,
   "CONFIG": 20,
   "UI": 38,
-  "CONSUMER": 97,
+  "CONSUMER": 98,
   "MENTION": 157
  },
  "rows": [
@@ -1663,6 +1663,12 @@
   },
   {
    "path": "backend/src/services/voice/postcall/directCompletionRuntime.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/postcall/jobRequestEmail.ts",
    "role": "CONSUMER",
    "callTypes": [],
    "envVars": []

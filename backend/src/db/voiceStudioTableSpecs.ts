@@ -310,6 +310,18 @@ export const VOICE_TABLE_SPECS: TableSpec[] = [
     constraints: [callFk('voice_token_uses')],
     indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS voice_token_uses_nonce_uq ON voice_token_uses (purpose, nonce)'],
   },
+  {
+    // Auto-shop demo: the "New job request" email after a demo agent's inbound call, ONE row per call
+    // (postcall/jobRequestEmail.ts). Holds no transcript and no caller details: state and timing only.
+    table: 'voice_job_request_emails', model: 'VoiceJobRequestEmail',
+    columns: [id(), tenant(), c('call_id', 'UUID NOT NULL', DataTypes.UUID),
+      c('state', "VARCHAR(10) NOT NULL DEFAULT 'claimed'", DataTypes.STRING(10)), c('attempts', 'INTEGER NOT NULL DEFAULT 0', DataTypes.INTEGER),
+      c('last_error_class', 'VARCHAR(80)', DataTypes.STRING(80)), c('claimed_at', 'TIMESTAMPTZ', DataTypes.DATE),
+      c('sent_at', 'TIMESTAMPTZ', DataTypes.DATE), created(), updated()],
+    constraints: [callFk('voice_job_request_emails'), "CONSTRAINT voice_job_request_emails_state_chk CHECK (state IN ('claimed','sent','dead'))"],
+    indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS voice_job_request_emails_call_uq ON voice_job_request_emails (call_id)',
+      'CREATE INDEX IF NOT EXISTS voice_job_request_emails_due_idx ON voice_job_request_emails (state, claimed_at)'],
+  },
 ];
 
 /** CREATE TABLE ... IF NOT EXISTS for one spec (columns, then table constraints). */
