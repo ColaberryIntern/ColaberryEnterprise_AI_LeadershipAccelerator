@@ -18,7 +18,7 @@ if (!HAS_DB) {
 jest.setTimeout(120_000);
 
 const TABLES = ['maya_outbound_approvals', 'admissions_ops_approvals', 'lead_recommendations', 'capstone_review_approvals',
-  'career_portfolio_pages', 'openclaw_responses', 'placement_review_items', 'placement_events', 'placement_interviews', 'enrollments'];
+  'career_portfolio_pages', 'openclaw_responses', 'placement_review_items', 'placement_events', 'placement_interviews', 'enrollments', 'career_mentor_scopes'];
 
 describeIfDb('Needs you counters against Postgres', () => {
   let sequelize: import('sequelize').Sequelize;
@@ -28,7 +28,8 @@ describeIfDb('Needs you counters against Postgres', () => {
   // A reviewer with no grants, which the list scopes to `[]` (careerMentorScopeService.visibleEnrollmentIds). Since
   // 2026-12-27 a real role-admin mentor token is scoped the same way (see the role-admin mentor test below), and the
   // section gate lets mentors reach /api/admin/career's review routes (needsYouRowGate.test.ts).
-  const MENTOR_NO_ENROLLMENT = { sub: 'm', email: 'm@example.test', role: 'mentor', mgmt_role: 'mentor' } as never;
+  // Its sub is a UUID: a mentor's sub is its enrollment id, and career_mentor_scopes.mentor_enrollment_id is UUID.
+  const MENTOR_NO_ENROLLMENT = { sub: '94444444-4444-4444-8444-444444444441', email: 'm@example.test', role: 'mentor', mgmt_role: 'mentor' } as never;
 
   beforeAll(async () => {
     ({ sequelize } = await import('../../../config/database'));
@@ -37,6 +38,11 @@ describeIfDb('Needs you counters against Postgres', () => {
     for (const t of TABLES) await sequelize.query(`DROP TABLE IF EXISTS ${t} CASCADE`);
     const ddl = [
       `CREATE TABLE enrollments (id uuid PRIMARY KEY, full_name text, cohort_id uuid)`,
+      // Read by careerMentorScopeService.visibleEnrollmentIds for every mentor token since 2026-12-27 (ab4cb87d8);
+      // the same columns as ensureCareerPublicationSchema.ts. Without it the two mentor tests fail with relation missing.
+      `CREATE TABLE career_mentor_scopes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), mentor_enrollment_id uuid NOT NULL, scope_type varchar(16) NOT NULL,
+        scope_id uuid NOT NULL, granted_by varchar(255) NOT NULL, granted_at timestamptz NOT NULL DEFAULT NOW(), revoked_at timestamptz,
+        revoked_by varchar(255), created_at timestamptz NOT NULL DEFAULT NOW())`,
       `CREATE TABLE maya_outbound_approvals (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), status text NOT NULL)`,
       `CREATE TABLE admissions_ops_approvals (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), status text NOT NULL)`,
       `CREATE TABLE lead_recommendations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), status text NOT NULL, campaign_id uuid)`,
@@ -116,9 +122,20 @@ describeIfDb('Needs you counters against Postgres', () => {
     // 2026-12-27: reviewerKind reads mgmt_role before role, and the enrollment comes from sub, so a mentor token
     // is narrowed to its own grants. This test used to pin the old unscoped rule (59).
     const { visibleEnrollmentIds, reviewerIdentity } = await import('../../career/careerMentorScopeService');
-    const token = { sub: 'm2', email: 'm2@example.test', role: 'admin', mgmt_role: 'mentor' };
+    const token = { sub: '94444444-4444-4444-8444-444444444442', email: 'm2@example.test', role: 'admin', mgmt_role: 'mentor' };
     expect(await visibleEnrollmentIds(reviewerIdentity(token))).toEqual([]);
     expect(await COUNTERS.portfolio_reviews(token as never)).toBe(0);
+  });
+
+  it('a mentor granted the learner counts that learner\'s reviews, and a revoked grant counts 0 again', async () => {
+    // Proves the counter reads career_mentor_scopes rather than always scoping a mentor to nothing.
+    const M = '94444444-4444-4444-8444-444444444443';
+    const E = '74444444-4444-4444-8444-444444444444';
+    const token = { sub: M, email: 'm3@example.test', role: 'admin', mgmt_role: 'mentor' } as never;
+    await sequelize.query(`INSERT INTO career_mentor_scopes (mentor_enrollment_id, scope_type, scope_id, granted_by) VALUES ('${M}', 'enrollment', '${E}', 'test')`);
+    expect(await COUNTERS.portfolio_reviews(token)).toBe(59);
+    await sequelize.query(`UPDATE career_mentor_scopes SET revoked_at = NOW(), revoked_by = 'test' WHERE mentor_enrollment_id = '${M}'`);
+    expect(await COUNTERS.portfolio_reviews(token)).toBe(0);
   });
 
   it('Content queue equals a direct COUNT of the human-posted filter, past the list cap of 100', async () => {
