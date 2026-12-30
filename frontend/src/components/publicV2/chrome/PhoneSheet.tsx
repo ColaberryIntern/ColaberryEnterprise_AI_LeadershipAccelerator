@@ -1,5 +1,5 @@
 import React from 'react';
-import { NAV_MORE, NavItem, NavKey, PORTAL_LOGIN, PRIMARY_CTA } from './chromeNav';
+import { NAV_MORE, NavItem, NavKey, PORTAL_LOGIN, HEADER_CTA } from './chromeNav';
 import { ChromeLink, Ic, SunMoon } from './chromeParts';
 
 /**
@@ -51,8 +51,8 @@ export default function PhoneSheet({ items, current, themeHidden = false }: {
           <SunMoon />
           Dark theme
         </button>
-        <ChromeLink className="b-btn b-btn--block" href={PRIMARY_CTA.to}>
-          {PRIMARY_CTA.label}
+        <ChromeLink className="b-btn b-btn--block" href={HEADER_CTA.to}>
+          {HEADER_CTA.label}
         </ChromeLink>
       </div>
     </div>

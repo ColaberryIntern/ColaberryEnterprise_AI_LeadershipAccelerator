@@ -4,7 +4,7 @@ import MegaMenu from './chrome/MegaMenu';
 import PhoneSheet from './chrome/PhoneSheet';
 import { isV6Ported } from './behavior/v6PortedRoutes';
 import { BrandLink, ChromeLink, Ic, SunMoon } from './chrome/chromeParts';
-import { NavItem, PORTAL_LOGIN, PRIMARY_CTA, V2_NAV, currentNavKey } from './chrome/chromeNav';
+import { NavItem, PORTAL_LOGIN, HEADER_CTA, V2_NAV, currentNavKey } from './chrome/chromeNav';
 import { useNavMenus } from './navMenus';
 
 export { V2_NAV } from './chrome/chromeNav';
@@ -90,13 +90,13 @@ function PublicHeaderV2({ navItems = V2_NAV }: PublicHeaderV2Props): React.React
             <Ic name="i-login" cls="b-icon b-icon--sm" />
             Log in
           </ChromeLink>
-          <ChromeLink className="b-btn b-btn--sm" href={PRIMARY_CTA.to}>
-            {PRIMARY_CTA.label}
+          <ChromeLink className="b-btn b-btn--sm" href={HEADER_CTA.to}>
+            {HEADER_CTA.label}
             <Ic name="i-arrow" cls="b-icon b-icon--sm b-icon--trail" />
           </ChromeLink>
         </div>
-        <ChromeLink className="b-btn b-btn--sm lp-bar-cta" href={PRIMARY_CTA.to}>
-          {PRIMARY_CTA.label}
+        <ChromeLink className="b-btn b-btn--sm lp-bar-cta" href={HEADER_CTA.to}>
+          {HEADER_CTA.label}
         </ChromeLink>
         <button
           className="b-btn b-btn--ghost b-btn--icon lp-theme"

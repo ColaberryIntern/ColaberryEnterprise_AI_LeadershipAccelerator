@@ -46,7 +46,12 @@ export const NAV_MORE: readonly { readonly label: string; readonly to: string; r
 
 /** The portal is not redesigned; the bar and the sheet link out to it. */
 export const PORTAL_LOGIN = '/portal/login';
-export const PRIMARY_CTA = { label: 'Book a demo pilot', to: '/demo-pilot' } as const;
+/**
+ * The header's own button (bar, stuck bar and phone sheet), as it was a literal in the V2 header.
+ * NOT named PRIMARY_CTA: that name belongs to config/primaryCta.ts alone, and a second constant
+ * with the same name meaning something else is the collision primaryCtaContract.test.ts blocks.
+ */
+export const HEADER_CTA = { label: 'Book a demo pilot', to: '/demo-pilot' } as const;
 
 /*
    Which bar item lights up (aria-current="page"). A page that lives inside a menu lights up
