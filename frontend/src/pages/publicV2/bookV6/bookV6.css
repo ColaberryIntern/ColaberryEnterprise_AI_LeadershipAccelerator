@@ -1,0 +1,17 @@
+/*
+ * /book (WS2.8). Only what Aleem's site.css does not already draw. Scoped under html.ent6 like his CSS.
+ */
+
+/* Reduced motion: the book lies flat, front cover facing the reader, instead of his still 3D pose
+   (rotateY(30deg) rotateX(5deg)). The ticket's fallback: with motion off the 3D book becomes the flat
+   cover. The flip button still turns it over (to the back, flat, at once: no transition under reduce).
+   The spine, page edge and top are edge-on when flat; they are hidden so no sliver shows. Weight: these
+   (0,3,0) and (0,4,0) rules sit above his (0,1,0) still pose and (0,3,0) flipped pose. With motion
+   allowed nothing here applies, and the showcase layer spins and tilts the book as on Home. */
+@media (prefers-reduced-motion: reduce) {
+  :where(html.ent6) .lp-book.bk6-flat .lp-book__obj { transform: none; }
+  :where(html.ent6) .lp-book.bk6-flat.is-flipped .lp-book__obj { transform: rotateY(180deg); }
+  :where(html.ent6) .lp-book.bk6-flat .lp-book__spine,
+  :where(html.ent6) .lp-book.bk6-flat .lp-book__edge,
+  :where(html.ent6) .lp-book.bk6-flat .lp-book__top { visibility: hidden; }
+}

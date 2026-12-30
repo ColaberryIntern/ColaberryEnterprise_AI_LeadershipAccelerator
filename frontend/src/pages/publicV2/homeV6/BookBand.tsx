@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { ChromeLink, Ic } from '../../../components/publicV2/chrome/chromeParts';
 import { canShow } from '../../../components/publicV2/Claim';
 import { css } from './homeV6Css';
-import { HOME_IMG, HOME_LINKS } from './homeV6Links';
+import Book3dV6 from '../../../components/publicV2/v6/Book3dV6';
+import { HOME_LINKS } from './homeV6Links';
 
 /**
  * "Trust before intelligence." (kit src/pages/index.html, `#book`): the dark island with the 3D
@@ -14,10 +15,8 @@ import { HOME_IMG, HOME_LINKS } from './homeV6Links';
  * are never shown bare and never replaced by a zero. `research.book95`, the bare form, stays
  * blocked.
  *
- * The cover flip is Aleem's site.js `[data-book-flip]` as React state: the button toggles
- * `is-flipped` on `[data-book]` and swaps its own label. The motion layer (showcaseSections.ts
- * book()) spins the book in and tilts it toward the pointer on an inner element, so the two never
- * fight. The `.b-figure__value` figures count up under motion (showcaseExtras.ts) and are
+ * The book and its cover flip are Book3dV6 (shared with the /book hero, WS2.8). The motion layer
+ * (showcaseSections.ts book()) spins it in and tilts it toward the pointer. The `.b-figure__value` figures count up under motion (showcaseExtras.ts) and are
  * restored on route change.
  */
 
@@ -47,24 +46,11 @@ const S = {
 };
 
 const LESSONS = ['Prove one process before scaling to ten.', 'Work inside the systems you already run.', 'Measure readiness by what shipped, not who attended.'];
-const FRONT_LABEL = 'See the front cover';
-const BACK_LABEL = 'See the back cover';
-
+/** The 3D book (shared with the /book hero, components/publicV2/v6/Book3dV6.tsx), on Home's ghost button. */
 function BookCell(): React.ReactElement {
-  const [flipped, setFlipped] = useState(false);
   return (
     <div className="lp-cell lp-c4 lp-r2 lp-bookcell" style={S.bookCell}>
-      <div className={flipped ? 'lp-book is-flipped' : 'lp-book'} data-book="">
-        <div className="lp-book__spin"><div className="lp-book__obj">
-          <img className="lp-book__face lp-book__front" src={HOME_IMG.bookFront} width={640} height={960} alt="Front cover of Trust Before Intelligence, a book by Ram Katamaraja, CEO of Colaberry Inc. Subtitle: why 95% of AI pilots fail, how 5% succeed." loading="lazy" decoding="async" />
-          <img className="lp-book__face lp-book__back" src={HOME_IMG.bookBack} width={640} height={960} alt="Back cover: a summary of the book, who it is for, and a note about the author." loading="lazy" decoding="async" />
-          <img className="lp-book__spine" src={HOME_IMG.bookSpine} width={81} height={960} alt="" loading="lazy" decoding="async" />
-          <span className="lp-book__edge" aria-hidden="true" /><span className="lp-book__top" aria-hidden="true" />
-        </div></div>
-      </div>
-      <button type="button" className="b-btn b-btn--ghost b-btn--sm" data-book-flip="" data-front={FRONT_LABEL} data-back={BACK_LABEL} onClick={() => setFlipped((f) => !f)}>
-        <Ic name="i-cycle" cls="b-icon b-icon--sm" /><span>{flipped ? FRONT_LABEL : BACK_LABEL}</span>
-      </button>
+      <Book3dV6 buttonClass="b-btn b-btn--ghost b-btn--sm" />
     </div>
   );
 }

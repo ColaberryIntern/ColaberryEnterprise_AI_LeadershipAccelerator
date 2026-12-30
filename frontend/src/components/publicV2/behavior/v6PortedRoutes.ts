@@ -22,6 +22,7 @@
  *   '/demo-pilot'  Book a demo pilot, the form (WS2.7). Its two after-send views (`?intake=` and
  *        the signed-in "already sent") keep their V2 bodies inside a data-theme="light" section.
  *        /contact and /lab only redirect here, so they are not listed.
+ *   '/book'  The book, Trust Before Intelligence, with the 3D book (WS2.8).
  *
  * ONE SOURCE OF TRUTH: public/index.html's pre-paint script carries a copy of this list
  * (`var R=[...]`), and scripts/enterpriseV6/buildGovChrome.js reads it for /government/.
@@ -38,6 +39,7 @@ export const V6_PORTED_ROUTES: readonly string[] = [
   '/pricing',
   '/free-workspace',
   '/demo-pilot',
+  '/book',
 ];
 
 function trimSlash(p: string): string {

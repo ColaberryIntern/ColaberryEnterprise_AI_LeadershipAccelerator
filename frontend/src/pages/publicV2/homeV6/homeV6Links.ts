@@ -27,10 +27,3 @@ export const HOME_LINKS = {
   proof: '/proof',
   startTraining: '/try',
 } as const;
-
-/** Aleem's image paths (assets/img/...) as served by this app (frontend/public/site-v6/img). */
-export const HOME_IMG = {
-  bookFront: '/site-v6/img/book-front.webp',
-  bookBack: '/site-v6/img/book-back.webp',
-  bookSpine: '/site-v6/img/book-spine.webp',
-} as const;

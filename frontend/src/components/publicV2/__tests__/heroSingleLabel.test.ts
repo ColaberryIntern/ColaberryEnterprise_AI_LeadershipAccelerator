@@ -19,7 +19,7 @@ const PAGES: readonly (readonly [string, string, RegExp])[] = [
   ['pages/publicV2/pricingV6/PricingHeroBand.tsx', 'b-crumbs', /b-eyebrow|overline|c-label/],
   ['pages/publicV2/tryV6/FreeWorkspaceHeroBand.tsx', 'b-crumbs', /b-eyebrow|overline|c-label|c-kicker/],
   ['pages/publicV2/demoPilotV6/DemoPilotHeroBand.tsx', 'b-crumbs', /b-eyebrow|overline|c-label|c-kicker/],
-  ['pages/publicV2/BookV2.tsx', 'cbv2-crumb5', /cbv2-k5|cbv2-eyebrow/],
+  ['pages/publicV2/bookV6/BookHeroBand.tsx', 'b-crumbs', /b-eyebrow|overline|c-label|c-kicker/],
 ];
 
 describe('W19: one small line above each page title', () => {
