@@ -16,7 +16,10 @@ import { FieldSourceRow, LeadSourceStore, sequelizeLeadSourceStore } from './lea
  * - active: exactly one per admin (the store's activate is one transaction; uq_field_lead_sources_one_active backs it).
  *   With none active, the seeded default (printed-card, SC1.1a) is used. Changing the active source never touches
  *   records already attributed: nothing here writes to any other table.
- * - resolveCode: a code that is unknown or inactive attributes to the default source (kit 02_REQUIREMENTS.md:19).
+ * - resolveCode: a scan counts toward its code's source while that source is active, the default, or live (no
+ *   ends_on, or ends_on today or later in Central). Unknown and ended codes attribute to the default. This widens kit
+ *   02_REQUIREMENTS.md:19 ("inactive falls back"), changed by Ali 2026-12-30 so many printed codes can run at once;
+ *   "active" now only decides where in-person captures are tagged (getCurrentSource).
  *
  * Failure modes not handled here: authorization (the routes, SC1.3, check the synapse_connect section).
  */
@@ -148,11 +151,23 @@ export async function getCurrentSource(adminId: string | null, deps: Deps = defa
   return fallback;
 }
 
-/** A scanned code: the matching active source, else the default (unknown and inactive codes alike). */
+/**
+ * Whether a printed code still counts toward its own source: no end date, or the end date is today or later in Central.
+ * Ali 2026-12-30: several codes are out in the world at once (20 flyers, events, the card), so a scan counts toward the
+ * code it carries for as long as that source runs, not only while it is the admin's one active source.
+ */
+export function isLive(source: Pick<FieldSourceRow, 'ends_on'>, now: Date): boolean {
+  if (!source.ends_on) return true;
+  // DATEONLY comes back as 'YYYY-MM-DD'; a Date (a driver that maps it) is read as its UTC calendar day.
+  const end = (source.ends_on as unknown) instanceof Date ? (source.ends_on as unknown as Date).toISOString().slice(0, 10) : String(source.ends_on).slice(0, 10);
+  return end >= centralDate(now);
+}
+
+/** A scanned code: its source when active, default or still live; else the default (unknown and ended codes alike). */
 export async function resolveCode(code: string | undefined | null, deps: Deps = defaults): Promise<{ source: FieldSourceRow; matched: boolean }> {
   const clean = typeof code === 'string' && /^[a-z0-9]{1,16}$/.test(code.trim().toLowerCase()) ? code.trim().toLowerCase() : null;
   const hit = clean ? await deps.store.findByCode(clean) : null;
-  if (hit && (hit.is_active || hit.is_default)) return { source: hit, matched: true };
+  if (hit && (hit.is_active || hit.is_default || isLive(hit, deps.now()))) return { source: hit, matched: true };
   const fallback = await deps.store.findDefault();
   if (!fallback) throw new LeadSourceError('NoDefaultSource', 'the default field source is missing (see the SC1.1a seed)');
   return { source: fallback, matched: false };

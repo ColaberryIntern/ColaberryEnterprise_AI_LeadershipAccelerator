@@ -84,6 +84,11 @@ export default function QueuePostCard({ slot, sentBack, busy, error, linkRefused
           ) : (
             <div className="be-body" data-testid="post-body">{item.body ?? ''}</div>
           )}
+          {item.review_refusal && (
+            <div className="alert alert-warning py-1 px-2 small mt-2 mb-0" role="status" data-testid="post-review-refusal">
+              Not in the approvals list yet: {item.review_refusal.message}
+            </div>
+          )}
           <MediaPreview media={item.media ?? []} />
         </>
       ) : (

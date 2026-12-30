@@ -482,7 +482,7 @@ export default function AdminContentComposerPage() {
 
   // ── Reviewer ────────────────────────────────────────────────────────────────────────────
   const decide = (decision: 'approved' | 'changes_requested' | 'rejected') => withItem(async (id) => {
-    const r = await composer.decideApproval(id, decision, null);
+    const r = await composer.decideApproval(id, decision, null, item?.revision);
     await reload(id);
     say('success', `Decision recorded: ${decision.replace(/_/g, ' ')}. Item is now ${r.item.status.replace(/_/g, ' ')}.`);
   }, 'The decision was refused.')();

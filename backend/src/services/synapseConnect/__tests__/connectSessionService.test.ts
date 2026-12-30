@@ -8,12 +8,14 @@ import { SIGNATURE_FIELD_SOURCE } from '../../../db/synapseConnectSeeds';
 const CID = '0c0c0c0c-0000-4000-8000-000000000001';
 const EVENT_ID = '00000000-0000-4000-8000-0000000e0e01';
 const OFF_ID = '00000000-0000-4000-8000-0000000e0e02';
+const FLYER_ID = '00000000-0000-4000-8000-0000000e0e03';
 
 function deps(seedDefault = true) {
   const sources = memoryStore(seedDefault);
   const base = { slug: 'x', name: 'x', kind: 'event' as const, city: null, area: null, starts_on: null, ends_on: null, lead_source_id: REGISTRY, created_by: '11111111-1111-4111-8111-111111111111', created_at: new Date(5), brand_event_id: null } as unknown as FieldSourceRow;
   sources.rows.push({ ...base, id: EVENT_ID, slug: 'summit', code: 'sum777', is_default: false, is_active: true });
-  sources.rows.push({ ...base, id: OFF_ID, slug: 'old-walk', code: 'old222', is_default: false, is_active: false });
+  sources.rows.push({ ...base, id: OFF_ID, slug: 'old-walk', code: 'old222', is_default: false, is_active: false, ends_on: '2026-12-20' });
+  sources.rows.push({ ...base, id: FLYER_ID, slug: 'flyer', code: 'fly333', is_default: false, is_active: false });
   const sessions = memorySessionStore();
   const d: SessionDeps = { sessions, sources: { store: sources, now: () => new Date('2026-12-28T18:00:00Z'), code: () => 'unused' } };
   return { d, sessions };
@@ -30,7 +32,7 @@ describe('startOrResume', () => {
   it.each([
     ['no code', undefined],
     ['an unknown code', 'zzz999'],
-    ['a switched-off source', 'old222'],
+    ['a source past its end date', 'old222'],
     ['a malformed code', 'DROP TABLE;'],
     ['an empty code', ''],
   ])('attributes %s to the printed-card default', async (_label, code) => {
@@ -38,6 +40,12 @@ describe('startOrResume', () => {
     const r = await startOrResume({ code, correlationId: CID, internal: false }, d);
     expect(r.session.field_lead_source_id).toBe(DEFAULT_ID);
     expect(r.matched).toBe(false);
+  });
+
+  it('a switched-off source with no end date (a flyer still on a board) keeps its own attribution', async () => {
+    const { d } = deps();
+    const r = await startOrResume({ code: 'fly333', correlationId: CID, internal: false }, d);
+    expect(r).toMatchObject({ matched: true, session: { field_lead_source_id: FLYER_ID } });
   });
 
   it('SC8.4: a visit from the signature link (/ali?s=sig) is attributed to the seeded "Email signature" source', async () => {

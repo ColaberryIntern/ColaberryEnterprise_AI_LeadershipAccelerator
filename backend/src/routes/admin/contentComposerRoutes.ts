@@ -17,8 +17,11 @@ import { generateItemLinks } from '../../services/content/composerLinkService';
 import { updateItemDraft } from '../../services/content/composerEdits';
 import { buildItemConfirmation } from '../../services/content/composerConfirmationService';
 import { COMPOSER_ACTIONS, runComposerAction, type ComposerAction } from '../../services/content/composerActionService';
-import { APPROVAL_DECISIONS, decideApproval, type ApprovalDecision } from '../../services/content/contentApprovalService';
+import { APPROVAL_DECISIONS, type ApprovalDecision } from '../../services/content/contentApprovalService';
 import { withItemSlotLock } from '../../services/brandContent/queueLock';
+import { decideSharedApproval } from '../../services/brandContent/sharedApproval';
+import { brandSlotSummaries, checkBrandSlotContract } from '../../services/brandContent/sharedQueueView';
+import type { ProgramView } from '../../services/brandContent/programStore';
 
 /**
  * Marketing content composer API — spec 8.1 steps 1-7: draft, variants, validation.
@@ -88,6 +91,8 @@ const ActionSchema = z.object({
 const ApprovalSchema = z.object({
   decision: z.enum(APPROVAL_DECISIONS as unknown as [string, ...string[]]),
   note: z.string().trim().max(2000).nullable().optional(),
+  /** The revision the reviewer is looking at. Optional; a brand-engine post uses it as the queue does (sharedApproval.ts). */
+  revision: z.number().int().positive().optional(),
 }).strict();
 const ListSchema = z.object({
   brand_id: UUID.optional(),
@@ -273,7 +278,11 @@ router.get('/api/admin/content', requireAdmin, async (req: Request, res: Respons
     if (parsed.data.brand_id) where.brand_id = parsed.data.brand_id;
     if (parsed.data.status) where.status = parsed.data.status;
     const items = await ContentItem.findAll({ where, order: [['updated_at', 'DESC']], limit: parsed.data.limit });
-    res.json({ items, scope_mode: scope.mode });
+    // A brand-engine post also carries its slot's time and media (sharedQueueView.ts); every other item is unchanged.
+    const slots = await brandSlotSummaries(items.map((i) => ({ id: i.id, content_type: i.content_type })));
+    checkBrandSlotContract([...slots.values()]);
+    const out = slots.size === 0 ? items : items.map((i) => (slots.has(i.id) ? { ...i.toJSON(), brand_slot: slots.get(i.id) } : i));
+    res.json({ items: out, scope_mode: scope.mode });
   } catch (err) { fail(res, err, 'composer_list_failed'); }
 });
 
@@ -438,8 +447,14 @@ router.post('/api/admin/content/:id/approval', requireAdmin, async (req: Request
   try {
     if (!(await visibleItem(req, id.data))) return void res.status(404).json(NOT_FOUND);
     const actor = actorOf(req);
-    // A brand slot's post takes the same per-slot lock as the queue (BE7.4 BREAK: one action at a time per slot).
-    const { item, request } = await withItemSlotLock(id.data, () => decideApproval(id.data, parsed.data.decision as ApprovalDecision, actor, parsed.data.note ?? null));
+    // A brand slot's post takes the same per-slot lock as the queue (BE7.4 BREAK: one action at a time per slot), and is
+    // decided by the brand queue's own approver rule and approve (sharedApproval.ts): approving here also schedules it at
+    // its slot's time. A post on no slot is decided exactly as before.
+    const authorize = async (program: ProgramView) => {
+      const { adminQueueAccess } = await import('./brandContentQueueRoutes'); // loaded only for a brand post
+      return !!(await adminQueueAccess().actorFor(req, program));
+    };
+    const { item, request } = await withItemSlotLock(id.data, () => decideSharedApproval(id.data, parsed.data.decision as ApprovalDecision, actor, parsed.data.note ?? null, authorize, { seenRevision: parsed.data.revision ?? null }));
     res.json({ item, request });
   } catch (err) { fail(res, err, 'composer_approval_failed'); }
 });

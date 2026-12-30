@@ -245,7 +245,7 @@ describe('BE2.1 approve', () => {
     await expect(approveSlot(brandId, s, await rev(p), ALI, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'SlotMissed' });
     expect(await live(p)).toHaveLength(0);
     const moved = await rescheduleSlot(brandId, s, await rev(p), new Date('2026-12-15T13:45:00Z'), ALI, NOW);
-    expect(moved.state).toBe('drafted');
+    expect(moved.state).toBe('ready_for_review'); // back in the shared approval queue (reviewSend.ts)
     expect((await approveSlot(brandId, s, await rev(p), ALI, NOW)).slot.state).toBe('scheduled');
   });
 
@@ -259,7 +259,7 @@ describe('BE2.1 approve', () => {
     await (await models.ContentPlanSlot.findByPk(s))!.update({ state: 'missed', reason: 'Approved, but posting failed and it stopped trying.' });
     const to = new Date('2026-12-15T13:45:00Z');
     const moved = await rescheduleSlot(brandId, s, await rev(p), to, ALI, NOW);
-    expect(moved.state).toBe('drafted');
+    expect(moved.state).toBe('ready_for_review'); // waiting in the shared approval queue for the new time
     expect((await item(p)).human_approved).toBe(false); // the new time needs a person's approval again
     expect((await approveSlot(brandId, s, await rev(p), ALI, NOW)).slot.state).toBe('scheduled');
     expect((await live(p)).map((j) => new Date(j.publish_at).toISOString())).toEqual([to.toISOString()]);
@@ -291,16 +291,16 @@ describe('BE2.1 approve', () => {
 });
 
 describe('BE2.1 edit', () => {
-  it('editing after approval sends the post back to draft and cancels its job', async () => {
+  it('editing after approval invalidates it, cancels its job, and sends it back into the shared approval queue', async () => {
     const p = await post();
     const s = await slot(MON_AM, p);
     const seen = await rev(p);
     await approveSlot(brandId, s, seen, ALI, NOW);
     const r = await editSlot(brandId, s, seen, 'Join us Thursday at 6.', ALI);
     expect(r.invalidated).toBe(true);
-    expect(r.slot.state).toBe('drafted');
+    expect(r.slot.state).toBe('ready_for_review');
     expect(r.composer_url).toBe(`/admin/marketing/composer/${p}`);
-    expect(await item(p)).toMatchObject({ status: 'draft', human_approved: false, revision: seen + 1, canonical_body: 'Join us Thursday at 6.' });
+    expect(await item(p)).toMatchObject({ status: 'ready_for_review', human_approved: false, revision: seen + 1, canonical_body: 'Join us Thursday at 6.' });
     expect((await jobs(p)).map((j) => j.state)).toEqual(['cancelled']);
   });
 
@@ -325,7 +325,7 @@ describe('BE2.1 reschedule', () => {
     const to = new Date('2026-12-14T13:55:00Z'); // 10 minutes later: inside the tolerance, still re-approved
     const moved = await rescheduleSlot(brandId, s, await rev(p), to, ALI, NOW);
     expect(moved.scheduled_for).toBe(to.toISOString());
-    expect(moved.state).toBe('drafted');
+    expect(moved.state).toBe('ready_for_review');
     expect(await live(p)).toHaveLength(0);
     await approveSlot(brandId, s, await rev(p), ALI, NOW);
     expect((await live(p)).map((j) => new Date(j.publish_at).toISOString())).toEqual([to.toISOString()]);

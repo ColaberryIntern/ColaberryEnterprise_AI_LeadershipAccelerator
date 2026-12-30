@@ -14,6 +14,7 @@ import campusTourProgressRoutes from './campusTourProgressRoutes';
 import communityBoardRoutes from './communityBoardRoutes';
 import campusWeekdaySessionsRoutes from './campusWeekdaySessionsRoutes';
 import careerPrepRoutes from './careerPrepRoutes';
+import careerPrepAssignmentRoutes from './careerPrepAssignmentRoutes';
 import clientPortalRoutes from './clientPortalRoutes';
 import clientPortalDiscoveryRoutes from './clientPortalDiscoveryRoutes';
 import clientPortalProposalRoutes from './clientPortalProposalRoutes';
@@ -72,6 +73,7 @@ export function mountLearnerPortalRoutes(app: Express): void {
   app.use(campusWeekdaySessionsRoutes);
   // Career Prep v27 (CP1): participant-authed per route; dark unless the campus is on AND the enrollment is on career_prep_enrollments.
   app.use(careerPrepRoutes);
+  app.use(careerPrepAssignmentRoutes); // Career Prep job simulations (JS R1, same guards)
   // Enterprise Client Portal (EP1.1): /api/portal/client/*, participant-authed; every route but portal-status 404s until the per-client switch is on.
   app.use(clientPortalRoutes);
   app.use(clientPortalDiscoveryRoutes); // EP2.1 Discovery questions (same guards)

@@ -1,0 +1,91 @@
+{
+  "id": "fde-returns-assistant",
+  "title": "Forward Deployed Engineer: put a returns assistant to work",
+  "role": "Forward Deployed Engineer",
+  "summary": "You work for Tallgrove AI and sit inside its customer, Brightline Outfitters. Your job: help customer service decide return requests faster, without more wrong refunds or unhappy customers.",
+  "fictionNote": "Both companies, every figure and the job description are made up, and the AI is simulated: no AI model is called. Say so if you describe this work to an employer.",
+  "path": "/career-prep/simulations/fde-returns-assistant/index.html",
+  "source": {
+    "author": "Kes Delele",
+    "repository": "https://github.com/KesetebirhanDelele/ai-data-workspace-kit",
+    "folder": "examples/forward-deployed-engineer-demo",
+    "commit": "281ff737543b250862b4bc23c288a6561c93ad6a"
+  },
+  "roleMatch": ["forward deployed", "forward-deployed", "fde", "deployed engineer"],
+  "exercises": [
+    { "name": "Discovery room", "does": "Interview five people with eight questions, sort what needs AI and what does not, push back, and agree the scope." },
+    { "name": "Agent workbench", "does": "Replay 11 requests through every version, investigate three incidents, and try to break the assistant." },
+    { "name": "Quality lab", "does": "Compare versions, read the wrong answers, move two limits, and act as the reviewer." },
+    { "name": "Go or no-go", "does": "Decide on the pilot, full use, and version v1.5." },
+    { "name": "Business value", "does": "Change the staff cost and the subscription, and see whether the result still holds." }
+  ],
+  "questions": [
+    {
+      "asker": "Head of customer service",
+      "text": "It resolves only 3 in 10. Is it failing?",
+      "goodAnswer": ["29.4% were resolved without a person.", "Most of the rest are over the $100 limit, which is the agreed rule (439 of 594).", "Show the wrong approval and wrong rejection rates beside it."],
+      "evidence": "Live operations page"
+    },
+    {
+      "asker": "Service agent",
+      "text": "Why did it reject this customer?",
+      "goodAnswer": ["Open that request and walk through what it read and what it looked up.", "Name the policy that applied on the purchase date.", "Say that a person can change the decision."],
+      "evidence": "Agent workbench"
+    },
+    {
+      "asker": "Finance",
+      "text": "Can it pay the same refund twice?",
+      "goodAnswer": ["Each refund has its own key.", "7 repeated calls were blocked and 165 refunds were paid once.", "Separate code pays, not the AI."],
+      "evidence": "Reference build checks"
+    },
+    {
+      "asker": "Finance",
+      "text": "Why not raise the limit to $250?",
+      "goodAnswer": ["The version that tried it wrongly approved 19.1% of the test cases it should not have; the pass mark is 3%.", "It also acted on less clear messages.", "So test the limit alone before blaming it."],
+      "evidence": "Quality lab and Releases pages"
+    },
+    {
+      "asker": "Security",
+      "text": "What can it see?",
+      "goodAnswer": ["Orders, refund history, the policy and cleaned messages.", "No customer details, and it cannot change anything.", "A test proves each refusal."],
+      "evidence": "Access page"
+    },
+    {
+      "asker": "Data and Analytics",
+      "text": "What happened when our files were late in August?",
+      "goodAnswer": ["7 files came together on 13 August.", "24 live requests went to a person as \"order not found\", and none were rejected for it.", "Loading by file, not by date, saved 627 rows."],
+      "evidence": "Data feeds page"
+    },
+    {
+      "asker": "Head of customer service",
+      "text": "Why were fair requests refused in June?",
+      "goodAnswer": ["Version v1.2 used today's policy instead of the one on the purchase date.", "8 customers were affected, and staff put the decisions right; v1.3 fixed it.", "The old test cases missed it, so older purchases were added."],
+      "evidence": "Agent workbench, incidents"
+    },
+    {
+      "asker": "Sponsor",
+      "text": "Is it worth the money?",
+      "goodAnswer": ["An estimated $2,315 for August and September 2026, before set-up cost and the subscription.", "It is time saved, not cash.", "Say what subscription would cancel it out."],
+      "evidence": "Business value page"
+    },
+    {
+      "asker": "Sponsor",
+      "text": "Can we automate everything before Black Friday?",
+      "goodAnswer": ["Say what you heard, name the risk, then offer another way.", "The peak has the most customers and the least room for a mistake.", "Suggest silent testing for new case types through the peak."],
+      "evidence": "Discovery room"
+    },
+    {
+      "asker": "Your product team",
+      "text": "What should become a standard feature?",
+      "goodAnswer": ["Pick one and defend it: policy by purchase date, a key for every refund, or passing a request to a person when a system fails.", "Say which customer problem it prevents."],
+      "evidence": "Field notes page"
+    }
+  ],
+  "selfChecks": [
+    "I can say how much staff time it saves, and over which months.",
+    "I can say whether the assistant is overpaying, and how much of the overpayment was its decision.",
+    "I can explain why the limit should not go to $250 yet.",
+    "I can explain why a person still sees 7 in 10 requests, and why that is not a failure.",
+    "I can say whether it is worth it, and what the estimate leaves out."
+  ]
+}

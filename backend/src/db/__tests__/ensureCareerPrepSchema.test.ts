@@ -1,14 +1,14 @@
 jest.mock('../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 
 import { sequelize } from '../../config/database';
-import { CAREER_PREP_STATEMENTS, CAREER_PREP_ROLLBACK, PLACEMENT_LINK_ROLLBACK, PREP_SKILLS, READ_ALOUD_SOURCE, ensureCareerPrepSchema } from '../ensureCareerPrepSchema';
+import { ASSIGNMENT_ROLLBACK, CAREER_PREP_STATEMENTS, CAREER_PREP_ROLLBACK, PLACEMENT_LINK_ROLLBACK, PREP_SKILLS, READ_ALOUD_SOURCE, ensureCareerPrepSchema } from '../ensureCareerPrepSchema';
 
 const query = sequelize.query as unknown as jest.Mock;
 const created = CAREER_PREP_STATEMENTS.map((s) => /CREATE TABLE IF NOT EXISTS (\w+)/.exec(s)?.[1]).filter(Boolean) as string[];
 
 describe('ensureCareerPrepSchema (statements)', () => {
-  it('creates exactly the seven P5 tables plus prep_attempts (CP4.4), prep_reminders (CP4.5) and prep_room_opens (2026-12-22)', () => {
-    expect(created.sort()).toEqual(['career_interviews', 'prep_attempts', 'prep_observations', 'prep_plans', 'prep_readiness_daily', 'prep_reminders', 'prep_room_opens', 'prep_saved_answers', 'prep_sessions', 'prep_skill_sources', 'prep_skills']);
+  it('creates exactly the seven P5 tables plus prep_attempts (CP4.4), prep_reminders (CP4.5), prep_room_opens (2026-12-22) and prep_assignments (JS R1)', () => {
+    expect(created.sort()).toEqual(['career_interviews', 'prep_assignments', 'prep_attempts', 'prep_observations', 'prep_plans', 'prep_readiness_daily', 'prep_reminders', 'prep_room_opens', 'prep_saved_answers', 'prep_sessions', 'prep_skill_sources', 'prep_skills']);
   });
 
   it('is additive and re-runnable: every statement is IF NOT EXISTS or ON CONFLICT DO NOTHING, and none ALTERs or DROPs', () => {
@@ -28,6 +28,7 @@ describe('ensureCareerPrepSchema (statements)', () => {
       "ALTER TABLE prep_attempts ADD COLUMN IF NOT EXISTS kind VARCHAR(10) NOT NULL DEFAULT 'try' CHECK (kind IN ('try','readaloud'))",
       'ALTER TABLE prep_attempts ADD COLUMN IF NOT EXISTS line_id VARCHAR(20)',
       READ_ALOUD_SOURCE,
+      "ALTER TABLE prep_sessions ADD COLUMN IF NOT EXISTS kind VARCHAR(12) NOT NULL DEFAULT 'daily' CHECK (kind IN ('daily','assignment'))",
     ]);
   });
 
@@ -55,6 +56,12 @@ describe('ensureCareerPrepSchema (statements)', () => {
   it('CP8.3: the link column has its own hand-run rollback, never in the boot statements', () => {
     expect(PLACEMENT_LINK_ROLLBACK).toBe('ALTER TABLE career_interviews DROP COLUMN IF EXISTS placement_interview_id');
     expect(CAREER_PREP_STATEMENTS).not.toContain(PLACEMENT_LINK_ROLLBACK);
+  });
+
+  it('JS R1: assignments have their own hand-run rollback (table, then assignment sessions, then the column), never at boot', () => {
+    expect(ASSIGNMENT_ROLLBACK[0]).toBe('DROP TABLE IF EXISTS prep_assignments');
+    expect(ASSIGNMENT_ROLLBACK[ASSIGNMENT_ROLLBACK.length - 1]).toBe('ALTER TABLE prep_sessions DROP COLUMN IF EXISTS kind');
+    for (const s of ASSIGNMENT_ROLLBACK) expect(CAREER_PREP_STATEMENTS).not.toContain(s);
   });
 
   it('seeds 9 skills and never eye contact (no face analysis)', () => {
