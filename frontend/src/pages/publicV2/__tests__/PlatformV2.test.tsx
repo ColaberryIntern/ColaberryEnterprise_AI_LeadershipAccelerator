@@ -159,22 +159,26 @@ describe('the Sample rule: every figure sits beside a visible Sample label', () 
     });
   });
 
-  it('the one block of real figures is the Engineer gate, and its numbers are the live ones', () => {
+  it('the one block of real figures is the Engineer gate, and its numbers are the seeded ones', () => {
     const page = mount();
     const real = page.querySelectorAll('[data-real-figures]');
     expect(real.length).toBe(1);
     const t = real[0].textContent || '';
     expect(t).toContain('The Engineer thresholds above are the real ones');
-    const gate = LEVELS[2].rows;
-    const need = (label: string): string => {
-      const row = gate.find((r) => r.l === label);
-      return ((row && row.r.match(/of (\d+)/)) || [])[1];
-    };
-    expect(t).toContain(`${need('Evidence records')} evidence records`);
-    expect(t).toContain(`${need('Reviewed artifacts')} reviewed artifacts`);
-    expect(t).toContain(`${need('GitHub evidence')} GitHub items`);
-    expect(t).toContain(`${need('Evaluations passed')} evaluations`);
-    expect(t).toContain(`${need('Attendance')} attendance`);
+    // "Real" means the backend seed, not a frontend list: seeders.ts rank 5 (engineer).
+    const seeder = fs.readFileSync(path.join(__dirname, '../../../../../backend/src/services/progression/seeders.ts'), 'utf8');
+    const line = (seeder.match(/slug: 'engineer', rank: 5[^\r\n]*/) || [''])[0];
+    expect(line).not.toBe('');
+    const need = (k: string): string => ((line.match(new RegExp(`${k}: (\\d+)`)) || [])[1]);
+    expect(t).toContain(`${need('min_evidence')} evidence records`);
+    expect(t).toContain(`${need('min_artifacts')} reviewed artifacts`);
+    expect(t).toContain(`${need('min_github')} GitHub items`);
+    expect(t).toContain(`${need('min_evaluations')} evaluations`);
+    expect(line).toContain('requires_ai_approval: true');
+    // Attendance does not gate any rank (min_attendance 0, #4892): the page must not claim it does.
+    expect(need('min_attendance')).toBe('0');
+    expect(t).not.toMatch(/attendance/i);
+    LEVELS.forEach((level) => level.rows.forEach((r) => expect(`${r.l}`).not.toBe('Attendance')));
     // The manager view stops at the evidence; it never promises the commit itself.
     expect(t).toContain('It does not open the commit itself.');
   });

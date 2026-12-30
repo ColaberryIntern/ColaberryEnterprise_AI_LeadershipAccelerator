@@ -86,7 +86,7 @@ export default function ReadinessArt(): React.ReactElement {
   return (
     <>
       {canShow(READINESS_CLAIM, PLATFORM_ROUTE) ? <ReadinessCard /> : null}
-      <p className="c-fine" data-real-figures="">Where this stops. The manager view reaches the evidence behind a person (counts by source, the promotion gaps, the evaluations) and stops there. It does not open the commit itself. Managers see that the repository verified the work; reading the code is the reviewer’s job, in the repository, where it belongs. The Engineer thresholds above are the real ones: 22 evidence records, 7 reviewed artifacts, 10 GitHub items, 3 evaluations, 5 attendance, and an approval step beyond all of them.</p>
+      <p className="c-fine" data-real-figures="">Where this stops. The manager view reaches the evidence behind a person (counts by source, the promotion gaps, the evaluations) and stops there. It does not open the commit itself. Managers see that the repository verified the work; reading the code is the reviewer’s job, in the repository, where it belongs. The Engineer thresholds above are the real ones: 22 evidence records, 7 reviewed artifacts, 10 GitHub items, 3 evaluations, and an approval step beyond all of them.</p>
     </>
   );
 }
