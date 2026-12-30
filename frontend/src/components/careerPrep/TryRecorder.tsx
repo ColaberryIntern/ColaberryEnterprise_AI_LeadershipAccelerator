@@ -105,10 +105,15 @@ function Result({ r: scored, scoredIn, onAgain, attempt, question }: { r: Attemp
   );
 }
 
-export function TryRecorder({ sessionId, segmentIndex, prompt, initials }: { sessionId: string; segmentIndex: number; prompt: string; initials?: string }): React.ReactElement {
+/** onScored (JS R1): called once per scored attempt, so a caller (the assignment) can refresh what counts as answered. */
+export function TryRecorder({ sessionId, segmentIndex, prompt, initials, onScored }: { sessionId: string; segmentIndex: number; prompt: string; initials?: string; onScored?: () => void }): React.ReactElement {
   const r = useTryRecorder(sessionId, segmentIndex);
   const busy = r.phase === 'uploading' || r.phase === 'scoring';
   const elapsed = useElapsed(r.phase === 'recording' ? r.recordingSince : null);
+  const scoredId = r.phase === 'done' ? r.attempt?.id : undefined;
+  const scored = useRef(onScored);
+  scored.current = onScored;
+  useEffect(() => { if (scoredId) scored.current?.(); }, [scoredId]);
   return (
     <div className="cp-try" data-testid="cp-try">
       <p className="cp-try-q"><b>Question:</b> {prompt}</p>

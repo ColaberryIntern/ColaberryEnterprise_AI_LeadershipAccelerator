@@ -408,3 +408,29 @@
   .cp-room .cp-rail-skills li:nth-child(n+4){display:none}
   .cp-room .cp-rail-lowest{display:block}
 }
+
+/* Job simulation assignment (JS R1): three numbered steps; the question list expands one question at a time. */
+.cp-room .cp-asg{display:flex;flex-direction:column;gap:16px;max-width:760px}
+.cp-room .cp-asg-head h2{font-size:1.25rem;margin:6px 0 4px}
+.cp-room .cp-asg-head p{margin:0 0 6px;color:var(--fg-muted)}
+.cp-room .cp-asg-fiction{display:flex;gap:6px;padding:8px 10px;border:1px solid var(--cp-tipline);border-radius:8px;background:var(--cp-tip);color:var(--fg)!important;font-size:.86rem}
+.cp-room .cp-asg-done{display:flex;gap:6px;padding:8px 10px;border-radius:8px;background:var(--cp-oksoft);color:var(--cp-ok)!important;font-weight:600}
+.cp-room .cp-asg-step{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--bg-elevated)}
+.cp-room .cp-asg-step h3{display:flex;align-items:center;gap:8px;font-size:1rem;margin:0 0 6px}
+.cp-room .cp-asg-step h3 span{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-contrast);font-size:.8rem}
+.cp-room .cp-asg-step > p{margin:0 0 8px;color:var(--fg-muted)}
+.cp-room .cp-asg-ex{margin:0 0 12px;padding-left:18px;font-size:.9rem}
+.cp-room .cp-asg-ex li{margin-bottom:4px}
+.cp-room .cp-asg-progress{margin:0 0 8px}
+.cp-room .cp-asg-qs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.cp-room .cp-asg-q{border:1px solid var(--line);border-radius:10px}
+.cp-room .cp-asg-q.open{border-color:var(--accent)}
+.cp-room .cp-asg-qhead{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 12px;border:0;background:none;text-align:left;color:var(--fg)}
+.cp-room .cp-asg-n{flex:0 0 22px;font:600 .8rem var(--cp-mono);color:var(--cp-faint)}
+.cp-room .cp-asg-qtext{flex:1;display:flex;flex-direction:column}
+.cp-room .cp-asg-qtext small{color:var(--cp-faint);font-size:.75rem}
+.cp-room .cp-asg-qbody{padding:0 12px 12px;display:flex;flex-direction:column;gap:10px}
+.cp-room .cp-asg-qbody .cp-callout ul{margin:4px 0 6px;padding-left:18px}
+.cp-room .cp-asg-checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.cp-room .cp-asg-checks label{display:flex;gap:8px;align-items:flex-start;min-height:32px}
+.cp-room .cp-asg-checks input{margin-top:4px;width:18px;height:18px}

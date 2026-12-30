@@ -28,7 +28,7 @@ export class NotFoundError extends Error { constructor() { super('not found'); t
 type Row = { id: string; plan_id: string; status: SessionStatus; started_at: string | Date; seconds_active: number; segments: SessionSegment[]; ordinal?: number | string | null };
 const view = (r: Row): SessionView => ({ id: String(r.id), planId: String(r.plan_id), status: r.status, startedAt: new Date(r.started_at).toISOString(), secondsActive: Number(r.seconds_active), segments: r.segments, ordinal: Number(r.ordinal ?? 0) || 0 });
 /** The ordinal, computed in the same statement (a scalar subquery, so it is safe beside FOR UPDATE). */
-const ORDINAL = `(SELECT count(*) FROM prep_sessions o WHERE o.enrollment_id = prep_sessions.enrollment_id AND o.started_at < prep_sessions.started_at)::int AS ordinal`;
+const ORDINAL = `(SELECT count(*) FROM prep_sessions o WHERE o.enrollment_id = prep_sessions.enrollment_id AND o.kind = 'daily' AND o.started_at < prep_sessions.started_at)::int AS ordinal`;
 const COLS = `id, plan_id, status, started_at, seconds_active, segments, ${ORDINAL}`;
 
 export async function startSession(enrollmentId: string, planId: string, now = new Date()): Promise<{ session: SessionView; resumed: boolean }> {
