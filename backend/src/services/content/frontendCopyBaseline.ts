@@ -51,7 +51,7 @@ export const FRONTEND_COPY_BASELINE: Readonly<Record<string, number>> = {
   'frontend/src/components/publicV2/HeroPricingV8.tsx': 1, // 2026-11-14: 7 -> 1, hero re-lettered to the demo-pilot arc
   'frontend/src/components/publicV2/HeroServicesV8.tsx': 1,
   'frontend/src/components/publicV2/OpenPlatform.tsx': 2,
-  'frontend/src/components/publicV2/PublicFooterV2.tsx': 1,
+  'frontend/src/components/publicV2/chrome/chromeNav.ts': 1, // 2026-12-29: the footer's one "Free workspace" link moved here from PublicFooterV2.tsx (v6 chrome); same link, not a new one
   'frontend/src/components/timeline/claudeStudioParse.ts': 1,
 
   // ── frontend/src/config — brought into scope by C5.12 on 2026-11-02 ──────────────────

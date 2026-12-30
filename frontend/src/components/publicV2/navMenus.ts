@@ -119,7 +119,7 @@ export const SERVICES_MEGA: Mega = {
       links: [
         { label: 'How it works', href: '/how-it-works', description: 'Three steps, no big-bang project.' },
         { label: 'The demo pilot', href: '/demo-pilot', description: 'See AI run on one of your processes.' },
-        { label: 'Free workspace', href: '/free-workspace', description: 'A working account, not a slide deck.' },
+        { label: 'Company workspace', href: '/free-workspace', description: 'A working account, not a slide deck.' },
       ],
     },
   ],

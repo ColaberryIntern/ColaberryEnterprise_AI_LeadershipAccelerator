@@ -23,7 +23,7 @@ export interface NavItem {
 
 /**
  * THE BAR HOLDS FIVE PLACES AND NO MORE (RULES 4.5). Every other page lives inside a menu:
- * How it works, the demo pilot and Free workspace under Services; the four audiences and
+ * How it works, the demo pilot and the company workspace under Services; the four audiences and
  * Government under Who it's for; the book under Proof. A new page goes into a menu, never
  * onto the bar. Checked against the route table in linkIntegrity.test.tsx and held to the
  * government page's copy of the bar by governmentHeaderParity.test.ts.
@@ -41,7 +41,7 @@ export const NAV_MORE: readonly { readonly label: string; readonly to: string; r
   { label: 'How it works', to: '/how-it-works', icon: 'i-route' },
   { label: 'Government', to: '/government/', icon: 'i-bank' },
   { label: 'The book', to: '/book', icon: 'i-book' },
-  { label: 'Free workspace', to: '/free-workspace', icon: 'i-dash' },
+  { label: 'Company workspace', to: '/free-workspace', icon: 'i-dash' },
 ];
 
 /** The portal is not redesigned; the bar and the sheet link out to it. */
