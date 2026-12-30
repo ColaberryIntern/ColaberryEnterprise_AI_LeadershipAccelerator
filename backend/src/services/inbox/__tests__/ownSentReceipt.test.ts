@@ -71,6 +71,7 @@ describe('isOwnSentReceipt', () => {
   it('sent to Ali AND someone else (Ali on Cc) is still mail sent in his name', () => {
     expect(isOwnSentReceipt(email({ to_addresses: ['william@colaberry.com'], cc_addresses: ['ali@colaberry.com'] }))).toBe(true);
     expect(isOwnSentReceipt(email({ to_addresses: ['ali@colaberry.com'], cc_addresses: [{ address: 'ram@colaberry.com' }] }))).toBe(true);
+    expect(isOwnSentReceipt(email({ to_addresses: [{ email: 'ram@colaberry.com' }] }))).toBe(true);
   });
   it('mail Ali sends only to himself is not a receipt (Morning Five, reports, [Alert])', () => {
     expect(isOwnSentReceipt(email({ to_addresses: ['ali@colaberry.com'] }))).toBe(false);
@@ -126,6 +127,20 @@ describe('the state manager leaves a receipt alone', () => {
     expect(unsub.detectInboxUnsubscribeIntent).not.toHaveBeenCalled();
     expect(InboxClassification.create).toHaveBeenCalledWith(expect.objectContaining({ email_id: 'e1', state: 'INBOX', classified_by: 'hard_rule', reply_needed: false }));
     expect(logAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ action: 'classified', new_state: 'INBOX' }));
+  });
+
+  it('a receipt an EARLIER keep rule catches first (0a "Weekly report") still gets no draft or SMS', async () => {
+    const r = await run(email({ subject: 'Weekly report - can we meet Thursday?' }));
+    expect(r.processed).toBe(1);
+    expect(generateDraft).not.toHaveBeenCalled();
+    expect(sms.alertUrgentEmail).not.toHaveBeenCalled();
+    expect(archiveEmail).not.toHaveBeenCalled();
+  });
+
+  it('a receipt with support@ on it (the Cora rule says AUTOMATION) is not archived and gets no draft', async () => {
+    await run(email({ to_addresses: ['support@colaberry.com', 'kes@colaberry.com'] }));
+    expect(archiveEmail).not.toHaveBeenCalled();
+    expect(generateDraft).not.toHaveBeenCalled();
   });
 
   it('control: the same email from a person outside gets the usual draft and SMS (the mocks are live)', async () => {
