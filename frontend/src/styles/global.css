@@ -25,7 +25,9 @@ a {
   text-decoration: none;
 }
 
-a:hover {
+/* Not inside a v6 page root (WS1.6): Aleem's buttons are links and must not underline on hover.
+   :where() adds no weight, so this rule is unchanged everywhere else. */
+a:hover:where(:not(main [data-v6] *)) {
   text-decoration: underline;
 }
 

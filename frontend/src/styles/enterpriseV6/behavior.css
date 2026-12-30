@@ -1,0 +1,35 @@
+/*
+ * Hand written (not generated), WS1.3. Forced colors (Windows High Contrast and similar) for the
+ * pieces the behavior layer drives. In forced colors the browser replaces background colors with
+ * the system Canvas, so anything Aleem draws with a background loses its ink:
+ *
+ *   - the menu button's two bars (.lp-burger i, background: currentColor) would vanish, leaving
+ *     an empty button; they are drawn in the button's text color instead
+ *   - the reading line along the bar (.b-nav::after) would vanish; it is drawn in Highlight
+ *   - the back-to-top button would lose its edge on the page; it gets a system border, and its
+ *     progress ring is drawn in system colors so how far you have read stays visible
+ *   - the open phone sheet would sit on the page with no dimmed backdrop; it gets a border
+ *
+ * Nothing above applies outside forced colors. Two rules follow the forced-colors block:
+ *   - the `hidden` attribute wins over .b-btn's display, so a theme button hidden on a page that
+ *     is not ported to v6 yet (components/publicV2/behavior/v6PortedRoutes.ts) is really gone
+ *   - WS1.5: while the phone menu is open the header stacks above everything the app fixes to
+ *     the viewport. The header is sticky at z-index 20 (inline, from Aleem's markup), and the
+ *     sheet lives inside it, so on a first visit the consent banner (z 1000) covered 6 of the
+ *     sheet's 11 links at 390x844, the demo-pilot button among them, and 10 of 11 at 280 px;
+ *     the Maya launcher (z 9998) sat over its corner. The visitor opened the menu, so the menu
+ *     wins until it closes; the header's own backdrop then dims the banner too. !important
+ *     because the inline z-index would otherwise beat any stylesheet.
+ */
+@media (forced-colors: active) {
+  :where(html.ent6) .lp-burger i { forced-color-adjust: none; background: ButtonText; }
+  :where(html.ent6) .b-nav::after { forced-color-adjust: none; background: Highlight; }
+  :where(html.ent6) .lp-top { border: 2px solid ButtonText; }
+  :where(html.ent6) .lp-top__ring { forced-color-adjust: none; }
+  :where(html.ent6) .lp-top__ring circle { stroke: GrayText; }
+  :where(html.ent6) .lp-top__ring .lp-top__read { stroke: Highlight; }
+  :where(html.ent6) .lp-menu { border: 1px solid CanvasText; }
+}
+
+:where(html.ent6) [data-theme-toggle][hidden] { display: none; }
+:where(html.ent6) header[data-v6].is-open { z-index: 9999 !important; }

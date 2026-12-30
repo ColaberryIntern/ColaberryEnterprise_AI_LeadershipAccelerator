@@ -176,7 +176,11 @@ export const FRONTEND_TYPOGRAPHY_BASELINE_TOTALS: Readonly<Record<string, number
   // carries them (CC-20261125-k4vd, PR #4900). Nine files, 91 emoji, all in the Home, How it
   // works, Pricing and Book a demo pilot changes. The rule is unchanged everywhere else; the
   // ratchet resumes shrinking from this number.
-  [EMOJI_RULE.id]: 737,
+  //
+  // 2026-12-29: 737 -> 727. WS1.6 replaced Home with Aleem's v6 Home and deleted the Home-only
+  // TwoWaysToGrow.tsx; its ten emoji went with the file, so its entry is DELETED. No copy was
+  // rewritten: the ratchet turned because the surface went away.
+  [EMOJI_RULE.id]: 727,
 };
 
 /**

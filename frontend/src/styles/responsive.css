@@ -70,16 +70,18 @@ img {
 }
 
 /* Focus indicators for keyboard navigation */
-:focus-visible {
+/* `:where(:not(html.ent6 *))`: not on the public v6 shell (header, footer, skip link, pages),
+   where Aleem's own focus ring applies (components.css; the app ring measured 2.95:1 on his background). :where() adds no weight: admin and portal unchanged. */
+:focus-visible:where(:not(html.ent6 *)) {
   outline: 3px solid var(--color-primary-light);
   outline-offset: 2px;
 }
 
-a:focus-visible,
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+a:focus-visible:where(:not(html.ent6 *)),
+button:focus-visible:where(:not(html.ent6 *)),
+input:focus-visible:where(:not(html.ent6 *)),
+select:focus-visible:where(:not(html.ent6 *)),
+textarea:focus-visible:where(:not(html.ent6 *)) {
   outline: 3px solid var(--color-primary-light);
   outline-offset: 2px;
 }
