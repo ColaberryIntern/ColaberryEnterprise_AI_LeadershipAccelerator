@@ -13,6 +13,7 @@ const roiStatus = z.enum(['ok', 'add_cost', 'no_cost', 'no_revenue']);
 const sourceFields = {
   source_id: z.string(), slug: z.string(), name: z.string(), kind: z.string(), visits: int, contacts: int, leads: int,
   customers: int, revenue_cents: money, cost_cents: money, roi: pct, roi_status: roiStatus, lead_rate_pct: pct, lead_to_customer_pct: pct,
+  demos_tried: int,
 };
 const change = z.object({ previous: z.number().nullable(), change_pct: pct, direction: z.enum(['up', 'down', 'flat', 'none']) }).strict();
 

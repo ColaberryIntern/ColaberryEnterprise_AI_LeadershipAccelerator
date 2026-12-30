@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   CARD_PERFORMANCE_DAYS, getCardPerformance, setSourceCost, type CardPerformance, type CardPerformanceDays,
 } from '../../services/cardPerformanceApi';
@@ -76,6 +76,7 @@ export default function AdminCardPerformancePage() {
           <h1>How the card is performing</h1>
         </div>
         <div className="gen">{mode === 'sample' ? 'Preview with sample data' : report ? `Updated ${centralTime(report.generated_at)} CT` : ''}</div>
+        <Link className="gen" to="/admin/card-performance/packs">Solution packs</Link>
       </header>
 
       <div className="cperf-controls">

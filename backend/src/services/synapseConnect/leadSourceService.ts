@@ -92,6 +92,11 @@ export function qrSvg(code: string, base: string = env.publicAppUrl): Promise<st
   return QRCode.toString(connectUrl(code, base), QR_OPTIONS);
 }
 
+/** SP1.3/SP1.4: a QR (same options) for an already-built public URL, e.g. a Solution Pack's try-it page. */
+export function qrSvgForUrl(url: string): Promise<string> {
+  return QRCode.toString(url, QR_OPTIONS);
+}
+
 export interface Deps { store: LeadSourceStore; now: () => Date; code: () => string }
 const defaults: Deps = { store: sequelizeLeadSourceStore, now: () => new Date(), code: () => generateCode() };
 

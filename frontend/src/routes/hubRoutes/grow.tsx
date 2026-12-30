@@ -12,6 +12,7 @@ import { voiceStudioChildRoutes } from '../../components/admin/voiceStudio/voice
  */
 const AdminVisitorsPage = lazy(() => import('../../pages/admin/AdminVisitorsPage'));
 const AdminCardPerformancePage = lazy(() => import('../../pages/admin/AdminCardPerformancePage'));
+const AdminSolutionPacksPage = lazy(() => import('../../pages/admin/solutionPacks/AdminSolutionPacksPage'));
 const AdminTrackingEstatePage = lazy(() => import('../../pages/admin/AdminTrackingEstatePage'));
 const AdminCampaignsPage = lazy(() => import('../../pages/admin/AdminCampaignsPage'));
 /*
@@ -70,6 +71,9 @@ function marketingRoutes(): React.ReactElement[] {
     <Route key="/admin/visitors" path="/admin/visitors" element={<AdminVisitorsPage />} />,
     /* How Ali's /ali business card performs (Synapse Connect); gated by the synapse_connect section, not campaigns. */
     <Route key="/admin/card-performance" path="/admin/card-performance" element={<AdminCardPerformancePage />} />,
+    /* SP1.1: Solution Packs (record editor, codes), under card performance so they share its section and hub tab. */
+    <Route key="/admin/card-performance/packs" path="/admin/card-performance/packs" element={<AdminSolutionPacksPage />} />,
+    <Route key="/admin/card-performance/packs/:slug" path="/admin/card-performance/packs/:slug" element={<AdminSolutionPacksPage />} />,
     /* Estate map: which sites report to which brand, read live. */
     <Route key="/admin/tracking-estate" path="/admin/tracking-estate" element={<AdminTrackingEstatePage />} />,
     <Route key="/admin/campaigns" path="/admin/campaigns" element={<AdminCampaignsPage />} />,

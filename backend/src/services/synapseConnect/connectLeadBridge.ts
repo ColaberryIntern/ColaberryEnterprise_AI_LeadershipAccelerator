@@ -27,7 +27,7 @@ import { logConnect } from './connectLog';
  */
 export const CONNECT_LEAD_SOURCE = 'synapse_connect';
 export const REGISTRY_SOURCE_SLUG = 'synapse-connect';
-export const ARRIVAL_METHODS = ['card_exchange', 'card_blueprint', 'card_signup', 'captured_card', 'captured_voice'] as const;
+export const ARRIVAL_METHODS = ['card_exchange', 'card_blueprint', 'card_signup', 'captured_card', 'captured_voice', 'pack_demo'] as const;
 export type ArrivalMethod = typeof ARRIVAL_METHODS[number];
 
 export interface BridgeFieldSource { id: string; slug: string; lead_source_id: string | null }
@@ -54,6 +54,8 @@ export interface BridgeInput {
   fieldSource: BridgeFieldSource;
   /** leads.visitor_id is a UUID (Lead.ts), so this is a string; every caller passes null today (SC8.2, F9). */
   visitorId?: string | null;
+  /** SP1.2: the page the visitor shared from (a Solution Pack's try-it page); default '/ali'. */
+  pageUrl?: string;
   correlationId: string;
 }
 
@@ -77,6 +79,8 @@ export interface BridgeDeps {
 /** The LeadInput for one arrival, per the field table in R0_DESIGN_NOTE.md section 2. Pure. */
 export function buildLeadInput(input: BridgeInput): Record<string, unknown> {
   const captured = input.method === 'captured_card' || input.method === 'captured_voice';
+  // SP1.2: a Solution Pack demo arrives from a scanned flyer or code, not a handed-over card.
+  const pack = input.method === 'pack_demo';
   return {
     name: input.name.trim(),
     email: input.email.trim().toLowerCase(),
@@ -86,13 +90,13 @@ export function buildLeadInput(input: BridgeInput): Record<string, unknown> {
     company_size: (input.company_size ?? '').trim(),
     source: CONNECT_LEAD_SOURCE,
     form_type: input.method,
-    utm_source: 'business_card',
-    utm_medium: 'in_person',
+    utm_source: pack ? 'solution_pack' : 'business_card',
+    utm_medium: pack ? 'qr' : 'in_person',
     utm_campaign: input.fieldSource.slug,
     interest_area: input.interest_area,
     message: captured ? '' : (input.message ?? '').trim(),
     consent_contact: captured ? false : input.consent_contact === true,
-    page_url: captured ? '' : '/ali',
+    page_url: captured ? '' : (input.pageUrl ?? '/ali'),
   };
 }
 

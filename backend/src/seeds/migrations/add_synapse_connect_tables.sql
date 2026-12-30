@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS field_lead_sources (
      is_active BOOLEAN NOT NULL DEFAULT false,
      created_by UUID,
      cost_cents INTEGER,
+     solution_pack_id UUID,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      CONSTRAINT field_lead_sources_dates_check CHECK (ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on)
@@ -206,5 +207,38 @@ ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS is_scanner BOOLEAN NOT NUL
 ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS client_key TEXT;
 
 CREATE INDEX IF NOT EXISTS ix_connect_sessions_client_key_created ON connect_sessions (client_key, created_at) WHERE client_key IS NOT NULL;
+
+-- Solution Packs (SP1.1): one industry's AI front-desk blueprint, and the code column that lands a source on one (SP1.3).
+CREATE TABLE IF NOT EXISTS solution_packs (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     slug VARCHAR(80) NOT NULL,
+     industry VARCHAR(80) NOT NULL,
+     status VARCHAR(8) NOT NULL DEFAULT 'draft' CONSTRAINT solution_packs_status_check CHECK (status IN ('draft', 'live')),
+     content JSONB NOT NULL DEFAULT '{}'::jsonb,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_solution_packs_slug ON solution_packs (slug);
+
+CREATE TABLE IF NOT EXISTS solution_pack_demos (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     session_id UUID NOT NULL REFERENCES connect_sessions(id) ON DELETE CASCADE,
+     pack_slug VARCHAR(80) NOT NULL,
+     settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+     site_key VARCHAR(255),
+     site_text TEXT,
+     site_status VARCHAR(16) NOT NULL DEFAULT 'none' CONSTRAINT solution_pack_demos_site_status_check CHECK (site_status IN ('read', 'cached', 'failed', 'skipped', 'none')),
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_solution_pack_demos_session ON solution_pack_demos (session_id);
+
+CREATE INDEX IF NOT EXISTS ix_solution_pack_demos_site ON solution_pack_demos (site_key, created_at);
+
+CREATE INDEX IF NOT EXISTS ix_solution_pack_demos_created ON solution_pack_demos (created_at);
+
+ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS solution_pack_id UUID;
 
 COMMIT;
