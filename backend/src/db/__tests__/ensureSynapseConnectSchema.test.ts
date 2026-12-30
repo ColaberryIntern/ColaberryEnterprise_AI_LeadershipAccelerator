@@ -36,7 +36,7 @@ const SOURCES = ['id', 'slug', 'code', 'name', 'kind', 'city', 'area', 'starts_o
   'cost_cents', 'created_at', 'updated_at'];
 const SESSIONS = ['id', 'field_lead_source_id', 'visitor_id', 'correlation_id', 'answer_text', 'profile', 'opportunities',
   'selected_key', 'inputs', 'analyzer', 'model_calls', 'lead_id', 'blueprint_token', 'blueprint_expires_at', 'handoff_ref',
-  'handoff_expires_at', 'signup_email', 'enrollment_id', 'is_internal', 'visit_count', 'last_seen_at', 'created_at', 'updated_at'];
+  'handoff_expires_at', 'signup_email', 'enrollment_id', 'is_internal', 'visit_count', 'last_seen_at', 'is_scanner', 'client_key', 'created_at', 'updated_at'];
 const CONTACTS = ['id', 'capture_id', 'field_lead_source_id', 'session_id', 'capture_method', 'correlation_id', 'name', 'title',
   'company', 'email', 'phone', 'website', 'linkedin_url', 'industry_id', 'city', 'extraction', 'private_note', 'status', 'lead_id',
   'lead_refused_reason', 'duplicate_of', 'interests', 'fit', 'priority_score', 'priority_reasons', 'photo_path', 'audio_path',
@@ -131,7 +131,7 @@ describe('Synapse Connect schema is additive and idempotent', () => {
 
   it('every added column is also in its CREATE TABLE, so a fresh database and production match', () => {
     const added = SYNAPSE_CONNECT_SCHEMA_STATEMENTS.map((sql) => ADD_COLUMN.exec(sql)).filter(Boolean) as RegExpExecArray[];
-    expect(added.map((m) => m[2])).toEqual(['signup_email', 'enrollment_id', 'recipient', 'content_hash', 'is_internal', 'visit_count', 'last_seen_at', 'cost_cents']);
+    expect(added.map((m) => m[2])).toEqual(['signup_email', 'enrollment_id', 'recipient', 'content_hash', 'is_internal', 'visit_count', 'last_seen_at', 'cost_cents', 'is_scanner', 'client_key']);
     for (const m of added) expect(ddlColumns(m[1])).toContain(m[2]);
   });
 
@@ -232,6 +232,8 @@ describe('Synapse Connect boot wiring and migration file', () => {
       'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS visit_count INTEGER NOT NULL DEFAULT 1;',
       'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;',
       'ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS cost_cents INTEGER;',
+      'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS is_scanner BOOLEAN NOT NULL DEFAULT false;',
+      'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS client_key TEXT;',
     ]);
   });
 });

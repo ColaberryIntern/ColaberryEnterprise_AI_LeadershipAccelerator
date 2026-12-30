@@ -194,6 +194,70 @@ describe('card performance: internal visits (an admin signed in on the same brow
   });
 });
 
+describe('scanner visits (email link scanners and bots)', () => {
+  const LI_ID = '00000000-0000-4000-8000-0000000011a1';
+  function appWithLinkedIn() {
+    const world = appWith();
+    world.sources.rows.push({ ...world.sources.rows[0], id: LI_ID, slug: 'linkedin', code: 'li', name: 'LinkedIn', is_default: false, is_active: true, created_at: new Date(1) });
+    return world;
+  }
+  const from = (ip: string) => ({ 'X-Forwarded-For': `${ip}, 198.51.100.200` });
+
+  it('two different codes from one client within seconds: both sessions are marked scanner, the card still loads', async () => {
+    const { app, sessions } = appWithLinkedIn();
+    const a = await request(app).get(`${CARD}?s=card`).set(from('192.0.2.10'));
+    const b = await request(app).get(`${CARD}?s=li`).set(from('192.0.2.10'));
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(sessions.rows.map((r) => [r.field_lead_source_id, r.is_scanner])).toEqual([[DEFAULT_ID, true], [LI_ID, true]]);
+    expect(lines().find((l) => l.event === 'synapse_connect_scanner_burst_marked')?.context.marked).toBe(2);
+  });
+
+  it('the stored client key is an HMAC, and the IP appears in no row and no log line', async () => {
+    const { app, sessions } = appWithLinkedIn();
+    await request(app).get(`${CARD}?s=card`).set(from('192.0.2.10'));
+    await request(app).get(`${CARD}?s=li`).set(from('198.51.100.7'));
+    const [k1, k2] = sessions.rows.map((r) => r.client_key);
+    expect(k1).toMatch(/^[0-9a-f]{32}$/);
+    expect(k2).not.toBe(k1);
+    expect(sessions.rows.map((r) => r.is_scanner)).toEqual([false, false]);
+    const all = spies.flatMap((s) => s.mock.calls.map((c) => String(c[0]))).join('\n') + JSON.stringify(sessions.rows);
+    expect(all).not.toMatch(/192\.0\.2\.10|198\.51\.100\.7/);
+  });
+
+  it('the same code twice from one client is not a scanner', async () => {
+    const { app, sessions } = appWithLinkedIn();
+    await request(app).get(`${CARD}?s=li`).set(from('192.0.2.10'));
+    await request(app).get(`${CARD}?s=li`).set(from('192.0.2.10'));
+    expect(sessions.rows.map((r) => r.is_scanner)).toEqual([false, false]);
+  });
+
+  it('a known bot User-Agent is marked on its own, and the session log says scanner', async () => {
+    const { app, sessions } = appWith();
+    const res = await request(app).get(`${CARD}?s=card`).set('User-Agent', 'Mozilla/5.0 (compatible; Googlebot/2.1)');
+    expect(res.status).toBe(200);
+    expect(sessions.rows[0].is_scanner).toBe(true);
+    expect(lines().find((l) => l.event === 'synapse_connect_session_started')?.context.scanner).toBe(true);
+  });
+
+  it('a detection failure never reaches the visitor: 200, the card, and a logged warning with its class', async () => {
+    const { app, sessions } = appWith();
+    sessions.markScannerBurst = async () => { throw Object.assign(new Error('statement timeout'), { name: 'SequelizeDatabaseError' }); };
+    const res = await request(app).get(`${CARD}?s=card`).set(from('192.0.2.10'));
+    expect(res.status).toBe(200);
+    expect(res.body.session_id).toBe(sessions.rows[0].id);
+    expect(lines().find((l) => l.event === 'synapse_connect_scanner_detect_failed')).toMatchObject({ level: 'warn', error_class: 'SequelizeDatabaseError' });
+    expect(lines().find((l) => l.event === 'synapse_connect_card_served')).toBeDefined();
+  });
+
+  it('a resume with a bot User-Agent changes nothing', async () => {
+    const { app, sessions } = appWith();
+    const first = await request(app).get(`${CARD}?s=card`);
+    await request(app).get(`${CARD}?s=card&session=${first.body.session_id}`).set('User-Agent', 'curl/8.4.0');
+    expect(sessions.rows).toHaveLength(1);
+    expect(sessions.rows[0]).toMatchObject({ is_scanner: false, visit_count: 2 });
+  });
+});
+
 describe('server wiring', () => {
   it('server.ts mounts the public card router through the flag guard, above adminRoutes', () => {
     const server = fs.readFileSync(path.join(__dirname, '..', '..', 'server.ts'), 'utf8');

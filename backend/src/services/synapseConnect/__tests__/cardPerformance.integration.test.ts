@@ -44,12 +44,13 @@ describeIfDb('card performance against real Postgres', () => {
     (await sequelize.query(sql, { replacements }))[0] as T[];
 
   let n = 0;
-  async function visit(o: { source?: string; internal?: boolean; lead?: number | null; ago?: string; answer?: string | null; enrollment?: string | null } = {}): Promise<string> {
+  async function visit(o: { source?: string; internal?: boolean; scanner?: boolean; key?: string | null; lead?: number | null; ago?: string; answer?: string | null; enrollment?: string | null } = {}): Promise<string> {
     n += 1;
     const id = `5e550000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-    await q(`INSERT INTO connect_sessions (id, field_lead_source_id, correlation_id, answer_text, lead_id, enrollment_id, is_internal, created_at, updated_at, opportunities, selected_key)
-      VALUES (:id, :s, :c, :a, :lead, :enr, :internal, NOW() - CAST(:ago AS interval), NOW(), :opps::jsonb, :sel)`, {
-      id, s: o.source ?? CARD, c: CID, a: o.answer ?? null, lead: o.lead ?? null, enr: o.enrollment ?? null, internal: o.internal ?? false, ago: o.ago ?? '1 minute',
+    await q(`INSERT INTO connect_sessions (id, field_lead_source_id, correlation_id, answer_text, lead_id, enrollment_id, is_internal, is_scanner, client_key, created_at, updated_at, opportunities, selected_key)
+      VALUES (:id, :s, :c, :a, :lead, :enr, :internal, :scanner, :key, NOW() - CAST(:ago AS interval), NOW(), :opps::jsonb, :sel)`, {
+      id, s: o.source ?? CARD, c: CID, a: o.answer ?? null, lead: o.lead ?? null, enr: o.enrollment ?? null, internal: o.internal ?? false,
+      scanner: o.scanner ?? false, key: o.key ?? null, ago: o.ago ?? '1 minute',
       opps: JSON.stringify([{ rank: 1, key: 'construction.change_order_capture', title: 'Change order capture' }, { rank: 2, key: null, title: 'Custom' }]),
       sel: 'construction.change_order_capture',
     });
@@ -129,7 +130,7 @@ describeIfDb('card performance against real Postgres', () => {
       const r = await report(7);
       expect(r.kpis).toMatchObject({ visits: 0, leads: 0, customers: 0, revenue_cents: null, lead_rate_pct: null });
       expect(r.visits_per_day).toHaveLength(7);
-      expect(r.excluded).toEqual({ internal_sessions: 0, internal_contacts: 0 });
+      expect(r.excluded).toEqual({ internal_sessions: 0, scanner_sessions: 0, internal_contacts: 0 });
     });
 
     it('happy path: outside visits only, leads de-duplicated, paid app checkouts as customers and revenue', async () => {
@@ -150,7 +151,7 @@ describeIfDb('card performance against real Postgres', () => {
 
       const r = await report(7);
       expect(r.kpis).toMatchObject({ visits: 2, unique_devices: 2, engaged: 1, leads: 2, leads_from_card: 1, leads_scanned: 1, customers: 1, revenue_cents: 14900, lead_to_customer_pct: 50 });
-      expect(r.excluded).toEqual({ internal_sessions: 1, internal_contacts: 1 });
+      expect(r.excluded).toEqual({ internal_sessions: 1, scanner_sessions: 0, internal_contacts: 1 });
       expect(r.top_actions).toEqual([{ label: "Saved Ali's contact", count: 1 }, { label: 'Opened an AI idea for their business', count: 1 }]);
       expect(r.ideas[0]).toMatchObject({ key: 'construction.change_order_capture', label: 'Change order capture (Construction)', shown: 2, opened: 1 });
       expect(r.industries[0]).toMatchObject({ key: 'construction', label: 'Construction' });
@@ -195,6 +196,104 @@ describeIfDb('card performance against real Postgres', () => {
       expect(await svc.setSourceCost('0f1e0000-0000-4000-8000-0000000000ff', 5000)).toBe(false);
       const r = await report(7);
       expect(r.sources.find((s) => s.slug === 'printed-card')).toMatchObject({ cost_cents: 5000, revenue_cents: 14900, roi: 2, roi_status: 'ok' });
+    });
+
+    it('scanner sessions never count, whatever they did, and are counted once in excluded (internal wins)', async () => {
+      await visit();
+      const bot = await visit({ scanner: true, lead: 700 });
+      await tap(bot, 1, 'save_contact');
+      await visit({ scanner: true, source: LI });
+      await visit({ scanner: true, internal: true });
+      await visit({ scanner: true, ago: '9 days' }); // previous window: neither a fact nor in the current count
+      const r = await report(7);
+      expect(r.kpis).toMatchObject({ visits: 1, engaged: 0, leads: 0 });
+      expect(r.kpi_changes.visits.previous).toBe(0);
+      expect(r.top_actions).toEqual([]);
+      expect(r.excluded).toEqual({ internal_sessions: 1, scanner_sessions: 2, internal_contacts: 0 });
+      expect((await report(7, 'linkedin')).excluded.scanner_sessions).toBe(1);
+    });
+  });
+
+  describe('scanner burst (BURST_SQL through the real session store)', () => {
+    const store = () => sessions.sequelizeSessionStore;
+    const flags = async () => (await q<{ id: string; is_scanner: boolean }>('SELECT id::text AS id, is_scanner FROM connect_sessions ORDER BY created_at, id'));
+
+    it('two sources from one key within 10s: both marked; a second run marks nothing (idempotent)', async () => {
+      await visit({ key: 'k1', ago: '3 seconds' });
+      const b = await visit({ key: 'k1', source: LI, ago: '1 second' });
+      expect((await store().markScannerBurst(b, 'k1')).length).toBe(2);
+      expect((await flags()).every((f) => f.is_scanner)).toBe(true);
+      expect(await store().markScannerBurst(b, 'k1')).toEqual([]);
+    });
+
+    it('same source twice, 11s apart, another key, or an internal session: nothing is marked', async () => {
+      await visit({ key: 'k1', ago: '2 seconds' });
+      const same = await visit({ key: 'k1', ago: '1 second' });
+      expect(await store().markScannerBurst(same, 'k1')).toEqual([]);
+      await q('TRUNCATE connect_sessions CASCADE');
+      await visit({ key: 'k1', ago: '12 seconds' });
+      const late = await visit({ key: 'k1', source: LI, ago: '1 second' });
+      expect(await store().markScannerBurst(late, 'k1')).toEqual([]);
+      await q('TRUNCATE connect_sessions CASCADE');
+      await visit({ key: 'k2', ago: '2 seconds' });
+      const other = await visit({ key: 'k1', source: LI, ago: '1 second' });
+      expect(await store().markScannerBurst(other, 'k1')).toEqual([]);
+      await q('TRUNCATE connect_sessions CASCADE');
+      await visit({ key: 'k1', internal: true, ago: '2 seconds' });
+      const afterOurs = await visit({ key: 'k1', source: LI, ago: '1 second' });
+      expect(await store().markScannerBurst(afterOurs, 'k1')).toEqual([]);
+      expect((await flags()).some((f) => f.is_scanner)).toBe(false);
+    });
+
+    it('insert stores the key and the bot flag; startOrResume runs detection for a new session', async () => {
+      const deps = { sessions: store(), sources: { store: { findByCode: async () => null, findDefault: async () => ({ id: CARD, is_default: true, is_active: false, ends_on: null }) } as never, now: () => new Date(), code: () => '' } };
+      const bot = await sessions.startOrResume({ correlationId: CID, internal: false, clientKey: 'k9', userAgent: 'curl/8.4.0' }, deps);
+      expect(bot.session.is_scanner).toBe(true);
+      const row = (await q<{ client_key: string; is_scanner: boolean }>('SELECT client_key, is_scanner FROM connect_sessions WHERE id = :id', { id: bot.session.id }))[0];
+      expect(row).toEqual({ client_key: 'k9', is_scanner: true });
+    });
+  });
+
+  describe('scanner backfill (the real SQL, one transaction)', () => {
+    let backfill: typeof import('../scannerBackfill');
+    beforeAll(async () => { backfill = await import('../scannerBackfill'); });
+
+    async function seedHistory(): Promise<Record<string, string>> {
+      const ids: Record<string, string> = {};
+      ids.sig = await visit({ ago: '2 days' });
+      ids.li = await visit({ source: LI, ago: '2 days' });
+      ids.person = await visit({ ago: '2 days' });
+      await tap(ids.person, 1, 'save_contact');
+      ids.lead = await visit({ source: LI, ago: '2 days', lead: 42 });
+      ids.alone = await visit({ ago: '1 day' });
+      const hand = backfill.HAND_MARKED_SCANNER_IDS[0];
+      await q(`INSERT INTO connect_sessions (id, field_lead_source_id, correlation_id, is_internal, created_at, updated_at)
+        VALUES (:id, :s, :c, true, NOW() - interval '3 days', NOW())`, { id: hand, s: CARD, c: CID });
+      ids.hand = hand;
+      return ids;
+    }
+    const state = async () => q<{ id: string; is_internal: boolean; is_scanner: boolean }>('SELECT id::text AS id, is_internal, is_scanner FROM connect_sessions ORDER BY id');
+
+    it('dry run writes nothing and reports what apply writes; apply marks the burst and moves the hand-marked; rerun = 0', async () => {
+      const ids = await seedHistory();
+      const before = await state();
+      const dry = await backfill.runScannerBackfill(false);
+      expect(await state()).toEqual(before);
+      expect(dry.moved).toEqual([ids.hand]);
+      expect(dry.marked.sort()).toEqual([ids.sig, ids.li].sort());
+
+      const applied = await backfill.runScannerBackfill(true);
+      expect({ moved: applied.moved, marked: applied.marked.sort() }).toEqual({ moved: dry.moved, marked: dry.marked.sort() });
+      const by = new Map((await state()).map((s) => [s.id, s]));
+      expect(by.get(ids.sig)?.is_scanner).toBe(true);
+      expect(by.get(ids.li)?.is_scanner).toBe(true);
+      expect(by.get(ids.person)?.is_scanner).toBe(false);
+      expect(by.get(ids.lead)?.is_scanner).toBe(false);
+      expect(by.get(ids.alone)?.is_scanner).toBe(false);
+      expect(by.get(ids.hand)).toMatchObject({ is_internal: false, is_scanner: true });
+
+      const again = await backfill.runScannerBackfill(true);
+      expect([again.moved.length, again.marked.length]).toEqual([0, 0]);
     });
   });
 });

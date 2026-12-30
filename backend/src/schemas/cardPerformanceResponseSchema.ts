@@ -48,6 +48,6 @@ export const CardPerformanceResponse: z.ZodType<CardPerformance> = z.object({
     status: z.string(), is_lead: z.boolean(), is_customer: z.boolean(), page_sent: z.boolean(), page_first_opened_at: z.string().nullable(),
   }).strict()),
   latest_visits: z.array(z.object({ at: z.string(), source_name: z.string().nullable(), actions: z.array(z.string()) }).strict()),
-  excluded: z.object({ internal_sessions: int, internal_contacts: int }).strict(),
+  excluded: z.object({ internal_sessions: int, scanner_sessions: int, internal_contacts: int }).strict(),
   definitions: z.object({ customer: z.string(), revenue: z.string() }).strict(),
 }).strict();

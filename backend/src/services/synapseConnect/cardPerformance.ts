@@ -12,7 +12,8 @@ import { CARD_PERFORMANCE_DAYS, type CardPerformance, type CardPerformanceDays }
  * a later card-owner scope for a sales team would be added.
  *
  * Live numbers EXCLUDE our own traffic: sessions marked is_internal (an admin was signed in on that browser) and
- * contacts with a colaberry.com / colaberry.ai email. Both are counted in `excluded` so the page can say so.
+ * contacts with a colaberry.com / colaberry.ai email. Email link scanners and bots (is_scanner, connectScanner.ts) are
+ * excluded the same way. All three are counted in `excluded` so the page can say so.
  *
  * Failure modes: an unknown source slug throws UnknownSourceError (the route answers 400); a database error or a
  * statement timeout propagates (the route logs its class and answers 500). Nothing is cached or written.
