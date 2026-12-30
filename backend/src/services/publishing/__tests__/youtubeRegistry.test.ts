@@ -36,7 +36,7 @@ describe('YouTube in the registry', () => {
     expect(judgedByConnection('linkedin_organization')).toBe(false);
   });
 
-  it('a network with no adapter is judged by its connection', () => {
+  it('X and TikTok are judged by their connection: their adapters renew their own tokens', () => {
     expect(judgedByConnection('x')).toBe(true);
     expect(judgedByConnection('tiktok')).toBe(true);
   });

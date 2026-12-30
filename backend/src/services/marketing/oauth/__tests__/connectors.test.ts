@@ -210,7 +210,7 @@ describe('X', () => {
     const p = params(xConnector.authorizeUrl(CFG, 'STATE', 'CHALLENGE'));
     expect(p.get('code_challenge')).toBe('CHALLENGE');
     expect(p.get('code_challenge_method')).toBe('S256');
-    expect(p.get('scope')!.split(' ')).toEqual(['tweet.read', 'tweet.write', 'users.read', 'offline.access']);
+    expect(p.get('scope')!.split(' ')).toEqual(['tweet.read', 'tweet.write', 'users.read', 'offline.access', 'media']);
     expect(() => xConnector.authorizeUrl(CFG, 'STATE', null)).toThrow();
   });
 
@@ -236,7 +236,15 @@ describe('X', () => {
     const { http } = fakeHttp([['https://api.x.com/2/users/me', ok({ data: { id: '42', name: 'Colaberry', username: 'colaberry' } })]]);
     const [a] = await xConnector.discoverAccounts({ cfg: CFG, token: token({ scopes: ['tweet.read', 'tweet.write', 'users.read'] }), http, now: NOW });
     expect(a).toMatchObject({ provider: 'x', providerAccountId: '42', handle: 'colaberry' });
-    expect(a.missingScopes).toEqual(['offline.access']);
+    expect(a.missingScopes).toEqual(['offline.access', 'media']);
+  });
+
+  it('flags a missing media scope (image posts need it), and accepts the deprecated media.write alias', async () => {
+    const { http } = fakeHttp([['https://api.x.com/2/users/me', ok({ data: { id: '42', name: 'Colaberry', username: 'colaberry' } })]]);
+    const [old] = await xConnector.discoverAccounts({ cfg: CFG, token: token({ scopes: ['tweet.read', 'tweet.write', 'users.read', 'offline.access'] }), http, now: NOW });
+    expect(old.missingScopes).toEqual(['media']);
+    const [alias] = await xConnector.discoverAccounts({ cfg: CFG, token: token({ scopes: ['tweet.read', 'tweet.write', 'users.read', 'offline.access', 'media.write'] }), http, now: NOW });
+    expect(alias.missingScopes).toEqual([]);
   });
 });
 
