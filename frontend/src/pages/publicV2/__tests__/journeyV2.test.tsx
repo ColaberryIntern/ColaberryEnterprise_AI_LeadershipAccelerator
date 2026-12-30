@@ -82,10 +82,13 @@ describe('the accelerator page states no duration the registry has not verified'
     expect(textOf(acc)).toContain('12 weeks');
   });
 
-  it('renders the positioning claim on both pages, through the registry', () => {
-    for (const h of [how, acc]) {
-      expect(textOf(h)).toContain('Build the system. Build the people. Prove the capability.');
-    }
+  /*
+     /how-it-works no longer carries the positioning line (WS2.2): Aleem's v6 page has no place
+     for it, and the page is held to his design. The accelerator component still renders it
+     through the registry.
+  */
+  it('renders the positioning claim on the accelerator page, through the registry', () => {
+    expect(textOf(acc)).toContain('Build the system. Build the people. Prove the capability.');
   });
 
   it('never says "90 days"', () => {
@@ -226,50 +229,36 @@ describe('the content the pages depend on is complete', () => {
 /**
  * THE FIDELITY GUARD for /how-it-works.
  *
- * Ali gave this repo `colaberry-enterprise-site.html` as the design model and
- * then said the site did not look like it. Measured at 1440px, this page ran
- * eight bands against the model's six: it carried the home rollout grid, which
- * the model does not have here, and gave the five-stage mechanism a band of its
- * own, which the model has nowhere.
- *
- * The count is exact in both directions. The disclosure assertions below are
- * the reason the five stages were folded into the band above rather than
- * deleted with it: they are the C2.2 audit's finding on the page, and a band
- * count is not a reason to retire one.
+ * Since WS2.2 the page is Aleem's v6 How it works (kit src/pages/how-it-works.html): seven
+ * sections of his plus the shared closing band, eight in all. Band order, classes and pixels are
+ * held in HowItWorksV2.test.tsx and the WS2.2 Playwright evidence. What stays here is the C2.2
+ * disclosure: the five stages are folded into "How engagements grow" rather than given a band,
+ * and each says whether the platform or our team delivers it.
  */
-describe('/how-it-works renders the model’s six bands, and keeps the disclosure', () => {
-  // Eight since 2026-12-13 (Ali approved): "Optional: let it fund itself" and "How we count value".
+describe('/how-it-works renders Aleem\u2019s bands, and keeps the disclosure', () => {
   it('renders exactly eight bands', () => {
     expect((how.match(/<section/g) || []).length).toBe(8);
   });
 
-  /*
-     INVERTED 2026-11-16 (page group 2). This asserted the rollout grid was OFF the
-     page, on the belief that the model had no board here. It does: the model draws
-     `.orgwrap` straight under this hero. The board is a <div>, as in the model, so it
-     does not change the six-band count above, and it carries its sample badge.
-  */
-  it('carries the rollout board under the hero, as the model does, badged as sample data', () => {
-    expect(how).toContain('cbv2-orgwrap5');
-    expect(how).toContain('cbv2-deptmap');
-    expect(how.indexOf('cbv2-orgwrap5')).toBeLessThan(how.indexOf('cbv2-demopilot-title'));
-    expect(textOf(how)).toContain('Sample data');
+  it('carries no rollout board: his page has none under the hero', () => {
+    expect(how).not.toContain('cbv2-orgwrap5');
+    expect(how).not.toContain('cbv2-deptmap');
   });
 
   it('still says which stages the platform does and which people do', () => {
     const t = textOf(how);
-    expect(t).toContain('the platform does this');
-    expect(t).toContain('our team does this');
+    expect(t).toContain('The platform does this');
+    expect(t).toContain('Our team does this');
   });
 
   it('still states that two of the five are delivered by people', () => {
     expect(textOf(how)).toContain('Two of the five are delivered by people');
   });
 
-  it('keeps the five stages under the band above, not in one of their own', () => {
-    /* If they were a band again, the sub-heading would be an h2 in its own
-       section. The fold is what the sub-heading proves. */
-    expect(how).toContain('cbv2-jy__sub');
-    expect(how).toContain('cbv2-jy__stages');
+  it('keeps the five stages under the growth band, not in one of their own', () => {
+    const grow = how.slice(how.indexOf('aria-label="How engagements grow"'));
+    const band = grow.slice(0, grow.indexOf('</section>'));
+    expect(band).toContain('Inside one engagement: five stages');
+    JOURNEY.forEach((s) => expect(band).toContain(`<h4 style="margin:0 0 6px">${s.name}</h4>`));
   });
 });

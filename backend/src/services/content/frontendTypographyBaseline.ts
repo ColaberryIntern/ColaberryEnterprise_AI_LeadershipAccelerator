@@ -180,7 +180,11 @@ export const FRONTEND_TYPOGRAPHY_BASELINE_TOTALS: Readonly<Record<string, number
   // 2026-12-29: 737 -> 727. WS1.6 replaced Home with Aleem's v6 Home and deleted the Home-only
   // TwoWaysToGrow.tsx; its ten emoji went with the file, so its entry is DELETED. No copy was
   // rewritten: the ratchet turned because the surface went away.
-  [EMOJI_RULE.id]: 727,
+  //
+  // 2026-12-30: 727 -> 717. WS2.2 replaced /how-it-works with Aleem's v6 page, which carries no
+  // emoji. GrowthSections.tsx (How it works only) is deleted, so its entry (8) is DELETED, and
+  // HowItWorksV2.tsx's two (the pace cards) went with its rewrite, so its entry is DELETED too.
+  [EMOJI_RULE.id]: 717,
 };
 
 /**

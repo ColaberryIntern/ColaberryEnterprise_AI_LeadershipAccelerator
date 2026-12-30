@@ -1449,8 +1449,8 @@
 
 /* =========================================================================
    15. HOW IT WORKS AND PLATFORM (2026-11-16, page group 2). Suffix-5 names:
-   howItWorksV2.css, platformV2.css and platformV2Surfaces.css already own
-   .cbv2-paths, .cbv2-path, .cbv2-surf, .cbv2-rollout and .cbv2-repo.
+   platformV2.css and platformV2Surfaces.css already own (howItWorksV2.css, the
+   other, was removed in WS2.2) .cbv2-paths, .cbv2-path, .cbv2-surf, .cbv2-rollout and .cbv2-repo.
    ========================================================================= */
 
 /* How it works: the positioning line, quiet, under the hero buttons. */

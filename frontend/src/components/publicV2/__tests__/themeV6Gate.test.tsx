@@ -65,13 +65,13 @@ beforeEach(() => {
 afterEach(() => { jest.restoreAllMocks(); });
 
 describe('route matching (isV6Ported)', () => {
-  it('holds Home (WS1.6) and Services with its three live slugs (WS2.1), nothing else yet', () => {
-    expect(V6_PORTED_ROUTES).toEqual(['/', '/services', '/services/build', '/services/guide', '/services/train']);
-    ['/', '/services', '/services/build', '/services/guide/', '/services/train']
+  it('holds Home (WS1.6), Services with its three live slugs (WS2.1) and How it works (WS2.2), nothing else yet', () => {
+    expect(V6_PORTED_ROUTES).toEqual(['/', '/services', '/services/build', '/services/guide', '/services/train', '/how-it-works']);
+    ['/', '/services', '/services/build', '/services/guide/', '/services/train', '/how-it-works', '/how-it-works/']
       .forEach((p) => expect([p, isV6Ported(p)]).toEqual([p, true]));
     // Every other public page body is still V2 until its own ticket ports it; an unknown or
     // retired service slug renders the 404 page or a redirect, never a v6 body, so it stays light.
-    ['/platform', '/how-it-works', '/demo-pilot', '/free-workspace', '/try', '/government/',
+    ['/platform', '/how-it-works/x', '/demo-pilot', '/free-workspace', '/try', '/government/',
       '/services/unknown', '/services/claude-production-pilot', '/services/build/x']
       .forEach((p) => expect([p, isV6Ported(p)]).toEqual([p, false]));
   });
@@ -215,6 +215,12 @@ describe('public/index.html pre-paint script uses the same list', () => {
       runAt(p, boot());
       expect([p, html.hasAttribute('data-ce-boot')]).toEqual([p, false]);
     });
+  });
+
+  it('paints How it works dark before React with dark saved (WS2.2)', () => {
+    runAt('/how-it-works', boot());
+    expect(html.getAttribute('data-ce-boot')).toBe('dark');
+    html.removeAttribute('data-ce-boot');
   });
 
   it('never paints the admin or portal dark, with dark saved', () => {

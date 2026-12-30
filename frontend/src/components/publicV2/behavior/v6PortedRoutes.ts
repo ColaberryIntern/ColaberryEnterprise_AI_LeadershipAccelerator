@@ -14,6 +14,7 @@
  *        The three live slugs are listed one by one, NOT as '/services/:slug': any other slug
  *        renders the app's 404 page (a V2-era body), which must stay light. ServicesV2.test.tsx
  *        fails if a slug in SERVICE_PAGES is missing here.
+ *   '/how-it-works'  How it works (WS2.2)
  *
  * ONE SOURCE OF TRUTH: public/index.html's pre-paint script carries a copy of this list
  * (`var R=[...]`), and scripts/enterpriseV6/buildGovChrome.js reads it for /government/.
@@ -25,6 +26,7 @@ export const V6_PORTED_ROUTES: readonly string[] = [
   '/services/build',
   '/services/guide',
   '/services/train',
+  '/how-it-works',
 ];
 
 function trimSlash(p: string): string {

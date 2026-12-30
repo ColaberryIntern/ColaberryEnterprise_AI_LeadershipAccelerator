@@ -14,7 +14,7 @@ const SRC = path.join(__dirname, '..', '..', '..');
 const PAGES: readonly (readonly [string, string, RegExp])[] = [
   ['pages/publicV2/servicesV6/ServicesHeroBand.tsx', 'b-crumbs', /b-eyebrow|overline|c-label/],
   ['pages/publicV2/servicesV6/ServiceDetailHero.tsx', 'b-crumbs', /b-eyebrow|overline|c-label/],
-  ['pages/publicV2/HowItWorksV2.tsx', 'cbv2-crumb5', /cbv2-k5|cbv2-eyebrow/],
+  ['pages/publicV2/howItWorksV6/HowHeroBand.tsx', 'b-crumbs', /b-eyebrow|overline|c-label/],
   ['pages/publicV2/platformV2Bands.tsx', 'cbv2-crumb5', /cbv2-k5|cbv2-eyebrow/],
   ['components/publicV2/HeroPricingV8.tsx', 'cbv2-crumb5', /cbv2-k5|cbv2-eyebrow/],
   ['pages/publicV2/DemoPilotV2.tsx', 'cbv2-crumb5', /cbv2-k5|cbv2-eyebrow/],
