@@ -56,7 +56,7 @@ export const DEFAULT_FIELD_SOURCE = {
 
 /**
  * SC8.4 (R5_DESIGN_NOTE.md D8): the standing "Email signature" source behind Ali's signature link /ali?s=sig.
- * Seeded ACTIVE so resolveCode matches it (an inactive non-default code falls back to the printed card), with
+ * Seeded ACTIVE (resolveCode also matches any live code, but active keeps it matched whatever its dates), with
  * created_by NULL: every activate/stop write and the one-active index are scoped to a created_by, so this row is
  * never switched off by Ali starting an event. The 3-letter code cannot collide with admin codes (6 characters).
  */

@@ -7,7 +7,7 @@ import { sequelizeLeadSourceStore } from './leadSourceStore';
 /**
  * One anonymous visitor on the public card (SC2.1, R0_DESIGN_NOTE.md section 3). A session is opened by the first card
  * load and attributed to the field source named by the QR's short code, or to the printed-card default when the code
- * is missing, unknown or switched off (leadSourceService.resolveCode).
+ * is missing, unknown or past its end date (leadSourceService.resolveCode).
  *
  * "The card twice for one visitor reuses the session": the browser keeps the session id the server issued and sends
  * it back. A known id is resumed, keeping its first attribution (a visitor who later scans a different code is still

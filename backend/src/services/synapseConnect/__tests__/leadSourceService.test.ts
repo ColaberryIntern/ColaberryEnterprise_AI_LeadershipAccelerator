@@ -12,6 +12,7 @@ import {
   deactivateAll,
   generateCode,
   getCurrentSource,
+  isLive,
   listSources,
   qrSvg,
   resolveCode,
@@ -202,11 +203,46 @@ describe('resolveCode', () => {
     expect(await resolveCode(a.code.toUpperCase(), d)).toEqual({ source: expect.objectContaining({ id: a.id }), matched: true });
   });
 
-  it.each([['inactive'], ['unknown'], ['malformed'], ['missing']])('a %s code attributes to the default', async (kind) => {
+  it.each([['ended'], ['unknown'], ['malformed'], ['missing']])('a %s code attributes to the default', async (kind) => {
     const d = deps();
-    const a = (await createSource({ name: 'A', kind: 'event' }, ALI, d)).source;
-    const code = { inactive: a.code, unknown: 'zzzzzz', malformed: "x' OR 1=1 --", missing: undefined }[kind as 'inactive'];
+    const a = (await createSource({ name: 'A', kind: 'event', starts_on: '2026-12-01', ends_on: '2026-12-27' }, ALI, d)).source;
+    const code = { ended: a.code, unknown: 'zzzzzz', malformed: "x' OR 1=1 --", missing: undefined }[kind as 'ended'];
     expect(await resolveCode(code, d)).toEqual({ source: expect.objectContaining({ slug: 'printed-card' }), matched: false });
+  });
+
+  it('many live codes count at once: 20 flyer walks, none active, each scan lands on its own walk', async () => {
+    const d = deps();
+    const walks = [];
+    for (let i = 0; i < 20; i++) walks.push((await createSource({ name: `Flyer - Plano - board ${i}`, kind: 'walk', city: 'Plano' }, ALI, d)).source);
+    expect(walks.every((w) => !w.is_active)).toBe(true);
+    for (const w of walks) expect(await resolveCode(w.code, d)).toEqual({ source: expect.objectContaining({ id: w.id }), matched: true });
+  });
+
+  it('a live code still counts after another source is made active', async () => {
+    const d = deps();
+    const flyer = (await createSource({ name: 'Flyer', kind: 'walk' }, ALI, d)).source;
+    const event = (await createSource({ name: 'Event', kind: 'event' }, ALI, d)).source;
+    await activateSource(event.id, ALI, d);
+    expect(await resolveCode(flyer.code, d)).toMatchObject({ matched: true, source: { id: flyer.id } });
+    expect(await resolveCode(event.code, d)).toMatchObject({ matched: true, source: { id: event.id } });
+  });
+
+  it('the end date counts through its whole Central day, and the day after it falls back', async () => {
+    const store = memoryStore();
+    const make = deps(store, at('2026-12-20T18:00:00Z'));
+    const e = (await createSource({ name: 'Field Day', kind: 'event', starts_on: '2027-01-06', ends_on: '2027-01-06' }, ALI, make)).source;
+    // 11:30 PM CST Jan 6 is 05:30 UTC Jan 7: still Jan 6 in Central, so it counts.
+    expect(await resolveCode(e.code, deps(store, at('2027-01-07T05:30:00Z')))).toMatchObject({ matched: true });
+    // 12:30 AM CST Jan 7: ended, falls back to the printed card.
+    expect(await resolveCode(e.code, deps(store, at('2027-01-07T06:30:00Z')))).toMatchObject({ matched: false, source: { slug: 'printed-card' } });
+  });
+
+  it('isLive: no end date is live; past end is not; a Date end is read by its day', () => {
+    const now = at('2026-12-30T18:00:00Z');
+    expect(isLive({ ends_on: null }, now)).toBe(true);
+    expect(isLive({ ends_on: '2026-12-30' }, now)).toBe(true);
+    expect(isLive({ ends_on: '2026-12-29' }, now)).toBe(false);
+    expect(isLive({ ends_on: new Date('2026-12-31T00:00:00Z') as unknown as string }, now)).toBe(true);
   });
 
   it('the default code itself resolves to the default as a match', async () => {
