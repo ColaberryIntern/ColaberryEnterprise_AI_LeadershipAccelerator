@@ -87,15 +87,45 @@ describe('forced colors (behavior.css)', () => {
       expect(forced.some((s) => s.endsWith(sel))).toBe(true);
     },
   );
-  it('every rule is inside forced colors (but the hidden-theme-button rule) and scoped to html.ent6', () => {
+  it('every rule is inside forced colors (but the two root rules) and scoped to html.ent6', () => {
+    const ROOT_RULES = [':where(html.ent6) [data-theme-toggle][hidden]', ':where(html.ent6) header[data-v6].is-open'];
     css.walkRules((r) => {
-      if (r.selector === ':where(html.ent6) [data-theme-toggle][hidden]') {
+      if (ROOT_RULES.includes(r.selector)) {
         expect(r.parent!.type).toBe('root');
         return;
       }
       expect((r.parent as postcss.AtRule).params).toContain('forced-colors');
       r.selectors.forEach((s) => expect(s.startsWith(':where(html.ent6)')).toBe(true));
     });
+  });
+});
+
+describe('open phone menu stacking (behavior.css, WS1.5)', () => {
+  const css = postcss.parse(read('src/styles/enterpriseV6/behavior.css'));
+  const zOf = (file: string, selector: string): number => {
+    let z = NaN;
+    postcss.parse(read(file)).walkRules((r) => { if (r.selector === selector) r.walkDecls('z-index', (d) => { z = parseInt(d.value, 10); }); });
+    return z;
+  };
+  let rule: postcss.Rule | undefined;
+  css.walkRules((r) => { if (r.selector === ':where(html.ent6) header[data-v6].is-open') rule = r; });
+
+  it('raises the open header with !important, because the header carries an inline z-index', () => {
+    expect(rule).toBeDefined();
+    const decl = rule!.nodes.find((n) => n.type === 'decl' && (n as postcss.Declaration).prop === 'z-index') as postcss.Declaration;
+    expect(decl.important).toBe(true);
+    expect(read('src/components/publicV2/PublicHeaderV2.tsx')).toMatch(/zIndex: 20/);
+  });
+
+  it('stacks above the consent banner and the Maya launcher (read from their sources)', () => {
+    const decl = rule!.nodes.find((n) => n.type === 'decl') as postcss.Declaration;
+    const open = parseInt(decl.value, 10);
+    const banner = zOf('src/components/publicV2/consentBanner.css', '.cbv2-consent-banner');
+    expect(banner).toBeGreaterThan(20);
+    expect(open).toBeGreaterThan(banner);
+    const launcher = read('src/components/MayaChatWidget.tsx').match(/bottom: '24px',[\s\S]{0,200}?zIndex: (\d+)/);
+    expect(launcher).not.toBeNull();
+    expect(open).toBeGreaterThan(parseInt(launcher![1], 10));
   });
 });
 

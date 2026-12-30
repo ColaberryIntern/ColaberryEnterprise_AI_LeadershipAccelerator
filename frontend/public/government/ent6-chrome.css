@@ -1719,3 +1719,4 @@ html .ent6-chrome [data-theme="dark"] .b-brand{--bi:#ffffff;--bs:#9cc7da}
 }
 
 .ent6-chrome [data-theme-toggle][hidden] { display: none; }
+.ent6-chrome header[data-v6].is-open { z-index: 9999 !important; }
