@@ -151,6 +151,12 @@ export async function runSeed(argv: string[], deps: () => Promise<SeedDeps>): Pr
   }
   if (Object.keys(values).length > 0) return { code: 0, out: { action: 'swap', ...(await ensureKnowledge(d.knowledge, values)) } };
 
+  // Refuse a key held by a different agent BEFORE any knowledge is written (same rule as createAgent's 409).
+  const { LEGACY_TENANT_ID } = await import('../../services/voice/gateway/legacyFacade');
+  const held = await d.agents.findProfileByKey(LEGACY_TENANT_ID, AGENT_KEY);
+  if (held && !(held.name === AGENT_NAME && held.brand_slug === BRAND && held.direction === 'inbound')) {
+    return { code: 2, out: { refused: 'agent_key_taken_by_a_different_agent', profileId: held.id } };
+  }
   const knowledge = await ensureKnowledge(d.knowledge, null);
   const r = await createAgent({ name: AGENT_NAME, agentKey: AGENT_KEY, brandSlug: BRAND, direction: 'inbound' }, ACTOR, d.agents, demoDraftContent());
   if (r.status === 409) return { code: 2, out: { refused: 'agent_key_taken_by_a_different_agent', profileId: r.body.profileId, knowledge } };

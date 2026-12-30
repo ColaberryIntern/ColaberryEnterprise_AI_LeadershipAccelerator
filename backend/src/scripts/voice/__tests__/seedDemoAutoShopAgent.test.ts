@@ -101,12 +101,13 @@ describe('seed', () => {
     expect(f.entries.find((e) => e.title === ENTRY.shop)!.content).toBe('Joe\'s Garage');
   });
 
-  it('the key held by a DIFFERENT agent: refused (exit 2), no draft written', async () => {
+  it('the key held by a DIFFERENT agent: refused (exit 2), nothing at all written', async () => {
     const f = fake({ existingAgent: { name: 'Someone else', brand_slug: 'colaberry', direction: 'inbound' } });
     const r = await run([], f);
     expect(r.code).toBe(2);
     expect(r.out.refused).toBe('agent_key_taken_by_a_different_agent');
-    expect(f.writes).not.toContain('draft');
+    expect(f.writes).toEqual([]);
+    expect(f.entries).toEqual([]);
   });
 
   it('never approves, publishes, assigns or enables anything', () => {
