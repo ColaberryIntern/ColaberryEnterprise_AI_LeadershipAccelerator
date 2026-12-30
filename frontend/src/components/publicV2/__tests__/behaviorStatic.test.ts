@@ -239,3 +239,20 @@ describe('/government/ behavior (ent6-behavior.js)', () => {
     expect(document.activeElement).toBe(item.querySelector('.b-nav__link'));
   });
 });
+
+describe("focus ring on the v6 shell (WS1.6)", () => {
+  // The app rings (base.css box-shadow, responsive.css outline) measured 2.95:1 on Aleem's
+  // background and also removed his outline, so they must skip everything under html.ent6:
+  // header, footer and skip link, not only page roots. Admin and portal keep them.
+  const appRings = ['src/colaberry/tokens/base.css', 'src/styles/responsive.css'];
+  it.each(appRings)("%s keeps every :focus-visible rule off html.ent6", (file) => {
+    const root = postcss.parse(read(file));
+    const sels: string[] = [];
+    root.walkRules((r) => { r.selectors.filter((x) => x.includes(':focus-visible')).forEach((x) => sels.push(x)); });
+    expect(sels.length).toBeGreaterThan(0);
+    for (const sel of sels) expect(sel).toContain(':where(:not(html.ent6 *))');
+  });
+  it("Aleem's own ring applies under html.ent6", () => {
+    expect(read('src/styles/enterpriseV6/components.css')).toMatch(/:where\(html\.ent6\) :where\(a, button[^{]*\):focus-visible \{\s*outline: var\(--focus-width\) solid var\(--accent\)/);
+  });
+});
