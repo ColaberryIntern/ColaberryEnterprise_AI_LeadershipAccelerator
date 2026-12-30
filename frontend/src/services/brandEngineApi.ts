@@ -12,6 +12,8 @@ export interface QueueMedia { url: string | null; mime_type: string; alt_text: s
 export interface QueueItem {
   id: string; status: string; revision: number; title: string | null; body: string | null; scheduled_for: string | null;
   media?: QueueMedia[];
+  /** Why the last send into the shared approval list was refused; null or absent when it went through. */
+  review_refusal?: { error_class: string; message: string } | null;
 }
 export interface QueueSlot {
   id: string; local_date: string; slot_key: string; scheduled_for: string; pillar: string; format: string;

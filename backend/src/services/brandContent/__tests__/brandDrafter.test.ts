@@ -394,3 +394,44 @@ describe('source-line check (pure)', () => {
     expect(dropUnusableHashtags({ title: 't' })).toEqual({ title: 't' });
   });
 });
+
+describe('one approval process: each new draft goes into the shared queue (Ali, 2026-12-29)', () => {
+  const reviewed = (w: ReturnType<typeof world>, review: DrafterDeps['review']) => ({ ...w.deps(), review });
+
+  it('sends the saved draft for approval after its variant, and logs that it is in review', async () => {
+    const w = world([slot('s1')], [good()]);
+    const sent: string[] = [];
+    const res = await runBrandDrafter(reviewed(w, async (id) => { sent.push(id); return { outcome: 'sent' }; }));
+    expect(res.reports[0]).toMatchObject({ drafted: 1, failed: [] });
+    expect(sent).toEqual(['item-s1']);
+    expect(lines().find((l) => l.event === 'brand_draft_created')?.context).toMatchObject({ item_id: 'item-s1', review: 'sent' });
+  });
+
+  it('a refused send leaves the draft drafted and logs the refusal with its error class', async () => {
+    const w = world([slot('s1')], [good()]);
+    const res = await runBrandDrafter(reviewed(w, async () => ({ outcome: 'refused', refusal: { error_class: 'ValidationFailed', message: 'Validation failed: 1 blocking problem', at: NOW.toISOString(), revision: 2 } })));
+    expect(res.reports[0]).toMatchObject({ drafted: 1, failed: [] });
+    const refused = lines().find((l) => l.event === 'brand_draft_review_refused');
+    expect(refused).toMatchObject({ error_class: 'ValidationFailed', context: { item_id: 'item-s1', message: 'Validation failed: 1 blocking problem' } });
+    expect(lines().find((l) => l.event === 'brand_draft_created')?.context.review).toBe('refused');
+  });
+
+  it('an unexpected send error is logged with its class and the brand run goes on to the next slot', async () => {
+    const w = world([slot('s1'), slot('s2', { slot_key: 'pm' })], [good()]);
+    let first = true;
+    const res = await runBrandDrafter(reviewed(w, async () => {
+      if (first) { first = false; throw Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' }); }
+      return { outcome: 'sent' };
+    }));
+    expect(res.reports[0]).toMatchObject({ drafted: 2, failed: [] });
+    expect(lines().find((l) => l.event === 'brand_draft_review_send_failed')).toMatchObject({ error_class: 'SequelizeConnectionError', context: { item_id: 'item-s1' } });
+  });
+
+  it('a draft whose variant step failed is not sent (the composer gate would refuse it)', async () => {
+    const w = world([slot('s1')], [good()]);
+    const d = reviewed(w, jest.fn(async () => ({ outcome: 'sent' as const })));
+    d.store = { ...d.store, finish: async () => { throw Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' }); } };
+    await runBrandDrafter(d);
+    expect(d.review).not.toHaveBeenCalled();
+  });
+});

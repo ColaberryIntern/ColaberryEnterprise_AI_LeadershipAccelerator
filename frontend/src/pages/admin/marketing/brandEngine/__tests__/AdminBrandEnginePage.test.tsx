@@ -60,6 +60,21 @@ describe('BE2.2 Brand engine page', () => {
     expect($('[data-testid="queue-post-b"]')?.textContent).toContain('Fri 12:15 PM CT');
   });
 
+  it('a post refused at the shared approvals list says why; one that went through says nothing', async () => {
+    const refused = S('a');
+    refused.item = { ...refused.item!, review_refusal: { error_class: 'ValidationFailed', message: 'Validation failed: 1 blocking problem across platform variants.' } };
+    q.getWeek.mockResolvedValue(week([refused, S('b', { slot_key: 'pm', scheduled_for: '2026-12-11T18:15:00.000Z' })]));
+    await mount();
+    expect($('[data-testid="queue-post-a"] [data-testid="post-review-refusal"]')?.textContent).toBe('Not in the approvals list yet: Validation failed: 1 blocking problem across platform variants.');
+    expect($('[data-testid="queue-post-b"] [data-testid="post-review-refusal"]')).toBeNull();
+  });
+
+  it('the shared approvals list link (?tab=week) opens the Week tab', async () => {
+    q.getWeek.mockResolvedValue(week([S('a')]));
+    await mount(`/admin/marketing/brand-engine?brand=${BRAND}&tab=week`);
+    expect($('[data-tab="week"]')?.getAttribute('aria-selected')).toBe('true');
+  });
+
   it('BE7.3: the Monday email\'s link opens Results; an unknown tab opens Today', async () => {
     q.getWeek.mockResolvedValue(week([S('a')]));
     await mount(`/admin/marketing/brand-engine?brand=${BRAND}&tab=results`);
