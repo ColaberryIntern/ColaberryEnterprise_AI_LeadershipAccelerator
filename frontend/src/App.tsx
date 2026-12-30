@@ -54,6 +54,8 @@ const AliQrPage = React.lazy(() => import('./pages/ali/AliQrPage'));
 // SC4.4: a visitor's saved AI Blueprint (private link, noindex at nginx and the API).
 const AliBlueprintPage = React.lazy(() => import('./pages/ali/AliBlueprintPage'));
 const AliPersonalCardPage = React.lazy(() => import('./pages/ali/AliPersonalCardPage'));
+// FJ1: a flyer tasker's private job link. Lazy, so the public bundle never carries it.
+const FlyerJobPage = React.lazy(() => import('./pages/flyer/FlyerJobPage'));
 
 function App() {
   return (
@@ -102,6 +104,8 @@ function App() {
           {/* SC4.4: a saved blueprint; an unknown or lapsed link shows the standard card. Standalone, like /ali. */}
           <Route path="/ali/b/:token" element={<AliBlueprintPage />} />
           <Route path="/ali/p/:token" element={<AliPersonalCardPage />} />
+          {/* FJ1: the tasker's job link (no login; the token is the credential). Standalone: no site chrome, no tracker. */}
+          <Route path="/flyer/:token" element={<FlyerJobPage />} />
           {adminRoutes}
           {/* W48: the Enterprise Client site, outside the portal (training) tree. */}
           {clientRoutes}

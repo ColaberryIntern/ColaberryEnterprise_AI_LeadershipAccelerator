@@ -23,6 +23,7 @@ import { createAliEventRouter } from './aliEventRoutes';
 import type { EventDeps } from '../services/synapseConnect/connectEvents';
 import { createAliSignupRouter } from './aliSignupRoutes';
 import type { SignupDeps } from '../services/synapseConnect/cardSignup';
+import { createFlyerPublicRouter, type FlyerPublicDeps } from './flyerPublicRoutes';
 
 /**
  * Public Synapse Connect routes under /api/ali (SC2.1, R0_DESIGN_NOTE.md section 12). Mounted through
@@ -44,6 +45,7 @@ import type { SignupDeps } from '../services/synapseConnect/cardSignup';
  * SC3.5: POST /api/ali/session/:id/answer and /select (routes/aliSessionRoutes.ts), three opportunities and the figures.
  * SC4.4: POST /api/ali/session/:id/blueprint and GET /api/ali/b/:token (routes/aliBlueprintRoutes.ts), the saved link.
  * SC8.3: POST /api/ali/session/:id/signup (routes/aliSignupRoutes.ts), name and email to an account and one sign-in email.
+ * FJ1: GET /api/flyer/:token and POST .../cards/:cardId/drop|skip (routes/flyerPublicRoutes.ts), the flyer tasker's job link.
  */
 export const ALI_PUBLIC_BASE = '/api/ali';
 
@@ -117,7 +119,7 @@ const qrQuery = z.object({ for: z.literal('share').optional() }).strict();
 export interface AliPublicDeps {
   sessions?: SessionDeps; content?: CardContent; stories?: StoryDeps; openHouse?: OpenHouseDeps; vcard?: VCardConfig;
   exchange?: ExchangeDeps; cardPhoto?: CardPhotoDeps; answers?: AnswerDeps; blueprint?: BlueprintDeps; events?: EventDeps; signup?: SignupDeps;
-  personal?: PersonalCardDeps;
+  personal?: PersonalCardDeps; flyer?: FlyerPublicDeps;
 }
 
 export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
@@ -219,6 +221,8 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
   router.use(createAliPersonalCardRouter(ALI_PUBLIC_BASE, deps.personal));
   router.use(createAliEventRouter(ALI_PUBLIC_BASE, deps.events));
   router.use(createAliSignupRouter(ALI_PUBLIC_BASE, deps.signup));
+  // FJ1: the flyer tasker's job link (/api/flyer/:token...), behind the same Synapse Connect flag.
+  router.use(createFlyerPublicRouter(deps.flyer));
 
   return router;
 }

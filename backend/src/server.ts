@@ -233,6 +233,7 @@ import { ensureMarketingAttributionSchema } from './db/ensureMarketingAttributio
 import { ensureBrandGovernanceSchema } from './db/ensureBrandGovernanceSchema';
 import { ensureBrandContentSchema } from './db/ensureBrandContentSchema';
 import { ensureSynapseConnectSchema } from './db/ensureSynapseConnectSchema';
+import { ensureFlyerJobSchema } from './db/ensureFlyerJobSchema';
 import { mountSynapseConnect } from './services/synapseConnect/mount'; import { createConnectAdminRouter } from './routes/admin/connectRoutes'; import { createAliPublicRouter } from './routes/aliPublicRoutes';
 import { ensureChannelAccountSchema } from './db/ensureChannelAccountSchema';
 import { ensureCommsHubSchema } from './db/ensureCommsHubSchema';
@@ -2931,6 +2932,9 @@ async function start(): Promise<void> {
   // Synapse Connect (SC1.1): 4 additive tables for Ali's business card, created whether or not
   // ENABLE_SYNAPSE_CONNECT is on (empty and unreachable when off). No foreign key to an existing table.
   await ensureSynapseConnectSchema();
+  // Flyer jobs (FJ1): 3 additive tables, right after Synapse Connect because flyer_job_cards references
+  // field_lead_sources. Never throws; created whether or not ENABLE_SYNAPSE_CONNECT is on.
+  await ensureFlyerJobSchema();
   // Snack bar columns on brands, landing_pages and leads. Additive, idempotent, post-checked.
   await ensureLandingPageSnackbarSchema();
   // Ad spend per campaign per day (manual, CSV, or the Meta Marketing API). New tables only;

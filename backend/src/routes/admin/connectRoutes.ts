@@ -18,6 +18,7 @@ import type { PrepareStore } from '../../services/synapseConnect/prepareStore';
 import type { ContactDeps } from '../../services/synapseConnect/contactService';
 import { createConnectCardPerformanceRouter } from './connectCardPerformanceRoutes';
 import type { CardPerformanceDeps } from '../../services/synapseConnect/cardPerformance';
+import { createConnectFlyerJobRouter, type FlyerAdminDeps } from './connectFlyerJobRoutes';
 
 /**
  * Synapse Connect admin API (SC1.3). Every route: requireAdmin (401/403), requireSection('synapse_connect') (403), then
@@ -32,6 +33,7 @@ import type { CardPerformanceDeps } from '../../services/synapseConnect/cardPerf
  *   GET  /api/admin/connect/sources/:id/qr             the QR as SVG; it encodes only <site>/ali?s=<code>
  *   /api/admin/connect/contacts...                     SC5.4, see connectContactRoutes.ts
  *   GET /api/admin/connect/card-performance, PATCH /api/admin/connect/sources/:id/cost   see connectCardPerformanceRoutes.ts
+ *   /api/admin/connect/flyer-jobs...                   FJ1, see connectFlyerJobRoutes.ts
  */
 export const CONNECT_ADMIN_BASE = '/api/admin/connect';
 
@@ -79,7 +81,7 @@ function fail(res: Response, event: string, err: unknown): void {
 }
 
 export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps, captureDeps?: CaptureDeps, prepareStore?: PrepareStore, reviewStore?: ReviewStore,
-  performanceDeps?: CardPerformanceDeps): Router {
+  performanceDeps?: CardPerformanceDeps, flyerDeps?: FlyerAdminDeps): Router {
   const router = Router();
   // SC5.4: the contacts API, same guards, same flag-gated mount.
   router.use(createConnectContactRouter(contactDeps));
@@ -91,6 +93,8 @@ export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps,
   router.use(createConnectReviewRouter(reviewStore));
   // Card performance: the report and the per-source cost the ROI needs.
   router.use(createConnectCardPerformanceRouter(performanceDeps));
+  // FJ1: flyer jobs (create, progress, drops, pins, photos, mark paid).
+  router.use(createConnectFlyerJobRouter(flyerDeps));
   const guard = [withCorrelationId, requireAdmin, requireSection('synapse_connect'), requireConnectOperator];
 
   router.get(`${CONNECT_ADMIN_BASE}/sources`, ...guard, async (req: Request, res: Response) => {

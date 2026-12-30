@@ -12,6 +12,7 @@ import { voiceStudioChildRoutes } from '../../components/admin/voiceStudio/voice
  */
 const AdminVisitorsPage = lazy(() => import('../../pages/admin/AdminVisitorsPage'));
 const AdminCardPerformancePage = lazy(() => import('../../pages/admin/AdminCardPerformancePage'));
+const AdminFlyerJobsPage = lazy(() => import('../../pages/admin/AdminFlyerJobsPage'));
 const AdminTrackingEstatePage = lazy(() => import('../../pages/admin/AdminTrackingEstatePage'));
 const AdminCampaignsPage = lazy(() => import('../../pages/admin/AdminCampaignsPage'));
 /*
@@ -70,6 +71,8 @@ function marketingRoutes(): React.ReactElement[] {
     <Route key="/admin/visitors" path="/admin/visitors" element={<AdminVisitorsPage />} />,
     /* How Ali's /ali business card performs (Synapse Connect); gated by the synapse_connect section, not campaigns. */
     <Route key="/admin/card-performance" path="/admin/card-performance" element={<AdminCardPerformancePage />} />,
+    /* FJ1: flyer jobs (tasker links, verified drops, pins); Synapse Connect data, so the same synapse_connect gate. */
+    <Route key="/admin/flyer-jobs" path="/admin/flyer-jobs" element={<AdminFlyerJobsPage />} />,
     /* Estate map: which sites report to which brand, read live. */
     <Route key="/admin/tracking-estate" path="/admin/tracking-estate" element={<AdminTrackingEstatePage />} />,
     <Route key="/admin/campaigns" path="/admin/campaigns" element={<AdminCampaignsPage />} />,

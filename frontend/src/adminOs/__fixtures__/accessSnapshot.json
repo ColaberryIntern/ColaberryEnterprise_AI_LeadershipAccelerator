@@ -159,6 +159,10 @@
      "href": "/admin/factory"
     },
     {
+     "from": "/admin/flyer-jobs",
+     "href": "/admin/flyer-jobs"
+    },
+    {
      "from": "/admin/gov-opportunities",
      "href": "/admin/gov-opportunities"
     },
@@ -467,6 +471,10 @@
     {
      "from": "/admin/factory",
      "href": "/admin/factory"
+    },
+    {
+     "from": "/admin/flyer-jobs",
+     "href": "/admin/flyer-jobs"
     },
     {
      "from": "/admin/gov-opportunities",
@@ -3681,6 +3689,10 @@
      "href": "/admin/factory"
     },
     {
+     "from": "/admin/flyer-jobs",
+     "href": "/admin/flyer-jobs"
+    },
+    {
      "from": "/admin/gov-opportunities",
      "href": "/admin/gov-opportunities"
     },
@@ -3995,6 +4007,10 @@
      "href": "/admin/factory"
     },
     {
+     "from": "/admin/flyer-jobs",
+     "href": "/admin/flyer-jobs"
+    },
+    {
      "from": "/admin/gov-opportunities",
      "href": "/admin/gov-opportunities"
     },
@@ -4303,6 +4319,10 @@
     {
      "from": "/admin/factory",
      "href": "/admin/factory"
+    },
+    {
+     "from": "/admin/flyer-jobs",
+     "href": "/admin/flyer-jobs"
     },
     {
      "from": "/admin/gov-opportunities",
@@ -4617,6 +4637,10 @@
     {
      "from": "/admin/factory",
      "href": "/admin/factory"
+    },
+    {
+     "from": "/admin/flyer-jobs",
+     "href": "/admin/flyer-jobs"
     },
     {
      "from": "/admin/gov-opportunities",

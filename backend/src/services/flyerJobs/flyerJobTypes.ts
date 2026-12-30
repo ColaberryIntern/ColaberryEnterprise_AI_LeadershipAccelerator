@@ -1,0 +1,90 @@
+import type { DropVerdict, Point } from './flyerDropRules';
+
+/** Row and store contracts for flyer jobs (FJ1). The SQL store and the in-memory test store both implement FlyerStore. */
+export type FlyerJobStatus = 'open' | 'complete' | 'paid';
+export type DropOutcome = 'verified' | 'rejected' | 'skipped';
+
+export interface Pickup {
+  store: string | null;
+  address: string | null;
+  order_ref: string | null;
+  notes: string | null;
+}
+
+export interface JobRow {
+  id: string;
+  name: string;
+  status: FlyerJobStatus;
+  paid_at: string | null;
+  created_at: string;
+  pickup: Pickup;
+}
+
+export interface JobSummary extends JobRow {
+  total: number;
+  verified: number;
+  skipped: number;
+}
+
+export interface CardRow {
+  card_id: string;
+  source_id: string;
+  source_name: string;
+  code: string;
+  position: number;
+}
+
+export interface DropRow {
+  id: string;
+  job_id: string;
+  card_id: string;
+  source_id: string;
+  outcome: DropOutcome;
+  lat: number | null;
+  lng: number | null;
+  accuracy_m: number | null;
+  place_type: string | null;
+  photo_ref: string | null;
+  reject_reason: string | null;
+  skip_reason: string | null;
+  created_at: string;
+}
+
+export interface SourceLite { id: string; slug: string; name: string; code: string }
+
+/** What a new drop carries. The verdict is decided inside the store's transaction, from the points it read there. */
+export type DropRequest =
+  | { kind: 'placed'; lat: number; lng: number; accuracy_m: number | null; place_type: string; photo_ref: string; correlation_id: string }
+  | { kind: 'skipped'; reason: string | null; correlation_id: string };
+
+export type Decide = (otherVerified: Point[]) => DropVerdict;
+
+export type RecordResult =
+  | { kind: 'recorded'; drop: DropRow; created: boolean }
+  | { kind: 'no_card' }
+  | { kind: 'paid' };
+
+export interface PhotoCandidate { drop_id: string; photo_ref: string; paid_at: string | null }
+
+export interface FlyerStore {
+  findSources(ids: string[]): Promise<SourceLite[]>;
+  findSourcesBySlugPrefix(prefix: string, limit: number): Promise<SourceLite[]>;
+  createJob(input: { name: string; tokenHash: string; pickup: Pickup; createdBy: string | null; sourceIds: string[] }): Promise<JobRow>;
+  findJobByTokenHash(hash: string): Promise<JobRow | null>;
+  getJob(id: string): Promise<JobRow | null>;
+  listJobs(limit: number): Promise<JobSummary[]>;
+  cards(jobId: string): Promise<CardRow[]>;
+  drops(jobId: string): Promise<DropRow[]>;
+  updatePickup(id: string, pickup: Pickup): Promise<JobRow | null>;
+  /** Sets status paid and paid_at once; a repeat returns the row as it is. */
+  markPaid(id: string): Promise<JobRow | null>;
+  /**
+   * One transaction holding the job row lock: a card that already has a counted drop returns it (created false);
+   * otherwise `decide` gets the job's verified points and the drop is inserted. A verified drop writes the source's area
+   * (`area`); the job turns complete when every card is resolved.
+   */
+  recordDrop(jobId: string, cardId: string, req: DropRequest, decide: Decide, area: (p: Point) => string): Promise<RecordResult>;
+  findDrop(jobId: string, dropId: string): Promise<DropRow | null>;
+  photoCandidates(): Promise<PhotoCandidate[]>;
+  markPhotoPurged(dropId: string): Promise<void>;
+}

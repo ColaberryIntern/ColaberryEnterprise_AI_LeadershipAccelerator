@@ -34,6 +34,7 @@ export const HUBS: readonly Hub[] = [
       { alsoActiveOn: ['/admin/explorer-growth'], keywords: ['Explorer Growth'] }),
     tab('visitors', 'Visitors', '/admin/visitors', 'campaigns', 'Visitors', undefined, { alsoActiveOn: ['/admin/tracking-estate'] }),
     tab('card-performance', 'Card performance', '/admin/card-performance', 'synapse_connect', 'Card performance'),
+    tab('flyer-jobs', 'Flyer jobs', '/admin/flyer-jobs', 'synapse_connect', 'Flyer jobs'),
     tab('brands', 'Brands', '/admin/marketing/brands', 'brands', 'Brands', undefined,
       { alsoActiveOn: ['/admin/brands', '/admin/marketing/brand-engine'] }),
     tab('sources', 'Lead sources', '/admin/sources', 'lead_ingestion', 'Sources', undefined,
