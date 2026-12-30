@@ -193,7 +193,11 @@ export const FRONTEND_TYPOGRAPHY_BASELINE_TOTALS: Readonly<Record<string, number
   // BuildLadder.tsx (4) and FundingPicture.tsx (9), pricing only, are deleted, so their entries
   // are DELETED; the ladder's emoji field in config/v2Pricing.ts went with BuildLadder (10 -> 5;
   // the five left are the comparison table's, still rendered on /services).
-  [EMOJI_RULE.id]: 699,
+  //
+  // 2026-12-30: 699 -> 694. WS2.7 ported /demo-pilot to Aleem's v6 page, which carries no emoji.
+  // demoPilotModel.ts's five (the Pilot step title and the three growth choices) are removed from
+  // the copy (the stored growth values are unchanged), so its entry is DELETED.
+  [EMOJI_RULE.id]: 694,
 };
 
 /**

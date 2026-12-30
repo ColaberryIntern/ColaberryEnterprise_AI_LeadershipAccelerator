@@ -788,7 +788,6 @@
     "frontend/src/pages/portal/today/TodayCommandBand.tsx": 3,
     "frontend/src/pages/portal/today/TodayNextStepBanner.tsx": 1,
     "frontend/src/pages/portal/today/TodayNextStepCondensed.tsx": 1,
-    "frontend/src/pages/publicV2/demoPilotModel.ts": 5,
     "frontend/src/pages/publicV2/fundingModel.ts": 11
   }
 }

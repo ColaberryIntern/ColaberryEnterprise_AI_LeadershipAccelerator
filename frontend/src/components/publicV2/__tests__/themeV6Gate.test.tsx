@@ -65,14 +65,14 @@ beforeEach(() => {
 afterEach(() => { jest.restoreAllMocks(); });
 
 describe('route matching (isV6Ported)', () => {
-  it('holds Home (WS1.6), Services with its three live slugs (WS2.1), How it works (WS2.2), Platform (WS2.3), Pricing (WS2.4) and Free workspace (WS2.6), nothing else yet', () => {
-    expect(V6_PORTED_ROUTES).toEqual(['/', '/services', '/services/build', '/services/guide', '/services/train', '/how-it-works', '/platform', '/pricing', '/free-workspace']);
-    ['/', '/services', '/services/build', '/services/guide/', '/services/train', '/how-it-works', '/how-it-works/', '/platform', '/platform/', '/pricing', '/pricing/', '/free-workspace', '/free-workspace/']
+  it('holds Home (WS1.6), Services with its three live slugs (WS2.1), How it works (WS2.2), Platform (WS2.3), Pricing (WS2.4), Free workspace (WS2.6) and Demo pilot (WS2.7), nothing else yet', () => {
+    expect(V6_PORTED_ROUTES).toEqual(['/', '/services', '/services/build', '/services/guide', '/services/train', '/how-it-works', '/platform', '/pricing', '/free-workspace', '/demo-pilot']);
+    ['/', '/services', '/services/build', '/services/guide/', '/services/train', '/how-it-works', '/how-it-works/', '/platform', '/platform/', '/pricing', '/pricing/', '/free-workspace', '/free-workspace/', '/demo-pilot', '/demo-pilot/']
       .forEach((p) => expect([p, isV6Ported(p)]).toEqual([p, true]));
     // Every other public page body is still V2 until its own ticket ports it; an unknown or
     // retired service slug renders the 404 page or a redirect, never a v6 body, so it stays light.
     // /try is the real workspace (ManagementPreviewPage), never a v6 page body.
-    ['/book', '/pricing/x', '/how-it-works/x', '/platform/x', '/free-workspace/x', '/demo-pilot', '/try', '/government/',
+    ['/book', '/pricing/x', '/how-it-works/x', '/platform/x', '/free-workspace/x', '/demo-pilot/x', '/contact', '/lab', '/try', '/government/',
       '/services/unknown', '/services/claude-production-pilot', '/services/build/x']
       .forEach((p) => expect([p, isV6Ported(p)]).toEqual([p, false]));
   });
@@ -242,6 +242,16 @@ describe('public/index.html pre-paint script uses the same list', () => {
     html.removeAttribute('data-ce-boot');
     runAt('/try', boot());
     expect(html.hasAttribute('data-ce-boot')).toBe(false);
+  });
+
+  it('paints Demo pilot dark before React with dark saved (WS2.7), never /contact or /lab (they only redirect)', () => {
+    runAt('/demo-pilot', boot());
+    expect(html.getAttribute('data-ce-boot')).toBe('dark');
+    html.removeAttribute('data-ce-boot');
+    ['/contact', '/lab'].forEach((p) => {
+      runAt(p, boot());
+      expect([p, html.hasAttribute('data-ce-boot')]).toEqual([p, false]);
+    });
   });
 
   it('never paints the admin or portal dark, with dark saved', () => {

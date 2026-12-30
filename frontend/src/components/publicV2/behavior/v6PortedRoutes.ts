@@ -19,6 +19,9 @@
  *   '/pricing'  Pricing (WS2.4)
  *   '/free-workspace'  Free workspace, with the workspace preview folded in (WS2.6). NOT '/try':
  *        that is the real workspace (ManagementPreviewPage), outside the public layout.
+ *   '/demo-pilot'  Book a demo pilot, the form (WS2.7). Its two after-send views (`?intake=` and
+ *        the signed-in "already sent") keep their V2 bodies inside a data-theme="light" section.
+ *        /contact and /lab only redirect here, so they are not listed.
  *
  * ONE SOURCE OF TRUTH: public/index.html's pre-paint script carries a copy of this list
  * (`var R=[...]`), and scripts/enterpriseV6/buildGovChrome.js reads it for /government/.
@@ -34,6 +37,7 @@ export const V6_PORTED_ROUTES: readonly string[] = [
   '/platform',
   '/pricing',
   '/free-workspace',
+  '/demo-pilot',
 ];
 
 function trimSlash(p: string): string {
