@@ -65,13 +65,14 @@ beforeEach(() => {
 afterEach(() => { jest.restoreAllMocks(); });
 
 describe('route matching (isV6Ported)', () => {
-  it('holds Home (WS1.6), Services with its three live slugs (WS2.1), How it works (WS2.2), Platform (WS2.3) and Pricing (WS2.4), nothing else yet', () => {
-    expect(V6_PORTED_ROUTES).toEqual(['/', '/services', '/services/build', '/services/guide', '/services/train', '/how-it-works', '/platform', '/pricing']);
-    ['/', '/services', '/services/build', '/services/guide/', '/services/train', '/how-it-works', '/how-it-works/', '/platform', '/platform/', '/pricing', '/pricing/']
+  it('holds Home (WS1.6), Services with its three live slugs (WS2.1), How it works (WS2.2), Platform (WS2.3), Pricing (WS2.4) and Free workspace (WS2.6), nothing else yet', () => {
+    expect(V6_PORTED_ROUTES).toEqual(['/', '/services', '/services/build', '/services/guide', '/services/train', '/how-it-works', '/platform', '/pricing', '/free-workspace']);
+    ['/', '/services', '/services/build', '/services/guide/', '/services/train', '/how-it-works', '/how-it-works/', '/platform', '/platform/', '/pricing', '/pricing/', '/free-workspace', '/free-workspace/']
       .forEach((p) => expect([p, isV6Ported(p)]).toEqual([p, true]));
     // Every other public page body is still V2 until its own ticket ports it; an unknown or
     // retired service slug renders the 404 page or a redirect, never a v6 body, so it stays light.
-    ['/book', '/pricing/x', '/how-it-works/x', '/platform/x', '/demo-pilot', '/free-workspace', '/try', '/government/',
+    // /try is the real workspace (ManagementPreviewPage), never a v6 page body.
+    ['/book', '/pricing/x', '/how-it-works/x', '/platform/x', '/free-workspace/x', '/demo-pilot', '/try', '/government/',
       '/services/unknown', '/services/claude-production-pilot', '/services/build/x']
       .forEach((p) => expect([p, isV6Ported(p)]).toEqual([p, false]));
   });
@@ -233,6 +234,14 @@ describe('public/index.html pre-paint script uses the same list', () => {
     runAt('/pricing', boot());
     expect(html.getAttribute('data-ce-boot')).toBe('dark');
     html.removeAttribute('data-ce-boot');
+  });
+
+  it('paints Free workspace dark before React with dark saved (WS2.6), and never /try', () => {
+    runAt('/free-workspace', boot());
+    expect(html.getAttribute('data-ce-boot')).toBe('dark');
+    html.removeAttribute('data-ce-boot');
+    runAt('/try', boot());
+    expect(html.hasAttribute('data-ce-boot')).toBe(false);
   });
 
   it('never paints the admin or portal dark, with dark saved', () => {

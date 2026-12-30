@@ -17,6 +17,8 @@
  *   '/how-it-works'  How it works (WS2.2)
  *   '/platform'  Platform (WS2.3)
  *   '/pricing'  Pricing (WS2.4)
+ *   '/free-workspace'  Free workspace, with the workspace preview folded in (WS2.6). NOT '/try':
+ *        that is the real workspace (ManagementPreviewPage), outside the public layout.
  *
  * ONE SOURCE OF TRUTH: public/index.html's pre-paint script carries a copy of this list
  * (`var R=[...]`), and scripts/enterpriseV6/buildGovChrome.js reads it for /government/.
@@ -31,6 +33,7 @@ export const V6_PORTED_ROUTES: readonly string[] = [
   '/how-it-works',
   '/platform',
   '/pricing',
+  '/free-workspace',
 ];
 
 function trimSlash(p: string): string {

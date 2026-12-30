@@ -129,7 +129,7 @@ export const FRONTEND_COPY_BASELINE: Readonly<Record<string, number>> = {
   'frontend/src/pages/portal/projects/demoPrepGuide.ts': 1,
   'frontend/src/pages/portal/runtime/runtimeKit.tsx': 1,
   'frontend/src/pages/publicV2/SignupV2.tsx': 3,
-  'frontend/src/pages/publicV2/TryV2.tsx': 9,
+  'frontend/src/pages/publicV2/tryV6/freeWorkspaceCopy.ts': 6, // 2026-12-30 (WS2.6): /free-workspace's copy moved here from TryV2.tsx (9, entry deleted); the route is literally /free-workspace
 };
 
 /**
@@ -163,7 +163,7 @@ export const FRONTEND_COPY_BASELINE: Readonly<Record<string, number>> = {
  * Your Open House Seat" and "costs nothing to attend". Same scope as 275; this is the ratchet
  * turning, not a re-base.
  */
-export const FRONTEND_COPY_BASELINE_TOTAL = 228; // 2026-12-30 (WS2.4): -1 HeroPricingV8 (deleted; /pricing is Aleem's v6 page), -1 PricingV2 (its account button label is read from v2Pricing.ts, which still counts it; entries deleted). 2026-11-17: -8 CompanyPage (the signed-in company page says "free" nowhere, entry deleted). 2026-11-17: -18 ManagementPreviewPage (W21: /try in Enterprise branding says "free" nowhere, entry deleted). 2026-11-16: -1 v2ServicePages (Train's FAQ, which the model does not have); -1 HeroV8 (the proof row went with the rebuilt hero); -1 PublicHeaderV2 ("Start Free" left the nav bar, entry deleted); -2 HomeV2 (the model's closing band replaced "Start free..." and "Open the Free Company Workspace", entry deleted)
+export const FRONTEND_COPY_BASELINE_TOTAL = 225; // 2026-12-30 (WS2.6): -9 TryV2 (entry deleted; /free-workspace is Aleem's v6 page and its copy lives in tryV6/freeWorkspaceCopy.ts), +6 freeWorkspaceCopy (the SEO title and description, the crumb, the button label, two eyebrows: live's wording; the alt text of the retired banner screenshot and the duplicate hero eyebrow are gone). 2026-12-30 (WS2.4): -1 HeroPricingV8 (deleted; /pricing is Aleem's v6 page), -1 PricingV2 (its account button label is read from v2Pricing.ts, which still counts it; entries deleted). 2026-11-17: -8 CompanyPage (the signed-in company page says "free" nowhere, entry deleted). 2026-11-17: -18 ManagementPreviewPage (W21: /try in Enterprise branding says "free" nowhere, entry deleted). 2026-11-16: -1 v2ServicePages (Train's FAQ, which the model does not have); -1 HeroV8 (the proof row went with the rebuilt hero); -1 PublicHeaderV2 ("Start Free" left the nav bar, entry deleted); -2 HomeV2 (the model's closing band replaced "Start free..." and "Open the Free Company Workspace", entry deleted)
 
 /**
  * The scope the baseline was measured over. Anything outside it is NOT covered, and the
