@@ -9,11 +9,6 @@
   :where(html.ent6) .lp-demo.dp6-demo { grid-template-areas: "intro" "more" "form"; }
 }
 
-/* Dark: native radios and checkboxes draw dark, as on his page. The generated site.css turns his bare
-   `html{color-scheme:light}` into `html.ent6{...}` (weight 0,1,1), which beats its own zero-weight dark rule, so on
-   our v6 pages they stayed light in dark. Fixed here for this page only; the shared fix is scopeCss.js (proposed). */
-html.ent6[data-theme="dark"] [data-v6] { color-scheme: dark; }
-
 /* The process label and its live count on one line. His form has no count, so the count must never add height. */
 :where(html.ent6) .dp6-procbox { display: flex; flex-direction: column; gap: 6px; position: relative; container: dp6proc / inline-size; }
 :where(html.ent6) .dp6-labelrow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--space-3); }

@@ -106,3 +106,79 @@ describe('enterprise v6 stylesheets are scoped to html.ent6', () => {
     expect(read('showcase.css')).not.toMatch(/:where\(html\.ent6\) \.sc-(on|ready|smooth)\b/);
   });
 });
+
+/* ------------------------------------------------------------------------------------------------
+ * Native controls in dark (WS2.7 finding, fixed for every v6 page in scopeCss.js).
+ * His site.css has `:root{color-scheme:light}` then `[data-theme="dark"]{color-scheme:dark}`, equal
+ * weight, so the later dark rule wins on a dark <html> and radios and checkboxes draw dark. Scoped as
+ * html.ent6 (0,1,1) the light rule outweighed the dark one (0,1,0) on every ported page.
+ * This resolves the cascade for color-scheme exactly as a browser would (weight, then source order)
+ * on <html class="ent6"> and on a dark island, and fails if light ever wins in dark again.
+ * ---------------------------------------------------------------------------------------------- */
+
+/** [ids, classes/attributes/pseudo-classes, tags]. :where() adds nothing. Enough for the selectors below. */
+function specificity(sel: string): [number, number, number] {
+  let s = sel.replace(/:where\([^()]*\)/g, ' ');
+  const take = (re: RegExp): number => { const n = (s.match(re) || []).length; s = s.replace(re, ' '); return n; };
+  const ids = take(/#[\w-]+/g);
+  const pseudoEl = take(/::[\w-]+/g);
+  const b = take(/\.[\w-]+/g) + take(/\[[^\]]*\]/g) + take(/:[\w-]+/g);
+  const tags = (s.match(/(^|[\s>+~])[a-zA-Z][\w-]*/g) || []).length + pseudoEl;
+  return [ids, b, tags];
+}
+
+const heavier = (x: number[], y: number[]): number => x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+
+/** The color-scheme a browser would give `el`, from site.css's top-level rules (weight, then order). */
+function colorSchemeOf(el: Element): string | null {
+  let best: { w: number[]; v: string } | null = null;
+  postcss.parse(read('site.css')).each((node) => {
+    if (node.type !== 'rule') return;
+    node.walkDecls('color-scheme', (d) => {
+      node.selectors.forEach((sel) => {
+        expect(sel).not.toMatch(/:(is|not|has)\(/);   // specificity() does not weigh these
+        if (!el.matches(sel)) return;
+        const w = specificity(sel);
+        if (!best || heavier(w, best.w) >= 0) best = { w, v: d.value };
+      });
+    });
+  });
+  return best ? (best as { v: string }).v : null;
+}
+
+describe('native radios and checkboxes follow the theme on every v6 page', () => {
+  const html = document.documentElement;
+  afterEach(() => { html.className = ''; html.removeAttribute('data-theme'); document.body.innerHTML = ''; });
+
+  it('weighs selectors as a browser does', () => {
+    expect(specificity('html.ent6')).toEqual([0, 1, 1]);
+    expect(specificity(':where(html.ent6):root')).toEqual([0, 1, 0]);
+    expect(specificity(':where(html.ent6)[data-theme="dark"]')).toEqual([0, 1, 0]);
+    expect(specificity(':where(html.ent6) [data-theme="dark"]')).toEqual([0, 1, 0]);
+  });
+
+  it('a dark page draws them dark, a light page light', () => {
+    html.className = 'ent6';
+    html.setAttribute('data-theme', 'dark');
+    expect(colorSchemeOf(html)).toBe('dark');
+    html.setAttribute('data-theme', 'light');
+    expect(colorSchemeOf(html)).toBe('light');
+  });
+
+  it('a dark island on a light page is dark (the /book #copy band)', () => {
+    html.className = 'ent6';
+    html.setAttribute('data-theme', 'light');
+    document.body.innerHTML = '<section data-theme="dark"><input type="checkbox"></section>';
+    expect(colorSchemeOf(document.querySelector('section') as Element)).toBe('dark');
+  });
+
+  it('the converter keeps his weight for a :root property rule and html.ent6 for :root tokens', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { scopeCss } = require('../../../../scripts/enterpriseV6/scopeCss.js');
+    const out: string = scopeCss(':root{color-scheme:light} :root{--x:1} [data-theme="dark"]{color-scheme:dark}', 'x.css');
+    expect(out).toContain(':where(html.ent6):root{color-scheme:light}');
+    expect(out).toContain('html.ent6{--x:1}');
+    expect(out).toContain(':where(html.ent6)[data-theme="dark"], :where(html.ent6) [data-theme="dark"]{color-scheme:dark}');
+    expect(read('site.css')).not.toContain('html.ent6{color-scheme:light}');
+  });
+});

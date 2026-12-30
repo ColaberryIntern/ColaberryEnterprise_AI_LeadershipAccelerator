@@ -4,7 +4,7 @@
    design-system tokens; add new rules at the end of the matching block. */
 
 /* ---- Page ---- */
-html.ent6{color-scheme:light}
+:where(html.ent6):root{color-scheme:light}
 :where(html.ent6)[data-theme="dark"], :where(html.ent6) [data-theme="dark"]{color-scheme:dark}
 html.ent6{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 :where(html.ent6) .lp-page{background:var(--bg);color:var(--fg);overflow-x:clip}

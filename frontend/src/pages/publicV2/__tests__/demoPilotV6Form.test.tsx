@@ -211,9 +211,14 @@ describe('boundary: the shared 5,000-character limit', () => {
     expect(cssText).not.toMatch(/#dp-process-count\.b-error-text[^{]*\{[^}]*position: absolute/);
   });
 
-  it('dark draws the native radios and checkboxes dark (site.css html.ent6 light would otherwise win)', () => {
+  it('dark draws the native radios and checkboxes dark: the shared site.css rule wins, so the page needs none of its own', () => {
+    // Fixed for every v6 page in scripts/enterpriseV6/scopeCss.js; the cascade itself is resolved and guarded in
+    // styles/__tests__/enterpriseV6Scope.test.ts ("native radios and checkboxes follow the theme").
     const cssText = fs.readFileSync(path.resolve(__dirname, '../demoPilotV6/demoPilotV6.css'), 'utf8');
-    expect(cssText).toMatch(/html\.ent6\[data-theme="dark"\] \[data-v6\] \{ color-scheme: dark; \}/);
+    expect(cssText).not.toMatch(/color-scheme/);
+    const site = fs.readFileSync(path.resolve(__dirname, '../../../styles/enterpriseV6/site.css'), 'utf8');
+    expect(site).toContain(':where(html.ent6):root{color-scheme:light}');
+    expect(site).not.toContain('html.ent6{color-scheme:light}');
   });
 });
 

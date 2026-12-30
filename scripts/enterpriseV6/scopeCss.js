@@ -9,7 +9,8 @@
  *
  * This converter rewrites every selector so it only matches while <html> carries the
  * `ent6` class (set by the public layout while it is mounted):
- *   - :root / html compounds          -> html.ent6 (+ the rest of the compound)
+ *   - :root / html compounds          -> html.ent6 (+ the rest of the compound); a :root rule that
+ *                                        sets a real property -> :where(html.ent6):root (his weight)
  *   - .sc-on / .sc-ready / .sc-smooth  -> html.ent6.sc-on... (classes his scripts set on <html>)
  *   - token-only rules on [data-theme] -> html.ent6[data-theme..] and html.ent6 [data-theme..]
  *   - everything else                  -> :where(html.ent6) <selector>
@@ -55,6 +56,14 @@ function scopeSelector(sel, tokenOnly) {
   const firstCompound = [];
   for (const n of first.nodes) { if (n.type === 'combinator') break; firstCompound.push(n); }
   const rootNode = firstCompound.find((n) => (n.type === 'pseudo' && n.value === ':root') || (n.type === 'tag' && n.value === 'html'));
+  // A :root rule that sets a real property keeps HIS weight (0,1,0): `:where(html.ent6):root`.
+  // Rewritten to html.ent6 it weighed (0,1,1) and beat his own later, equal-weight rules on <html>:
+  // `:root{color-scheme:light}` outranked `[data-theme="dark"]{color-scheme:dark}`, so on every v6
+  // page in dark the native radios and checkboxes drew light (found on /demo-pilot, WS2.7).
+  // Token-only :root rules keep html.ent6: their extra weight is what keeps the app's own :root
+  // tokens (same names) from repainting the v6 pages, and his [data-theme] token rules weigh
+  // (0,2,1) above them, so their order is unchanged.
+  if (rootNode && rootNode.type === 'pseudo' && !tokenOnly) return `${WHERE}${s}`;
   if (rootNode) {
     const rest = s.slice(rootNode.sourceIndex + rootNode.toString().trim().length);
     const before = s.slice(0, rootNode.sourceIndex);
