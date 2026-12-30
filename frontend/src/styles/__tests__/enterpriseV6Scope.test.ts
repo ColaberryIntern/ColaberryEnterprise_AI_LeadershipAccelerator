@@ -72,6 +72,29 @@ describe('enterprise v6 stylesheets are scoped to html.ent6', () => {
     expect(out).toContain('from{opacity:0}');
   });
 
+  it('a [data-theme] rule also matches when <html> carries the theme, at his weight (WS1.6)', () => {
+    // [data-theme="dark"] .b-program[data-theme="dark"] gives the dark Guide card its accent edge
+    // on a dark page. Scoped only as a descendant of html.ent6 it needed a SECOND dark island
+    // around the card, so on Home (dark set on <html>) the edge stayed grey.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { scopeCss } = require('../../../../scripts/enterpriseV6/scopeCss.js');
+    const out: string = scopeCss('[data-theme="dark"] .b-program[data-theme="dark"]{border-color:red}', 'x.css');
+    expect(out).toContain(':where(html.ent6)[data-theme="dark"] .b-program[data-theme="dark"]');
+    expect(out).toContain(':where(html.ent6) [data-theme="dark"] .b-program[data-theme="dark"]');
+    document.documentElement.className = 'ent6';
+    document.documentElement.setAttribute('data-theme', 'dark');
+    document.body.innerHTML = '<section><article class="b-program" data-theme="dark"></article></section>';
+    const card = document.querySelector('.b-program') as Element;
+    const [onHtml, inIsland] = out.slice(0, out.indexOf('{')).split(',').map((x) => x.trim());
+    expect(card.matches(onHtml)).toBe(true);
+    expect(card.matches(inIsland)).toBe(false);
+    document.documentElement.removeAttribute('data-theme');
+    expect(card.matches(onHtml)).toBe(false);
+    document.documentElement.className = '';
+    document.body.innerHTML = '';
+    expect(read('site.css')).toContain(':where(html.ent6)[data-theme="dark"] .b-program[data-theme="dark"]');
+  });
+
   it('the converter puts the showcase state classes on <html> itself (WS1.4)', () => {
     // main.js and the head script set sc-on / sc-ready / sc-smooth on <html>; a descendant
     // selector (:where(html.ent6) .sc-on) would never match.

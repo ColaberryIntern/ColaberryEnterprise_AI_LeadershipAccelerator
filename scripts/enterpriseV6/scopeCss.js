@@ -65,6 +65,14 @@ function scopeSelector(sel, tokenOnly) {
   }
   const startsWithTheme = firstCompound.length > 0 && firstCompound[0].type === 'attribute' && firstCompound[0].attribute === 'data-theme';
   if (startsWithTheme && tokenOnly) return `${ROOT}${s}, ${ROOT} ${s}`;
+  // WS1.6: a rule that starts with [data-theme] must also match when <html> itself carries it
+  // (the theme switch sets it there), e.g. `[data-theme="dark"] .b-program[data-theme="dark"]`
+  // with the page dark and the card not inside any other dark island. The <html> form keeps his
+  // weight exactly: :where(html.ent6) adds none and the [data-theme] it now sits on is his own.
+  // Not for the bare `[data-theme]` (no value): on <html> its `overflow-wrap: anywhere` would be
+  // inherited by every V2 page body still in the app. The v6 page root takes it instead
+  // (styles/enterpriseV6/pageBase.css).
+  if (startsWithTheme && firstCompound[0].value) return `${WHERE}${s}, ${WHERE} ${s}`;
   return `${WHERE} ${s}`;
 }
 

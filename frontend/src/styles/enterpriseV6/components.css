@@ -44,8 +44,8 @@ html.ent6[data-theme="dark"], html.ent6 [data-theme="dark"] {
 :where(html.ent6) .b-lockup { display: inline-flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; }
 :where(html.ent6) .b-lockup__mark { display: inline-block; width: 28px; height: 28px; flex-shrink: 0; }
 :where(html.ent6) .b-lockup__mark--dark { display: none; }
-:where(html.ent6) [data-theme="dark"] .b-lockup__mark--light { display: none; }
-:where(html.ent6) [data-theme="dark"] .b-lockup__mark--dark { display: inline-block; }
+:where(html.ent6)[data-theme="dark"] .b-lockup__mark--light, :where(html.ent6) [data-theme="dark"] .b-lockup__mark--light { display: none; }
+:where(html.ent6)[data-theme="dark"] .b-lockup__mark--dark, :where(html.ent6) [data-theme="dark"] .b-lockup__mark--dark { display: inline-block; }
 :where(html.ent6) .b-lockup__word { font: 700 19px/1 var(--font-heading); letter-spacing: -0.012em; color: var(--fg); }
 :where(html.ent6) .b-lockup__divider { width: 1px; height: 14px; background: var(--accent); opacity: 0.45; }
 :where(html.ent6) .b-lockup__desc { font: 500 10.5px/1 var(--font-heading); letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); }
@@ -127,7 +127,7 @@ html.ent6[data-theme="dark"], html.ent6 [data-theme="dark"] {
 :where(html.ent6) .b-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.3); transition: left var(--motion-base) var(--ease-enter); }
 :where(html.ent6) .b-switch[aria-checked="true"] { background: var(--accent); }
 :where(html.ent6) .b-switch[aria-checked="true"]::after { left: 23px; }
-:where(html.ent6) [data-theme="dark"] .b-switch[aria-checked="true"]::after { background: var(--accent-contrast); }
+:where(html.ent6)[data-theme="dark"] .b-switch[aria-checked="true"]::after, :where(html.ent6) [data-theme="dark"] .b-switch[aria-checked="true"]::after { background: var(--accent-contrast); }
 :where(html.ent6) .b-range { display: block; width: 100%; max-width: 280px; min-height: var(--touch-target); margin: 0; accent-color: var(--accent); cursor: pointer; }
 
 /* ---------- Select, menu ---------- */
@@ -381,8 +381,8 @@ html.ent6[data-theme="dark"], html.ent6 [data-theme="dark"] {
 :where(html.ent6) .b-chart__dot { stroke: var(--bg-elevated); stroke-width: 2; }
 :where(html.ent6) .b-chart__inlabel { font: 600 12px var(--font-body); fill: var(--fg); pointer-events: none; }
 :where(html.ent6) .b-chart__inlabel--light { fill: #fff; }
-:where(html.ent6) [data-theme="dark"] .b-chart__inlabel { fill: var(--fg); }
-:where(html.ent6) [data-theme="dark"] .b-chart__inlabel--light { fill: #0f0f0f; }
+:where(html.ent6)[data-theme="dark"] .b-chart__inlabel, :where(html.ent6) [data-theme="dark"] .b-chart__inlabel { fill: var(--fg); }
+:where(html.ent6)[data-theme="dark"] .b-chart__inlabel--light, :where(html.ent6) [data-theme="dark"] .b-chart__inlabel--light { fill: #0f0f0f; }
 :where(html.ent6) .b-chart__mark { cursor: default; outline: none; }
 :where(html.ent6) .b-chart__mark:hover path,
 :where(html.ent6) .b-chart__mark:hover rect:not([fill="transparent"]),

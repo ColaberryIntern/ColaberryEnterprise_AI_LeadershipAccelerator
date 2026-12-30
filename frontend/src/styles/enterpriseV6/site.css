@@ -5,7 +5,7 @@
 
 /* ---- Page ---- */
 html.ent6{color-scheme:light}
-:where(html.ent6) [data-theme="dark"]{color-scheme:dark}
+:where(html.ent6)[data-theme="dark"], :where(html.ent6) [data-theme="dark"]{color-scheme:dark}
 html.ent6{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 :where(html.ent6) .lp-page{background:var(--bg);color:var(--fg);overflow-x:clip}
 :where(html.ent6) main:focus{outline:none}
@@ -39,8 +39,8 @@ html.ent6{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 /* laptops: the full menu fits once the ENTERPRISE descriptor steps aside */
 @media (max-width:359px){:where(html.ent6) .b-nav{padding:10px;gap:8px}:where(html.ent6) .b-lockup{gap:8px}}
 /* A dark surface inside a dark page keeps a visible edge; state never rests on colour alone in forced colours */
-:where(html.ent6) [data-theme="dark"] .b-section[data-theme="dark"]{box-shadow:inset 0 1px 0 var(--line),inset 0 -1px 0 var(--line)}
-:where(html.ent6) [data-theme="dark"] .b-program[data-theme="dark"]{border-color:var(--accent)}
+:where(html.ent6)[data-theme="dark"] .b-section[data-theme="dark"], :where(html.ent6) [data-theme="dark"] .b-section[data-theme="dark"]{box-shadow:inset 0 1px 0 var(--line),inset 0 -1px 0 var(--line)}
+:where(html.ent6)[data-theme="dark"] .b-program[data-theme="dark"], :where(html.ent6) [data-theme="dark"] .b-program[data-theme="dark"]{border-color:var(--accent)}
 @media (forced-colors:active){:where(html.ent6) .lp-seg[aria-pressed="true"]{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight}:where(html.ent6) .lp-fill{forced-color-adjust:none}}
 /* Page frame: content always sits inside side margins that grow with the screen (about 6.5% a side, 16px to 112px) */
 :where(html.ent6) section.b-section,
@@ -738,7 +738,7 @@ html.ent6{--font-heading:"Roboto ent6", "Roboto","Roboto ent6 Fallback",system-u
 @media (prefers-reduced-motion:no-preference){:where(html.ent6) .lp-ribbon--a .lp-ribbon__t{animation:lp-ribbon 38s linear infinite}:where(html.ent6) .lp-ribbon--b .lp-ribbon__t{animation:lp-ribbon 52s linear infinite reverse}}
 @keyframes lp-ribbon{to{transform:translateX(-50%)}}
 :where(html.ent6) .lp-cell--accent.lp-cell--spark{background:var(--chart-2);color:var(--fg)}
-:where(html.ent6) [data-theme="dark"] .lp-cell--accent.lp-cell--spark{color:var(--bg)}
+:where(html.ent6)[data-theme="dark"] .lp-cell--accent.lp-cell--spark, :where(html.ent6) [data-theme="dark"] .lp-cell--accent.lp-cell--spark{color:var(--bg)}
 :where(html.ent6) .lp-chart .c-dot--now{fill:var(--chart-2);stroke:var(--chart-2)}
 :where(html.ent6) .lp-seal__c{stroke:var(--chart-2)}
 /* Back to top: appears bottom right once the first screen has passed. Its ring fills as you read, which replaces the line that ran down the left margin. */

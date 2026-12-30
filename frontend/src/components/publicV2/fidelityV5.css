@@ -79,8 +79,10 @@
 
 /* Line breaks: the model never balances a title. Page sheets (heroV8, platform, demo pilot)
    set `text-wrap: balance`, which moved breaks ("Three services. / One question each."). At
-   .cbv2-shell + element weight this outranks a page's one-class rule; a two-class rule still wins. */
-.cbv2-shell :is(h1, h2, h3) { text-wrap: wrap; }
+   .cbv2-shell + element weight this outranks a page's one-class rule; a two-class rule still wins.
+   Not inside a v6 page root (WS1.6): Aleem's titles do balance (.b-hero__title, .b-cta__title),
+   and this rule would outrank his one-class rules. :where() keeps the weight unchanged elsewhere. */
+.cbv2-shell :is(h1, h2, h3):where(:not(main [data-v6] *)) { text-wrap: wrap; }
 
 /* Section titles (S2): the model's scale, tight tracking, one weight. */
 .cbv2-shell .cbv2-section__head h2,

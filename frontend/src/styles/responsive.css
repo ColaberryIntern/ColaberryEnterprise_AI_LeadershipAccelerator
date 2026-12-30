@@ -70,16 +70,18 @@ img {
 }
 
 /* Focus indicators for keyboard navigation */
-:focus-visible {
+/* `:where(:not(main [data-v6] *))`: not inside a v6 page root, where Aleem's own focus style
+   applies (WS1.6, styles/enterpriseV6/pageBase.css). :where() adds no weight: unchanged elsewhere. */
+:focus-visible:where(:not(main [data-v6] *)) {
   outline: 3px solid var(--color-primary-light);
   outline-offset: 2px;
 }
 
-a:focus-visible,
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+a:focus-visible:where(:not(main [data-v6] *)),
+button:focus-visible:where(:not(main [data-v6] *)),
+input:focus-visible:where(:not(main [data-v6] *)),
+select:focus-visible:where(:not(main [data-v6] *)),
+textarea:focus-visible:where(:not(main [data-v6] *)) {
   outline: 3px solid var(--color-primary-light);
   outline-offset: 2px;
 }

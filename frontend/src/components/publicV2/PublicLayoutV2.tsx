@@ -22,6 +22,8 @@ import '../../styles/enterpriseV6/showcase.css';
 import '../../styles/enterpriseV6/boxModel.css';
 // Hand written: forced-colors rules for the pieces the behavior layer drives (WS1.3).
 import '../../styles/enterpriseV6/behavior.css';
+// Hand written: the browser defaults and Aleem's base rules inside a v6 page root (WS1.6, Home).
+import '../../styles/enterpriseV6/pageBase.css';
 import useEnterpriseShell from './useEnterpriseShell';
 import useEnterpriseTheme from './behavior/useEnterpriseTheme';
 import useHeaderMenus from './behavior/useHeaderMenus';
