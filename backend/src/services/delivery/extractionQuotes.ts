@@ -33,6 +33,8 @@ export interface QuoteIndex {
   has_turns: boolean;
   /** Normalised text of everything the CUSTOMER said. */
   customer_text: string;
+  /** The same text, one entry per stretch the customer spoke without the agent in between. */
+  customer_passages: string[];
   /** Normalised text of the whole conversation, both sides. */
   all_text: string;
 }
@@ -97,10 +99,17 @@ export function buildQuoteIndex(conversation: string, source: QuoteSource): Quot
   const turns = parseTurns(conversation);
   const labels: string[] = CUSTOMER_LABELS[source];
   const customerTurns = turns.filter((t) => labels.includes(t.speaker));
+  const passages: string[] = [];
+  turns.forEach((t, i) => {
+    if (!labels.includes(t.speaker)) return;
+    if (i > 0 && labels.includes(turns[i - 1].speaker)) passages[passages.length - 1] += ` ${t.text}`;
+    else passages.push(t.text);
+  });
 
   return {
     has_turns: turns.length > 0 && labels.length > 0,
     customer_text: normalizeQuote(customerTurns.map((t) => t.text).join(' \n ')),
+    customer_passages: passages.map(normalizeQuote),
     all_text: normalizeQuote(conversation),
   };
 }

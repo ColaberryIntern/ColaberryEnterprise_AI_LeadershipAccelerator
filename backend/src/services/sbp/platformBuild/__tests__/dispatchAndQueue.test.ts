@@ -5,6 +5,8 @@
 jest.mock('../runStore', () => ({
   queueRun: jest.fn(),
   countFailedRuns: jest.fn(),
+  wasRebuilt: jest.fn(async () => false),
+  replaceFinishedRun: jest.fn(),
   countRunsSince: jest.fn(async () => 0),
   transitionRun: jest.fn(async () => true),
   failStaleRuns: jest.fn(async () => 0),

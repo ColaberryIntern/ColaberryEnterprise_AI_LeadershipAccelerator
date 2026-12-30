@@ -34,6 +34,7 @@
 import ProjectUnderstandingRecord from '../../models/ProjectUnderstandingRecord';
 import { confidenceProfile } from './projectUnderstanding';
 import { extractUnderstanding, type ExtractionSource, type ExtractionFacts } from './projectUnderstandingExtractor';
+import { NEAR_QUOTE_REASON } from './nearQuote';
 
 export type RecordStatus = 'created' | 'deduplicated' | 'failed' | 'skipped';
 
@@ -116,7 +117,8 @@ export async function recordUnderstandingFromConversation(params: {
       status: 'created',
       id: row.id,
       kept: understanding.items.length,
-      rejected: rejected.length,
+      // A near miss is listed there AND kept, so it is not counted as lost.
+      rejected: rejected.filter((r) => !r.reason.startsWith(NEAR_QUOTE_REASON)).length,
     };
   } catch (err: any) {
     // The other delivery won the race. That is the index doing its job, not an error.

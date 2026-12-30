@@ -71,6 +71,11 @@ const NOT_IN_RUNBOOK: Readonly<Record<string, string>> = {
     + 'materializeGovBuildProject). It never fires on a student (non-gov) build, so it has no '
     + 'student-visible failure mode for THIS runbook; its failure history lives with the gov '
     + 'proposal pipeline, not the student capstone build.',
+  clientBuildGate:
+    'Enterprise clients only. It holds a client build plan until Ali approves it; every student build '
+    + 'passes straight through. Documented in directives/enable-platform-build.md.',
+  clientBuildSchedule:
+    'Enterprise clients only: the working-day dates of an approved client plan. Never dates a student build.',
 };
 
 /** Every module the pipeline ships, by bare name. */

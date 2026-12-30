@@ -42,7 +42,7 @@ export interface QueueRunInput {
 }
 
 /** Inserts a queued run unless the project already has a live one. `created` tells which. */
-export async function queueRun(input: QueueRunInput): Promise<{ run: PlatformBuildRun | null; created: boolean }> {
+export async function queueRun(input: QueueRunInput, t?: Transaction): Promise<{ run: PlatformBuildRun | null; created: boolean }> {
   const rows = await sequelize.query<PlatformBuildRun>(
     `INSERT INTO platform_build_runs
        (id, project_id, enrollment_id, plan_version, plan_sha256, status, correlation_id)
@@ -59,6 +59,7 @@ export async function queueRun(input: QueueRunInput): Promise<{ run: PlatformBui
         correlationId: input.correlationId,
       },
       type: QueryTypes.SELECT,
+      transaction: t,
     },
   );
   return { run: rows[0] ?? null, created: rows.length > 0 };
@@ -87,12 +88,52 @@ export async function failStaleRuns(projectId: string, olderThanMinutes: number 
   return rows.length;
 }
 
+/**
+ * A finished run a person replaced with "Rebuild the pages" (2026-12-29). It is stored as `failed` so the one-live-run
+ * index lets the new run in without being changed, and this class says it did not actually fail.
+ */
+export const SUPERSEDED_BY_REBUILD = 'SupersededByRebuild';
+
+/** Real failures only: a run replaced by a rebuild is not one. */
 export async function countFailedRuns(projectId: string): Promise<number> {
   const rows = await sequelize.query<{ n: string }>(
-    `SELECT count(*)::text AS n FROM platform_build_runs WHERE project_id = :projectId AND status = 'failed'`,
-    { replacements: { projectId }, type: QueryTypes.SELECT },
+    `SELECT count(*)::text AS n FROM platform_build_runs
+      WHERE project_id = :projectId AND status = 'failed' AND error_class IS DISTINCT FROM :superseded`,
+    { replacements: { projectId, superseded: SUPERSEDED_BY_REBUILD }, type: QueryTypes.SELECT },
   );
   return Number(rows[0]?.n ?? 0);
+}
+
+/** Has a person ever rebuilt this project's pages? From then on only that button starts a run (see queue.ts). */
+export async function wasRebuilt(projectId: string): Promise<boolean> {
+  const rows = await sequelize.query<{ id: string }>(
+    `SELECT id FROM platform_build_runs WHERE project_id = :projectId AND error_class = :superseded LIMIT 1`,
+    { replacements: { projectId, superseded: SUPERSEDED_BY_REBUILD }, type: QueryTypes.SELECT },
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Close the finished run and queue its replacement, in one transaction. A run still in flight is never touched
+ * (`in_flight`). Two clicks at once queue one run: the second waits on the row lock, finds it closed, and the live-run
+ * index refuses its insert.
+ */
+export async function replaceFinishedRun(input: QueueRunInput): Promise<{ run: PlatformBuildRun | null; outcome: 'queued' | 'in_flight' }> {
+  return sequelize.transaction(async (t) => {
+    const live = await sequelize.query<{ id: string; status: RunStatus }>(
+      `SELECT id, status FROM platform_build_runs WHERE project_id = :projectId AND status <> 'failed' FOR UPDATE`,
+      { replacements: { projectId: input.projectId }, type: QueryTypes.SELECT, transaction: t },
+    );
+    if (live.some((r) => r.status !== 'uploaded')) return { run: null, outcome: 'in_flight' as const };
+    if (live.length) {
+      await sequelize.query(
+        `UPDATE platform_build_runs SET status = 'failed', error_class = :superseded, updated_at = now() WHERE id = :id`,
+        { replacements: { id: live[0].id, superseded: SUPERSEDED_BY_REBUILD }, transaction: t },
+      );
+    }
+    const { run, created } = await queueRun(input, t);
+    return created ? { run, outcome: 'queued' as const } : { run: null, outcome: 'in_flight' as const };
+  });
 }
 
 /** Every run started in the window, whatever became of it: a failed run may still have spent. */

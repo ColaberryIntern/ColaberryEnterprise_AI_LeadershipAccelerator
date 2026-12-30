@@ -31,6 +31,7 @@ const DETAIL = {
 
 const FILE: ClientFile = {
   base: DETAIL, clientResearch: null, build: { state: 'waiting', startedAt: null, reason: null, attempts: 0, failures: 0 },
+  buildPlan: { running: false, notes: { kickoff: '', decisions: [] }, attempts: 0, project: false, plan: null, outline: null, published: null, storiesOnBoard: 0, pages: null },
   portal: null, emails: [], calls: [], timeline: [],
   urls: { enterprise: 'https://enterprise.test/admin/enterprise-clients/id-7f3a', basecampList: DETAIL.basecampUrl, basecampProject: DETAIL.projectUrl, website: DETAIL.website },
 };

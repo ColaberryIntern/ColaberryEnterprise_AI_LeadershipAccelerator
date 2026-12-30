@@ -126,6 +126,9 @@ export async function ensureSbpSchema(): Promise<void> {
     // 'platform' (we build them, about $2). Stored for the reason the hold above is: a restart must
     // not change the answer.
     `ALTER TABLE build_intake ADD COLUMN IF NOT EXISTS setup_mode TEXT NOT NULL DEFAULT 'student'`,
+    // 2026-12-29. An Enterprise client's build, whose plan waits for Ali (clientBuildGate.ts). Stored for the same
+    // reason. setup_mode cannot say it: gov and Open House builds are 'platform' too.
+    `ALTER TABLE build_intake ADD COLUMN IF NOT EXISTS client_build BOOLEAN NOT NULL DEFAULT FALSE`,
     `CREATE UNIQUE INDEX IF NOT EXISTS build_intake_unique_project ON build_intake (project_id)`,
     `CREATE INDEX IF NOT EXISTS idx_build_intake_enrollment ON build_intake (enrollment_id)`,
     `CREATE INDEX IF NOT EXISTS idx_build_intake_status ON build_intake (status)`,

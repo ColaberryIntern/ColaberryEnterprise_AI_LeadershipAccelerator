@@ -31,6 +31,7 @@ import { loadBuildProgress } from './buildProgressSnapshot';
 import { scheduleForEnrollment, truthForRender } from './scheduleForEnrollment';
 import { ensureGovPlanPublishedForSync, isGovBuildProjectVariables } from './govPlanForSync';
 import { scheduleFromBoard } from './scheduleFromBoard';
+import { datesComeFromBoard } from './clientBuildGate';
 import { connectedDemoMaterializedFor } from './connectedDemoFlag';
 import { productDemoMaterializedFor } from './productDemoFlag';
 import { setupStoriesRetiredFor } from './setupStories';
@@ -75,9 +76,11 @@ export async function renderProjectDocs(
   // dates FROM THE BOARD. `stored.published_at`, never `new Date()`: this runs on every sync,
   // and a wall-clock floor would push the whole schedule out each time the student pushed.
   const isGov = isGovBuildProjectVariables((project as { project_variables?: unknown } | null)?.project_variables);
+  // A CLIENT build has board dates or none: a client is not in a class (clientBuildGate.ts).
+  const isClient = !isGov && await datesComeFromBoard(projectId);
   const schedule =
-    (isGov ? await scheduleFromBoard(projectId) : null)
-    ?? (enrollmentId
+    (isGov || isClient ? await scheduleFromBoard(projectId) : null)
+    ?? (enrollmentId && !isClient
       ? await scheduleForEnrollment(enrollmentId, plan, correlationId, stored.published_at)
       : null);
   const snapshot = await loadBuildProgress(projectId, enrollmentId || null);

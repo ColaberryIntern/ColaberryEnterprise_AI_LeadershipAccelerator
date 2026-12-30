@@ -13,6 +13,7 @@
  */
 import type EnterpriseIntake from '../../models/EnterpriseIntake';
 import { clientDetail, type ClientDetail } from './enterpriseClientDetail';
+import type { ClientPlanReviewData } from './clientPlan/clientPlanActions';
 
 export const EMAIL_CAP = 25;
 export const CALL_CAP = 25;
@@ -35,6 +36,8 @@ export interface ClientFile {
   base: Section<ClientDetail>;
   clientResearch: unknown;
   build: BuildStatus;
+  /** 2026-12-29: the full build plan: held or approved, what was flagged, notes, and the hosted pages. */
+  buildPlan: Section<ClientPlanReviewData>;
   portal: Section<PortalSummary | null>;
   emails: Section<EmailItem[]>;
   calls: Section<CallItem[]>;
@@ -160,16 +163,18 @@ async function readPortal(i: EnterpriseIntake): Promise<PortalSummary | null> {
 
 /** The whole file for one intake. Never throws; never holds a signed link. */
 export async function clientFileFor(i: EnterpriseIntake, frontendUrl: string): Promise<ClientFile> {
-  const [base, emails, calls, portal] = await Promise.all([
+  const [base, emails, calls, portal, buildPlan] = await Promise.all([
     section('detail', i.id, () => clientDetail(i)),
     section('emails', i.id, () => readEmails(i)),
     section('calls', i.id, () => readCalls(i)),
     section('portal', i.id, () => readPortal(i)),
+    section('build_plan', i.id, async () => (await import('./clientPlan/clientPlanActions')).clientPlanReview(i.id)),
   ]);
   return {
     base,
     clientResearch: i.client_research ?? null,
     build: buildStatusOf(i),
+    buildPlan,
     portal,
     emails,
     calls,

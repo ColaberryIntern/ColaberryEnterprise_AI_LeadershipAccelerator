@@ -69,18 +69,34 @@ Student projects are never built by the platform (Ali, 2026-11-25). No student r
 - The portal project read (`GET /api/portal/projects/<id>`) contains `platform_build.state = "ready"`
   and two `/api/platform-view/...` URLs.
 
+## A client's build plan waits for approval (2026-12-29)
+
+A client's first publish puts the plan and the hosted pages up and loads **no tasks**. A later plan version for a client
+is published only by "Approve and load tasks" on the admin client page; every other publish of it answers
+`409 ClientPlanNotApproved`. The rule is one function, `clientPublishDecision` in `services/sbp/clientBuildGate.ts`.
+
+- "Client" means `build_intake.client_build = true`, or a project an Enterprise intake's understanding was handed to.
+  It is never `setup_mode = 'platform'` alone: gov and Open House builds use that mode and are not held.
+- Dates come from `services/sbp/clientBuildSchedule.ts`: working days, about eight weeks, no demo-prep block. Until
+  tasks are loaded a client's pages show no dates.
+- If the lookup fails, a platform-mode publish answers `503 ClientBuildUnknown` and changes nothing. Try again.
+
 ## Edge cases / failure modes
+
+Once a rebuild has replaced a finished run, use **Rebuild the pages** wherever this table says to publish again.
 
 | What happens | What the system does | What you do |
 |---|---|---|
 | Republish of a built project | Nothing new is built (`already_built_or_running`). The Command Center reads plan, progress and schedule live, so it is already current. | Nothing. |
 | GitHub dispatch fails | Run marked `failed` with `AuthError`, `RateLimitError`, `ContractViolation` or `UpstreamUnavailable`. Next publish retries. | If `AuthError`: check the backend `GITHUB_TOKEN` scopes. |
-| Runner never starts, or dies silently | After 120 minutes the next publish marks it `StaleRun` and queues a new one. | Nothing, unless it repeats. |
+| Runner never starts, or dies silently | After 120 minutes the next publish marks it `StaleRun` and queues a new one. If a rebuild ever replaced a finished run, a publish does not: after the same 120 minutes the Build plan card says the build failed and offers the button. | Nothing, unless it repeats. In that case: **Rebuild the pages**. |
 | `OPENAI_API_KEY` missing or rejected | Runner reports `AuthError` and the run fails. | Step 1. |
 | Agent fails or runs too long | Runner reports `AgentIncomplete`, `AgentTimeout` (30 min Command Center, 15 min demo), `QuotaError`, `RateLimitError` or `ModelUnavailable`; nothing is stored. | Re-publish, or raise `PLATFORM_BUILD_MINUTES_*` in the workflow. |
 | Sandbox cannot be proven | Runner reports `SandboxUnavailable` before any paid call. | Run the "Platform build sandbox check" workflow on a PR; a runner image change is the usual cause. |
 | Demo spec invalid but Command Center fine | Command Center stored, demo not; run `uploaded` with `error_class = DemoSpecInvalid` and the reasons in `error_detail`. | Optional: re-run later. |
 | 3 failed runs for one project | Queue stops (`attempts_exhausted`). | Fix the cause, then `DELETE FROM platform_build_runs WHERE project_id = '<id>' AND status = 'failed';` and re-publish. |
+| A client's hosted pages were built from an older plan | The admin client page says so. | **Rebuild the pages** on the Build plan card. The pages that are up stay up until the new ones are stored, and stay up if the build fails. |
+| A row shows `failed` with `SupersededByRebuild` | Not a failure: a person replaced that finished run with a rebuild. It does not count toward the three. From then on an ordinary publish queues nothing for the project; only the button does. Exception: a rebuild that followed no finished run (none, or only failed ones) replaces nothing and leaves no such row, so an ordinary publish may still start a paid build, within three failures and the daily cap. | Nothing. Leave these rows out of the `DELETE` above (add `AND error_class IS DISTINCT FROM 'SupersededByRebuild'`), or the next publish may start a paid build. |
 | Daily cap reached | `startClientDemo` refuses with `daily_cap` before any spend; a start that slips through is refused at queue time and logged as `platform_build_daily_cap`. | Raise `PLATFORM_BUILD_DAILY_MAX`, or publish again tomorrow. |
 | A covered build could not be queued at all | The board has no STORY-000 and there is no hosted Command Center yet. | Re-publish; that queues a run. If attempts are exhausted, see the row above. |
 | The flag is turned off after a project was retired | It stays retired: a republish adds nothing back while the project has a platform build run. | Nothing. Deleting that project's runs and republishing with the flag off brings STORY-000 back. |
