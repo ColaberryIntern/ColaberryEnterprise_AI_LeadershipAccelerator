@@ -24,6 +24,8 @@ import '../../styles/enterpriseV6/boxModel.css';
 import '../../styles/enterpriseV6/behavior.css';
 // Hand written: the browser defaults and Aleem's base rules inside a v6 page root (WS1.6, Home).
 import '../../styles/enterpriseV6/pageBase.css';
+// Hand written: what Aleem's dist/ shows where his build's CSS purge drops a src/css rule (WS2.1).
+import '../../styles/enterpriseV6/distParity.css';
 import useEnterpriseShell from './useEnterpriseShell';
 import useEnterpriseTheme from './behavior/useEnterpriseTheme';
 import useHeaderMenus from './behavior/useHeaderMenus';

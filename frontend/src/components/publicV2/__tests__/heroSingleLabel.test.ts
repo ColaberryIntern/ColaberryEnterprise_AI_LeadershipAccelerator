@@ -10,25 +10,27 @@ import path from 'path';
  * anywhere in that stretch fails here.
  */
 const SRC = path.join(__dirname, '..', '..', '..');
-const PAGES = [
-  'pages/publicV2/ServicesV2.tsx',
-  'pages/publicV2/HowItWorksV2.tsx',
-  'pages/publicV2/platformV2Bands.tsx',
-  'components/publicV2/HeroPricingV8.tsx',
-  'pages/publicV2/DemoPilotV2.tsx',
-  'pages/publicV2/BookV2.tsx',
+/* [file, breadcrumb class, small-label pattern]. The v6 pages (Aleem's markup) use his classes. */
+const PAGES: readonly (readonly [string, string, RegExp])[] = [
+  ['pages/publicV2/servicesV6/ServicesHeroBand.tsx', 'b-crumbs', /b-eyebrow|overline|c-label/],
+  ['pages/publicV2/servicesV6/ServiceDetailHero.tsx', 'b-crumbs', /b-eyebrow|overline|c-label/],
+  ['pages/publicV2/HowItWorksV2.tsx', 'cbv2-crumb5', /cbv2-k5|cbv2-eyebrow/],
+  ['pages/publicV2/platformV2Bands.tsx', 'cbv2-crumb5', /cbv2-k5|cbv2-eyebrow/],
+  ['components/publicV2/HeroPricingV8.tsx', 'cbv2-crumb5', /cbv2-k5|cbv2-eyebrow/],
+  ['pages/publicV2/DemoPilotV2.tsx', 'cbv2-crumb5', /cbv2-k5|cbv2-eyebrow/],
+  ['pages/publicV2/BookV2.tsx', 'cbv2-crumb5', /cbv2-k5|cbv2-eyebrow/],
 ];
 
 describe('W19: one small line above each page title', () => {
-  for (const file of PAGES) {
+  for (const [file, crumbClass, label] of PAGES) {
     it(`${file}: the breadcrumb is the only label before the title`, () => {
       const s = fs.readFileSync(path.join(SRC, file), 'utf8');
-      const crumb = s.indexOf('cbv2-crumb5');
+      const crumb = s.indexOf(crumbClass);
       expect(crumb).toBeGreaterThan(-1);
       const h1 = s.indexOf('<h1', crumb);
       expect(h1).toBeGreaterThan(crumb);
       const between = s.slice(s.indexOf('</p>', crumb) + 4, h1);
-      expect(between).not.toMatch(/cbv2-k5|cbv2-eyebrow/);
+      expect(between).not.toMatch(label);
     });
   }
 });

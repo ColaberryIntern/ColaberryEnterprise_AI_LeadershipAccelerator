@@ -65,11 +65,14 @@ beforeEach(() => {
 afterEach(() => { jest.restoreAllMocks(); });
 
 describe('route matching (isV6Ported)', () => {
-  it('holds Home since WS1.6, and nothing else yet in Release 1', () => {
-    expect(V6_PORTED_ROUTES).toEqual(['/']);
-    expect(isV6Ported('/')).toBe(true);
-    // Every other public page body is still V2 until its own ticket ports it.
-    ['/services', '/platform', '/how-it-works', '/demo-pilot', '/free-workspace', '/try', '/government/']
+  it('holds Home (WS1.6) and Services with its three live slugs (WS2.1), nothing else yet', () => {
+    expect(V6_PORTED_ROUTES).toEqual(['/', '/services', '/services/build', '/services/guide', '/services/train']);
+    ['/', '/services', '/services/build', '/services/guide/', '/services/train']
+      .forEach((p) => expect([p, isV6Ported(p)]).toEqual([p, true]));
+    // Every other public page body is still V2 until its own ticket ports it; an unknown or
+    // retired service slug renders the 404 page or a redirect, never a v6 body, so it stays light.
+    ['/platform', '/how-it-works', '/demo-pilot', '/free-workspace', '/try', '/government/',
+      '/services/unknown', '/services/claude-production-pilot', '/services/build/x']
       .forEach((p) => expect([p, isV6Ported(p)]).toEqual([p, false]));
   });
 
@@ -93,14 +96,14 @@ describe('route matching (isV6Ported)', () => {
 
 describe('a page not ported to v6: light only', () => {
   it('forces light with dark saved and the device dark, and does not overwrite the saved choice', () => {
-    const v = mount('/services');
+    const v = mount('/platform');
     expect(theme()).toBe('light');
     expect(localStorage.getItem(PUBLIC_THEME_KEY)).toBe('dark');
     v.unmount();
   });
 
   it('hides every theme button: the header bar, the phone sheet and a page button', () => {
-    const v = mount('/services', undefined, true);
+    const v = mount('/platform', undefined, true);
     const all = toggles();
     expect(all.length).toBe(3);
     all.forEach((b) => expect(b.hidden).toBe(true));
@@ -108,7 +111,7 @@ describe('a page not ported to v6: light only', () => {
   });
 
   it('a click on a (hidden) theme button changes nothing', () => {
-    const v = mount('/services');
+    const v = mount('/platform');
     act(() => { document.getElementById('page-toggle')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(theme()).toBe('light');
     expect(localStorage.getItem(PUBLIC_THEME_KEY)).toBe('dark');
@@ -135,7 +138,7 @@ describe('client-side navigation', () => {
   it('ported -> not ported -> ported flips the theme and the buttons, and keeps the saved choice', () => {
     const v = mount('/', ['/'], true);
     expect(theme()).toBe('dark');
-    act(() => { go('/services'); });
+    act(() => { go('/platform'); });
     expect(theme()).toBe('light');
     toggles().forEach((b) => expect(b.hidden).toBe(true));
     expect(localStorage.getItem(PUBLIC_THEME_KEY)).toBe('dark');
@@ -159,7 +162,7 @@ describe('client-side navigation', () => {
 
   it('admin isolation still holds after a non-ported page: the prior data-theme comes back', () => {
     html.setAttribute('data-theme', 'dark');
-    const v = mount('/services');
+    const v = mount('/platform');
     expect(theme()).toBe('light');
     v.unmount();
     expect(theme()).toBe('dark');
@@ -192,7 +195,7 @@ describe('public/index.html pre-paint script uses the same list', () => {
   });
 
   it('paints nothing dark on a page that is not ported, with dark saved', () => {
-    runAt('/services', boot());
+    runAt('/platform', boot());
     expect(html.hasAttribute('data-ce-boot')).toBe(false);
   });
 
@@ -200,6 +203,18 @@ describe('public/index.html pre-paint script uses the same list', () => {
     runAt('/', boot());
     expect(html.getAttribute('data-ce-boot')).toBe('dark');
     html.removeAttribute('data-ce-boot');
+  });
+
+  it('paints Services and its three live slugs dark, never an unknown slug (WS2.1)', () => {
+    ['/services', '/services/build', '/services/guide', '/services/train/'].forEach((p) => {
+      runAt(p, boot());
+      expect([p, html.getAttribute('data-ce-boot')]).toEqual([p, 'dark']);
+      html.removeAttribute('data-ce-boot');
+    });
+    ['/services/unknown', '/services/embedded-ai-operations'].forEach((p) => {
+      runAt(p, boot());
+      expect([p, html.hasAttribute('data-ce-boot')]).toEqual([p, false]);
+    });
   });
 
   it('never paints the admin or portal dark, with dark saved', () => {

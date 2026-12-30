@@ -10,12 +10,22 @@
  * ADD A ROUTE HERE WHEN ITS PAGE BODY IS PORTED TO V6. Exact pathnames, or patterns with
  * `:param` segments (e.g. '/stories/:slug'); a trailing slash is ignored.
  *   '/'  Home, Aleem's v6 Home (WS1.6)
+ *   '/services' and '/services/build', '/services/guide', '/services/train'  Services (WS2.1).
+ *        The three live slugs are listed one by one, NOT as '/services/:slug': any other slug
+ *        renders the app's 404 page (a V2-era body), which must stay light. ServicesV2.test.tsx
+ *        fails if a slug in SERVICE_PAGES is missing here.
  *
  * ONE SOURCE OF TRUTH: public/index.html's pre-paint script carries a copy of this list
  * (`var R=[...]`), and scripts/enterpriseV6/buildGovChrome.js reads it for /government/.
  * themeV6Gate.test.tsx fails if the copy in index.html differs from this array.
  */
-export const V6_PORTED_ROUTES: readonly string[] = ['/'];
+export const V6_PORTED_ROUTES: readonly string[] = [
+  '/',
+  '/services',
+  '/services/build',
+  '/services/guide',
+  '/services/train',
+];
 
 function trimSlash(p: string): string {
   return p.length > 1 && p.endsWith('/') ? p.slice(0, -1) : p;
