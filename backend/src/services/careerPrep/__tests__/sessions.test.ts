@@ -72,6 +72,11 @@ describe('record first and the session ordinal (usage findings 2026-12-22)', () 
     expect(String(mockQuery.mock.calls[0][0])).toMatch(/count\(\*\)[\s\S]*AS ordinal[\s\S]*FOR UPDATE/);
     expect(r.ordinal).toBe(0);
   });
+  it('JS R1: the ordinal counts daily sessions only, so an assignment defense never shifts the question rotation', async () => {
+    mockQuery.mockResolvedValueOnce([[{ id: 's1', plan_id: 'p1', status: 'running', started_at: '2026-11-16T17:50:00Z', seconds_active: 120, segments: segs }], 1]).mockResolvedValueOnce([[], 1]);
+    await updateSession('e1', 's1', { action: 'pause', secondsActive: 130 }, NOW);
+    expect(String(mockQuery.mock.calls[0][0])).toContain("o.kind = 'daily'");
+  });
 });
 
 describe('updateSession', () => {

@@ -62,7 +62,7 @@ export async function loadPrepData(enrollmentId: string, now: Date): Promise<Pre
     rows(`SELECT skill_key, value, source, source_ref, observed_at, weight FROM prep_observations
            WHERE enrollment_id = :e AND observed_at > :now::timestamptz - INTERVAL '90 days'`, r),
     rows(`SELECT started_at, seconds_active, status FROM prep_sessions
-           WHERE enrollment_id = :e AND started_at > :now::timestamptz - INTERVAL '400 days'`, r),
+           WHERE enrollment_id = :e AND kind = 'daily' AND started_at > :now::timestamptz - INTERVAL '400 days'`, r),
     rows(`SELECT id, source, company, role, type, starts_at, target_readiness, practice_until, questions FROM career_interviews
            WHERE enrollment_id = :e AND (starts_at IS NULL OR starts_at > :now::timestamptz - INTERVAL '1 day') ${linked}
            ORDER BY starts_at NULLS LAST, created_at`, r),

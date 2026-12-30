@@ -12,7 +12,8 @@ import { sequelize } from '../config/database';
  *   ALTER TABLE prep_observations ADD CONSTRAINT prep_observations_source_check
  *     CHECK (source IN ('video','phone_mock','real_interview','training','project'));
  * and, for the attempt columns, `ALTER TABLE prep_attempts DROP COLUMN IF EXISTS line_id, DROP COLUMN IF EXISTS kind`. The kit says
- * `participant_id`; in this repo a student is an enrollment, so the column is `enrollment_id`.
+ * `participant_id`; in this repo a student is an enrollment, so the column is `enrollment_id`. JS R1 (job simulations) adds
+ * prep_sessions.kind (default 'daily') and prep_assignments; ASSIGNMENT_ROLLBACK removes only those.
  *
  *   career_interviews     one row per interview a student prepares for. source: real (an
  *                         employer interview, today from hire_interviews; Release 2 adds the
@@ -200,7 +201,28 @@ export const CAREER_PREP_STATEMENTS: readonly string[] = [
      last_at TIMESTAMPTZ NOT NULL,
      PRIMARY KEY (enrollment_id, date)
    )`,
+  // JS R1 (job simulations, Ali 2026-12-30): a session is either the daily practice or an assignment's defense (one Try
+  // segment per stakeholder question). Existing rows are daily; practice stats and question rotation read daily only.
+  "ALTER TABLE prep_sessions ADD COLUMN IF NOT EXISTS kind VARCHAR(12) NOT NULL DEFAULT 'daily' CHECK (kind IN ('daily','assignment'))",
+  // One row per student per simulation: the defense session its answers are recorded in, the self-checks ticked, and
+  // when it was first complete (written once, never moved).
+  `CREATE TABLE IF NOT EXISTS prep_assignments (
+     enrollment_id UUID NOT NULL REFERENCES enrollments(id) ON DELETE CASCADE,
+     simulation_id VARCHAR(40) NOT NULL,
+     session_id UUID REFERENCES prep_sessions(id) ON DELETE SET NULL,
+     self_checks JSONB NOT NULL DEFAULT '[]'::jsonb,
+     started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     completed_at TIMESTAMPTZ,
+     PRIMARY KEY (enrollment_id, simulation_id)
+   )`,
   SKILL_SEED,
+];
+
+/** Run by hand to remove only JS R1 (assignments first, then the session kind column). Never run at boot. */
+export const ASSIGNMENT_ROLLBACK: readonly string[] = [
+  'DROP TABLE IF EXISTS prep_assignments',
+  "DELETE FROM prep_sessions WHERE kind = 'assignment'",
+  'ALTER TABLE prep_sessions DROP COLUMN IF EXISTS kind',
 ];
 
 /** Run by hand to remove only CP8.3's link column (its unique index goes with it). Never run at boot. */
@@ -211,6 +233,7 @@ export const CCPP_LINK_ROLLBACK = 'ALTER TABLE career_interviews DROP COLUMN IF 
 
 /** Run by hand to roll CP1.2 back. Never run at boot. Dependents first. */
 export const CAREER_PREP_ROLLBACK: readonly string[] = [
+  'DROP TABLE IF EXISTS prep_assignments',
   'DROP TABLE IF EXISTS prep_room_opens',
   'DROP TABLE IF EXISTS prep_reminders',
   'DROP TABLE IF EXISTS prep_readiness_daily',

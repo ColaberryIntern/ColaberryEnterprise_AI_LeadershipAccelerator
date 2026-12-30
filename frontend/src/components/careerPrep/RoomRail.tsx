@@ -20,6 +20,8 @@ const TAB_ITEMS: ReadonlyArray<{ key: RoomTab; label: string; icon: string }> = 
   { key: 'plan', label: 'Your plan', icon: 'ri-calendar-check-line' },
   { key: 'session', label: 'Session', icon: 'ri-play-circle-line' },
 ];
+/** JS R1: listed only for a student with a job simulation (the room shows the tab only then too). */
+const ASSIGNMENT_ITEM = { key: 'assignment', label: 'Assignment', icon: 'ri-briefcase-4-line' } as const;
 const SHEET_ICON: Record<Sheet, string> = {
   interviews: 'ri-calendar-event-line', inbox: 'ri-mail-line', offers: 'ri-hand-coin-line', applications: 'ri-file-list-3-line', resume: 'ri-profile-line',
 };
@@ -31,6 +33,7 @@ export interface RoomRailProps {
   dashboard: PrepDashboard | null;
   anchor: PrepInterview | null;
   onSkill: (key: string) => void;
+  hasAssignment?: boolean;
 }
 
 function Scores({ d, anchor, onSkill }: { d: PrepDashboard; anchor: PrepInterview | null; onSkill: (key: string) => void }): React.ReactElement {
@@ -66,12 +69,13 @@ function Scores({ d, anchor, onSkill }: { d: PrepDashboard; anchor: PrepIntervie
   );
 }
 
-export function RoomRail({ tab, onTab, onSheet, dashboard, anchor, onSkill }: RoomRailProps): React.ReactElement {
+export function RoomRail({ tab, onTab, onSheet, dashboard, anchor, onSkill, hasAssignment = false }: RoomRailProps): React.ReactElement {
+  const items = hasAssignment ? [...TAB_ITEMS, ASSIGNMENT_ITEM] : TAB_ITEMS;
   return (
     <div className="cp-rail">
       <div className="cp-rail-h">Go to</div>
       <ul className="cp-rail-nav">
-        {TAB_ITEMS.map((t) => (
+        {items.map((t) => (
           <li key={t.key}><button type="button" className={`cp-rail-link${tab === t.key ? ' is-on' : ''}`} aria-current={tab === t.key ? 'page' : undefined}
             onClick={() => onTab(t.key)} data-testid={`cp-rail-tab-${t.key}`}><i className={t.icon} aria-hidden="true" />{t.label}</button></li>
         ))}
