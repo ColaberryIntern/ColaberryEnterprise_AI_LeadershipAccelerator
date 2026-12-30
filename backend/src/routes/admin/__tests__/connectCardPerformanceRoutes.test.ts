@@ -29,7 +29,7 @@ function fakeStore() {
       calls.push({ days, scope });
       return {
         window: { previous_from: '2026-12-17', from: '2026-12-24', today: '2026-12-30' },
-        sessions: [], events: [], contacts: [], customers: [], internalSessions: 2,
+        sessions: [], events: [], contacts: [], customers: [], internalSessions: 2, scannerSessions: 3,
         sources: [{ id: SRC, slug: 'printed-card', name: 'Printed business card', kind: 'standing', cost_cents: costs.get(SRC) ?? null, city: null, starts_on: null, ends_on: null }],
       };
     },
@@ -76,7 +76,7 @@ describe('GET /api/admin/connect/card-performance', () => {
     expect(res.headers['cache-control']).toBe('private, no-store');
     expect(CardPerformanceResponse.safeParse(res.body).success).toBe(true);
     expect(calls).toEqual([{ days: 30, scope: { sourceId: null } }]);
-    expect(res.body).toMatchObject({ window: { days: 30 }, scope: { source: null }, excluded: { internal_sessions: 2 } });
+    expect(res.body).toMatchObject({ window: { days: 30 }, scope: { source: null }, excluded: { internal_sessions: 2, scanner_sessions: 3 } });
   });
 
   it.each(['7', '90'])('days=%s is passed through', async (days) => {

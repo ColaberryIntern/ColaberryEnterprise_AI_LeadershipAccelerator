@@ -4,19 +4,22 @@ import type { ChatItem } from './CoraChat';
 import type { OptionCard } from './OptionCards';
 import { routeAsk, type Sheet } from './logic/askRouter';
 import { ADD_ID, CREATE_ID, typeCards } from './logic/anchorOptions';
-import { focusCards, minuteCards } from './logic/planCards';
-import type { Minutes } from './usePlanMaker';
+import { focusCards, HOURS_ASK, hoursCards, minuteCards } from './logic/planCards';
+import type { Minutes, PlanOpts } from './usePlanMaker';
 import { cards, cora, me } from './useRoomLog';
 
 /**
  * Career Prep v27 (CP3.4): what the student types and picks. `ask` routes the common asks in code
  * (askRouter) and sends the rest to Cora; `pickCard` dispatches a picked card by its id prefix (add,
- * create, type:, plan:, min:, focus:, skill:, start, suggest:, remind:, tab:, offer, sheet:offers, or an interview id).
+ * create, type:, plan:, hours:, min:, focus:, skill:, start, suggest:, remind:, tab:, offer, sheet:offers, or an interview id).
+ * JS R2: plan:days for an interview more than 3 days out asks the preparation hours first (hours:<n>), then builds.
  */
 export type PrepForm = null | { mode: 'add' } | { mode: 'practice'; type: InterviewType };
 export interface ConversationDeps {
   push: (...i: ChatItem[]) => void; skills: PrepSkill[]; anchorId: string | null; setForm: (f: PrepForm) => void;
-  offerPlans: () => void; makePlan: (kind: PrepPlan['kind'], opts?: { minutes?: Minutes; focusSkill?: string }) => Promise<void>;
+  offerPlans: () => void; makePlan: (kind: PrepPlan['kind'], opts?: PlanOpts) => Promise<void>;
+  /** JS R2: the anchored interview is more than 3 days out, so a day-by-day plan asks the hours first. */
+  asksHours: boolean;
   anchorOn: (id: string) => Promise<void>; onTab: (t: 'progress' | 'plan' | 'session') => void; onSheet: (s: Sheet) => void; onStart: () => void;
   /** CP4.5: set a reminder (tonight at 6:00 PM for the plan, or the same time tomorrow for the session). */
   remind: (kind: 'tonight' | 'tomorrow') => void;
@@ -58,6 +61,8 @@ export function usePickCard(d: ConversationDeps, ask: (text: string) => void): (
     if (kind === CREATE_ID) { d.push(cora('What kind of interview do you want to practice?'), cards('Interview type', typeCards())); return; }
     if (kind === 'type') { d.setForm({ mode: 'practice', type: value as InterviewType }); d.push(cora('What role is it for? Paste the job posting too, and your questions will come from it.')); return; }
     if (kind === 'plan' && value === 'custom') { d.push(cora('How long?'), cards('Session length', minuteCards())); return; }
+    if (kind === 'plan' && value === 'days' && d.asksHours) { d.push(cora(HOURS_ASK), cards('Preparation time', hoursCards())); return; }
+    if (kind === 'hours') { void d.makePlan('days', { prepHours: Number(value) }); return; }
     if (kind === 'plan') { void d.makePlan(value as PrepPlan['kind']); return; }
     if (kind === 'min') {
       minutes.current = Number(value) as Minutes;

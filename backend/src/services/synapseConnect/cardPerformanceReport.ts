@@ -66,7 +66,7 @@ export function shapeCardPerformance(raw: RawCardReport, days: CardPerformanceDa
     ideas: ideasOf(sessions, contacts, taps),
     contacts: contactRows,
     latest_visits: latest,
-    excluded: { internal_sessions: raw.internalSessions, internal_contacts: raw.contacts.filter(inCurrent).length - contacts.length },
+    excluded: { internal_sessions: raw.internalSessions, scanner_sessions: raw.scannerSessions, internal_contacts: raw.contacts.filter(inCurrent).length - contacts.length },
     definitions: { customer: CUSTOMER_DEFINITION, revenue: REVENUE_DEFINITION },
   };
 }

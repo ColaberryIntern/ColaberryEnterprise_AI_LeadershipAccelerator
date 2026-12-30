@@ -31,6 +31,8 @@ function fake(opts: { existingAgent?: { name: string; brand_slug: string; direct
       createDraftVersion: async (pid, raw, author) => {
         const parsed = VersionContentSchema.safeParse(raw);
         if (!parsed.success) throw Object.assign(new Error(parsed.error.message), { name: 'ValidationError' });
+        const same = versions.find((v) => v.profile_id === pid && JSON.stringify(v.content) === JSON.stringify(raw)); // content hash
+        if (same) return { version: same as any, created: false };
         writes.push('draft');
         const v = { id: `v-${versions.length + 1}`, profile_id: pid, author, content: raw, status: 'draft' };
         versions.push(v);
@@ -66,19 +68,20 @@ describe('the draft content', () => {
     expect(c.disclosure).not.toContain(PLACEHOLDERS.shop);
     expect(c.prompt).not.toContain(PLACEHOLDERS.shop); // the shop lives in knowledge, so a swap needs no new version
   });
-  it('the prompt carries the demo rules: five details, read-back, no prices, honest about being an AI, callback for a person', () => {
+  it('the prompt carries the demo rules: five details, read-back, listed prices only with the caveat, honest about being an AI, callback for a person', () => {
     const p = demoDraftContent().prompt;
-    for (const s of ['name', 'callback number', 'year, make and model', 'read all five back', 'Never quote a price', 'Never promise', 'are you a robot', 'call you back']) expect(p).toContain(s);
+    for (const s of ['name', 'callback number', 'year, make and model', 'read all five back', 'Quote ONLY a price that is listed', 'The final price is confirmed', 'Never estimate', 'Never promise', 'are you a robot', 'call you back']) expect(p).toContain(s);
+    expect(p).not.toMatch(/\$\d/); // no price lives in the script: prices come from knowledge, so a shop swap needs no new version
   });
 });
 
 describe('seed', () => {
-  it('creates the source, three placeholder entries, the agent and ONE draft authored by the seed actor', async () => {
+  it('creates the source, the placeholder entries, the agent and ONE draft authored by the seed actor', async () => {
     const f = fake();
     const r = await run([], f);
     expect(r.code).toBe(0);
     expect(r.out).toMatchObject({ action: 'seed', profileId: 'p-new', versionId: 'v-1', draftCreated: true });
-    expect(f.entries.map((e) => e.title)).toEqual([ENTRY.shop, ENTRY.hours, ENTRY.services]);
+    expect(f.entries.map((e) => e.title)).toEqual([ENTRY.shop, ENTRY.hours, ENTRY.services, ENTRY.prices]);
     expect(f.versions).toHaveLength(1);
     expect(f.versions[0].author).toBe(ACTOR);
   });
@@ -136,6 +139,41 @@ describe('shop swap', () => {
     expect((await run(['--shop-name'], f)).code).toBe(2);
     expect((await run(['--shop-name', '--hours', 'x y'], f)).code).toBe(2);
     expect((await run(['--shop-name', 'x'.repeat(501)], f)).code).toBe(2);
+  });
+});
+
+describe('new draft (script changed after the first publish)', () => {
+  it('adds the missing Prices entry without touching swapped ones, then writes ONE new draft by the seed actor; repeating writes nothing', async () => {
+    const f = fake();
+    await run([], f);
+    await run(['--shop-name', 'Joe\'s Garage'], f);
+    f.entries.splice(f.entries.findIndex((e) => e.title === ENTRY.prices), 1); // an agent seeded before prices existed
+    (f.versions[0] as { content: unknown }).content = { old: true }; // its first draft had the old script
+    const r = await run(['--new-draft'], f);
+    expect(r).toMatchObject({ code: 0, out: { action: 'new_draft', profileId: 'p-new', versionId: 'v-2', draftCreated: true } });
+    expect(f.entries.find((e) => e.title === ENTRY.prices)!.content).toBe(PLACEHOLDERS.prices);
+    expect(f.entries.find((e) => e.title === ENTRY.shop)!.content).toBe('Joe\'s Garage');
+    expect(f.versions[1].author).toBe(ACTOR);
+    const n = f.writes.length;
+    const again = await run(['--new-draft'], f);
+    expect(again.out).toMatchObject({ versionId: 'v-2', draftCreated: false });
+    expect(f.writes.length).toBe(n);
+  });
+
+  it('refused before the agent exists, and when the key belongs to a different agent, writing nothing', async () => {
+    const none = fake();
+    expect((await run(['--new-draft'], none)).out.refused).toBe('agent_not_found');
+    expect(none.writes).toEqual([]);
+    const other = fake({ existingAgent: { name: 'Someone else', brand_slug: 'colaberry', direction: 'inbound' } });
+    expect((await run(['--new-draft'], other)).out.refused).toBe('agent_key_taken_by_a_different_agent');
+    expect(other.writes).toEqual([]);
+  });
+
+  it('--prices swaps the listed prices like any other entry', async () => {
+    const f = fake();
+    await run([], f);
+    const r = await run(['--prices', 'Oil change $39'], f);
+    expect(r.out).toMatchObject({ action: 'swap', changed: [ENTRY.prices], previous: { [ENTRY.prices]: PLACEHOLDERS.prices } });
   });
 });
 

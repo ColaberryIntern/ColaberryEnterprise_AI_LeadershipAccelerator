@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS connect_sessions (
      is_internal BOOLEAN NOT NULL DEFAULT false,
      visit_count INTEGER NOT NULL DEFAULT 1,
      last_seen_at TIMESTAMPTZ,
+     is_scanner BOOLEAN NOT NULL DEFAULT false,
+     client_key TEXT,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    );
@@ -197,5 +199,12 @@ ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS ix_connect_sessions_created ON connect_sessions (created_at);
 
 ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS cost_cents INTEGER;
+
+-- Scanner visits: email link scanners and bots, and the HMAC client key that groups a scanner's burst (add-only).
+ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS is_scanner BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS client_key TEXT;
+
+CREATE INDEX IF NOT EXISTS ix_connect_sessions_client_key_created ON connect_sessions (client_key, created_at) WHERE client_key IS NOT NULL;
 
 COMMIT;

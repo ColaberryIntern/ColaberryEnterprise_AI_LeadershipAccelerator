@@ -50,7 +50,7 @@ export function createConnectCardPerformanceRouter(deps?: CardPerformanceDeps): 
       res.setHeader('Cache-Control', 'private, no-store');
       sendValidated(res, CardPerformanceResponse, report, 'synapse_connect_card_performance');
       logConnect({ level: 'info', event: 'synapse_connect_card_performance_served', correlationId, outcome: 'success', durationMs: Date.now() - started,
-        context: { days: q.data.days, source: q.data.source ?? null, visits: report.kpis.visits, excluded_internal: report.excluded.internal_sessions } });
+        context: { days: q.data.days, source: q.data.source ?? null, visits: report.kpis.visits, excluded_internal: report.excluded.internal_sessions, excluded_scanner: report.excluded.scanner_sessions } });
     } catch (err) {
       if (err instanceof UnknownSourceError) { res.status(400).json({ error: 'That source does not exist.', error_class: err.errorClass }); return; }
       logConnect({ level: 'error', event: 'synapse_connect_card_performance_failed', correlationId, outcome: 'failure', durationMs: Date.now() - started,

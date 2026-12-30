@@ -102,7 +102,7 @@ export interface CardPerformance {
   ideas: IdeaRow[];
   contacts: ContactRow[];
   latest_visits: VisitRow[];
-  excluded: { internal_sessions: number; internal_contacts: number };
+  excluded: { internal_sessions: number; scanner_sessions: number; internal_contacts: number };
   definitions: { customer: string; revenue: string };
 }
 

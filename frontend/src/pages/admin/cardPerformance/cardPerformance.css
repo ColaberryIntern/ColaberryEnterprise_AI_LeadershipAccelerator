@@ -72,7 +72,7 @@
 .cperf-err { color: #a3271c; font-size: 10.5px; width: 100%; }
 
 .cperf-cloud { display: flex; flex-wrap: wrap; gap: 3px 11px; align-items: baseline; line-height: 1.12; font-family: Georgia, serif; }
-.cperf-today { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cperf-today { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .cperf-today div { background: #f2f5f7; border-radius: 8px; padding: 6px 10px; font-size: 11px; color: #4a5d6b; }
 .cperf-today b { display: block; font-size: 19px; color: #0b1a26; }
 .cperf-gaps ul { margin: 0; padding-left: 18px; font-size: 11.5px; line-height: 1.5; }

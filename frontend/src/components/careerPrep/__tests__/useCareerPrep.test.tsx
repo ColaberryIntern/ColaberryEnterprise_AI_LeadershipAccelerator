@@ -15,9 +15,10 @@ const post = postInterview as jest.Mock;
 const ask = askCoraApi as jest.Mock;
 
 const empty: PrepDashboard = { interviews: [], skills: [], sources: { video: 0, phone_mock: 0, real_interview: 0, training: 0, project: 0, read_aloud: 0 }, weeklyMinutes: [], streak: 0, thisWeek: 0 };
-// Always four days out. A fixed date (it was 2026-11-19) turned the first plan card from "N days to the
-// interview" into "Today" on that date, and every test that picks plan:days crashed on main.
-const acme = { id: 'i1', source: 'real' as const, company: 'Acme', role: 'AI Engineer', type: 'technical' as const, startsAt: new Date(Date.now() + 4 * 86_400_000).toISOString(), target: 75 };
+// Always two days out. A fixed date (it was 2026-11-19) turned the first plan card from "N days to the
+// interview" into "Today" on that date, and every test that picks plan:days crashed on main. Two, not four, since JS R2:
+// more than 3 days out, plan:days first asks the preparation hours (its own tests below use a far interview).
+const acme = { id: 'i1', source: 'real' as const, company: 'Acme', role: 'AI Engineer', type: 'technical' as const, startsAt: new Date(Date.now() + 2 * 86_400_000).toISOString(), target: 75 };
 const withData: PrepDashboard = { ...empty, interviews: [acme], readiness: { value: 64, target: 75, trend: [] },
   skills: [{ key: 'p', label: 'Pace and clarity', score: 41, count: 4, sources: ['video'] }, { key: 'f', label: 'Few filler words', score: 48, count: 4, sources: ['video'] }] };
 
@@ -70,6 +71,36 @@ describe('useCareerPrep (CP3.3, CP3.4)', () => {
     expect(state.plan?.id).toBe('pl1');
     expect(onTab).toHaveBeenCalledWith('plan');
     expect(lastCards().cards[0].id).toBe('start');
+  });
+
+  it('JS R2: more than 3 days out, plan:days asks the preparation hours first, sends them, and Cora names the simulation it earned', async () => {
+    const far = { ...acme, startsAt: new Date(Date.now() + 8 * 86_400_000).toISOString() };
+    dash.mockResolvedValue({ ...withData, interviews: [far] });
+    await mount('i1');
+    await flush();
+    await act(async () => { state.pick(lastCards().id, lastCards().cards.find((c) => c.id === 'plan:days')!); });
+    expect(makePlan).not.toHaveBeenCalled();
+    expect(lastCards().label).toBe('Preparation time');
+    expect(lastCards().cards.map((c) => c.id)).toEqual(['hours:1', 'hours:3', 'hours:5', 'hours:10']);
+    makePlan.mockResolvedValue({ id: 'pl9', interviewId: 'i1', assignment: 'short', plan: { kind: 'days', minutes: 20, days: [{ date: '2026-12-30', segments: [] }] } });
+    await act(async () => { state.pick(lastCards().id, lastCards().cards.find((c) => c.id === 'hours:5')!); });
+    await flush();
+    expect(makePlan).toHaveBeenCalledWith({ interviewId: 'i1', kind: 'days', prepHours: 5 });
+    expect(state.plan?.assignment).toBe('short');
+    expect(state.log.some((i) => i.kind === 'cora' && /job simulation/.test(i.text) && /short set/.test(i.text))).toBe(true);
+  });
+
+  it('JS R2: too few hours builds the plan with no simulation line', async () => {
+    const far = { ...acme, startsAt: new Date(Date.now() + 8 * 86_400_000).toISOString() };
+    dash.mockResolvedValue({ ...withData, interviews: [far] });
+    await mount('i1');
+    await flush();
+    await act(async () => { state.pick(lastCards().id, lastCards().cards.find((c) => c.id === 'plan:days')!); });
+    makePlan.mockResolvedValue({ id: 'pl8', interviewId: 'i1', plan: { kind: 'days', minutes: 20, days: [] } });
+    await act(async () => { state.pick(lastCards().id, lastCards().cards.find((c) => c.id === 'hours:1')!); });
+    await flush();
+    expect(makePlan).toHaveBeenCalledWith({ interviewId: 'i1', kind: 'days', prepHours: 1 });
+    expect(state.log.some((i) => i.kind === 'cora' && /job simulation/.test(i.text))).toBe(false);
   });
 
   it('Build my own asks for the time, then the skill, then builds a custom plan', async () => {

@@ -11,7 +11,6 @@
     "folder": "examples/forward-deployed-engineer-demo",
     "commit": "281ff737543b250862b4bc23c288a6561c93ad6a"
   },
-  "roleMatch": ["forward deployed", "forward-deployed", "fde", "deployed engineer"],
   "exercises": [
     { "name": "Discovery room", "does": "Interview five people with eight questions, sort what needs AI and what does not, push back, and agree the scope." },
     { "name": "Agent workbench", "does": "Replay 11 requests through every version, investigate three incidents, and try to break the assistant." },
@@ -81,6 +80,7 @@
       "evidence": "Field notes page"
     }
   ],
+  "shortSet": [0, 2, 4, 7, 8],
   "selfChecks": [
     "I can say how much staff time it saves, and over which months.",
     "I can say whether the assistant is overpaying, and how much of the overpayment was its decision.",

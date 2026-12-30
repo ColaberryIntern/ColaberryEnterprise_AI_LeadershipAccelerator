@@ -106,6 +106,102 @@ describe('startOrResume', () => {
   });
 });
 
+describe('scanner detection at session creation', () => {
+  let logs: jest.SpyInstance[] = [];
+  beforeEach(() => { logs = (['log', 'warn', 'error'] as const).map((m) => jest.spyOn(console, m).mockImplementation(() => undefined)); });
+  afterEach(() => logs.forEach((s) => s.mockRestore()));
+  const lines = () => logs.flatMap((s) => s.mock.calls.map((c) => JSON.parse(String(c[0]))));
+
+  /** A store whose clock the test moves, so the 10 second window is exact. */
+  function timed() {
+    let at = new Date('2026-12-30T15:00:00.000Z').getTime();
+    const sources = deps().d.sources;
+    const sessions = memorySessionStore(() => new Date(at));
+    const d: SessionDeps = { sessions, sources };
+    return { d, sessions, advance: (s: number) => { at += s * 1000; } };
+  }
+  const open = (d: SessionDeps, code: string, clientKey: string | null = 'key-1', userAgent: string | null = null) =>
+    startOrResume({ code, correlationId: CID, internal: false, clientKey, userAgent }, d);
+
+  it('a burst of two codes within 10s from one client marks both, and the second response says so', async () => {
+    const { d, sessions, advance } = timed();
+    const first = await open(d, 'sig');
+    advance(1);
+    const second = await open(d, 'sum777');
+    expect(first.session.is_scanner).toBe(false);
+    expect(second.session.is_scanner).toBe(true);
+    expect(sessions.rows.map((r) => r.is_scanner)).toEqual([true, true]);
+    expect(lines().filter((l) => l.event === 'synapse_connect_scanner_burst_marked')).toHaveLength(1);
+  });
+
+  it('a third code in the same burst marks only the new one (already-marked rows are not rewritten)', async () => {
+    const { d, sessions, advance } = timed();
+    await open(d, 'card'); advance(1); await open(d, 'sum777'); advance(1);
+    const spy = jest.spyOn(sessions, 'markScannerBurst');
+    await open(d, 'fly333');
+    expect(await spy.mock.results[0].value).toEqual([sessions.rows[2].id]);
+    expect(sessions.rows.every((r) => r.is_scanner)).toBe(true);
+  });
+
+  it('the same code twice is a person reloading: nothing is marked', async () => {
+    const { d, sessions, advance } = timed();
+    await open(d, 'sum777'); advance(1); await open(d, 'sum777');
+    expect(sessions.rows.map((r) => r.is_scanner)).toEqual([false, false]);
+  });
+
+  it('two codes 11s apart are not a burst', async () => {
+    const { d, sessions, advance } = timed();
+    await open(d, 'card'); advance(11); await open(d, 'sum777');
+    expect(sessions.rows.map((r) => r.is_scanner)).toEqual([false, false]);
+  });
+
+  it('two codes from different clients are not a burst', async () => {
+    const { d, sessions } = timed();
+    await open(d, 'card', 'key-1'); await open(d, 'sum777', 'key-2');
+    expect(sessions.rows.map((r) => r.is_scanner)).toEqual([false, false]);
+  });
+
+  it('no client key: no burst lookup at all', async () => {
+    const { d, sessions } = timed();
+    await open(d, 'card', null); await open(d, 'sum777', null);
+    expect(sessions.burstCalls).toBe(0);
+    expect(sessions.rows.map((r) => [r.is_scanner, r.client_key])).toEqual([[false, null], [false, null]]);
+  });
+
+  it('a resumed session does nothing: no insert, no burst lookup, no flag', async () => {
+    const { d, sessions, advance } = timed();
+    const first = await open(d, 'card');
+    advance(1);
+    const again = await startOrResume({ code: 'sum777', sessionId: first.session.id, correlationId: CID, internal: false, clientKey: 'key-1', userAgent: 'curl/8' }, d);
+    expect(again).toMatchObject({ resumed: true, session: { is_scanner: false } });
+    expect([sessions.inserts, sessions.burstCalls]).toEqual([1, 1]);
+  });
+
+  it('a known bot User-Agent opens its session already marked; a browser does not', async () => {
+    const { d, sessions } = timed();
+    await open(d, 'card', 'key-1', 'Mozilla/5.0 (compatible; bingbot/2.0)');
+    await open(d, 'card', 'key-2', 'Mozilla/5.0 (iPhone) Safari/604.1');
+    expect(sessions.rows.map((r) => r.is_scanner)).toEqual([true, false]);
+  });
+
+  it('the stored key is what the caller passed (an HMAC); the session row itself never carries an IP', async () => {
+    const { d, sessions } = timed();
+    const r = await open(d, 'card', 'abc123');
+    expect(sessions.rows[0].client_key).toBe('abc123');
+    expect(Object.keys(r.session)).not.toContain('client_key');
+  });
+
+  it('a detection failure is logged with its class and the session is still returned', async () => {
+    const { d, sessions } = timed();
+    const err = Object.assign(new Error('connection terminated'), { name: 'SequelizeConnectionError' });
+    jest.spyOn(sessions, 'markScannerBurst').mockRejectedValue(err);
+    const r = await open(d, 'card');
+    expect(r).toMatchObject({ resumed: false, session: { is_scanner: false } });
+    const failed = lines().find((l) => l.event === 'synapse_connect_scanner_detect_failed');
+    expect(failed).toMatchObject({ level: 'warn', outcome: 'failure', error_class: 'SequelizeConnectionError' });
+  });
+});
+
 describe('createSession and getSession', () => {
   it('create then get returns the same row; an uppercase id finds it too', async () => {
     const { d } = deps();
