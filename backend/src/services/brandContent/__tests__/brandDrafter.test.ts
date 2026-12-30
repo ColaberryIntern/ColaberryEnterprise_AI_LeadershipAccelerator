@@ -4,7 +4,7 @@ import { checkContent, type BrandGovernanceRules } from '../../content/brandGove
 import { buildSeedPlan } from '../brandContentSeedPlan';
 import { CIRCUIT_AFTER, runBrandDrafter, type Completer, type DrafterDeps } from '../drafter';
 import { checkSources, specificsOf } from '../sourceCheck';
-import { parseDraft } from '../draftPrompt';
+import { dropUnusableHashtags, parseDraft } from '../draftPrompt';
 import type { DraftableSlot, DrafterStore, NewDraft } from '../drafterStore';
 import type { UsageStore } from '../aiUsage';
 import type { ProgramView } from '../programStore';
@@ -375,5 +375,22 @@ describe('source-line check (pure)', () => {
     expect(four.ok).toBe(false);
     const extra = parseDraft(JSON.stringify({ title: 't', body: 'x'.repeat(30), hashtags: [], sources: [], cta: 'Buy now' }));
     expect(extra.ok).toBe(false);
+  });
+  it('parseDraft drops a hashtag that starts with a digit instead of failing the draft', () => {
+    const r = parseDraft(JSON.stringify({ title: 't', body: 'x'.repeat(30), hashtags: ['#2027Goals', '#AI', 'SplitTheWork'], sources: [] }));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.draft.hashtags).toEqual(['#AI', 'SplitTheWork']);
+    const none = parseDraft(JSON.stringify({ title: 't', body: 'x'.repeat(30), hashtags: ['#1', 42, ''], sources: [] }));
+    expect(none.ok && none.draft.hashtags).toEqual([]);
+    // Four usable hashtags are still over the cap: dropping is only for unusable ones.
+    const four = parseDraft(JSON.stringify({ title: 't', body: 'x'.repeat(30), hashtags: ['#2027', 'a1', 'b1', 'c1', 'd1'], sources: [] }));
+    expect(four.ok).toBe(false);
+  });
+  it('dropUnusableHashtags leaves a clean reply and non-objects untouched', () => {
+    const clean = { hashtags: ['#AI'] };
+    expect(dropUnusableHashtags(clean)).toBe(clean);
+    expect(dropUnusableHashtags('x')).toBe('x');
+    expect(dropUnusableHashtags(null)).toBe(null);
+    expect(dropUnusableHashtags({ title: 't' })).toEqual({ title: 't' });
   });
 });
