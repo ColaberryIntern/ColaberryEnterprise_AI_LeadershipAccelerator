@@ -166,7 +166,7 @@ describe('admin API', () => {
     expect(list.body.packs).toEqual([expect.objectContaining({ slug: 'insurance', status: 'draft', codes: 0 })]);
     const bad = await request(app).put(`${PACKS_ADMIN_BASE}/insurance`).set('Authorization', ADMIN).send({ ...draftPack(), flyer: { ...draftPack().flyer, headline: 'Try it free' } });
     expect(bad.status).toBe(400);
-    expect(bad.body.issues.join()).toMatch(/free/);
+    expect(bad.body.issues.join()).toMatch(/banned pricing word/);
     const ok = await request(app).put(`${PACKS_ADMIN_BASE}/insurance`).set('Authorization', ADMIN).send(livePack());
     expect(ok.status).toBe(200);
     expect(w.packs.rows[0].status).toBe('live');

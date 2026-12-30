@@ -40,7 +40,7 @@ describe('SOLUTION_PACK', () => {
     const a = raw(); a.flyer.kicker = 'Your desk \u2014 always on';
     expect(issuesOf(a).join()).toMatch(/em dash/);
     const b = raw(); b.flyer.footer = 'Try it free';
-    expect(issuesOf(b).join()).toMatch(/free/);
+    expect(issuesOf(b).join()).toMatch(/banned pricing word/);
     const c = raw(); c.never_say = [...c.never_say, 'never call it "free"'];
     expect(issuesOf(c)).toEqual([]);
     expect(copyProblem('freedom of choice')).toBeNull();

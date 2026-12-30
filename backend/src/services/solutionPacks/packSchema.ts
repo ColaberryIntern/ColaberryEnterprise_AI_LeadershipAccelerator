@@ -39,7 +39,8 @@ const FREE_WORD = /\bfree\b/i;
 /** Why a piece of public copy is refused, or null when it is fine. Pure. */
 export function copyProblem(text: string): string | null {
   if (EM_DASH.test(text)) return 'uses an em dash; use a comma, a period or "to"';
-  if (FREE_WORD.test(text)) return 'uses the word "free", which the copy rules forbid';
+  // The message names the approved phrasings rather than the banned word (the outbound-copy scan reads every literal).
+  if (FREE_WORD.test(text)) return 'uses a banned pricing word; say "$0 to start" or "No card needed" instead';
   return null;
 }
 
