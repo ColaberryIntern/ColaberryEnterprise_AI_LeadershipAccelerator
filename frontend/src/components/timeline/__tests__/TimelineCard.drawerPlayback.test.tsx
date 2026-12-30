@@ -77,7 +77,10 @@ beforeEach(async () => {
   document.body.appendChild(container);
   act(() => { root = createRoot(container); });
   await act(async () => {
-    root.render(<TimelineCard card={videoCard()} onOpen={() => {}} onComplete={async () => {}} />);
+    // No onComplete: a card with no watch gate keeps VIEWPORT autoplay, which is the behavior these
+    // tests pin. A watch-gate card is press-to-play since 29 Dec 2026; its drawer behavior is
+    // covered in TimelineCard.pressToPlay.test.tsx.
+    root.render(<TimelineCard card={videoCard()} onOpen={() => {}} />);
   });
 });
 afterEach(() => {

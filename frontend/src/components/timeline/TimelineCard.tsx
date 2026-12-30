@@ -414,6 +414,17 @@ const TimelineCard: React.FC<Props> = ({ card, onOpen, onLike, onComplete, onWor
   // Viewport autoplay: a media card (video OR podcast audio) starts playing while
   // it is in view and stops when scrolled away — so only what you're looking at
   // plays. Video is a muted, click-through preview; a podcast starts its episode.
+  //
+  // PRESS TO PLAY (Ali, 29 Dec 2026, Platform Fixes "muted tile autoplays when it scrolls into
+  // view"). A video card on the WATCH GATE no longer starts by itself: it shows its poster and
+  // plays, with sound, only when the student presses it. The muted scroll-by preview behind it
+  // caused every symptom on that ticket: it earned nothing (PF2.2), so the saved playhead never
+  // moved and each re-entry rebuilt the player at the old spot; a paused preview came back as
+  // a fresh player stuck loading; and YouTube's own speaker icon misreported a muted autoplay
+  // in Safari. Scrolling away still stops it, and a drawer still suspends it. It does not
+  // restart when it comes back into view; the student presses play again, and it resumes
+  // from what it saved. Ambient testimonials and podcasts keep viewport autoplay.
+  const pressToPlay = watchable;
   useEffect(() => {
     if (!((playable || !!podcastAudio) && !locked)) return;
     const el = cardRef.current;
@@ -429,8 +440,10 @@ const TimelineCard: React.FC<Props> = ({ card, onOpen, onLike, onComplete, onWor
     // to restart the preview the Open button had just stopped - the reported
     // "video keeps playing behind the open card". Suspension wins over inView.
     if (playbackSuspended) { setPlayingInline(false); return; }
+    // Press-to-play: the viewport may STOP the tile, never start it.
+    if (pressToPlay) { if (!inView) setPlayingInline(false); return; }
     setPlayingInline(inView);
-  }, [inView, playable, podcastAudio, locked, playbackSuspended]);
+  }, [inView, playable, podcastAudio, locked, playbackSuspended, pressToPlay]);
   const ownPoster =
     (card.image && card.image.trim()) ||
     card.video?.poster ||
@@ -521,13 +534,12 @@ const TimelineCard: React.FC<Props> = ({ card, onOpen, onLike, onComplete, onWor
         // at all (unchanged: a watchable card, or an ambient testimonial on the media gate);
         // `tileWatchBeat` decides whether this mount is the one allowed to save right now.
         onWatchBeat={rawVideoBeat ? tileWatchBeat : undefined}
-        // PF2.2: this branch only ever renders because the card scrolled INTO VIEW (the effect
-        // above sets `playingInline` from the observer; for a video card nothing else does), so
-        // for a card on the WATCH GATE it is a muted preview the learner never asked for and it
-        // must earn nothing. Scoped to `watchable` on purpose: an ambient testimonial reports on
-        // the MEDIA gate, where the tile is the whole experience rather than a preview of one,
-        // and this ticket puts that path out of scope.
-        mutedPreview={watchable}
+        // Press-to-play (29 Dec 2026): a WATCH-GATE card reaches this branch only because the
+        // student pressed play, so it starts with sound and earns credit like the drawer does.
+        // That replaced PF2.2's `mutedPreview={watchable}`: a muted scroll-by preview of a
+        // watch-gate card can no longer happen. Everything else here is still a viewport
+        // preview (an ambient testimonial, on the MEDIA gate), muted, and unchanged.
+        muted={!pressToPlay}
       />
     </div>
   ) : podcastAudio ? (
@@ -587,8 +599,10 @@ const TimelineCard: React.FC<Props> = ({ card, onOpen, onLike, onComplete, onWor
       type="button"
       className={`mthumb${done ? ' done' : ''}${card.type === 'testimonial' ? ' testimonial' : ''}${card.type === 'blog' ? ' blog' : ''}`}
       style={posterStyle}
-      onClick={() => !locked && onOpen?.(card)}
-      aria-label={`Open ${card.video?.title || card.title}`}
+      // Press-to-play: a watch-gate video plays right here; the footer "Open" still opens the
+      // drawer. Every other tile opens the drawer, as before.
+      onClick={() => { if (locked) return; if (pressToPlay) { setPlayingInline(true); return; } onOpen?.(card); }}
+      aria-label={`${pressToPlay ? 'Play' : 'Open'} ${card.video?.title || card.title}`}
     >
       {watermark}
       {CLAUDE_CODE_TYPES.has(card.type) && <span className="mt-ribbon" style={{ background: 'linear-gradient(90deg,#D97757,#C4633A)' }}>Claude Code</span>}

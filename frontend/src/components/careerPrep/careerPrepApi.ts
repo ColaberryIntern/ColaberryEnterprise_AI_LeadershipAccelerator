@@ -64,9 +64,10 @@ export async function askCoraApi(message: string, interviewId?: string): Promise
 export interface PrepSegment { kind: 'warmup' | 'learn' | 'try' | 'pressure' | 'cooldown' | 'rehearsal'; title: string; minutes: number; targetSkill?: string }
 export interface PrepPlan { kind: 'days' | 'tonight' | 'full' | 'custom'; minutes: number; days: Array<{ date: string; segments: PrepSegment[] }> }
 /** focusSkill: the skill the student picked ("Make me a plan for this"), when the plan was built for one. */
-export interface StoredPlan { id: string; interviewId: string; plan: PrepPlan; focusSkill?: string }
+/** assignment: on a freshly built plan only, the job simulation the student's preparation hours earned (JS R2). */
+export interface StoredPlan { id: string; interviewId: string; plan: PrepPlan; focusSkill?: string; assignment?: 'short' | 'full' }
 
-export async function postPlan(body: { interviewId: string; kind: PrepPlan['kind']; minutes?: 10 | 20 | 45; focusSkill?: string }): Promise<StoredPlan> {
+export async function postPlan(body: { interviewId: string; kind: PrepPlan['kind']; minutes?: 10 | 20 | 45; focusSkill?: string; prepHours?: number }): Promise<StoredPlan> {
   return (await portalApi.post(`${BASE}/plans`, body)).data;
 }
 
