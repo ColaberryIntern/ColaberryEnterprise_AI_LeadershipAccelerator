@@ -8,7 +8,9 @@
  *
  * Two things are asserted here, at the prop boundary between the tile and the player:
  *
- *  - A card on the WATCH GATE scrolls into view and its preview is marked silent.
+ *  - A card on the WATCH GATE scrolls into view and NO player mounts at all (press-to-play, Ali,
+ *    29 Dec 2026). PF2.2 used to mark that preview silent; the preview itself is now gone, and
+ *    TimelineCard.pressToPlay.test.tsx covers what pressing play does.
  *  - An AMBIENT TESTIMONIAL is left exactly as it was. It reports on the media gate rather than
  *    the card gate, where the tile IS the experience rather than a preview of one, and PF2.2 puts
  *    that path out of scope. A change that suppressed it too would pass every assertion in
@@ -21,11 +23,11 @@ import { act } from 'react-dom/test-utils';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** Captures what the tile hands its player, per mount. */
-const seen: Array<{ mutedPreview?: boolean; hasSaver: boolean }> = [];
+const seen: Array<{ mutedPreview?: boolean; muted?: boolean; hasSaver: boolean }> = [];
 jest.mock('../VideoEmbed', () => ({
   __esModule: true,
   default: (props: any) => {
-    seen.push({ mutedPreview: props.mutedPreview, hasSaver: !!props.onWatchBeat });
+    seen.push({ mutedPreview: props.mutedPreview, muted: props.muted, hasSaver: !!props.onWatchBeat });
     return null;
   },
 }));
@@ -88,12 +90,10 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); });
 
-it('a watch-gated card scrolling into view hands its player a SILENT preview', async () => {
+it('a watch-gated card scrolling into view mounts NO player: it waits for the student to press play', async () => {
   await scrollIntoView(card());
-  const preview = seen[seen.length - 1];
-  expect(preview).toBeDefined();
-  expect(preview.hasSaver).toBe(true);        // the saver is still passed, exactly as before
-  expect(preview.mutedPreview).toBe(true);    // ...and the player is told not to use it yet
+  expect(seen).toEqual([]);
+  expect(container.querySelector('button.mthumb')?.getAttribute('aria-label')).toMatch(/^Play /);
 });
 
 it('an ambient testimonial is UNCHANGED: it still saves, and is not marked a silent preview', async () => {
@@ -102,11 +102,12 @@ it('an ambient testimonial is UNCHANGED: it still saves, and is not marked a sil
   expect(preview).toBeDefined();
   expect(preview.hasSaver).toBe(true);
   expect(preview.mutedPreview).toBeFalsy();
+  expect(preview.muted).toBe(true);          // still a muted viewport preview, as before
 });
 
-it('CONTROL: the observer really is what starts the preview, so these assertions are about a mounted player', () => {
+it('CONTROL: the observer really is what starts the testimonial preview, so its assertions are about a mounted player', () => {
   act(() => {
-    root.render(<TimelineCard card={card()} onComplete={async () => {}} onOpen={() => {}} onWorkspace={() => {}} />);
+    root.render(<TimelineCard card={card({ id: 'testimonial:t7', type: 'testimonial', render_band: 'testimonial' })} onComplete={async () => {}} onOpen={() => {}} onWorkspace={() => {}} />);
   });
   // Nothing has scrolled into view yet, so the preview branch has not rendered and there is no
   // player to inspect. Without this, a test that asserted on `seen[last]` could be reading a
