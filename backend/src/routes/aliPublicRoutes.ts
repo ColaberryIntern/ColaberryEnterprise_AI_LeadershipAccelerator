@@ -5,6 +5,8 @@ import { CARD_CONTENT, type CardContent } from '../services/synapseConnect/cardC
 import { correlationIdOf, logConnect, withCorrelationId } from '../services/synapseConnect/connectLog';
 import { startOrResume, type SessionDeps } from '../services/synapseConnect/connectSessionService';
 import { isAdminBearer } from '../middlewares/optionalAdminBearer';
+import { clientKeyOf } from '../services/synapseConnect/connectScanner';
+import { clientIpFrom } from '../services/marketing/clickClassification';
 import { nextOpenHouse, type OpenHouseDeps } from '../services/synapseConnect/cardOpenHouse';
 import { listCardStories, type StoryDeps } from '../services/synapseConnect/cardStories';
 import { buildVCard, vcardConfigFromEnv, VCARD_CONTENT_TYPE, VCARD_FILENAME, type VCardConfig } from '../services/synapseConnect/cardVCard';
@@ -133,11 +135,15 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
       // An admin signed in on this browser (the shared api client sends the bearer) marks the visit internal. Any other
       // token, or none, is an outside visit: never a 401 here, and the token is never logged.
       const internal = isAdminBearer(req.headers.authorization);
-      const { session, resumed, matched } = await startOrResume({ code: q.data.s, sessionId: q.data.session, correlationId, internal }, deps.sessions);
+      // Scanner detection (connectScanner.ts): the real client is the leftmost X-Forwarded-For entry (Cloudflare ->
+      // nginx -> Express, trust proxy 1), HMAC'd at once so the IP itself goes no further than this line.
+      const clientKey = clientKeyOf(clientIpFrom(req.headers as Record<string, unknown>, req.ip));
+      const userAgent = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null;
+      const { session, resumed, matched } = await startOrResume({ code: q.data.s, sessionId: q.data.session, correlationId, internal, clientKey, userAgent }, deps.sessions);
       if (!resumed) {
         logConnect({
           level: 'info', event: 'synapse_connect_session_started', correlationId, outcome: 'success',
-          context: { session_id: session.id, field_lead_source_id: session.field_lead_source_id, code_matched: matched, internal },
+          context: { session_id: session.id, field_lead_source_id: session.field_lead_source_id, code_matched: matched, internal, scanner: session.is_scanner },
         });
       }
       res.setHeader('Cache-Control', 'private, no-store');

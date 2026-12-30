@@ -92,6 +92,8 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
      is_internal BOOLEAN NOT NULL DEFAULT false,
      visit_count INTEGER NOT NULL DEFAULT 1,
      last_seen_at TIMESTAMPTZ,
+     is_scanner BOOLEAN NOT NULL DEFAULT false,
+     client_key TEXT,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
@@ -222,13 +224,19 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
   // What a source cost (cards printed, an event fee), in cents, set by Ali on the card performance page. NULL means not
   // entered yet, which the page shows as "Add cost", never as zero.
   `ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS cost_cents INTEGER`,
+  // Scanner visits (add-only, Ali 2026-12-30, connectScanner.ts). is_scanner: an email link scanner or bot opened the
+  // card, so the visit stays out of every live number like is_internal. client_key: an HMAC of the client IP keyed
+  // with the server secret, never the IP; the index serves the burst lookup (same key, last few seconds).
+  `ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS is_scanner BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS client_key TEXT`,
+  `CREATE INDEX IF NOT EXISTS ix_connect_sessions_client_key_created ON connect_sessions (client_key, created_at) WHERE client_key IS NOT NULL`,
 ];
 
 /** Columns every boot checks are present (the postcondition). */
 export const REQUIRED_COLUMNS: Record<string, string[]> = {
   field_lead_sources: ['id', 'slug', 'code', 'kind', 'brand_event_id', 'is_default', 'is_active', 'created_by', 'cost_cents'],
   connect_sessions: ['id', 'field_lead_source_id', 'correlation_id', 'lead_id', 'blueprint_token', 'handoff_ref', 'signup_email', 'enrollment_id',
-    'is_internal', 'visit_count', 'last_seen_at'],
+    'is_internal', 'visit_count', 'last_seen_at', 'is_scanner', 'client_key'],
   connect_contacts: ['id', 'capture_id', 'field_lead_source_id', 'email', 'status', 'lead_id', 'prepare_claimed_at'],
   connect_cards: ['id', 'contact_id', 'token', 'revision', 'approved_revision', 'send_claim', 'expires_at', 'share_engagement', 'recipient', 'content_hash'],
   connect_events: ['id', 'session_id', 'seq', 'name', 'target', 'correlation_id', 'created_at'],

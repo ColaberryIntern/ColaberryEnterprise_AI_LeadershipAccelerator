@@ -115,7 +115,8 @@ export interface CardPerformance {
   ideas: IdeaRow[];
   contacts: ContactRow[];
   latest_visits: VisitRow[];
-  excluded: { internal_sessions: number; internal_contacts: number };
+  /** Left out of every number above: our own sessions, email link scanners and bots (not also internal), our own contacts. */
+  excluded: { internal_sessions: number; scanner_sessions: number; internal_contacts: number };
   /** Plain sentences for the page: how customers and revenue are defined, and what is not known. */
   definitions: { customer: string; revenue: string };
 }

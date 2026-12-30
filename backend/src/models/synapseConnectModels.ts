@@ -86,6 +86,10 @@ export class ConnectSession extends Model {
   /** Card performance: how many times this browser opened the card (1 on the first load). */
   declare visit_count: number;
   declare last_seen_at: Date | null;
+  /** Card performance: an email link scanner or bot opened the card (connectScanner.ts); only ever turns on. */
+  declare is_scanner: boolean;
+  /** HMAC of the client IP (connectScanner.clientKeyOf), never the IP; groups a scanner's burst. */
+  declare client_key: string | null;
   declare created_at: Date;
   declare updated_at: Date;
 }
@@ -112,6 +116,8 @@ ConnectSession.init({
   is_internal: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   visit_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
   last_seen_at: { type: DataTypes.DATE, allowNull: true },
+  is_scanner: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  client_key: { type: DataTypes.TEXT, allowNull: true },
   ...stamps,
 }, opts('connect_sessions'));
 

@@ -26,7 +26,7 @@ export function emptyReport(over: Partial<CardPerformance> = {}): CardPerformanc
     ideas: [],
     contacts: [],
     latest_visits: [],
-    excluded: { internal_sessions: 51, internal_contacts: 4 },
+    excluded: { internal_sessions: 51, scanner_sessions: 7, internal_contacts: 4 },
     definitions: { customer: 'A lead with a paid enrollment.', revenue: 'Recorded enrollment payments.' },
     ...over,
   };
