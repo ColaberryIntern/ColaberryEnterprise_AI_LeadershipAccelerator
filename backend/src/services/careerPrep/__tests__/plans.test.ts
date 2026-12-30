@@ -32,6 +32,23 @@ describe('createPlan', () => {
     expect(mockTransaction).toHaveBeenCalledTimes(1);
   });
 
+  it('JS R2: keeps the preparation hours for a day-by-day plan more than 3 days out, and drops them otherwise', async () => {
+    const far = { ...data().interviews[0], id: 'i2', startsAt: new Date('2026-11-25T20:00:00Z') };
+    mockLoad.mockResolvedValue({ ...data(), interviews: [...data().interviews, far] });
+    mockQuery.mockResolvedValue([[{ id: 'pl' }], 1]);
+    await createPlan('e1', { interviewId: 'i2', kind: 'days', prepHours: 8 }, NOW);
+    expect(String(mockQuery.mock.calls[2][0])).toContain('prep_hours');
+    expect(mockQuery.mock.calls[2][1].replacements.h).toBe(8);
+    expect((await createPlan('e1', { interviewId: 'i2', kind: 'days', prepHours: 12 }, NOW)).assignment).toBe('full');
+    expect((await createPlan('e1', { interviewId: 'i2', kind: 'days', prepHours: 2 }, NOW)).assignment).toBeUndefined();
+    mockQuery.mockClear();
+    await createPlan('e1', { interviewId: 'i1', kind: 'days', prepHours: 8 }, NOW); // exactly 3 days out
+    expect(mockQuery.mock.calls[2][1].replacements.h).toBeNull();
+    mockQuery.mockClear();
+    await createPlan('e1', { interviewId: 'i2', kind: 'tonight', prepHours: 8 }, NOW);
+    expect(mockQuery.mock.calls[2][1].replacements.h).toBeNull();
+  });
+
   it('refuses an interview that is not this student\'s, writing nothing', async () => {
     mockLoad.mockResolvedValue(data());
     await expect(createPlan('e1', { interviewId: 'other', kind: 'days' }, NOW)).rejects.toBeInstanceOf(NotYoursError);

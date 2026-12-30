@@ -15,7 +15,7 @@ describe('ensureCareerPrepSchema (statements)', () => {
     // Two kinds of ALTER are allowed, both on Career Prep tables: adding a column IF NOT EXISTS (R1.2's show_public, CP5.8's
     // prep_attempts.kind and line_id), and CP5.8's guarded WIDENING of the prep_observations source CHECK (READ_ALOUD_SOURCE).
     // Nothing outside Career Prep is ever altered, and nothing is dropped, retyped or narrowed.
-    const addColumn = /^ALTER TABLE (prep_[a-z_]+|career_interviews) ADD COLUMN IF NOT EXISTS [a-z_]+ [A-Z]+(\(\d+\))?[A-Z ]*(DEFAULT [a-z0-9']+)?( CHECK \([a-z_]+ IN \([a-z',]+\)\))?$/;
+    const addColumn = /^ALTER TABLE (prep_[a-z_]+|career_interviews) ADD COLUMN IF NOT EXISTS [a-z_]+ [A-Z]+(\(\d+\))?[A-Z ]*(DEFAULT [a-z0-9']+)?( CHECK \([a-z_]+ (IN \([a-z',]+\)|BETWEEN \d+ AND \d+)\))?$/;
     for (const s of CAREER_PREP_STATEMENTS) {
       expect(/IF NOT EXISTS|ON CONFLICT \(key\) DO NOTHING/.test(s)).toBe(true);
       if (addColumn.test(s) || s === READ_ALOUD_SOURCE) continue;
@@ -29,6 +29,8 @@ describe('ensureCareerPrepSchema (statements)', () => {
       'ALTER TABLE prep_attempts ADD COLUMN IF NOT EXISTS line_id VARCHAR(20)',
       READ_ALOUD_SOURCE,
       "ALTER TABLE prep_sessions ADD COLUMN IF NOT EXISTS kind VARCHAR(12) NOT NULL DEFAULT 'daily' CHECK (kind IN ('daily','assignment'))",
+      'ALTER TABLE prep_plans ADD COLUMN IF NOT EXISTS prep_hours SMALLINT CHECK (prep_hours BETWEEN 0 AND 200)',
+      'ALTER TABLE prep_assignments ADD COLUMN IF NOT EXISTS questions JSONB',
     ]);
   });
 
@@ -60,6 +62,7 @@ describe('ensureCareerPrepSchema (statements)', () => {
 
   it('JS R1: assignments have their own hand-run rollback (table, then assignment sessions, then the column), never at boot', () => {
     expect(ASSIGNMENT_ROLLBACK[0]).toBe('DROP TABLE IF EXISTS prep_assignments');
+    expect(ASSIGNMENT_ROLLBACK).toContain('ALTER TABLE prep_plans DROP COLUMN IF EXISTS prep_hours'); // JS R2
     expect(ASSIGNMENT_ROLLBACK[ASSIGNMENT_ROLLBACK.length - 1]).toBe('ALTER TABLE prep_sessions DROP COLUMN IF EXISTS kind');
     for (const s of ASSIGNMENT_ROLLBACK) expect(CAREER_PREP_STATEMENTS).not.toContain(s);
   });
