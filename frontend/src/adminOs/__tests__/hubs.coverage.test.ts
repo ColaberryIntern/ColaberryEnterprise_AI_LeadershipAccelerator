@@ -42,11 +42,11 @@ describe('every old sidebar link has exactly one hub tab', () => {
     expect((tab.livePaths ?? []).map(String)).toEqual(sl.paths.map(String));
   });
 
-  it('has no tab without an old link, and counts 54 today', () => {
+  it('has no tab without an old link, and counts 55 today', () => {
     const known = new Set([...ALL_LINKS.map((l) => l.path), ...FULL_ADMIN_LINKS.map((l) => l.path), ...subLists.map((s) => `live:${s.source}`)]);
     for (const { tab } of allTabs) expect(known.has(tab.old.from)).toBe(true);
     expect(allTabs).toHaveLength(known.size);
-    expect(known.size).toBe(54);
+    expect(known.size).toBe(55);
   });
 
   it('moved the live agent list to AI Workforce (owner decision, 2026-12-22)', () => {
@@ -70,7 +70,7 @@ describe('the registry matches the spec table', () => {
     expect(tabs).toEqual({
       home: ['Dashboard', 'War Room', 'CEO view', 'Trust Center'],
       revenue: ['Revenue'],
-      marketing: ['Overview', 'Campaigns', 'Growth Journey', 'Visitors', 'Brands', 'Lead sources', 'Ingest logs', 'Routing rules', 'Autonomous'],
+      marketing: ['Overview', 'Campaigns', 'Growth Journey', 'Visitors', 'Card performance', 'Brands', 'Lead sources', 'Ingest logs', 'Routing rules', 'Autonomous'],
       communications: ['Calendar', 'Messages', 'Outbound approvals', 'Content queue', 'Inbox', 'Missed opportunities', 'Voice Studio'],
       gov: ['Opportunities', 'Waiting on me', 'Contracts'],
       'admissions-ops': ['Admissions & Ops'],

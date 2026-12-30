@@ -123,6 +123,10 @@
      "href": "/admin/campaigns"
     },
     {
+     "from": "/admin/card-performance",
+     "href": "/admin/card-performance"
+    },
+    {
      "from": "/admin/career-review",
      "href": "/admin/career-review"
     },
@@ -431,6 +435,10 @@
     {
      "from": "/admin/campaigns",
      "href": "/admin/campaigns"
+    },
+    {
+     "from": "/admin/card-performance",
+     "href": "/admin/card-performance"
     },
     {
      "from": "/admin/career-review",
@@ -3637,6 +3645,10 @@
      "href": "/admin/campaigns"
     },
     {
+     "from": "/admin/card-performance",
+     "href": "/admin/card-performance"
+    },
+    {
      "from": "/admin/career-review",
      "href": "/admin/career-review"
     },
@@ -3947,6 +3959,10 @@
      "href": "/admin/campaigns"
     },
     {
+     "from": "/admin/card-performance",
+     "href": "/admin/card-performance"
+    },
+    {
      "from": "/admin/career-review",
      "href": "/admin/career-review"
     },
@@ -4251,6 +4267,10 @@
     {
      "from": "/admin/campaigns",
      "href": "/admin/campaigns"
+    },
+    {
+     "from": "/admin/card-performance",
+     "href": "/admin/card-performance"
     },
     {
      "from": "/admin/career-review",
@@ -4561,6 +4581,10 @@
     {
      "from": "/admin/campaigns",
      "href": "/admin/campaigns"
+    },
+    {
+     "from": "/admin/card-performance",
+     "href": "/admin/card-performance"
     },
     {
      "from": "/admin/career-review",

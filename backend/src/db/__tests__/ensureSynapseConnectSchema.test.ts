@@ -33,10 +33,10 @@ const columnLine = (table: string, col: string): string =>
 
 const SOURCES = ['id', 'slug', 'code', 'name', 'kind', 'city', 'area', 'starts_on', 'ends_on', 'audience', 'primary_objective',
   'secondary_objective', 'follow_up_preference', 'lead_source_id', 'brand_event_id', 'is_default', 'is_active', 'created_by',
-  'created_at', 'updated_at'];
+  'cost_cents', 'created_at', 'updated_at'];
 const SESSIONS = ['id', 'field_lead_source_id', 'visitor_id', 'correlation_id', 'answer_text', 'profile', 'opportunities',
   'selected_key', 'inputs', 'analyzer', 'model_calls', 'lead_id', 'blueprint_token', 'blueprint_expires_at', 'handoff_ref',
-  'handoff_expires_at', 'signup_email', 'enrollment_id', 'created_at', 'updated_at'];
+  'handoff_expires_at', 'signup_email', 'enrollment_id', 'is_internal', 'visit_count', 'last_seen_at', 'created_at', 'updated_at'];
 const CONTACTS = ['id', 'capture_id', 'field_lead_source_id', 'session_id', 'capture_method', 'correlation_id', 'name', 'title',
   'company', 'email', 'phone', 'website', 'linkedin_url', 'industry_id', 'city', 'extraction', 'private_note', 'status', 'lead_id',
   'lead_refused_reason', 'duplicate_of', 'interests', 'fit', 'priority_score', 'priority_reasons', 'photo_path', 'audio_path',
@@ -111,13 +111,17 @@ describe('Synapse Connect DDL and model parity', () => {
 
 describe('Synapse Connect schema is additive and idempotent', () => {
   // SC8.3: the only ALTER allowed adds a nullable column, if absent, to a Synapse Connect table.
-  const ADD_COLUMN = /^ALTER TABLE (connect_\w+|field_lead_sources) ADD COLUMN IF NOT EXISTS (\w+) [A-Z]+(\(\d+\))?$/;
+  // Card performance (2026-12-30) widens that by exactly one shape: a BOOLEAN or INTEGER column NOT NULL with a CONSTANT
+  // default (is_internal false, visit_count 1). Postgres 11+ adds such a column as metadata only (no table rewrite), and
+  // every existing row reads the default, so no reader ever sees NULL there.
+  const ADD_COLUMN = /^ALTER TABLE (connect_\w+|field_lead_sources) ADD COLUMN IF NOT EXISTS (\w+) [A-Z]+(\(\d+\))?( NOT NULL DEFAULT (true|false|\d+))?$/;
+  const CONSTANT_DEFAULT = / (BOOLEAN NOT NULL DEFAULT (true|false)|INTEGER NOT NULL DEFAULT \d+)$/;
 
   it('every statement is CREATE ... IF NOT EXISTS or an add-only column; nothing else alters or drops', () => {
     for (const sql of SYNAPSE_CONNECT_SCHEMA_STATEMENTS) {
       if (sql.startsWith('ALTER')) {
         expect(sql).toMatch(ADD_COLUMN);
-        expect(sql).not.toMatch(/\b(NOT NULL|DEFAULT|DROP|RENAME|TYPE)\b/);
+        expect(sql.replace(CONSTANT_DEFAULT, '')).not.toMatch(/\b(NOT NULL|DEFAULT|DROP|RENAME|TYPE)\b/);
         continue;
       }
       expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
@@ -127,7 +131,7 @@ describe('Synapse Connect schema is additive and idempotent', () => {
 
   it('every added column is also in its CREATE TABLE, so a fresh database and production match', () => {
     const added = SYNAPSE_CONNECT_SCHEMA_STATEMENTS.map((sql) => ADD_COLUMN.exec(sql)).filter(Boolean) as RegExpExecArray[];
-    expect(added.map((m) => m[2])).toEqual(['signup_email', 'enrollment_id', 'recipient', 'content_hash']);
+    expect(added.map((m) => m[2])).toEqual(['signup_email', 'enrollment_id', 'recipient', 'content_hash', 'is_internal', 'visit_count', 'last_seen_at', 'cost_cents']);
     for (const m of added) expect(ddlColumns(m[1])).toContain(m[2]);
   });
 
@@ -161,7 +165,7 @@ describe('Synapse Connect schema is additive and idempotent', () => {
     expect({ tables: [...db.tables.keys()].sort(), indexes: [...db.indexes].sort() }).toEqual(snapshot);
     expect(snapshot.tables).toEqual(['connect_cards', 'connect_contacts', 'connect_events', 'connect_sessions', 'enterprise_intake_drafts', 'field_lead_sources']);
     expect(db.executed).toHaveLength(SYNAPSE_CONNECT_SCHEMA_STATEMENTS.length * 2);
-    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 6, 2]);
+    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 6, 3]);
     expect(errSpy).not.toHaveBeenCalled();
   });
 
@@ -224,6 +228,10 @@ describe('Synapse Connect boot wiring and migration file', () => {
       'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS enrollment_id UUID;',
       'ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS recipient JSONB;',
       'ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64);',
+      'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS is_internal BOOLEAN NOT NULL DEFAULT false;',
+      'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS visit_count INTEGER NOT NULL DEFAULT 1;',
+      'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;',
+      'ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS cost_cents INTEGER;',
     ]);
   });
 });

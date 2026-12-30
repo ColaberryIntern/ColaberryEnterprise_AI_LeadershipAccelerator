@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS field_lead_sources (
      is_default BOOLEAN NOT NULL DEFAULT false,
      is_active BOOLEAN NOT NULL DEFAULT false,
      created_by UUID,
+     cost_cents INTEGER,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      CONSTRAINT field_lead_sources_dates_check CHECK (ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on)
@@ -58,6 +59,9 @@ CREATE TABLE IF NOT EXISTS connect_sessions (
      handoff_expires_at TIMESTAMPTZ,
      signup_email VARCHAR(255),
      enrollment_id UUID,
+     is_internal BOOLEAN NOT NULL DEFAULT false,
+     visit_count INTEGER NOT NULL DEFAULT 1,
+     last_seen_at TIMESTAMPTZ,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    );
@@ -182,5 +186,16 @@ ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS enrollment_id UUID;
 ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS recipient JSONB;
 
 ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64);
+
+-- Card performance: internal visits, repeat visits, and what each source cost (add-only; constant defaults).
+ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS is_internal BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS visit_count INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS ix_connect_sessions_created ON connect_sessions (created_at);
+
+ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS cost_cents INTEGER;
 
 COMMIT;

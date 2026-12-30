@@ -1,4 +1,6 @@
 import express from 'express';
+import jwt from 'jsonwebtoken';
+import { env } from '../../config/env';
 import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
@@ -149,6 +151,46 @@ describe('the examples row (SC4.1)', () => {
     const res = await request(appWith().app).get(CARD);
     expect(res.status).toBe(200);
     expect(res.body.card.question.samples).toEqual(CARD_CONTENT.question.samples);
+  });
+});
+
+describe('card performance: internal visits (an admin signed in on the same browser)', () => {
+  const sign = (claims: object, secret = env.jwtSecret, opts: jwt.SignOptions = {}) =>
+    `Bearer ${jwt.sign({ sub: '11111111-1111-4111-8111-111111111111', email: 'ali@colaberry.com', role: 'super_admin', ...claims }, secret, opts)}`;
+
+  it.each([
+    ['no token', undefined],
+    ['a garbage token', 'Bearer not.a.jwt'],
+    ['a token signed with another secret', sign({}, 'some-other-secret')],
+    ['an expired admin token', sign({}, env.jwtSecret, { expiresIn: -10 })],
+    ['a participant token', sign({ role: 'participant' })],
+    ['a non-bearer scheme', 'Basic YWxpOnB3'],
+  ])('%s: 200, the card as before, and the visit is NOT internal', async (_label, auth) => {
+    const { app, sessions } = appWith();
+    const req = request(app).get(`${CARD}?s=card`);
+    const res = await (auth ? req.set('Authorization', auth) : req);
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.body).sort()).toEqual(['card', 'session_id']);
+    expect(sessions.rows[0]).toMatchObject({ is_internal: false, visit_count: 1 });
+  });
+
+  it('a valid admin token marks the visit internal, and the token never reaches a log line', async () => {
+    const { app, sessions } = appWith();
+    const token = sign({});
+    const res = await request(app).get(`${CARD}?s=card`).set('Authorization', token);
+    expect(res.status).toBe(200);
+    expect(sessions.rows[0].is_internal).toBe(true);
+    expect(lines().find((l) => l.event === 'synapse_connect_session_started')?.context.internal).toBe(true);
+    const all = spies.flatMap((s) => s.mock.calls.map((c) => String(c[0]))).join('\n');
+    expect(all).not.toContain(token.slice(7));
+  });
+
+  it('a returning visit counts once more and stays internal after the admin signs out', async () => {
+    const { app, sessions } = appWith();
+    const first = await request(app).get(`${CARD}?s=card`).set('Authorization', sign({}));
+    await request(app).get(`${CARD}?s=card&session=${first.body.session_id}`);
+    expect(sessions.inserts).toBe(1);
+    expect(sessions.rows[0]).toMatchObject({ is_internal: true, visit_count: 2 });
   });
 });
 

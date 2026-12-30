@@ -11,6 +11,7 @@ import { voiceStudioChildRoutes } from '../../components/admin/voiceStudio/voice
  * (routes/revenueRoutes.tsx) and pure redirects stay in adminRoutes.tsx: they render nothing to frame.
  */
 const AdminVisitorsPage = lazy(() => import('../../pages/admin/AdminVisitorsPage'));
+const AdminCardPerformancePage = lazy(() => import('../../pages/admin/AdminCardPerformancePage'));
 const AdminTrackingEstatePage = lazy(() => import('../../pages/admin/AdminTrackingEstatePage'));
 const AdminCampaignsPage = lazy(() => import('../../pages/admin/AdminCampaignsPage'));
 /*
@@ -67,6 +68,8 @@ const AdminGovContractCockpitPage = lazy(() => import('../../pages/admin/AdminGo
 function marketingRoutes(): React.ReactElement[] {
   return [
     <Route key="/admin/visitors" path="/admin/visitors" element={<AdminVisitorsPage />} />,
+    /* How Ali's /ali business card performs (Synapse Connect); gated by the synapse_connect section, not campaigns. */
+    <Route key="/admin/card-performance" path="/admin/card-performance" element={<AdminCardPerformancePage />} />,
     /* Estate map: which sites report to which brand, read live. */
     <Route key="/admin/tracking-estate" path="/admin/tracking-estate" element={<AdminTrackingEstatePage />} />,
     <Route key="/admin/campaigns" path="/admin/campaigns" element={<AdminCampaignsPage />} />,

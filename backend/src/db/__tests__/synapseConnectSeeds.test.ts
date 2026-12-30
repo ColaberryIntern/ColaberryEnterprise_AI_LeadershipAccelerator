@@ -38,6 +38,10 @@ describe('seedSynapseConnect', () => {
     }), expect.objectContaining({
       slug: 'email-signature', code: 'sig', name: 'Email signature', kind: 'standing', is_default: false, is_active: true,
       lead_source_id: db.leadSources[0].id,
+    }), expect.objectContaining({
+      // Card performance: /ali?s=li, so LinkedIn visits stop landing in the printed-card bucket.
+      slug: 'linkedin', code: 'li', name: 'LinkedIn', kind: 'standing', is_default: false, is_active: true,
+      lead_source_id: db.leadSources[0].id,
     })]);
     // No created_by: the one-active index and every activate/stop write are scoped to a created_by.
     expect(SEED_SQL.signatureSource).not.toMatch(/created_by/);
@@ -48,7 +52,7 @@ describe('seedSynapseConnect', () => {
     await seedSynapseConnect(db.query);
     const snapshot = JSON.stringify([db.leadSources, db.entryPoints, db.fieldSources]);
     expect(await seedSynapseConnect(db.query)).toEqual([]);
-    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 6, 2]);
+    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 6, 3]);
     expect(JSON.stringify([db.leadSources, db.entryPoints, db.fieldSources])).toBe(snapshot);
     expect(errSpy).not.toHaveBeenCalled();
     expect(warnSpy).not.toHaveBeenCalled();
@@ -71,7 +75,7 @@ describe('seedSynapseConnect', () => {
     expect(await seedSynapseConnect(db.query)).toEqual([]);
     expect(db.entryPoints).toHaveLength(6);
     expect(db.entryPoints.filter((e) => e.slug === 'card_exchange')).toEqual([expect.objectContaining({ id: 'e1' })]);
-    expect(db.fieldSources).toHaveLength(2);
+    expect(db.fieldSources).toHaveLength(3);
   });
 
   it('another default source already present: no second default, and the check still passes (one default)', async () => {
@@ -99,7 +103,7 @@ describe('seedSynapseConnect', () => {
   it('the registry insert failing (e.g. source_type column absent) reports every seed missing and never throws', async () => {
     const db = fakeDb({ failSeed: 'lead_sources' });
     const missing = await seedSynapseConnect(db.query);
-    expect(missing).toEqual(['lead_sources:synapse-connect', ...ENTRY_POINTS.map((e) => `entry_points:${e.slug}`), 'field_lead_sources:printed-card', 'field_lead_sources:email-signature']);
+    expect(missing).toEqual(['lead_sources:synapse-connect', ...ENTRY_POINTS.map((e) => `entry_points:${e.slug}`), 'field_lead_sources:printed-card', 'field_lead_sources:email-signature', 'field_lead_sources:linkedin']);
     expect(errorClasses(warnSpy)).toContain('SeedStatementFailed');
     expect(errorClasses(errSpy)).toContain('SchemaInvariantViolation');
     expect(db.entryPoints).toHaveLength(0);
@@ -108,13 +112,13 @@ describe('seedSynapseConnect', () => {
   it('entry points failing are reported by slug; the default source is still seeded', async () => {
     const db = fakeDb({ failSeed: 'entry_points' });
     expect(await seedSynapseConnect(db.query)).toEqual(ENTRY_POINTS.map((e) => `entry_points:${e.slug}`));
-    expect(db.fieldSources).toHaveLength(2);
+    expect(db.fieldSources).toHaveLength(3);
     expect(errorClasses(errSpy)).toContain('SchemaInvariantViolation');
   });
 
   it('the field source inserts failing are reported (default and signature)', async () => {
     const db = fakeDb({ failSeed: 'field_lead_sources' });
-    expect(await seedSynapseConnect(db.query)).toEqual(['field_lead_sources:printed-card', 'field_lead_sources:email-signature']);
+    expect(await seedSynapseConnect(db.query)).toEqual(['field_lead_sources:printed-card', 'field_lead_sources:email-signature', 'field_lead_sources:linkedin']);
   });
 
   it('every insert is keyed on its natural key with ON CONFLICT DO NOTHING, and none updates', () => {
@@ -148,11 +152,11 @@ describe('ensureSynapseConnectSchema seeds at boot', () => {
     const b = await ensureSynapseConnectSchema(db.query);
     expect(a).toEqual({ ok: true, missing: [], missingIndexes: [], missingSeeds: [] });
     expect(b).toEqual(a);
-    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 6, 2]);
+    expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 6, 3]);
   });
 
   it('a seed gap makes the ensure report ok false with the gap named', async () => {
     const res = await ensureSynapseConnectSchema(fakeDb({ failSeed: 'field_lead_sources' }).query);
-    expect(res).toMatchObject({ ok: false, missingSeeds: ['field_lead_sources:printed-card', 'field_lead_sources:email-signature'] });
+    expect(res).toMatchObject({ ok: false, missingSeeds: ['field_lead_sources:printed-card', 'field_lead_sources:email-signature', 'field_lead_sources:linkedin'] });
   });
 });

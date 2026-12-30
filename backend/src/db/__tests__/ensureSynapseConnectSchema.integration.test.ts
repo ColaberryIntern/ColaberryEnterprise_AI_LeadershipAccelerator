@@ -31,7 +31,8 @@ describe('the Synapse Connect schema only adds', () => {
   it('every statement is CREATE TABLE / CREATE [UNIQUE] INDEX IF NOT EXISTS, or an add-only column, on its own tables', () => {
     for (const sql of SYNAPSE_CONNECT_SCHEMA_STATEMENTS) {
       // SC8.3: a nullable column added if absent, on one of these tables, and nothing else.
-      const add = /^ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS \w+ [A-Z]+(\(\d+\))?$/.exec(sql.trim());
+      // Card performance: or a BOOLEAN / INTEGER column NOT NULL with a constant default (metadata-only in Postgres 11+).
+      const add = /^ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS \w+ (?:[A-Z]+(\(\d+\))?|BOOLEAN NOT NULL DEFAULT (true|false)|INTEGER NOT NULL DEFAULT \d+)$/.exec(sql.trim());
       if (add) { expect(OWN_TABLES).toContain(add[1]); continue; }
       expect(sql.trim()).toMatch(/^CREATE (TABLE|(UNIQUE )?INDEX) IF NOT EXISTS /);
       // A second statement hidden after a semicolon, or any statement that changes what exists. ("ON DELETE SET NULL"
@@ -91,6 +92,7 @@ describeIfDb('ensureSynapseConnectSchema against real Postgres', () => {
     expect(entries.every((e) => e.is_active === false)).toBe(true);
     expect(snap.fieldSources).toEqual([
       expect.objectContaining({ slug: 'email-signature', code: 'sig', is_default: false, is_active: true }),
+      expect.objectContaining({ slug: 'linkedin', code: 'li', kind: 'standing', is_default: false, is_active: true }),
       expect.objectContaining({ slug: 'printed-card', code: 'card', is_default: true }),
     ]);
     expect(snap.sessions).toEqual([{ n: 0 }]);

@@ -22,7 +22,7 @@ function deps(seedDefault = true) {
 describe('startOrResume', () => {
   it("opens a session on the code's active source", async () => {
     const { d } = deps();
-    const r = await startOrResume({ code: 'sum777', correlationId: CID }, d);
+    const r = await startOrResume({ code: 'sum777', correlationId: CID, internal: false }, d);
     expect(r).toMatchObject({ resumed: false, matched: true });
     expect(r.session).toMatchObject({ field_lead_source_id: EVENT_ID, correlation_id: CID, visitor_id: null });
   });
@@ -35,7 +35,7 @@ describe('startOrResume', () => {
     ['an empty code', ''],
   ])('attributes %s to the printed-card default', async (_label, code) => {
     const { d } = deps();
-    const r = await startOrResume({ code, correlationId: CID }, d);
+    const r = await startOrResume({ code, correlationId: CID, internal: false }, d);
     expect(r.session.field_lead_source_id).toBe(DEFAULT_ID);
     expect(r.matched).toBe(false);
   });
@@ -48,37 +48,53 @@ describe('startOrResume', () => {
       id: SIG_ID, ...SIGNATURE_FIELD_SOURCE, city: null, area: null, starts_on: null, ends_on: null, lead_source_id: REGISTRY,
       created_by: null, created_at: new Date(1), brand_event_id: null, is_default: false, is_active: true,
     } as unknown as FieldSourceRow);
-    const r = await startOrResume({ code: SIGNATURE_FIELD_SOURCE.code, correlationId: CID }, d);
+    const r = await startOrResume({ code: SIGNATURE_FIELD_SOURCE.code, correlationId: CID, internal: false }, d);
     expect(r).toMatchObject({ matched: true });
     expect(r.session.field_lead_source_id).toBe(SIG_ID);
   });
 
   it('the printed-card code itself counts as matched', async () => {
     const { d } = deps();
-    expect((await startOrResume({ code: 'card', correlationId: CID }, d)).matched).toBe(true);
+    expect((await startOrResume({ code: 'card', correlationId: CID, internal: false }, d)).matched).toBe(true);
   });
 
-  it('a returning visitor resumes the same session, keeps its first source and writes nothing', async () => {
+  it('a returning visitor resumes the same session, keeps its first source, and only the visit count moves', async () => {
     const { d, sessions } = deps();
-    const first = await startOrResume({ code: 'sum777', correlationId: CID }, d);
-    const again = await startOrResume({ code: 'card', sessionId: first.session.id, correlationId: 'other' }, d);
+    const first = await startOrResume({ code: 'sum777', correlationId: CID, internal: false }, d);
+    const again = await startOrResume({ code: 'card', sessionId: first.session.id, correlationId: 'other', internal: false }, d);
     expect(again).toMatchObject({ resumed: true });
     expect(again.session.id).toBe(first.session.id);
     expect(again.session.field_lead_source_id).toBe(EVENT_ID);
+    expect(again.session).toMatchObject({ visit_count: 2, is_internal: false, correlation_id: CID });
     expect(sessions.inserts).toBe(1);
+  });
+
+  it('card performance: an admin-opened visit is internal from the start, and a resume never un-flags it', async () => {
+    const { d } = deps();
+    const mine = await startOrResume({ code: 'card', correlationId: CID, internal: true }, d);
+    expect(mine.session).toMatchObject({ is_internal: true, visit_count: 1 });
+    const later = await startOrResume({ sessionId: mine.session.id, correlationId: CID, internal: false }, d);
+    expect(later.session).toMatchObject({ is_internal: true, visit_count: 2 });
+  });
+
+  it('card performance: an outside visit becomes internal once an admin opens it on that browser', async () => {
+    const { d } = deps();
+    const visit = await startOrResume({ code: 'card', correlationId: CID, internal: false }, d);
+    expect(visit.session.is_internal).toBe(false);
+    expect((await startOrResume({ sessionId: visit.session.id, correlationId: CID, internal: true }, d)).session.is_internal).toBe(true);
   });
 
   it('an unknown or malformed session id opens a new session', async () => {
     const { d, sessions } = deps();
-    await startOrResume({ sessionId: '5e550000-0000-4000-8000-999999999999', correlationId: CID }, d);
-    await startOrResume({ sessionId: 'not-a-uuid', correlationId: CID }, d);
-    await startOrResume({ sessionId: "' OR 1=1 --", correlationId: CID }, d);
+    await startOrResume({ sessionId: '5e550000-0000-4000-8000-999999999999', correlationId: CID, internal: false }, d);
+    await startOrResume({ sessionId: 'not-a-uuid', correlationId: CID, internal: false }, d);
+    await startOrResume({ sessionId: "' OR 1=1 --", correlationId: CID, internal: false }, d);
     expect(sessions.inserts).toBe(3);
   });
 
   it('without the seeded default it fails loudly (NoDefaultSource), never inventing a source', async () => {
     const { d } = deps(false);
-    await expect(startOrResume({ code: 'zzz999', correlationId: CID }, d)).rejects.toMatchObject({ errorClass: 'NoDefaultSource' });
+    await expect(startOrResume({ code: 'zzz999', correlationId: CID, internal: false }, d)).rejects.toMatchObject({ errorClass: 'NoDefaultSource' });
   });
 });
 

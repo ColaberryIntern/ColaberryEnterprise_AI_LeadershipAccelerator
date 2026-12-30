@@ -16,6 +16,8 @@ import { createConnectReviewRouter } from './connectReviewRoutes';
 import type { ReviewStore } from '../../services/synapseConnect/reviewStore';
 import type { PrepareStore } from '../../services/synapseConnect/prepareStore';
 import type { ContactDeps } from '../../services/synapseConnect/contactService';
+import { createConnectCardPerformanceRouter } from './connectCardPerformanceRoutes';
+import type { CardPerformanceDeps } from '../../services/synapseConnect/cardPerformance';
 
 /**
  * Synapse Connect admin API (SC1.3). Every route: requireAdmin (401/403), requireSection('synapse_connect') (403), then
@@ -29,6 +31,7 @@ import type { ContactDeps } from '../../services/synapseConnect/contactService';
  *   POST /api/admin/connect/sources/:id/activate       make one source active (only its creator)
  *   GET  /api/admin/connect/sources/:id/qr             the QR as SVG; it encodes only <site>/ali?s=<code>
  *   /api/admin/connect/contacts...                     SC5.4, see connectContactRoutes.ts
+ *   GET /api/admin/connect/card-performance, PATCH /api/admin/connect/sources/:id/cost   see connectCardPerformanceRoutes.ts
  */
 export const CONNECT_ADMIN_BASE = '/api/admin/connect';
 
@@ -75,7 +78,8 @@ function fail(res: Response, event: string, err: unknown): void {
   res.status(500).json({ error: 'Something went wrong. Try again.' });
 }
 
-export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps, captureDeps?: CaptureDeps, prepareStore?: PrepareStore, reviewStore?: ReviewStore): Router {
+export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps, captureDeps?: CaptureDeps, prepareStore?: PrepareStore, reviewStore?: ReviewStore,
+  performanceDeps?: CardPerformanceDeps): Router {
   const router = Router();
   // SC5.4: the contacts API, same guards, same flag-gated mount.
   router.use(createConnectContactRouter(contactDeps));
@@ -85,6 +89,8 @@ export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps,
   router.use(createConnectPrepareRouter(prepareStore));
   // SC6.3: the review screen (read, edit, approve). Sending is SC6.4.
   router.use(createConnectReviewRouter(reviewStore));
+  // Card performance: the report and the per-source cost the ROI needs.
+  router.use(createConnectCardPerformanceRouter(performanceDeps));
   const guard = [withCorrelationId, requireAdmin, requireSection('synapse_connect'), requireConnectOperator];
 
   router.get(`${CONNECT_ADMIN_BASE}/sources`, ...guard, async (req: Request, res: Response) => {
