@@ -7,14 +7,15 @@
  * routes listed here; everywhere else <html> is light, the saved choice (ce-theme) is kept but
  * not applied, and the theme buttons are hidden so nobody switches to a theme they cannot see.
  *
- * ADD A ROUTE HERE WHEN ITS PAGE BODY IS PORTED TO V6 (Home: WS1.6 adds '/'). Exact pathnames,
- * or patterns with `:param` segments (e.g. '/stories/:slug'); a trailing slash is ignored.
+ * ADD A ROUTE HERE WHEN ITS PAGE BODY IS PORTED TO V6. Exact pathnames, or patterns with
+ * `:param` segments (e.g. '/stories/:slug'); a trailing slash is ignored.
+ *   '/'  Home, Aleem's v6 Home (WS1.6)
  *
  * ONE SOURCE OF TRUTH: public/index.html's pre-paint script carries a copy of this list
  * (`var R=[...]`), and scripts/enterpriseV6/buildGovChrome.js reads it for /government/.
  * themeV6Gate.test.tsx fails if the copy in index.html differs from this array.
  */
-export const V6_PORTED_ROUTES: readonly string[] = [];
+export const V6_PORTED_ROUTES: readonly string[] = ['/'];
 
 function trimSlash(p: string): string {
   return p.length > 1 && p.endsWith('/') ? p.slice(0, -1) : p;

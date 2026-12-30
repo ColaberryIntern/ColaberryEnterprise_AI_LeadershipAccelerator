@@ -65,9 +65,12 @@ beforeEach(() => {
 afterEach(() => { jest.restoreAllMocks(); });
 
 describe('route matching (isV6Ported)', () => {
-  it('starts empty: no page body is ported yet in Release 1 (Home joins in WS1.6)', () => {
-    expect(V6_PORTED_ROUTES).toEqual([]);
-    expect(isV6Ported('/')).toBe(false);
+  it('holds Home since WS1.6, and nothing else yet in Release 1', () => {
+    expect(V6_PORTED_ROUTES).toEqual(['/']);
+    expect(isV6Ported('/')).toBe(true);
+    // Every other public page body is still V2 until its own ticket ports it.
+    ['/services', '/platform', '/how-it-works', '/demo-pilot', '/free-workspace', '/try', '/government/']
+      .forEach((p) => expect([p, isV6Ported(p)]).toEqual([p, false]));
   });
 
   it('matches exact pathnames, ignoring a trailing slash', () => {
@@ -90,14 +93,14 @@ describe('route matching (isV6Ported)', () => {
 
 describe('a page not ported to v6: light only', () => {
   it('forces light with dark saved and the device dark, and does not overwrite the saved choice', () => {
-    const v = mount('/');
+    const v = mount('/services');
     expect(theme()).toBe('light');
     expect(localStorage.getItem(PUBLIC_THEME_KEY)).toBe('dark');
     v.unmount();
   });
 
   it('hides every theme button: the header bar, the phone sheet and a page button', () => {
-    const v = mount('/', undefined, true);
+    const v = mount('/services', undefined, true);
     const all = toggles();
     expect(all.length).toBe(3);
     all.forEach((b) => expect(b.hidden).toBe(true));
@@ -105,7 +108,7 @@ describe('a page not ported to v6: light only', () => {
   });
 
   it('a click on a (hidden) theme button changes nothing', () => {
-    const v = mount('/');
+    const v = mount('/services');
     act(() => { document.getElementById('page-toggle')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(theme()).toBe('light');
     expect(localStorage.getItem(PUBLIC_THEME_KEY)).toBe('dark');
@@ -189,8 +192,21 @@ describe('public/index.html pre-paint script uses the same list', () => {
   });
 
   it('paints nothing dark on a page that is not ported, with dark saved', () => {
-    runAt('/', boot());
+    runAt('/services', boot());
     expect(html.hasAttribute('data-ce-boot')).toBe(false);
+  });
+
+  it('paints Home dark before React with dark saved (Home is ported, WS1.6)', () => {
+    runAt('/', boot());
+    expect(html.getAttribute('data-ce-boot')).toBe('dark');
+    html.removeAttribute('data-ce-boot');
+  });
+
+  it('never paints the admin or portal dark, with dark saved', () => {
+    ['/admin/login', '/portal/login'].forEach((p) => {
+      runAt(p, boot());
+      expect([p, html.hasAttribute('data-ce-boot')]).toEqual([p, false]);
+    });
   });
 
   const routes = ['/', '/services', '/stories/:slug'];
