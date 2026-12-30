@@ -12,6 +12,7 @@ import { logAuditEvent } from './inboxAuditService';
 import { archiveEmail } from './autoArchiveService';
 import { shouldArchiveSilentHold } from './silentHoldPolicy';
 import { toPersistableRuleId } from './ruleIdPersistence';
+import { OWN_SENT_RECEIPT_RULE_ID } from './hardRuleMatchers';
 
 const LOG_PREFIX = '[InboxCOS][StateManager]';
 
@@ -124,6 +125,16 @@ export async function processNewEmails(): Promise<ProcessResult> {
           subject: email.subject,
         },
       });
+
+      // Step 4a: Ali's copy of mail sent on his behalf stops here (Ali 2026-12-30). It is
+      // classified INBOX and logged above, and nothing else runs: no opt-out check on his
+      // own address, no SMS about his own words, no meeting-intent draft (step 5b would
+      // turn reply_needed back on), no archive. It stays in his inbox for him to clear.
+      if (ruleId === OWN_SENT_RECEIPT_RULE_ID) {
+        breakdown[state] = (breakdown[state] || 0) + 1;
+        processed++;
+        continue;
+      }
 
       // Step 4b: Detect unsubscribe replies and process opt-out
       // Inbox COS sees Gmail/IMAP replies that bypass the Mandrill webhook handler.

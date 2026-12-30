@@ -27,6 +27,8 @@ import {
   isBasecampDirectMention,
   isBasecampDirectComment,
   isForumProjectAlert,
+  isOwnSentReceipt,
+  OWN_SENT_RECEIPT_RULE_ID,
 } from './hardRuleMatchers';
 import { evaluateCondition } from './userRuleConditions';
 
@@ -43,6 +45,7 @@ export {
   isBasecampDirectMention,
   isBasecampDirectComment,
   isForumProjectAlert,
+  isOwnSentReceipt,
 };
 
 /**
@@ -182,6 +185,16 @@ export async function evaluateHardRules(email: NormalizedEmail): Promise<HardRul
     const reason = 'System-generated alert email (self-sent [Alert])';
     console.log(`${LOG_PREFIX} System alert: ${reason}`);
     return { matched: true, state: 'AUTOMATION', reason: reason + fwdSuffix, classified_by: 'hard_rule', forwarded_from_hotmail: forwardedFromHotmail };
+  }
+
+  // --- 0r. Ali's copy of mail sent on his behalf → INBOX, untouched ---
+  // His receipt of what went out in his name. A hard-rule INBOX carries
+  // reply_needed=false, so the dispatcher drafts no reply to his own email and
+  // never archives it; he clears it himself. See isOwnSentReceipt.
+  if (isOwnSentReceipt(email)) {
+    const reason = "Sent on Ali's behalf (his copy) - stays in inbox, no reply draft";
+    console.log(`${LOG_PREFIX} Own sent receipt: ${reason}`);
+    return { matched: true, state: 'INBOX', rule_id: OWN_SENT_RECEIPT_RULE_ID, reason: reason + fwdSuffix, classified_by: 'hard_rule', forwarded_from_hotmail: forwardedFromHotmail };
   }
 
   // --- 0d. Basecamp @mention / to-do assignment → INBOX ---
