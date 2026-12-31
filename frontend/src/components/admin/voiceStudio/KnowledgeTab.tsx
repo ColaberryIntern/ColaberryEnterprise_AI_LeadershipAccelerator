@@ -147,6 +147,7 @@ function ReadBy({ source }: { source?: KnowledgeSource }): React.ReactElement | 
   ) : (
     <p className="small mb-2" data-testid="kb-read-by">
       <i className="ri-links-line me-1" aria-hidden="true" />Read on calls by {source.read_by.map((a) => `${a.name} (live version ${a.version})`).join(', ')}.
+      {source.read_by[0]?.id && <> <a href={`/admin/voice-studio/lab?agent=${encodeURIComponent(source.read_by[0].id)}`} data-testid="kb-practice-link">Practice with {source.read_by.length === 1 ? 'this agent' : source.read_by[0].name} in Voice Lab</a></>}
     </p>
   );
 }
