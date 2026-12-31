@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { DuplicateRequestError } from '../flyerJobTypes';
 import type { CardRow, DropRow, FlyerStore, JobRow, PhotoCandidate, SourceLite } from '../flyerJobTypes';
 
 /**
@@ -10,6 +11,7 @@ export interface MemorySource extends SourceLite { area: string | null }
 
 export function memoryFlyerStore(sources: MemorySource[] = []) {
   const jobs = new Map<string, JobRow & { tokenHash: string }>();
+  const requests = new Map<string, string>();
   const cards = new Map<string, CardRow & { job_id: string }>();
   const drops: DropRow[] = [];
   let chain: Promise<unknown> = Promise.resolve();
@@ -20,8 +22,10 @@ export function memoryFlyerStore(sources: MemorySource[] = []) {
   const store: FlyerStore = {
     async findSources(ids) { return sources.filter((s) => ids.includes(s.id)); },
     async findSourcesBySlugPrefix(prefix, limit) { return sources.filter((s) => s.slug.startsWith(prefix)).sort((a, b) => a.slug.localeCompare(b.slug)).slice(0, limit); },
-    async createJob({ name, tokenHash, pickup, sourceIds }) {
-      const job = { id: randomUUID(), name, status: 'open' as const, paid_at: null, created_at: new Date().toISOString(), pickup: { ...pickup }, tokenHash };
+    async createJob({ name, tokenHash, pickup, sourceIds, area = null, budgetCents = null, requestId = null }) {
+      if (requestId && requests.has(requestId)) throw new DuplicateRequestError('This job was already created.');
+      const job = { id: randomUUID(), name, status: 'open' as const, paid_at: null, created_at: new Date().toISOString(), area, budget_cents: budgetCents, pickup: { ...pickup }, tokenHash };
+      if (requestId) requests.set(requestId, job.id);
       jobs.set(job.id, job);
       sourceIds.forEach((sid, i) => {
         const s = sources.find((x) => x.id === sid)!;
@@ -31,6 +35,8 @@ export function memoryFlyerStore(sources: MemorySource[] = []) {
       return strip(job);
     },
     async findJobByTokenHash(hash) { const j = [...jobs.values()].find((x) => x.tokenHash === hash); return j ? strip(j) : null; },
+    async findJobByRequestId(rid) { const j = jobs.get(requests.get(rid) ?? ''); return j ? strip(j) : null; },
+    async rotateToken(id, tokenHash) { const j = jobs.get(id); if (!j || j.status === 'paid') return null; j.tokenHash = tokenHash; return strip(j); },
     async getJob(id) { const j = jobs.get(id); return j ? strip(j) : null; },
     async listJobs() {
       return [...jobs.values()].map((j) => {
@@ -78,7 +84,7 @@ export function memoryFlyerStore(sources: MemorySource[] = []) {
       return drops.filter((d) => d.photo_ref && jobs.get(d.job_id)?.paid_at)
         .map((d) => ({ drop_id: d.id, photo_ref: d.photo_ref as string, paid_at: jobs.get(d.job_id)!.paid_at }));
     },
-    async markPhotoPurged(dropId) { const d = drops.find((x) => x.id === dropId); if (d) d.photo_ref = null; },
+    async markPhotoPurged(dropId) { const d = drops.find((x) => x.id === dropId); if (d) { Object.assign(d, { photo_ref: null, lat: null, lng: null, accuracy_m: null }); jobs.get(d.job_id)!.pickup.name = null; } },
   };
   /** Test hook: move a job's paid_at (the retention clock). */
   const setPaidAt = (id: string, iso: string): void => { const j = jobs.get(id)!; j.paid_at = iso; j.status = 'paid'; };

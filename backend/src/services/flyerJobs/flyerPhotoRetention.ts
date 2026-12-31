@@ -5,9 +5,9 @@ import { flyerPhotoPath } from '../../config/flyerUpload';
 import type { FlyerStore, PhotoCandidate } from './flyerJobTypes';
 
 /**
- * Flyer drop photos are third-party personal data (strangers can appear in them), so they are kept only as long as the
+ * Flyer drop photos, the tasker's GPS points and the pickup name are third-party personal data, so they are kept only as long as the
  * job needs them: until 90 days after the admin marks the job paid. A job never marked paid keeps its photos (the
- * payment is the evidence they back).
+ * payment is the evidence they back). The spot written on the card's source record stays: it says where a flyer hangs.
  *
  * How it runs: POST /api/admin/connect/flyer-jobs/purge-photos (the "Delete expired photos" button on the admin page)
  * calls purgeFlyerPhotos. No scheduled run in Release 1. Safe to run any number of times: a purged drop has photo_ref

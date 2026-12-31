@@ -160,7 +160,7 @@ describe('job view, pickup, paid, photos, purge', () => {
     const { app, id } = await withDrop();
     const res = await request(app).patch(`${BASE}/${id}/pickup`).set('Authorization', ALI).send({ store: 'Shop B', address: '  ', notes: 'Ask at the desk' });
     expect(res.status).toBe(200);
-    expect(res.body.job.pickup).toEqual({ store: 'Shop B', address: null, order_ref: null, notes: 'Ask at the desk' });
+    expect(res.body.job.pickup).toEqual({ name: null, store: 'Shop B', address: null, order_ref: null, notes: 'Ask at the desk' });
     expect((await request(app).patch(`${BASE}/${id}/pickup`).set('Authorization', ALI).send({ store: 'x'.repeat(201) })).status).toBe(400);
     expect((await request(app).patch(`${BASE}/${JOB}/pickup`).set('Authorization', ALI).send({ store: 'x' })).status).toBe(404);
   });

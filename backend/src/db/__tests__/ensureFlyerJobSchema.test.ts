@@ -17,7 +17,9 @@ function tableBody(table: string): string {
   expect(start).toBeGreaterThanOrEqual(0);
   return DDL.slice(start, DDL.indexOf('\n   )', start));
 }
-const ddlColumns = (table: string): string[] => [...tableBody(table).matchAll(/^\s+([a-z_]+)\s+[A-Z]/gm)].map((m) => m[1]).sort();
+/** FJ2: columns added to a table that is already live. */
+const added = (table: string): string[] => [...DDL.matchAll(new RegExp(`^ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS (\\w+) `, 'gm'))].map((m) => m[1]);
+const ddlColumns = (table: string): string[] => [...tableBody(table).matchAll(/^\s+([a-z_]+)\s+[A-Z]/gm)].map((m) => m[1]).concat(added(table)).sort();
 
 let spies: jest.SpyInstance[] = [];
 beforeEach(() => { spies = (['log', 'warn', 'error'] as const).map((k) => jest.spyOn(console, k).mockImplementation(() => undefined)); });
@@ -25,15 +27,17 @@ afterEach(() => { spies.forEach((s) => s.mockRestore()); });
 
 describe('flyer job DDL', () => {
   it('declares exactly the agreed columns', () => {
-    expect(ddlColumns('flyer_jobs')).toEqual(['created_at', 'created_by', 'id', 'name', 'paid_at', 'pickup_address', 'pickup_notes', 'pickup_order_ref',
-      'pickup_store', 'status', 'token_hash', 'updated_at']);
+    expect(ddlColumns('flyer_jobs')).toEqual(['area', 'budget_cents', 'created_at', 'created_by', 'id', 'name', 'paid_at', 'pickup_address', 'pickup_name', 'pickup_notes', 'pickup_order_ref',
+      'pickup_store', 'request_id', 'status', 'token_hash', 'updated_at']);
     expect(ddlColumns('flyer_job_cards')).toEqual(['created_at', 'field_lead_source_id', 'id', 'job_id', 'position']);
     expect(ddlColumns('flyer_drops')).toEqual(['accuracy_m', 'card_id', 'correlation_id', 'created_at', 'field_lead_source_id', 'id', 'job_id', 'lat', 'lng',
       'outcome', 'photo_purged_at', 'photo_ref', 'place_type', 'reject_reason', 'skip_reason']);
   });
 
-  it('every statement is CREATE ... IF NOT EXISTS on its own tables; nothing alters, drops or writes', () => {
+  it('every statement creates, or adds a nullable column, IF NOT EXISTS on its own tables; nothing drops or writes', () => {
     for (const sql of FLYER_JOB_SCHEMA_STATEMENTS) {
+      const column = /^ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS \w+ (VARCHAR\(\d+\)|INTEGER|UUID)$/.exec(sql);
+      if (column) { expect(column[1]).toBe('flyer_jobs'); continue; }
       expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
       expect(sql.replace(/ON DELETE CASCADE/g, '')).not.toMatch(/\b(ALTER|DROP|TRUNCATE|DELETE|UPDATE|INSERT)\b/);
       const target = /^CREATE TABLE IF NOT EXISTS (\w+)/.exec(sql)?.[1] ?? /\bON (\w+)\s*\(/.exec(sql)?.[1];
@@ -42,7 +46,7 @@ describe('flyer job DDL', () => {
   });
 
   it('the idempotency keys: one token hash per job, one card per (job, source), one counted drop per card', () => {
-    expect([...FLYER_REQUIRED_INDEXES].sort()).toEqual(['uq_flyer_drops_one_counted', 'uq_flyer_job_cards_job_source', 'uq_flyer_jobs_token_hash']);
+    expect([...FLYER_REQUIRED_INDEXES].sort()).toEqual(['uq_flyer_drops_one_counted', 'uq_flyer_job_cards_job_source', 'uq_flyer_jobs_request_id', 'uq_flyer_jobs_token_hash']);
     expect(DDL).toMatch(/uq_flyer_drops_one_counted ON flyer_drops \(card_id\) WHERE outcome <> 'rejected'/);
     expect(DDL).toMatch(/uq_flyer_job_cards_job_source ON flyer_job_cards \(job_id, field_lead_source_id\)/);
     expect(tableBody('flyer_jobs')).toMatch(/token_hash CHAR\(64\) NOT NULL/);

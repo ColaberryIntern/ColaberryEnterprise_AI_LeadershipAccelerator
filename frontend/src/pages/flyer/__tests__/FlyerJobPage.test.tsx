@@ -24,7 +24,7 @@ import FlyerJobPage from '../FlyerJobPage';
 const TOKEN = 'A'.repeat(43);
 const card = (n: number) => ({ card_id: `0f1e0000-0000-4000-8000-00000000000${n}`, source_name: `Flyer P0${n} - Test board`, code: `c0000${n}`, state: 'open', place_type: null, last_reject: null });
 const JOB = {
-  name: 'Round 1 test', status: 'open', pickup: { store: 'Test print shop', address: '1 Sample St', order_ref: 'ORD-9', notes: null },
+  name: 'Round 1 test', status: 'open', pickup: { name: null, store: 'Test print shop', address: '1 Sample St', order_ref: 'ORD-9', notes: null },
   progress: { verified: 0, skipped: 0, total: 3 },
   place_types: [{ key: 'coffee_shop', label: 'Coffee shop' }, { key: 'library', label: 'Library' }],
   cards: [card(1), card(2), card(3)],
@@ -162,5 +162,23 @@ describe('/flyer/:token', () => {
     expect(mockSkip).toHaveBeenCalledWith(TOKEN, card(1).card_id, 'Manager said no');
     expect(text()).toContain('Skipped');
     expect(text()).toContain('0 of 3 placed, 1 skipped');
+  });
+
+  it('a refused drop empties the photo box, so the same photo can be chosen again (found in the live check, 2026-12-31)', async () => {
+    mockGet.mockResolvedValue(JOB);
+    mockDrop.mockResolvedValue(reply('rejected', { message: 'This spot is outside the job area.' }));
+    await render();
+    await click(container.querySelector('.fj-card-head') as HTMLElement);
+    await click(button("I'm here"));
+    await choosePhoto();
+    await choosePlace('coffee_shop');
+    const before = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await click(button('Save'));
+    const after = container.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(after).not.toBe(before);
+    expect(after.files).toHaveLength(0);
+    await click(button("I'm here"));
+    await choosePhoto();
+    expect(button('Save').disabled).toBe(false);
   });
 });

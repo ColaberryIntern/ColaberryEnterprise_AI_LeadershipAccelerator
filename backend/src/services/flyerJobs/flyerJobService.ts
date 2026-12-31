@@ -5,6 +5,7 @@ import {
   DALLAS_BOX, PLACE_TYPES, REJECT_MESSAGES, areaLabel, evaluateDrop, type RejectReason,
 } from './flyerDropRules';
 import { flyerJobUrl, hashFlyerToken, isFlyerToken, mintFlyerToken } from './flyerToken';
+import { nearbyStores } from './printStores';
 import type { CardRow, DropRow, FlyerStore, JobRow, Pickup, RecordResult } from './flyerJobTypes';
 
 /**
@@ -48,11 +49,13 @@ export function progressOf(cards: CardRow[], drops: DropRow[]): Progress {
 const rejectMessage = (d: DropRow | null): string | null =>
   d?.reject_reason && d.reject_reason in REJECT_MESSAGES ? REJECT_MESSAGES[d.reject_reason as RejectReason] : null;
 
+export interface CreatedJob { job: JobRow; link: string; qr_svg: string; cards: number; card_list: Array<{ source_name: string; code: string }> }
+
 /** Create a job from source ids or a slug prefix. The link is in the answer ONCE; only its hash is stored. */
 export async function createFlyerJob(
-  input: { name: string; source_ids?: string[]; slug_prefix?: string; pickup: Pickup },
+  input: { name: string; source_ids?: string[]; slug_prefix?: string; pickup: Pickup; area?: string; budget_cents?: number | null; request_id?: string },
   adminId: string | null, deps: FlyerDeps,
-): Promise<{ job: JobRow; link: string; qr_svg: string; cards: number; card_list: Array<{ source_name: string; code: string }> }> {
+): Promise<CreatedJob> {
   const ids = [...new Set(input.source_ids ?? [])];
   const sources = ids.length > 0 ? await deps.store.findSources(ids)
     : input.slug_prefix ? await deps.store.findSourcesBySlugPrefix(input.slug_prefix, MAX_CARDS_PER_JOB + 1) : [];
@@ -64,7 +67,22 @@ export async function createFlyerJob(
   if (sources.length > MAX_CARDS_PER_JOB) throw new FlyerJobError('TooManyCards', `A job holds at most ${MAX_CARDS_PER_JOB} cards.`);
   const token = (deps.mintToken ?? mintFlyerToken)();
   const order = ids.length > 0 ? ids : sources.map((s) => s.id);
-  const job = await deps.store.createJob({ name: input.name, tokenHash: hashFlyerToken(token), pickup: input.pickup, createdBy: adminId, sourceIds: order });
+  const job = await deps.store.createJob({ name: input.name, tokenHash: hashFlyerToken(token), pickup: input.pickup, createdBy: adminId, sourceIds: order,
+    area: input.area ?? null, budgetCents: input.budget_cents ?? null, requestId: input.request_id ?? null });
+  return withLink(job, token, deps);
+}
+
+/**
+ * A new link for a job (FJ2): the old one stops working at once. This is how a lost link or handoff sheet is replaced,
+ * since only the token's hash is stored. Null when the job does not exist or is already paid.
+ */
+export async function newJobLink(jobId: string, deps: FlyerDeps): Promise<CreatedJob | null> {
+  const token = (deps.mintToken ?? mintFlyerToken)();
+  const job = await deps.store.rotateToken(jobId, hashFlyerToken(token));
+  return job ? withLink(job, token, deps) : null;
+}
+
+async function withLink(job: JobRow, token: string, deps: FlyerDeps): Promise<CreatedJob> {
   const link = flyerJobUrl(token, deps.baseUrl ?? env.publicAppUrl);
   // The QR encodes the tasker link and nothing else. Built now because the token is never readable again.
   const qr_svg = await QRCode.toString(link, QR_OPTIONS);
@@ -118,7 +136,7 @@ export async function adminJobView(job: JobRow, deps: FlyerDeps) {
   const states = cardStates(cards, drops);
   const byCard = new Map(cards.map((c) => [c.card_id, c]));
   return {
-    job, progress: progressOf(cards, drops), box: { ...DALLAS_BOX },
+    job, progress: progressOf(cards, drops), box: { ...DALLAS_BOX }, nearby_stores: nearbyStores(job.area),
     cards: cards.map((c) => ({ card_id: c.card_id, source_id: c.source_id, source_name: c.source_name, code: c.code, state: states.get(c.card_id)?.state ?? 'open' })),
     drops: drops.map((d) => ({
       id: d.id, card_id: d.card_id, source_name: byCard.get(d.card_id)?.source_name ?? '', code: byCard.get(d.card_id)?.code ?? '',

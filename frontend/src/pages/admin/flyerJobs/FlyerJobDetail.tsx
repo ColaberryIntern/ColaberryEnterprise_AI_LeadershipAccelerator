@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  dropPhotoUrl, getFlyerJob, markJobPaid, updatePickup, errorOf, type AdminDrop, type AdminJobView, type Pickup,
+  dropPhotoUrl, getFlyerJob, markJobPaid, newJobLink, updatePickup, errorOf, type AdminDrop, type AdminJobView, type CreatedJob, type Pickup,
 } from '../../../services/flyerJobApi';
 import FlyerPinMap from './FlyerPinMap';
-import { centralTime, outcomeLabel, placeLabel, REJECT_LABELS } from './flyerJobFormat';
+import HandoffSheet from './HandoffSheet';
+import PrintOrderPanel from './PrintOrderPanel';
+import { centralTime, dollars, outcomeLabel, placeLabel, REJECT_LABELS, statusLabel } from './flyerJobFormat';
 
 /** The admin job view (FJ1): progress, pickup (editable), mark paid, the pin view, and every drop with its photo. */
 function DropPhoto({ jobId, drop }: { jobId: string; drop: AdminDrop }): React.ReactElement | null {
@@ -20,16 +22,16 @@ function DropPhoto({ jobId, drop }: { jobId: string; drop: AdminDrop }): React.R
 }
 
 function PickupEditor({ id, pickup, onSaved }: { id: string; pickup: Pickup; onSaved: () => void }): React.ReactElement {
-  const [v, setV] = useState({ store: pickup.store ?? '', address: pickup.address ?? '', order_ref: pickup.order_ref ?? '', notes: pickup.notes ?? '' });
+  const [v, setV] = useState({ name: pickup.name ?? '', store: pickup.store ?? '', address: pickup.address ?? '', order_ref: pickup.order_ref ?? '', notes: pickup.notes ?? '' });
   const [msg, setMsg] = useState<string | null>(null);
   const save = async () => {
     try { await updatePickup(id, v); setMsg('Saved.'); onSaved(); } catch (err) { setMsg(errorOf(err) ?? 'Could not save.'); }
   };
   return (
     <div className="row g-2">
-      {(['store', 'address', 'order_ref', 'notes'] as const).map((k) => (
+      {(['name', 'store', 'address', 'order_ref', 'notes'] as const).map((k) => (
         <div className="col-sm-6" key={k}>
-          <label className="form-label small mb-1" htmlFor={`fjp-${k}`}>{{ store: 'Store', address: 'Address', order_ref: 'Order reference', notes: 'Notes' }[k]}</label>
+          <label className="form-label small mb-1" htmlFor={`fjp-${k}`}>{{ name: 'Pickup name', store: 'Store', address: 'Address', order_ref: 'Order reference', notes: 'Notes' }[k]}</label>
           <input id={`fjp-${k}`} className="form-control form-control-sm" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />
         </div>
       ))}
@@ -41,6 +43,7 @@ function PickupEditor({ id, pickup, onSaved }: { id: string; pickup: Pickup; onS
 export default function FlyerJobDetail({ id, onBack }: { id: string; onBack: () => void }): React.ReactElement {
   const [view, setView] = useState<AdminJobView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [link, setLink] = useState<CreatedJob | null>(null);
   const load = useCallback(async () => {
     try { setView(await getFlyerJob(id)); setError(null); } catch (err) { setError(errorOf(err) ?? 'The job could not load.'); }
   }, [id]);
@@ -57,19 +60,31 @@ export default function FlyerJobDetail({ id, onBack }: { id: string; onBack: () 
     try { await markJobPaid(id); await load(); } catch (err) { setError(errorOf(err) ?? 'Could not mark paid.'); }
   };
 
+  const relink = async () => {
+    if (!window.confirm('Make a new tasker link? The old link stops working right away.')) return;
+    try { setLink(await newJobLink(id)); } catch (err) { setError(errorOf(err) ?? 'The new link could not be made.'); }
+  };
+  const status = statusLabel({ status: job.status, verified: progress.verified, total: progress.total });
+
+  if (link) return <HandoffSheet created={link} onClose={() => { setLink(null); void load(); }} />;
   return (
     <div className="fja-detail">
-      <button type="button" className="btn btn-link btn-sm px-0" onClick={onBack}>Back to jobs</button>
+      <button type="button" className="btn btn-link btn-sm px-0 align-self-start" onClick={onBack}>Back to jobs</button>
       <div className="fja-panel">
         <div className="d-flex justify-content-between align-items-start gap-2 flex-wrap">
           <div>
             <h2 className="mb-1">{job.name}</h2>
             <p className="fja-big mb-0">{progress.verified} of {progress.total} placed{progress.skipped ? `, ${progress.skipped} skipped` : ''}</p>
-            <p className="small text-muted mb-0">Status: {job.status}{job.paid_at ? `, paid ${centralTime(job.paid_at)}` : ''}</p>
+            <p className="small text-muted mb-0">{status}{job.paid_at ? `, paid ${centralTime(job.paid_at)}` : ''}{job.budget_cents !== null ? `. Budget ${dollars(job.budget_cents)}` : ''}</p>
           </div>
-          {job.status !== 'paid' && <button type="button" className="btn btn-outline-success btn-sm" onClick={() => void pay()}>Mark paid</button>}
+          {job.status !== 'paid' && <span className="d-flex gap-2">
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void relink()}>New tasker link</button>
+            <button type="button" className={`btn btn-sm ${job.status === 'complete' ? 'btn-success' : 'btn-outline-success'}`} onClick={() => void pay()}>Mark paid</button>
+          </span>}
         </div>
+        {job.status === 'complete' && <p className="small mb-0 mt-2">Look over the pins and photos, approve the hours in TaskRabbit, then mark it paid. Nothing is paid automatically.</p>}
       </div>
+      {job.status === 'open' && <PrintOrderPanel job={job} stores={view.nearby_stores} onSaved={() => void load()} />}
       <div className="fja-panel"><h3>Pins</h3><FlyerPinMap pins={pins} box={view.box} /></div>
       <div className="fja-panel"><h3>Drops</h3>
         {view.drops.length === 0 ? <p className="text-muted small mb-0">No drops yet.</p> : (
@@ -90,7 +105,7 @@ export default function FlyerJobDetail({ id, onBack }: { id: string; onBack: () 
           </table></div>
         )}
       </div>
-      <div className="fja-panel"><h3>Pickup</h3><PickupEditor id={id} pickup={job.pickup} onSaved={() => void load()} /></div>
+      <div className="fja-panel"><h3>Pickup</h3><PickupEditor key={JSON.stringify(job.pickup)} id={id} pickup={job.pickup} onSaved={() => void load()} /></div>
     </div>
   );
 }

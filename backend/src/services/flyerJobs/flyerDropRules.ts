@@ -25,7 +25,8 @@ export const MIN_DROP_SPACING_M = 150;
 /** The places a tasker can pick. The phone shows the labels; the database stores the key. */
 export const PLACE_TYPES = [
   ['coffee_shop', 'Coffee shop'], ['library', 'Library'], ['grocery', 'Grocery'], ['gym', 'Gym'],
-  ['community_center', 'Community center'], ['laundromat', 'Laundromat'], ['apartment_lobby', 'Apartment lobby'], ['other', 'Other'],
+  ['community_center', 'Community center'], ['laundromat', 'Laundromat'], ['apartment_lobby', 'Apartment lobby'],
+  ['auto_parts', 'Auto parts store'], ['shipping', 'Shipping or print shop'], ['coworking', 'Coworking space'], ['other', 'Other'],
 ] as const;
 export type PlaceType = (typeof PLACE_TYPES)[number][0];
 export const PLACE_TYPE_KEYS = PLACE_TYPES.map(([k]) => k) as [PlaceType, ...PlaceType[]];

@@ -2,7 +2,7 @@ import { applyReply, locationError, missingForSave, progressLabel, progressPct }
 import type { TaskerJob } from '../../../services/flyerJobApi';
 
 const JOB: TaskerJob = {
-  name: 'J', status: 'open', pickup: { store: null, address: null, order_ref: null, notes: null }, progress: { verified: 0, skipped: 0, total: 30 },
+  name: 'J', status: 'open', pickup: { name: null, store: null, address: null, order_ref: null, notes: null }, progress: { verified: 0, skipped: 0, total: 30 },
   place_types: [], cards: [{ card_id: 'a', source_name: 'A', code: 'ca', state: 'open', place_type: null, last_reject: 'old' }, { card_id: 'b', source_name: 'B', code: 'cb', state: 'open', place_type: null, last_reject: null }],
 };
 

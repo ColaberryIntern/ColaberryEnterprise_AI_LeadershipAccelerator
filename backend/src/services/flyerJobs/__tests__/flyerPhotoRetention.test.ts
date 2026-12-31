@@ -35,7 +35,7 @@ describe('purgeFlyerPhotos', () => {
   async function world() {
     const mem = memoryFlyerStore([fakeSource(1), fakeSource(2)]);
     const token = 'T'.repeat(43);
-    const { job } = await createFlyerJob({ name: 'Job', source_ids: [fakeSource(1).id, fakeSource(2).id], pickup: { store: null, address: null, order_ref: null, notes: null } },
+    const { job } = await createFlyerJob({ name: 'Job', source_ids: [fakeSource(1).id, fakeSource(2).id], pickup: { name: 'Sample Person', store: null, address: null, order_ref: null, notes: null } },
       null, { store: mem.store, mintToken: () => token, baseUrl: 'https://example.test' });
     const j = (await jobForToken(token, { store: mem.store }))!;
     const cards = await mem.store.cards(job.id);
@@ -52,7 +52,7 @@ describe('purgeFlyerPhotos', () => {
     const deps = { store: mem.store, now: () => NOW, remove: async (ref: string) => { removed.push(ref); } };
     expect(await purgeFlyerPhotos(deps)).toEqual({ due: 2, purged: 2, failed: 0 });
     expect(removed.sort()).toEqual([`flyer/${'0'.repeat(32)}.jpg`, `flyer/${'1'.repeat(32)}.jpg`]);
-    expect(mem.drops.every((d) => d.photo_ref === null)).toBe(true);
+    expect(mem.drops.every((d) => d.photo_ref === null && d.lat === null && d.lng === null && d.accuracy_m === null)).toBe(true);
     expect(await purgeFlyerPhotos(deps)).toEqual({ due: 0, purged: 0, failed: 0 });
     expect(removed).toHaveLength(2);
   });

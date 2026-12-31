@@ -1,5 +1,6 @@
 import { QueryTypes, UniqueConstraintError, type Transaction } from 'sequelize';
 import { sequelize } from '../../config/database';
+import { DuplicateRequestError } from './flyerJobTypes';
 import type {
   CardRow, Decide, DropRequest, DropRow, FlyerStore, JobRow, JobSummary, Pickup, PhotoCandidate, RecordResult, SourceLite,
 } from './flyerJobTypes';
@@ -17,7 +18,7 @@ import type { Point } from './flyerDropRules';
  * the phone keeps the drop and the tasker taps Save again, which is idempotent.
  */
 export const STORE_TIMEOUT_MS = 5000;
-const JOB_COLS = `j.id, j.name, j.status, j.paid_at, j.created_at, j.pickup_store, j.pickup_address, j.pickup_order_ref, j.pickup_notes`;
+const JOB_COLS = `j.id, j.name, j.status, j.paid_at, j.created_at, j.area, j.budget_cents, j.pickup_name, j.pickup_store, j.pickup_address, j.pickup_order_ref, j.pickup_notes`;
 const DROP_COLS = `id, job_id, card_id, field_lead_source_id, outcome, lat, lng, accuracy_m, place_type, photo_ref, reject_reason, skip_reason, created_at`;
 
 type Raw = Record<string, unknown>;
@@ -28,7 +29,8 @@ const str = (v: unknown): string | null => (v === null || v === undefined ? null
 function jobOf(r: Raw): JobRow {
   return {
     id: String(r.id), name: String(r.name), status: r.status as JobRow['status'], paid_at: iso(r.paid_at), created_at: iso(r.created_at) as string,
-    pickup: { store: str(r.pickup_store), address: str(r.pickup_address), order_ref: str(r.pickup_order_ref), notes: str(r.pickup_notes) },
+    area: str(r.area), budget_cents: num(r.budget_cents),
+    pickup: { name: str(r.pickup_name), store: str(r.pickup_store), address: str(r.pickup_address), order_ref: str(r.pickup_order_ref), notes: str(r.pickup_notes) },
   };
 }
 export function dropOf(r: Raw): DropRow {
@@ -44,7 +46,7 @@ async function select<T extends object = Raw>(sql: string, replacements: Record<
   return sequelize.query<T>(sql, { replacements, type: QueryTypes.SELECT, transaction });
 }
 
-const pickupRepl = (p: Pickup) => ({ store: p.store, address: p.address, orderRef: p.order_ref, notes: p.notes });
+const pickupRepl = (p: Pickup) => ({ pickupName: p.name, store: p.store, address: p.address, orderRef: p.order_ref, notes: p.notes });
 
 async function counted(cardId: string, t?: Transaction): Promise<DropRow | null> {
   const rows = await select(`SELECT ${DROP_COLS} FROM flyer_drops WHERE card_id = :cardId AND outcome <> 'rejected'`, { cardId }, t);
@@ -90,19 +92,33 @@ export const sequelizeFlyerStore: FlyerStore = {
   async findSourcesBySlugPrefix(prefix, limit) {
     return select<SourceLite>(`SELECT id, slug, name, code FROM field_lead_sources WHERE slug LIKE :p ORDER BY slug LIMIT :limit`, { p: `${prefix}%`, limit });
   },
-  async createJob({ name, tokenHash, pickup, createdBy, sourceIds }) {
+  async createJob({ name, tokenHash, pickup, createdBy, sourceIds, area = null, budgetCents = null, requestId = null }) {
     return sequelize.transaction(async (t) => {
       const [job] = await select(
-        `INSERT INTO flyer_jobs (name, token_hash, pickup_store, pickup_address, pickup_order_ref, pickup_notes, created_by)
-         VALUES (:name, :tokenHash, :store, :address, :orderRef, :notes, :createdBy) RETURNING ${JOB_COLS.replace(/j\./g, '')}`,
-        { name, tokenHash, createdBy, ...pickupRepl(pickup) }, t);
+        `INSERT INTO flyer_jobs (name, token_hash, area, budget_cents, request_id, pickup_name, pickup_store, pickup_address, pickup_order_ref, pickup_notes, created_by)
+         VALUES (:name, :tokenHash, :area, :budgetCents, :requestId, :pickupName, :store, :address, :orderRef, :notes, :createdBy) RETURNING ${JOB_COLS.replace(/j\./g, '')}`,
+        { name, tokenHash, createdBy, area, budgetCents, requestId, ...pickupRepl(pickup) }, t);
       for (const [i, sid] of sourceIds.entries()) {
         await sequelize.query(
           `INSERT INTO flyer_job_cards (job_id, field_lead_source_id, position) VALUES (:jobId, :sid, :pos) ON CONFLICT DO NOTHING`,
           { replacements: { jobId: job.id, sid, pos: i }, transaction: t });
       }
       return jobOf(job);
+    }).catch((err: unknown) => {
+      const hit = String((err as { parent?: { constraint?: string } })?.parent?.constraint ?? '');
+      if (err instanceof UniqueConstraintError && hit === 'uq_flyer_jobs_request_id') throw new DuplicateRequestError('This job was already created.');
+      throw err;
     });
+  },
+  async findJobByRequestId(requestId) {
+    const rows = await select(`SELECT ${JOB_COLS} FROM flyer_jobs j WHERE j.request_id = :requestId`, { requestId });
+    return rows[0] ? jobOf(rows[0]) : null;
+  },
+  async rotateToken(id, tokenHash) {
+    const rows = await select(
+      `UPDATE flyer_jobs SET token_hash = :tokenHash, updated_at = NOW() WHERE id = :id AND status <> 'paid' RETURNING ${JOB_COLS.replace(/j\./g, '')}`,
+      { id, tokenHash });
+    return rows[0] ? jobOf(rows[0]) : null;
   },
   async findJobByTokenHash(hash) {
     const rows = await select(`SELECT ${JOB_COLS} FROM flyer_jobs j WHERE j.token_hash = :hash`, { hash });
@@ -132,7 +148,7 @@ export const sequelizeFlyerStore: FlyerStore = {
   },
   async updatePickup(id, pickup) {
     const rows = await select(
-      `UPDATE flyer_jobs SET pickup_store = :store, pickup_address = :address, pickup_order_ref = :orderRef, pickup_notes = :notes, updated_at = NOW()
+      `UPDATE flyer_jobs SET pickup_name = :pickupName, pickup_store = :store, pickup_address = :address, pickup_order_ref = :orderRef, pickup_notes = :notes, updated_at = NOW()
        WHERE id = :id RETURNING ${JOB_COLS.replace(/j\./g, '')}`, { id, ...pickupRepl(pickup) });
     return rows[0] ? jobOf(rows[0]) : null;
   },
@@ -171,6 +187,11 @@ export const sequelizeFlyerStore: FlyerStore = {
     return rows.map((r): PhotoCandidate => ({ drop_id: String(r.drop_id), photo_ref: String(r.photo_ref), paid_at: iso(r.paid_at) }));
   },
   async markPhotoPurged(dropId) {
-    await sequelize.query(`UPDATE flyer_drops SET photo_ref = NULL, photo_purged_at = NOW() WHERE id = :dropId`, { replacements: { dropId } });
+    await sequelize.transaction(async (transaction) => {
+      await sequelize.query(`UPDATE flyer_drops SET photo_ref = NULL, lat = NULL, lng = NULL, accuracy_m = NULL, photo_purged_at = NOW() WHERE id = :dropId`,
+        { replacements: { dropId }, transaction });
+      await sequelize.query(`UPDATE flyer_jobs SET pickup_name = NULL WHERE id = (SELECT job_id FROM flyer_drops WHERE id = :dropId) AND pickup_name IS NOT NULL`,
+        { replacements: { dropId }, transaction });
+    });
   },
 };

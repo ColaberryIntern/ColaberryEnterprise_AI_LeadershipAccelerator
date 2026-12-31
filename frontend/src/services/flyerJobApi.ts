@@ -8,7 +8,7 @@ export type CardState = 'open' | 'verified' | 'skipped';
 export type DropOutcome = 'verified' | 'rejected' | 'skipped';
 export type JobStatus = 'open' | 'complete' | 'paid';
 
-export interface Pickup { store: string | null; address: string | null; order_ref: string | null; notes: string | null }
+export interface Pickup { name: string | null; store: string | null; address: string | null; order_ref: string | null; notes: string | null }
 export interface Progress { verified: number; skipped: number; total: number }
 export interface PlaceType { key: string; label: string }
 
@@ -40,21 +40,28 @@ export async function postSkip(token: string, cardId: string, reason: string): P
 }
 
 /* Admin */
-export interface Job { id: string; name: string; status: JobStatus; paid_at: string | null; created_at: string; pickup: Pickup }
+export interface Job { id: string; name: string; status: JobStatus; paid_at: string | null; created_at: string; area: string | null; budget_cents: number | null; pickup: Pickup }
 export interface JobSummary extends Job { total: number; verified: number; skipped: number }
 export interface Box { minLat: number; maxLat: number; minLng: number; maxLng: number }
 export interface AdminDrop {
   id: string; card_id: string; source_name: string; code: string; outcome: DropOutcome; lat: number | null; lng: number | null;
   accuracy_m: number | null; place_type: string | null; reject_reason: string | null; skip_reason: string | null; has_photo: boolean; created_at: string;
 }
+/** FJ2: the nearest print shops to the job's start town, from a fixed list. Straight-line miles. */
+export interface NearbyStore { chain: 'fedex_office' | 'ups_store'; address: string | null; lat: number; lng: number; miles: number }
 export interface AdminJobView {
-  job: Job; progress: Progress; box: Box;
+  job: Job; progress: Progress; box: Box; nearby_stores: NearbyStore[];
   cards: Array<{ card_id: string; source_id: string; source_name: string; code: string; state: CardState }>;
   drops: AdminDrop[];
 }
 /** The one answer that carries the tasker link and its QR. Print the handoff sheet from it; it cannot be fetched again. */
 export interface CreatedJob { job: Job; link: string; qr_svg: string; cards: number; card_list: Array<{ source_name: string; code: string }> }
 export interface CreateJobInput { name: string; slug_prefix?: string; source_ids?: string[]; pickup?: Partial<Pickup> }
+
+/** FJ2, the one-click job. request_id is minted by the form and reused on a retry, so nothing is made twice. */
+export interface OneClickInput { request_id: string; town: string; mix: Array<{ place_type: string; count: number }>; budget_cents: number | null; pickup_name: string }
+export interface FlyerOptions { towns: string[]; place_types: PlaceType[]; max_boards: number }
+export type OneClickReply = CreatedJob | { job: Job; existing: true };
 
 const ADMIN = '/api/admin/connect/flyer-jobs';
 
@@ -63,6 +70,21 @@ export async function listFlyerJobs(): Promise<JobSummary[]> {
 }
 export async function createFlyerJob(input: CreateJobInput): Promise<CreatedJob> {
   return (await api.post(ADMIN, input, { quiet: true })).data;
+}
+export async function getFlyerOptions(): Promise<FlyerOptions> {
+  return (await api.get(`${ADMIN}/options`, { quiet: true })).data;
+}
+export async function createOneClickJob(input: OneClickInput): Promise<OneClickReply> {
+  return (await api.post(`${ADMIN}/one-click`, input, { quiet: true })).data;
+}
+/** Replaces the tasker link: the old one stops working. */
+export async function newJobLink(id: string): Promise<CreatedJob> {
+  return (await api.post(`${ADMIN}/${enc(id)}/new-link`, {}, { quiet: true })).data;
+}
+/** The 4-up print file as an object URL (revoke it after). An error answer arrives as a blob, so callers show their own text. */
+export async function flyerPdfUrl(id: string): Promise<string> {
+  const blob = (await api.get(`${ADMIN}/${enc(id)}/flyers.pdf`, { responseType: 'blob', quiet: true })).data as Blob;
+  return URL.createObjectURL(blob);
 }
 export async function getFlyerJob(id: string): Promise<AdminJobView> {
   return (await api.get(`${ADMIN}/${enc(id)}`, { quiet: true })).data;
