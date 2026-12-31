@@ -106,6 +106,26 @@ function renderedGuards(bodyHtml) {
   return fails;
 }
 
+// Gmail files a message Ali sends to himself (his own bcc) under Sent only, so the copy never reaches
+// his inbox. He wants every copy of mail sent as him IN the inbox (Ali, 2026-12-31: "bcc should be in
+// my inbox if it's coming from me"). After a send, find the delivered copy by its Message-ID and add
+// INBOX. Bounded wait for Mandrill to deliver; never fails the send, which has already happened, and
+// says what it did in the output line.
+async function bccCopyToInbox(messageId, gmail, { attempts = 12, waitMs = 5000 } = {}) {
+  const bare = String(messageId || '').replace(/^<|>$/g, '');
+  if (!bare) return { inbox: 'no_message_id' };
+  for (let i = 0; i < attempts; i++) {
+    const r = await gmail.users.messages.list({ userId: 'me', q: 'rfc822msgid:' + bare });
+    const ids = ((r.data && r.data.messages) || []).map((m) => m.id);
+    if (ids.length) {
+      for (const id of ids) await gmail.users.messages.modify({ userId: 'me', id, requestBody: { addLabelIds: ['INBOX'] } });
+      return { inbox: 'added', ids };
+    }
+    if (i < attempts - 1) await new Promise((res) => setTimeout(res, waitMs));
+  }
+  return { inbox: 'not_found', waited_s: Math.round((attempts - 1) * waitMs / 1000) };
+}
+
 async function main() {
   const j = JSON.parse(process.env.SEND_JSON);
   const body = String(j.body || '').replace(/\r/g, '').trim();
@@ -144,11 +164,18 @@ async function main() {
   const nodemailer = require('nodemailer');
   const t = nodemailer.createTransport({ host: 'smtp.mandrillapp.com', port: 587, secure: false, auth: { user: 'apikey', pass: process.env.MANDRILL_API_KEY } });
   const info = await t.sendMail({ from: '"Ali Muwwakkil" <ali@colaberry.com>', to: j.to, cc: j.cc, bcc, subject: j.subject, text, html, attachments, headers: MAIL_HEADERS, ...headers });
-  console.log(JSON.stringify({ sent: true, accepted: info.accepted, rejected: info.rejected, response: String(info.response).slice(0, 40), ...summary }));
+  let inbox;
+  try {
+    const { getColaberryGmailClient } = require('/app/dist/services/inbox/inboxSyncService');
+    inbox = await bccCopyToInbox(info.messageId, await getColaberryGmailClient());
+  } catch (e) {
+    inbox = { inbox: 'failed', error: String(e && e.message).slice(0, 120) };
+  }
+  console.log(JSON.stringify({ sent: true, accepted: info.accepted, rejected: info.rejected, response: String(info.response).slice(0, 40), ...summary, ...inbox }));
   process.exit(0);
 }
 
-module.exports = { bodyGuards, renderBody, renderedGuards, MAIL_HEADERS, PLAIN_SIG, EXPECTED_SIG_SHA256, sigFingerprint };
+module.exports = { bccCopyToInbox, bodyGuards, renderBody, renderedGuards, MAIL_HEADERS, PLAIN_SIG, EXPECTED_SIG_SHA256, sigFingerprint };
 
 if (process.env.SEND_JSON) {
   main().catch((e) => { console.log(JSON.stringify({ error: e.message.slice(0, 300) })); process.exit(1); });

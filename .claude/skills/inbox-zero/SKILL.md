@@ -66,7 +66,9 @@ This skill is that human loop, made fast: one screen, one item at a time, one de
    by re-fetch. Two things are never among them. Slack mail stays visible (gate-1 rule `slack_0f`),
    and a Slack message found archived is restored. The BCC copy of any email sent as Ali stays in
    his inbox: it is his receipt of what went out under his name (Ali, 2026-09-17: "always bcc me
-   on everything you send out on my behalf"), and he clears it himself.
+   on everything you send out on my behalf"), and he clears it himself. Gmail files a self-bcc under
+   Sent only, so `sendAsAli.js` adds the INBOX label to the delivered copy after every send and
+   reports it as `inbox: added` (Ali, 2026-12-31: "bcc should be in my inbox if it's coming from me").
 11. **Mail leaves as Ali only through the guarded sender** (`scripts/send.sh` → `sendAsAli.js`):
    real signature exactly once, no em or en dash, no trailing sign-off, Ali BCC'd, threaded when
    replying, and in his voice, a little less formal (Ram, 2026-09-17). `references/direct-ops.md`
