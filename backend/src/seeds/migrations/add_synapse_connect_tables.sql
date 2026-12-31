@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS field_lead_sources (
      created_by UUID,
      cost_cents INTEGER,
      solution_pack_id UUID,
+     referral_profile_id UUID,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      CONSTRAINT field_lead_sources_dates_check CHECK (ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on)
@@ -269,5 +270,10 @@ CREATE INDEX IF NOT EXISTS ix_solution_pack_calls_phone ON solution_pack_calls (
 CREATE INDEX IF NOT EXISTS ix_solution_pack_calls_created ON solution_pack_calls (created_at);
 
 ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS solution_pack_id UUID;
+
+-- SP2.2: a referral partner's own code for one pack; alumni_referral_profiles.id by value, no foreign key.
+ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS referral_profile_id UUID;
+
+CREATE INDEX IF NOT EXISTS ix_field_lead_sources_referral_profile ON field_lead_sources (referral_profile_id) WHERE referral_profile_id IS NOT NULL;
 
 COMMIT;

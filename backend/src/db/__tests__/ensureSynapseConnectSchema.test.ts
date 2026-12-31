@@ -34,7 +34,7 @@ const columnLine = (table: string, col: string): string =>
 
 const SOURCES = ['id', 'slug', 'code', 'name', 'kind', 'city', 'area', 'starts_on', 'ends_on', 'audience', 'primary_objective',
   'secondary_objective', 'follow_up_preference', 'lead_source_id', 'brand_event_id', 'is_default', 'is_active', 'created_by',
-  'cost_cents', 'solution_pack_id', 'created_at', 'updated_at'];
+  'cost_cents', 'solution_pack_id', 'referral_profile_id', 'created_at', 'updated_at'];
 const SESSIONS = ['id', 'field_lead_source_id', 'visitor_id', 'correlation_id', 'answer_text', 'profile', 'opportunities',
   'selected_key', 'inputs', 'analyzer', 'model_calls', 'lead_id', 'blueprint_token', 'blueprint_expires_at', 'handoff_ref',
   'handoff_expires_at', 'signup_email', 'enrollment_id', 'is_internal', 'visit_count', 'last_seen_at', 'is_scanner', 'client_key', 'created_at', 'updated_at'];
@@ -136,7 +136,7 @@ describe('Synapse Connect schema is additive and idempotent', () => {
 
   it('every added column is also in its CREATE TABLE, so a fresh database and production match', () => {
     const added = SYNAPSE_CONNECT_SCHEMA_STATEMENTS.map((sql) => ADD_COLUMN.exec(sql)).filter(Boolean) as RegExpExecArray[];
-    expect(added.map((m) => m[2])).toEqual(['signup_email', 'enrollment_id', 'recipient', 'content_hash', 'is_internal', 'visit_count', 'last_seen_at', 'cost_cents', 'is_scanner', 'client_key', 'solution_pack_id']);
+    expect(added.map((m) => m[2])).toEqual(['signup_email', 'enrollment_id', 'recipient', 'content_hash', 'is_internal', 'visit_count', 'last_seen_at', 'cost_cents', 'is_scanner', 'client_key', 'solution_pack_id', 'referral_profile_id']);
     for (const m of added) expect(ddlColumns(m[1])).toContain(m[2]);
   });
 
@@ -242,6 +242,7 @@ describe('Synapse Connect boot wiring and migration file', () => {
       'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS is_scanner BOOLEAN NOT NULL DEFAULT false;',
       'ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS client_key TEXT;',
       'ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS solution_pack_id UUID;',
+      'ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS referral_profile_id UUID;',
     ]);
   });
 });

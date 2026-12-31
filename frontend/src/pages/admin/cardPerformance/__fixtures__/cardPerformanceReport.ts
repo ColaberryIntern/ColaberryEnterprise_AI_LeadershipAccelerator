@@ -32,6 +32,28 @@ export function emptyReport(over: Partial<CardPerformance> = {}): CardPerformanc
   };
 }
 
+/** SP2.3: a live report with one pack, a partner source on it, and a commission recorded. Synthetic names only. */
+export function packReport(): CardPerformance {
+  const base = liveReport();
+  return {
+    ...base,
+    sources: [
+      ...base.sources,
+      { source_id: 's3', slug: 'partner-sample-pack-a1b2c3d4', name: 'Sample Partner (Sample industry)', kind: 'standing', visits: 4, contacts: 1, leads: 1,
+        customers: 1, revenue_cents: null, cost_cents: null, roi: null, roi_status: 'add_cost', lead_rate_pct: 25, lead_to_customer_pct: 100,
+        demos_tried: 2, pack_slug: 'sample-pack', partner_profile_id: 'p-1' },
+    ],
+    packs: [{ pack_slug: 'sample-pack', industry: 'Sample industry', sources: 2, visits: 9, demos_tried: 5, contacts: 3, leads: 2, customers: 1, revenue_cents: null }],
+    partners: [
+      { profile_id: 'p-1', name: 'Sample Partner', pack_slug: 'sample-pack', source_slug: 'partner-sample-pack-a1b2c3d4', visits: 4, demos_tried: 2,
+        contacts: 1, leads: 1, customers: 1, commission_owed_cents: 1234 },
+      { profile_id: 'p-2', name: 'Second Partner', pack_slug: 'sample-pack', source_slug: 'partner-sample-pack-e5f6a7b8', visits: 0, demos_tried: 0,
+        contacts: 0, leads: 0, customers: 0, commission_owed_cents: null },
+    ],
+    definitions: { ...base.definitions, commission: 'Commission owed is every unpaid commission recorded for a partner.' },
+  };
+}
+
 /** A live report with real visits, one standing source with a cost, one with none, and one run. */
 export function liveReport(): CardPerformance {
   const base = emptyReport();

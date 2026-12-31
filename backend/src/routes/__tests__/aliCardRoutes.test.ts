@@ -10,6 +10,7 @@ import { mountSynapseConnect } from '../../services/synapseConnect/mount';
 import type { SessionDeps } from '../../services/synapseConnect/connectSessionService';
 import { DEFAULT_ID, memoryStore } from '../../services/synapseConnect/__tests__/memoryLeadSourceStore';
 import { memorySessionStore } from '../../services/synapseConnect/__tests__/memorySessionStore';
+import { memoryPackStore } from '../../services/solutionPacks/__tests__/memoryPackWorld';
 import { ALI_PUBLIC_BASE, CARD_READS_PER_MINUTE, createAliPublicRouter } from '../aliPublicRoutes';
 
 /**
@@ -27,7 +28,8 @@ function appWith(enabled = true) {
   const sessions = memorySessionStore();
   const deps: SessionDeps = { sessions, sources: { store: sources, now: () => new Date('2026-12-28T18:00:00Z'), code: () => 'unused' } };
   const app = express();
-  mountSynapseConnect(app, { publicRouter: createAliPublicRouter({ sessions: deps }) }, enabled);
+  // SP2.1: no packs, so the card is exactly the pre-pack card (the pack options have their own suite).
+  mountSynapseConnect(app, { publicRouter: createAliPublicRouter({ sessions: deps, solutionPacks: { packs: { store: memoryPackStore() } } }) }, enabled);
   app.use((_req, res) => { res.status(404).json({ error: 'Not found' }); });
   return { app, sessions, sources };
 }
@@ -184,7 +186,8 @@ describe('card performance: internal visits (an admin signed in on the same brow
     const req = request(app).get(`${CARD}?s=card`);
     const res = await (auth ? req.set('Authorization', auth) : req);
     expect(res.status).toBe(200);
-    expect(Object.keys(res.body).sort()).toEqual(['card', 'session_id']);
+    expect(Object.keys(res.body).sort()).toEqual(['card', 'session_id', 'solution_packs']);
+    expect(res.body.solution_packs).toEqual([]);
     expect(sessions.rows[0]).toMatchObject({ is_internal: false, visit_count: 1 });
   });
 

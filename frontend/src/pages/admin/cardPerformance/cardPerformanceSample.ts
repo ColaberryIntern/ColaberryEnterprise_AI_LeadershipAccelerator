@@ -32,9 +32,20 @@ function sourceLine([name, visits, leads, customers, rev, cost]: (typeof SOURCES
     id: null, name, visits, leads,
     leadRate: isEvent ? { text: 'n/a', tone: 'n' } : { text: `${lr}%`, tone: toneOf('lead_rate', lr) },
     toCustomer: { text: `${lc}%`, tone: toneOf('lead_to_customer', lc) },
-    revenue: usd(rev), roi: roiCell(rev, cost), costCents: cost * 100,
+    revenue: usd(rev), roi: roiCell(rev, cost), costCents: cost * 100, pack: '', partner: '',
   };
 }
+
+// SP2.3 sample rows (invented): industry, sources, visits, demos, contacts, leads, customers, revenue.
+const PACKS: Array<[string, number, number, number, number, number, number, number]> = [
+  ['Sample industry A', 3, 24, 11, 6, 5, 1, 4000],
+  ['Sample industry B', 1, 9, 4, 2, 1, 0, 0],
+];
+// partner, pack, visits, demos, contacts, leads, customers, commission owed (dollars).
+const PARTNERS: Array<[string, string, number, number, number, number, number, number]> = [
+  ['Sample Partner One', 'Sample industry A', 14, 7, 4, 3, 1, 120],
+  ['Sample Partner Two', 'Sample industry A', 6, 2, 1, 1, 0, 0],
+];
 
 // name, kind, when, city, visits, leads, customers, revenue, cost
 const EVENTS: Array<[string, EventLine['kind'], string, string, number, number, number, number, number]> = [
@@ -58,7 +69,7 @@ const TOTAL: SourceLine = {
   id: null, name: 'Total', visits: 214, leads: 41,
   leadRate: { text: '19%', tone: toneOf('lead_rate', 19) },
   toCustomer: { text: '24%', tone: toneOf('lead_to_customer', 24) },
-  revenue: '$38,500', roi: roiCell(38500, 2150), costCents: 215000,
+  revenue: '$38,500', roi: roiCell(38500, 2150), costCents: 215000, pack: '', partner: '',
 };
 
 export const SAMPLE_VIEW: CardView = {
@@ -86,6 +97,13 @@ export const SAMPLE_VIEW: CardView = {
   ],
   sources: SOURCES.map(sourceLine),
   total: TOTAL,
+  packs: PACKS.map(([industry, sources, visits, demos, contacts, leads, customers, rev]) => ({
+    key: industry, industry, sources, visits, demos, contacts, leads, customers, revenue: rev ? usd(rev) : 'No revenue data yet',
+  })),
+  partners: PARTNERS.map(([name, pack, visits, demos, contacts, leads, customers, owed]) => ({
+    key: name, name, pack, visits, demos, contacts, leads, customers, commission: `${usd(owed)}.00`,
+  })),
+  commissionNote: 'Sample: commission owed is every unpaid commission recorded for a partner, all time. Nothing is paid automatically.',
   events: EVENTS.map(eventLine),
   eventChart: { labels: EVENTS.map((e) => e[0].split(' ')[0]), bars: EVENTS.map((e) => e[5]), line: EVENTS.map((e) => Math.round((100 * e[6]) / e[5])), lineMax: 40 },
   industries: [

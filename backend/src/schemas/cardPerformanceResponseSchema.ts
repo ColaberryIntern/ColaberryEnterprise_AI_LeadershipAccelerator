@@ -13,8 +13,15 @@ const roiStatus = z.enum(['ok', 'add_cost', 'no_cost', 'no_revenue']);
 const sourceFields = {
   source_id: z.string(), slug: z.string(), name: z.string(), kind: z.string(), visits: int, contacts: int, leads: int,
   customers: int, revenue_cents: money, cost_cents: money, roi: pct, roi_status: roiStatus, lead_rate_pct: pct, lead_to_customer_pct: pct,
-  demos_tried: int,
+  demos_tried: int, pack_slug: z.string().nullable(), partner_profile_id: z.string().nullable(),
 };
+const packRow = z.object({
+  pack_slug: z.string(), industry: z.string(), sources: int, visits: int, demos_tried: int, contacts: int, leads: int, customers: int, revenue_cents: money,
+}).strict();
+const partnerRow = z.object({
+  profile_id: z.string(), name: z.string(), pack_slug: z.string(), source_slug: z.string(), visits: int, demos_tried: int, contacts: int,
+  leads: int, customers: int, commission_owed_cents: money,
+}).strict();
 const change = z.object({ previous: z.number().nullable(), change_pct: pct, direction: z.enum(['up', 'down', 'flat', 'none']) }).strict();
 
 export const CardPerformanceResponse: z.ZodType<CardPerformance> = z.object({
@@ -38,6 +45,8 @@ export const CardPerformanceResponse: z.ZodType<CardPerformance> = z.object({
     visits: int, contacts: int, leads: int, customers: int, revenue_cents: money, cost_cents: money, roi: pct, roi_status: roiStatus,
     lead_rate_pct: pct, lead_to_customer_pct: pct,
   }).strict(),
+  packs: z.array(packRow),
+  partners: z.array(partnerRow),
   events: z.array(z.object({ ...sourceFields, city: z.string().nullable(), starts_on: z.string().nullable(), ends_on: z.string().nullable() }).strict()),
   visits_per_day: z.array(z.object({ day: z.string(), total: int, leads: int, lead_rate_pct: pct, by_source: z.record(z.string(), int) }).strict()),
   top_actions: z.array(z.object({ label: z.string(), count: int }).strict()),
@@ -50,5 +59,5 @@ export const CardPerformanceResponse: z.ZodType<CardPerformance> = z.object({
   }).strict()),
   latest_visits: z.array(z.object({ at: z.string(), source_name: z.string().nullable(), actions: z.array(z.string()) }).strict()),
   excluded: z.object({ internal_sessions: int, scanner_sessions: int, internal_contacts: int }).strict(),
-  definitions: z.object({ customer: z.string(), revenue: z.string() }).strict(),
+  definitions: z.object({ customer: z.string(), revenue: z.string(), commission: z.string() }).strict(),
 }).strict();

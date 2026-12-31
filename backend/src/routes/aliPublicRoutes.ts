@@ -8,6 +8,7 @@ import { sequelizeLeadSourceStore } from '../services/synapseConnect/leadSourceS
 import { createSolutionPackPublicRouter, type SolutionPackPublicDeps } from './solutionPackPublicRoutes';
 import { packRedirectFor } from '../services/solutionPacks/packUrls';
 import { sequelizePackStore } from '../services/solutionPacks/packStore';
+import { CardPackOption, MAX_CARD_PACKS, readCardPackOptions } from '../services/solutionPacks/packCardOptions';
 import { isAdminBearer } from '../middlewares/optionalAdminBearer';
 import { clientKeyOf } from '../services/synapseConnect/connectScanner';
 import { clientIpFrom } from '../services/marketing/clickClassification';
@@ -39,6 +40,8 @@ import { createFlyerPublicRouter, type FlyerPublicDeps } from './flyerPublicRout
  * GET /api/ali/card?s=<code>&session=<id>: the card's content plus the visitor's session. A known session id resumes;
  * otherwise a session opens on the code's source (unknown, switched off or missing: the printed-card default).
  * The response carries no source name or internal ids beyond the visitor's own session id.
+ * SP2.1: it also carries solution_packs, the live Solution Packs in pack order (services/solutionPacks/packCardOptions.ts);
+ * a failed or slow pack read answers [] with one synapse_connect_card_packs_failed warning, never a failed card.
  *
  * SC2.1a, the card's live content (each panel reads its own so the first screen never waits on them):
  * GET /api/ali/vcard: "Save", a vCard 3.0 built from the card identity plus config.
@@ -94,8 +97,10 @@ const CardResponse = z.object({
       samples: z.array(z.object({ label: z.string().min(1), text: z.string().min(1) }).strict()), button: z.string() }).strict(),
     powered_by: z.string(),
   }).strict(),
+  /** SP2.1: live Solution Packs, in pack order, shown as gold-star options above the opportunities. [] hides them. */
+  solution_packs: z.array(CardPackOption).max(MAX_CARD_PACKS),
 }).strict();
-export type CardResponseBody = { session_id: string; card: CardContent };
+export type CardResponseBody = { session_id: string; card: CardContent; solution_packs: CardPackOption[] };
 /** SP1.3: the code lands on a Solution Pack; the card page navigates there instead of rendering. */
 const RedirectResponse = z.object({ redirect_to: z.string().regex(/^\/solutions\/[a-z0-9-]+(\?s=[a-z0-9]+)?$/) }).strict();
 
@@ -158,16 +163,23 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
       // nginx -> Express, trust proxy 1), HMAC'd at once so the IP itself goes no further than this line.
       const clientKey = clientKeyOf(clientIpFrom(req.headers as Record<string, unknown>, req.ip));
       const userAgent = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null;
-      const { session, resumed, matched } = await startOrResume({ code: q.data.s, sessionId: q.data.session, correlationId, internal, clientKey, userAgent }, sessionDeps);
+      // SP2.1: the live packs are read alongside the session; a failed read hides them and the card loads as before.
+      const [{ session, resumed, matched }, packs] = await Promise.all([
+        startOrResume({ code: q.data.s, sessionId: q.data.session, correlationId, internal, clientKey, userAgent }, sessionDeps),
+        readCardPackOptions(packStore),
+      ]);
       if (!resumed) {
         logConnect({
           level: 'info', event: 'synapse_connect_session_started', correlationId, outcome: 'success',
           context: { session_id: session.id, field_lead_source_id: session.field_lead_source_id, code_matched: matched, internal, scanner: session.is_scanner },
         });
       }
+      if (!packs.ok) {
+        logConnect({ level: 'warn', event: 'synapse_connect_card_packs_failed', correlationId, outcome: 'partial', errorClass: packs.errorClass, context: { session_id: session.id } });
+      }
       res.setHeader('Cache-Control', 'private, no-store');
-      sendValidated(res, CardResponse, { session_id: session.id, card: content }, 'synapse_connect_card');
-      logConnect({ level: 'info', event: 'synapse_connect_card_served', correlationId, outcome: 'success', durationMs: Date.now() - started, context: { resumed, internal } });
+      sendValidated(res, CardResponse, { session_id: session.id, card: content, solution_packs: packs.options }, 'synapse_connect_card');
+      logConnect({ level: 'info', event: 'synapse_connect_card_served', correlationId, outcome: 'success', durationMs: Date.now() - started, context: { resumed, internal, packs: packs.options.length } });
     } catch (err) {
       logConnect({
         level: 'error', event: 'synapse_connect_card_failed', correlationId, outcome: 'failure', durationMs: Date.now() - started,

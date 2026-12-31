@@ -35,6 +35,8 @@ export class FieldLeadSource extends Model {
   declare cost_cents: number | null;
   /** SP1.3: the Solution Pack whose try-it page this code opens (by value, no foreign key); null opens the card. */
   declare solution_pack_id: string | null;
+  /** SP2.2: the referral partner (alumni_referral_profiles.id, by value) whose own pack code this is; null otherwise. */
+  declare referral_profile_id: string | null;
   declare created_at: Date;
   declare updated_at: Date;
 }
@@ -60,6 +62,7 @@ FieldLeadSource.init({
   created_by: { type: DataTypes.UUID, allowNull: true },
   cost_cents: { type: DataTypes.INTEGER, allowNull: true },
   solution_pack_id: { type: DataTypes.UUID, allowNull: true },
+  referral_profile_id: { type: DataTypes.UUID, allowNull: true },
   ...stamps,
 }, opts('field_lead_sources'));
 

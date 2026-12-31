@@ -25,9 +25,11 @@ interface Props {
   onBack: () => void;
   onRetry: () => void;
   onSendInstead: () => void;
+  /** SP2.1: shown above the ranked opportunities once they are found (the gold-star Solution Packs). */
+  leading?: React.ReactNode;
 }
 
-export default function OpportunityList({ answer, result, error, onPick, onBack, onRetry, onSendInstead }: Props): React.ReactElement {
+export default function OpportunityList({ answer, result, error, onPick, onBack, onRetry, onSendInstead, leading = null }: Props): React.ReactElement {
   const base = useMemo<ViewCard[]>(() => result?.opportunities ?? [], [result]);
   const facts = useMemo(() => (result ? factsOf(result.profile, base) : []), [result, base]);
   const [own, setOwn] = useState<ViewCard[]>([]);
@@ -83,6 +85,7 @@ export default function OpportunityList({ answer, result, error, onPick, onBack,
           <ul className="ac-facts" aria-label="What I understood">
             {facts.slice(0, shown).map((f) => <li key={`${f.icon}:${f.label}`} className="ac-fact"><i className={f.icon} aria-hidden="true" />{f.label}</li>)}
           </ul>
+          {found && leading}
           <div className="ac-found" aria-live="polite">
             <h2>{found ? `I found ${cards.length} opportunities` : 'Reading your business'}</h2>
             <p>{found && result ? basisLine(result.profile, cards) : READING_LINE}</p>
