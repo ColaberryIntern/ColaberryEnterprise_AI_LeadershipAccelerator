@@ -189,10 +189,11 @@ export default function AdminContentComposerPage() {
    *
    * Selected on success, because creating one and leaving it unchosen is a step nobody wants.
    */
-  const createCampaign = async (name: string) => {
+  const createCampaign = async (name: string, brandId: string) => {
     setBusy(true);
     try {
-      const created = await composer.createMarketingCampaign({ name, brand_id: setup.brand_id || null });
+      // The brand is chosen in the quick-create itself: the create API refuses a campaign without one.
+      const created = await composer.createMarketingCampaign({ name, brand_id: brandId });
       setCampaigns((cs) => [{ id: created.id, name: created.name, brand_id: created.brand_id, utm_campaign_slug: created.utm_campaign_slug }, ...cs]);
       setSetup((s2) => ({ ...s2, campaign_id: created.id }));
       say(created.utm_campaign_slug ? 'success' : 'info',
