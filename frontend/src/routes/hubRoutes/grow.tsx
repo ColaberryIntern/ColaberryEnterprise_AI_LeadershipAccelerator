@@ -14,6 +14,7 @@ const AdminVisitorsPage = lazy(() => import('../../pages/admin/AdminVisitorsPage
 const AdminCardPerformancePage = lazy(() => import('../../pages/admin/AdminCardPerformancePage'));
 const AdminFlyerJobsPage = lazy(() => import('../../pages/admin/AdminFlyerJobsPage'));
 const AdminSolutionPacksPage = lazy(() => import('../../pages/admin/solutionPacks/AdminSolutionPacksPage'));
+const AdminPackPartnersPage = lazy(() => import('../../pages/admin/solutionPacks/AdminPackPartnersPage'));
 const AdminTrackingEstatePage = lazy(() => import('../../pages/admin/AdminTrackingEstatePage'));
 const AdminCampaignsPage = lazy(() => import('../../pages/admin/AdminCampaignsPage'));
 /*
@@ -77,6 +78,9 @@ function marketingRoutes(): React.ReactElement[] {
     /* SP1.1: Solution Packs (record editor, codes), under card performance so they share its section and hub tab. */
     <Route key="/admin/card-performance/packs" path="/admin/card-performance/packs" element={<AdminSolutionPacksPage />} />,
     <Route key="/admin/card-performance/packs/:slug" path="/admin/card-performance/packs/:slug" element={<AdminSolutionPacksPage />} />,
+    /* SP2.2: Solution Pack referral partners (codes, QR, customers, commission approve / paid), same section. */
+    <Route key="/admin/card-performance/partners" path="/admin/card-performance/partners" element={<AdminPackPartnersPage />} />,
+    <Route key="/admin/card-performance/partners/:profileId" path="/admin/card-performance/partners/:profileId" element={<AdminPackPartnersPage />} />,
     /* Estate map: which sites report to which brand, read live. */
     <Route key="/admin/tracking-estate" path="/admin/tracking-estate" element={<AdminTrackingEstatePage />} />,
     <Route key="/admin/campaigns" path="/admin/campaigns" element={<AdminCampaignsPage />} />,
