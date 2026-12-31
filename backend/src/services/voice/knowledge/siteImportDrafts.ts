@@ -9,7 +9,9 @@
  *   - a fixed shape, at most MAX_DRAFTS answers, titles and answers within the knowledge entry limits;
  *   - each answer cites a page that was actually read;
  *   - every dollar amount and every phone number in an answer appears, exactly, on the page it cites.
- *     A price the model rounded, added up or invented is dropped, never shown for approval.
+ *     A price the model rounded, added up or invented is dropped, never shown for approval;
+ *   - and each dollar amount is framed the way the page frames it: a saving ("Save $35", "$20 off") stays a
+ *     saving. "Wheel alignment is $35" from a page that only says "Save $35 on wheel alignment" is dropped.
  * Failure classes: ModelUnavailable (timeout or error), ModelReplyInvalid (not the shape). Both leave no drafts.
  */
 import crypto from 'crypto';
@@ -20,7 +22,7 @@ import type { CrawledPage } from './siteCrawl';
 export const MAX_DRAFTS = 30;
 export const DRAFT_TIMEOUT_MS = 90_000;
 export const MAX_OUTPUT_TOKENS = 6000;
-export const PROMPT_VERSION = 'voice-site-import-v1';
+export const PROMPT_VERSION = 'voice-site-import-v2';
 
 export interface Draft { id: string; title: string; content: string; url: string }
 export type DraftState = 'new' | 'changed' | 'same';
@@ -34,6 +36,7 @@ export const SYSTEM = [
   '- Use ONLY facts stated in the pages. If a fact is not on a page, leave it out.',
   '- Each answer cites the url of the ONE page it came from.',
   '- Copy prices, hours, phone numbers and addresses exactly as the page writes them. Never estimate, round, add up or combine prices.',
+  '- A discount is not a price. When the page says "save $X", "$X off", a rebate or a coupon amount, say it as a saving ("Save $35 on a wheel alignment"), never as what the service costs.',
   '- Cover what callers ask first: the business name, hours, locations, services, prices and specials, warranties, appointments, payment and financing, policies.',
   `- At most ${MAX_DRAFTS} answers. Title: a short topic (under 80 characters), e.g. "Oil change price". Answer: plain spoken sentences, under 600 characters.`,
   '- Reply with JSON only: {"entries":[{"title":"...","content":"...","url":"..."}]}',
@@ -53,10 +56,34 @@ const PHONE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g;
 const digitsOf = (s: string) => s.replace(/\D/g, '');
 const normMoney = (s: string) => s.replace(/[\s,]/g, '');
 
-/** Is every price and phone number in the answer on the cited page? Pure. */
+export type MoneyFraming = 'saving' | 'price';
+// Savings words may run into the word before them in page text ("CouponsSave $35"), so no leading \b.
+const SAVING_BEFORE = /(?:save|saves|saving|savings|discount|rebate|rebates)\b/gi;
+const PRICE_BEFORE = /\b(?:now|only|just|from|starting|starts|priced|price|prices|cost|costs|pay)\b/gi;
+const SAVING_AFTER = /^\s*(?:off|discount|savings|rebate)\b/i;
+const LOOKBACK = 60;
+const lastIndex = (s: string, re: RegExp) => { let at = -1; for (const m of s.matchAll(re)) at = m.index ?? at; return at; };
+
+/**
+ * How the text frames the dollar figure at [start, end): a saving when "off" (or similar) follows it, or when the
+ * nearest cue before it in the same sentence (up to LOOKBACK characters) is a savings word rather than a price
+ * word ("Save up to $80 on brakes ($40 per axle)": $40 is a saving; "Save $10, now $39.99": $39.99 is a price).
+ * No cue means a price. Pure.
+ */
+export function moneyFraming(text: string, start: number, end: number): MoneyFraming {
+  if (SAVING_AFTER.test(text.slice(end, end + 20))) return 'saving';
+  let back = text.slice(Math.max(0, start - LOOKBACK), start);
+  const sentenceEnd = lastIndex(back, /[.!?](?=\s)/g);
+  if (sentenceEnd >= 0) back = back.slice(sentenceEnd + 1);
+  return lastIndex(back, SAVING_BEFORE) > lastIndex(back, PRICE_BEFORE) ? 'saving' : 'price';
+}
+
+const framedMoney = (text: string) => [...text.matchAll(MONEY)].map((m) => `${normMoney(m[0])}|${moneyFraming(text, m.index ?? 0, (m.index ?? 0) + m[0].length)}`);
+
+/** Is every price and phone number in the answer on the cited page, each dollar amount framed as the page frames it? Pure. */
 export function figuresSupported(content: string, pageText: string): boolean {
-  const pageMoney = new Set((pageText.match(MONEY) ?? []).map(normMoney));
-  if ((content.match(MONEY) ?? []).some((m) => !pageMoney.has(normMoney(m)))) return false;
+  const pageMoney = new Set(framedMoney(pageText));
+  if (framedMoney(content).some((m) => !pageMoney.has(m))) return false;
   const pageDigits = digitsOf(pageText);
   return (content.match(PHONE) ?? []).every((p) => pageDigits.includes(digitsOf(p).slice(-10)));
 }

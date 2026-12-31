@@ -49,6 +49,14 @@ export function sitePageUrl(href: string, base: URL, siteHost: string): string |
   return u.toString();
 }
 
+/**
+ * A space before every block-level tag, so the page's text keeps block boundaries ("SAVE $80 BRAKE SERVICE $40 PER
+ * AXLE", not "SAVE $80BRAKE SERVICE$40 PER AXLE"). Inline tags (span, a, b) are left alone so words stay whole. Pure.
+ */
+export function spaceBlocks(html: string): string {
+  return html.replace(/<\/?(?:p|div|li|ul|ol|h[1-6]|br|td|th|tr|section|article|header|button|dt|dd|label)\b/gi, ' $&');
+}
+
 /** The site's own page links in an HTML page, de-duplicated. Pure. */
 export function siteLinks(html: string, base: URL, siteHost: string): string[] {
   const $ = cheerio.load(html);
@@ -87,7 +95,7 @@ export async function crawlSite(start: string, d: CrawlDeps): Promise<CrawlResul
 
   const take = (doc: { url: string; type: string; body: string }) => {
     if (!isHtmlDocument(doc)) { pages.push({ url: doc.url, title: '', text: doc.body.replace(/\s+/g, ' ').slice(0, 6000) }); return; }
-    const t = pageText(doc.body);
+    const t = pageText(spaceBlocks(doc.body));
     pages.push({ url: doc.url, title: t.title, text: [t.description, t.text].filter(Boolean).join(' ').slice(0, 6000) });
     for (const link of siteLinks(doc.body, new URL(doc.url), siteHost)) if (!seen.has(link)) { seen.add(link); frontier.push(link); }
   };
