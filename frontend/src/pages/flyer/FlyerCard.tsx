@@ -21,6 +21,8 @@ export default function FlyerCard({ token, card, index, placeTypes, onReply }: P
   const [fix, setFix] = useState<Fix | null>(null);
   const [locating, setLocating] = useState(false);
   const [photo, setPhoto] = useState<File | null>(null);
+  // Counts refused drops. As the photo box's key it empties the box, so choosing the same photo again is noticed.
+  const [tries, setTries] = useState(0);
   const [placeType, setPlaceType] = useState('');
   const [skipping, setSkipping] = useState(false);
   const [reason, setReason] = useState('');
@@ -46,7 +48,7 @@ export default function FlyerCard({ token, card, index, placeTypes, onReply }: P
     try {
       const reply = await call();
       onReply(reply);
-      if (reply.drop.outcome === 'rejected') { setFix(null); setPhoto(null); } else setOpen(false);
+      if (reply.drop.outcome === 'rejected') { setFix(null); setPhoto(null); setTries((n) => n + 1); } else setOpen(false);
     } catch (err) {
       setError(errorOf(err) ?? 'That did not save. Check your signal and tap Save again.');
     } finally {
@@ -75,7 +77,7 @@ export default function FlyerCard({ token, card, index, placeTypes, onReply }: P
           {fix && <p className="fj-hint">Location {accuracyLabel(fix.accuracy_m)}</p>}
           <label className="fj-field">
             <span>Photo of the posted flyer</span>
-            <input type="file" accept="image/*" capture="environment" disabled={busy}
+            <input key={tries} type="file" accept="image/*" capture="environment" disabled={busy}
               onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
           </label>
           <label className="fj-field">

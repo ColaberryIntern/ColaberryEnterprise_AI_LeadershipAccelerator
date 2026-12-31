@@ -15,7 +15,7 @@ import { DropReplyResponse, TaskerViewResponse } from '../../schemas/flyerJobSch
  * in-memory FlyerStore. Coordinates are made up. The SQL store's lock and unique index run in flyerJobStore.integration.
  */
 const TOKEN = 'A'.repeat(43);
-const NO_PICKUP = { store: null, address: null, order_ref: null, notes: null };
+const NO_PICKUP = { name: null, store: null, address: null, order_ref: null, notes: null };
 let dir: string;
 let jpeg: Buffer;
 
@@ -34,17 +34,19 @@ async function world() {
   const { job } = await createFlyerJob({ name: 'Test flyer job', source_ids: [1, 2, 3].map((n) => fakeSource(n).id), pickup: { ...NO_PICKUP, store: 'Print shop' } },
     null, { store: mem.store, mintToken: () => TOKEN, baseUrl: 'https://example.test' });
   const removed: string[] = [];
+  const alerts: string[] = [];
   const deps: FlyerPublicDeps = {
     store: mem.store,
     storePhoto: (p) => storeFlyerPhoto(p, dir),
     removePhoto: async (ref) => { removed.push(ref); await fs.promises.rm(flyerPhotoPath(ref, dir), { force: true }); },
+    alert: { send: async (m) => { alerts.push(m.subject); return 'sent'; } },
   };
   const app = express();
   app.use(express.json());
   app.use(createFlyerPublicRouter(deps));
   app.use((_req, res) => { res.status(404).json({ error: 'Not found' }); });
   const cards = await mem.store.cards(job.id);
-  return { app, mem, job, cards, removed };
+  return { app, mem, job, cards, removed, alerts };
 }
 
 const drop = (app: express.Express, cardId: string, fields: Record<string, string>, photo: Buffer | null = jpeg) => {
@@ -189,5 +191,26 @@ describe('POST /api/flyer/:token/cards/:cardId/skip', () => {
     const { app, cards } = await world();
     expect((await request(app).post(`/api/flyer/${TOKEN}/cards/${cards[0].card_id}/skip`).send({ reason: 'x'.repeat(201) })).status).toBe(400);
     expect((await request(app).post(`/api/flyer/${'C'.repeat(43)}/cards/${cards[0].card_id}/skip`).send({})).status).toBe(404);
+  });
+});
+
+describe('the finished alert (FJ2)', () => {
+  const skip = (app: express.Express, cardId: string) => request(app).post(`/api/flyer/${TOKEN}/cards/${cardId}/skip`).send({});
+  it('stays quiet until every card is resolved, then says ready for payment', async () => {
+    const { app, cards, alerts } = await world();
+    await drop(app, cards[0].card_id, HERE);
+    await drop(app, cards[1].card_id, { ...HERE, lat: '32.95' });
+    expect(alerts).toEqual([]);
+    await drop(app, cards[2].card_id, { ...HERE, lat: '29.7' });
+    expect(alerts).toEqual([]);
+    await drop(app, cards[2].card_id, { ...HERE, lat: '33.0' });
+    expect(alerts).toEqual(['Ready for payment: Test flyer job']);
+  });
+  it('a job that ends with refusals says how many were not placed', async () => {
+    const { app, cards, alerts } = await world();
+    await drop(app, cards[0].card_id, HERE);
+    await skip(app, cards[1].card_id);
+    await skip(app, cards[2].card_id);
+    expect(alerts).toEqual(['Flyer job finished, 2 not placed: Test flyer job']);
   });
 });

@@ -44,7 +44,7 @@ export default function FlyerJobPage(): React.ReactElement {
 
   const { job } = state;
   const { pickup } = job;
-  const hasPickup = Boolean(pickup.store || pickup.address || pickup.order_ref || pickup.notes);
+  const hasPickup = Boolean(pickup.name || pickup.store || pickup.address || pickup.order_ref || pickup.notes);
   return (
     <main className="flyer-job">
       <header className="fj-head">
@@ -63,6 +63,7 @@ export default function FlyerJobPage(): React.ReactElement {
           <dl>
             {pickup.store && <><dt>Store</dt><dd>{pickup.store}</dd></>}
             {pickup.address && <><dt>Address</dt><dd>{pickup.address}</dd></>}
+            {pickup.name && <><dt>Name</dt><dd>{pickup.name}</dd></>}
             {pickup.order_ref && <><dt>Order</dt><dd>{pickup.order_ref}</dd></>}
             {pickup.notes && <><dt>Notes</dt><dd>{pickup.notes}</dd></>}
           </dl>

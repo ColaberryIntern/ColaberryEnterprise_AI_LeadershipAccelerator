@@ -34,6 +34,7 @@ export default function HandoffSheet({ created, onClose }: { created: CreatedJob
           <h2>{job.name}</h2>
           <dl>
             {pickup.store && <><dt>Pick up at</dt><dd>{pickup.store}</dd></>}
+            {pickup.name && <><dt>Name</dt><dd>{pickup.name}</dd></>}
             {pickup.address && <><dt>Address</dt><dd>{pickup.address}</dd></>}
             {pickup.order_ref && <><dt>Order</dt><dd>{pickup.order_ref}</dd></>}
             {pickup.notes && <><dt>Notes</dt><dd>{pickup.notes}</dd></>}
@@ -60,7 +61,7 @@ export default function HandoffSheet({ created, onClose }: { created: CreatedJob
   return (
     <section className="fjh-wrap" aria-label="Handoff sheet">
       <div className="fjh-noprint fjh-actions">
-        <p><strong>Job created.</strong> This is the only time the tasker link is shown. Print the handoff sheet now, or copy the link.</p>
+        <p><strong>Tasker link ready.</strong> It is shown only once. Print the handoff sheet now, or copy the link. If you lose it, open the job and make a new one.</p>
         <input className="form-control form-control-sm" readOnly value={link} aria-label="Tasker link" onFocus={(e) => e.currentTarget.select()} />
         <div className="d-flex gap-2 mt-2">
           <button type="button" className="btn btn-primary btn-sm" onClick={() => printHandoff()}>Print handoff sheet</button>

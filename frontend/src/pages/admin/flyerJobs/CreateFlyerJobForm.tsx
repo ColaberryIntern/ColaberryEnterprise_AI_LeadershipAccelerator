@@ -12,7 +12,7 @@ export default function CreateFlyerJobForm({ onCreated }: { onCreated: (c: Creat
   const [mode, setMode] = useState<'prefix' | 'ids'>('prefix');
   const [prefix, setPrefix] = useState('flyer-p');
   const [ids, setIds] = useState('');
-  const [pickup, setPickup] = useState({ store: '', address: '', order_ref: '', notes: '' });
+  const [pickup, setPickup] = useState({ name: '', store: '', address: '', order_ref: '', notes: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +39,7 @@ export default function CreateFlyerJobForm({ onCreated }: { onCreated: (c: Creat
 
   return (
     <form className="fja-panel" onSubmit={submit}>
-      <h2>New flyer job</h2>
+      <h2>Job from cards you already have</h2>
       <div className="row g-2">
         <div className="col-12">
           <label className="form-label small mb-1" htmlFor="fj-name">Job name</label>
@@ -62,6 +62,7 @@ export default function CreateFlyerJobForm({ onCreated }: { onCreated: (c: Creat
             <textarea id="fj-ids" className="form-control form-control-sm" rows={4} value={ids} onChange={(e) => setIds(e.target.value)} />
           </div>
         )}
+        {field('name', 'Pickup name')}
         {field('store', 'Pickup store')}
         {field('address', 'Pickup address')}
         {field('order_ref', 'Order reference')}

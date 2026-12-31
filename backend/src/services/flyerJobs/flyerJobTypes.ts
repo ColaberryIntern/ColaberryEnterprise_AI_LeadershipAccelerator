@@ -5,6 +5,8 @@ export type FlyerJobStatus = 'open' | 'complete' | 'paid';
 export type DropOutcome = 'verified' | 'rejected' | 'skipped';
 
 export interface Pickup {
+  /** Who picks up the print order (FJ2). Third-party personal data: cleared with the job's photos. */
+  name: string | null;
   store: string | null;
   address: string | null;
   order_ref: string | null;
@@ -17,6 +19,9 @@ export interface JobRow {
   status: FlyerJobStatus;
   paid_at: string | null;
   created_at: string;
+  /** The town the tasker starts from and the budget, on jobs made by the one-click form (FJ2). */
+  area: string | null;
+  budget_cents: number | null;
   pickup: Pickup;
 }
 
@@ -66,10 +71,29 @@ export type RecordResult =
 
 export interface PhotoCandidate { drop_id: string; photo_ref: string; paid_at: string | null }
 
+export interface NewJob {
+  name: string;
+  tokenHash: string;
+  pickup: Pickup;
+  createdBy: string | null;
+  sourceIds: string[];
+  area?: string | null;
+  budgetCents?: number | null;
+  /** One-click idempotency key: a second insert with the same id throws DuplicateRequestError. */
+  requestId?: string | null;
+}
+
+export class DuplicateRequestError extends Error {
+  readonly errorClass = 'DuplicateRequest';
+}
+
 export interface FlyerStore {
   findSources(ids: string[]): Promise<SourceLite[]>;
   findSourcesBySlugPrefix(prefix: string, limit: number): Promise<SourceLite[]>;
-  createJob(input: { name: string; tokenHash: string; pickup: Pickup; createdBy: string | null; sourceIds: string[] }): Promise<JobRow>;
+  createJob(input: NewJob): Promise<JobRow>;
+  findJobByRequestId(requestId: string): Promise<JobRow | null>;
+  /** Replaces the link token of a job that is not paid (the old link stops working). Null: unknown or paid. */
+  rotateToken(id: string, tokenHash: string): Promise<JobRow | null>;
   findJobByTokenHash(hash: string): Promise<JobRow | null>;
   getJob(id: string): Promise<JobRow | null>;
   listJobs(limit: number): Promise<JobSummary[]>;
@@ -86,5 +110,6 @@ export interface FlyerStore {
   recordDrop(jobId: string, cardId: string, req: DropRequest, decide: Decide, area: (p: Point) => string): Promise<RecordResult>;
   findDrop(jobId: string, dropId: string): Promise<DropRow | null>;
   photoCandidates(): Promise<PhotoCandidate[]>;
+  /** Clears the drop's photo and GPS point, and the pickup name on its job. */
   markPhotoPurged(dropId: string): Promise<void>;
 }

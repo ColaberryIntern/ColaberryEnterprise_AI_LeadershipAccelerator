@@ -42,6 +42,12 @@ export const FLYER_JOB_SCHEMA_STATEMENTS: readonly string[] = [
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_flyer_jobs_token_hash ON flyer_jobs (token_hash)`,
+  // FJ2, the one-click job. request_id is minted by the form, so a double click or a retry makes one job.
+  `ALTER TABLE flyer_jobs ADD COLUMN IF NOT EXISTS area VARCHAR(120)`,
+  `ALTER TABLE flyer_jobs ADD COLUMN IF NOT EXISTS budget_cents INTEGER`,
+  `ALTER TABLE flyer_jobs ADD COLUMN IF NOT EXISTS pickup_name VARCHAR(120)`,
+  `ALTER TABLE flyer_jobs ADD COLUMN IF NOT EXISTS request_id UUID`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_flyer_jobs_request_id ON flyer_jobs (request_id)`,
 
   `CREATE TABLE IF NOT EXISTS flyer_job_cards (
      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -75,7 +81,7 @@ export const FLYER_JOB_SCHEMA_STATEMENTS: readonly string[] = [
 
 /** Columns every boot checks are present (the postcondition). */
 export const FLYER_REQUIRED_COLUMNS: Record<string, string[]> = {
-  flyer_jobs: ['id', 'name', 'token_hash', 'status', 'paid_at', 'created_by'],
+  flyer_jobs: ['id', 'name', 'token_hash', 'status', 'paid_at', 'created_by', 'area', 'budget_cents', 'pickup_name', 'request_id'],
   flyer_job_cards: ['id', 'job_id', 'field_lead_source_id', 'position'],
   flyer_drops: ['id', 'job_id', 'card_id', 'field_lead_source_id', 'outcome', 'lat', 'lng', 'accuracy_m', 'place_type', 'photo_ref',
     'photo_purged_at', 'reject_reason', 'skip_reason'],

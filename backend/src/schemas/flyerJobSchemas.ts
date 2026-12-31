@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TOWNS } from '../services/flyerJobs/dallasPlaces';
 import { PLACE_TYPE_KEYS } from '../services/flyerJobs/flyerDropRules';
 
 /**
@@ -9,7 +10,7 @@ const text = (max: number) => z.string().trim().max(max).transform((s) => (s ===
   .transform((v) => v ?? null);
 
 export const PickupBody = z.object({
-  store: text(200), address: text(300), order_ref: text(120), notes: text(2000),
+  name: text(120), store: text(200), address: text(300), order_ref: text(120), notes: text(2000),
 }).strict();
 
 /** The slug shape field_lead_sources uses; a prefix must be at least 3 characters so it cannot select everything. */
@@ -20,6 +21,19 @@ export const CreateJobBody = z.object({
   slug_prefix: z.string().trim().toLowerCase().regex(SLUG_PREFIX).optional(),
   pickup: PickupBody.optional(),
 }).strict().refine((b) => Boolean(b.source_ids) !== Boolean(b.slug_prefix), { message: 'Give source_ids or slug_prefix, not both.' });
+
+/** FJ2: one click. The boards are the sum of the mix; request_id makes a repeat return the first job. */
+export const MAX_BOARDS = 100;
+const TOWN_NAMES = new Set(TOWNS.map((t) => t[0]));
+export const OneClickBody = z.object({
+  request_id: z.string().uuid(),
+  town: z.string().refine((t) => TOWN_NAMES.has(t), { message: 'Unknown town.' }),
+  mix: z.array(z.object({ place_type: z.enum(PLACE_TYPE_KEYS), count: z.number().int().min(1).max(MAX_BOARDS) }).strict()).min(1),
+  budget_cents: z.number().int().min(0).max(1_000_000).nullable(),
+  pickup_name: text(120),
+}).strict()
+  .refine((b) => new Set(b.mix.map((m) => m.place_type)).size === b.mix.length, { message: 'A place type is listed twice.' })
+  .refine((b) => b.mix.reduce((n, m) => n + m.count, 0) <= MAX_BOARDS, { message: `At most ${MAX_BOARDS} boards.` });
 
 /** A multipart number: a non-empty string that reads as a finite number (an empty field is missing, never 0). */
 const numField = (min: number, max: number) => z.string().trim().min(1).transform(Number).pipe(z.number().finite().min(min).max(max));
@@ -33,7 +47,7 @@ export const PlacedDropBody = z.object({
 
 export const SkipBody = z.object({ reason: z.string().trim().max(200).optional() }).strict();
 
-const Pickup = z.object({ store: z.string().nullable(), address: z.string().nullable(), order_ref: z.string().nullable(), notes: z.string().nullable() }).strict();
+const Pickup = z.object({ name: z.string().nullable(), store: z.string().nullable(), address: z.string().nullable(), order_ref: z.string().nullable(), notes: z.string().nullable() }).strict();
 const Progress = z.object({ verified: z.number().int(), skipped: z.number().int(), total: z.number().int() }).strict();
 const Status = z.enum(['open', 'complete', 'paid']);
 const Outcome = z.enum(['verified', 'rejected', 'skipped']);
@@ -53,7 +67,8 @@ export const DropReplyResponse = z.object({
   drop: z.object({ card_id: z.string().uuid(), outcome: Outcome, place_type: z.string().nullable(), message: z.string().nullable() }).strict(),
 }).strict();
 
-const Job = z.object({ id: z.string().uuid(), name: z.string(), status: Status, paid_at: z.string().nullable(), created_at: z.string(), pickup: Pickup }).strict();
+const Job = z.object({ id: z.string().uuid(), name: z.string(), status: Status, paid_at: z.string().nullable(), created_at: z.string(),
+  area: z.string().nullable(), budget_cents: z.number().int().nullable(), pickup: Pickup }).strict();
 
 export const JobListResponse = z.object({
   jobs: z.array(Job.extend({ total: z.number().int(), verified: z.number().int(), skipped: z.number().int() })),
@@ -64,10 +79,18 @@ export const CreateJobResponse = z.object({
   job: Job, link: z.string().url(), qr_svg: z.string().startsWith('<svg'), cards: z.number().int(),
   card_list: z.array(z.object({ source_name: z.string(), code: z.string() }).strict()),
 }).strict();
+/** One click: 201 with everything, or 200 with only the job when this request already made it (its link is not readable again). */
+export const OneClickResponse = z.union([CreateJobResponse, z.object({ job: Job, existing: z.literal(true) }).strict()]);
+export const OptionsResponse = z.object({
+  towns: z.array(z.string()), place_types: z.array(z.object({ key: z.string(), label: z.string() }).strict()), max_boards: z.number().int(),
+}).strict();
 export const JobResponse = z.object({ job: Job }).strict();
 
 export const AdminJobViewResponse = z.object({
   job: Job, progress: Progress,
+  nearby_stores: z.array(z.object({
+    chain: z.enum(['fedex_office', 'ups_store']), address: z.string().nullable(), lat: z.number(), lng: z.number(), miles: z.number(),
+  }).strict()),
   box: z.object({ minLat: z.number(), maxLat: z.number(), minLng: z.number(), maxLng: z.number() }).strict(),
   cards: z.array(z.object({ card_id: z.string().uuid(), source_id: z.string().uuid(), source_name: z.string(), code: z.string(), state: CardState }).strict()),
   drops: z.array(z.object({
