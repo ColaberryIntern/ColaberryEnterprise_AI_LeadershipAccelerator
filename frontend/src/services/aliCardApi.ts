@@ -27,7 +27,10 @@ export interface CardContent {
   powered_by: string;
 }
 export interface CardSample { label: string; text: string }
-export interface CardResponse { session_id: string; card: CardContent }
+/** SP2.1: a live Solution Pack the card offers as a gold-star option (headline: the flyer headline; tagline: the promise). */
+export interface CardPackOption { slug: string; industry: string; headline: string; tagline: string }
+/** solution_packs is optional on read so a card served before SP2.1 still renders (no packs). */
+export interface CardResponse { session_id: string; card: CardContent; solution_packs?: CardPackOption[] }
 
 const SESSION_KEY = 'ali_card_session';
 
