@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { VersionContentSchema, KB_REF } from '../../../services/voice/profiles/versionContent';
 import { CONSOLE_AGENT_SAFE_TOOLS } from '../../../services/voice/profiles/voiceToolPolicy';
-import { ACTOR, AGENT_KEY, ENTRY, KB_KEY, PLACEHOLDERS, demoDraftContent, runSeed, type SeedDeps } from '../seedDemoAutoShopAgent';
+import { ACTOR, AGENT_KEY, ENTRY, KB_KEY, PLACEHOLDERS, PROMPT, demoDraftContent, runSeed, type SeedDeps } from '../seedDemoAutoShopAgent';
 import type { KnowledgeEntry } from '../../../services/voice/knowledge/knowledgeStore';
 
 const NUMBER_ID = 'd062263f-2c72-4346-89ff-952a9be472a7';
@@ -219,4 +219,12 @@ describe('assign / unassign', () => {
 it('no file in this feature carries the test line digits', () => {
   const src = fs.readFileSync(path.join(__dirname, '../seedDemoAutoShopAgent.ts'), 'utf8') + fs.readFileSync(__filename, 'utf8');
   expect(src).not.toMatch(new RegExp(['70', '90'].join('')));
+});
+
+it('a caller who asks something first gets an answer, not only a greeting (practice chat, Dec 31)', () => {
+  // The old line ("Before you say anything else ... then say 'Thanks for calling <shop name>, how can I help?'") made
+  // the agent spend a lookup on the shop name and reply with the greeting alone: 5 of 12 real-model answers.
+  expect(PROMPT).not.toMatch(/Before you say anything else/);
+  expect(PROMPT).toMatch(/greet AND answer their question in that one reply/);
+  expect(PROMPT).toMatch(/Never answer a question with only a greeting/);
 });
