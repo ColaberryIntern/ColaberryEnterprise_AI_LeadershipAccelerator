@@ -16,9 +16,23 @@ import { PRICE_PATTERN, visitorBlock, type HistoryItem } from './packDemoPrompt'
  */
 const SSN_SHAPE = /\b\d{3}-?\d{2}-?\d{4}\b/;
 const value = z.string().trim().max(300);
+const MAX_VALUE = 300;
+/**
+ * One field value as text. The model gives several drivers or vehicles as an array of objects about half the time
+ * (seen in the insurance acceptance run, 2026-12-30), and a strict string schema threw the whole summary away. So any
+ * JSON value is accepted and flattened: arrays join with "; ", objects join their values with spaces. Pure.
+ */
+export function toText(v: unknown, depth = 0): string | null {
+  if (v === null || v === undefined || depth > 3) return null;
+  if (typeof v === 'string') return v.trim() || null;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (Array.isArray(v)) return v.map((x) => toText(x, depth + 1)).filter(Boolean).join('; ') || null;
+  if (typeof v === 'object') return Object.values(v as Record<string, unknown>).map((x) => toText(x, depth + 1)).filter(Boolean).join(' ') || null;
+  return null;
+}
 export const SUMMARY_REPLY = z.object({
   line: z.string().trim().max(40).nullable(),
-  fields: z.record(z.string(), value.nullable()),
+  fields: z.record(z.string(), z.unknown()).transform((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, toText(v)?.slice(0, MAX_VALUE) ?? null]))),
   callback: value.nullable(),
   notes: z.string().trim().max(600).nullable(),
   urgent: z.boolean(),
@@ -48,7 +62,7 @@ export function summaryPrompt(pack: SummaryPack, settings: DemoSettings, history
       `Read one front-desk conversation for ${settings.agency} and extract a ready-to-quote summary. Extract only what the caller actually said; never invent or estimate anything.`,
       `Lines: ${lines.map((g) => g.key).join(', ')}.`,
       `Field keys by group:\n${groups}`,
-      'Return only a JSON object: {"line": one line key or null, "fields": {field_key: the value they gave, for the "everyone" group and that line only}, "callback": the callback time they agreed or null, "notes": anything else the agent should know (questions they asked, a preferred language) or null, "urgent": true when it was an accident, injury, active loss or claim}.',
+      'Return only a JSON object: {"line": one line key or null, "fields": {field_key: the value they gave as one plain string (several drivers or vehicles joined with "; "), for the "everyone" group and that line only},"callback": the callback time they agreed or null, "notes": anything else the agent should know (questions they asked, a preferred language) or null, "urgent": true when it was an accident, injury, active loss or claim}.',
       rule,
     ].join('\n\n'),
     user: block,
@@ -71,10 +85,16 @@ export function acceptSummary(raw: string | null, pack: SummaryPack): DemoSummar
   const r = parsed.data;
   const lineGroup = linesOf(pack).find((g) => g.key === r.line) ?? null;
   const groups = [...pack.intake_groups.filter((g) => g.key === EVERYONE_GROUP), ...(lineGroup ? [lineGroup] : [])];
-  const rows: SummaryRow[] = groups.flatMap((g) => g.fields.map((f) => ({ group: g.key, key: f.key, label: f.label, required: f.required, value: safe(r.fields[f.key]) })));
+  const callback = safe(r.callback);
+  // The reply has its own slots for the line and the callback, and the model fills those rather than an intake field
+  // of the same meaning (acceptance run 2026-12-30), so a pack's `line` / `callback_time` field reads from them. The
+  // model also keys a value by the field's label now and then; that counts too.
+  const slot = (key: string): string | null => (key === 'line' ? lineGroup?.label ?? null : key === 'callback_time' ? callback : null);
+  const rows: SummaryRow[] = groups.flatMap((g) => g.fields.map((f) => ({
+    group: g.key, key: f.key, label: f.label, required: f.required, value: safe(r.fields[f.key] ?? r.fields[f.label]) ?? slot(f.key),
+  })));
   const missing = rows.filter((x) => x.required && !x.value).map((x) => x.label);
   if (!lineGroup) missing.unshift('line of business');
-  const callback = safe(r.callback);
   const name = rows.find((x) => x.key === 'name')?.value ?? 'caller';
   const subject = fillVars(pack.summary.subject_template, { LINE: lineGroup?.label.toLowerCase() ?? 'new', Name: name, time: callback ?? 'time to confirm' });
   return {
