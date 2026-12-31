@@ -1,6 +1,7 @@
-import { crawlSite, MAX_PAGES, pageScore, rankPages, siteLinks, sitePageUrl, type CrawlDeps } from '../siteCrawl';
-import { draftAnswers, draftUser, figuresSupported, keepSupported, MAX_DRAFTS, reviewDrafts, type Draft } from '../siteImportDrafts';
+import { crawlSite, MAX_PAGES, pageScore, rankPages, siteLinks, sitePageUrl, spaceBlocks, type CrawlDeps } from '../siteCrawl';
+import { draftAnswers, draftUser, figuresSupported, keepSupported, MAX_DRAFTS, moneyFraming, reviewDrafts, type Draft } from '../siteImportDrafts';
 import { runSiteImport, type RunDeps } from '../siteImportRun';
+import { pageText } from '../../../enterpriseIntake/companySiteFetch';
 
 const html = (title: string, body: string, links: string[] = []) =>
   `<html><head><title>${title}</title></head><body><nav><a href="/">NAVTEXT</a></nav><p>${body}</p>${links.map((l) => `<a href="${l}">l</a>`).join('')}</body></html>`;
@@ -96,6 +97,33 @@ describe('website import: drafts keep only what the pages say', () => {
     expect(figuresSupported('Call 555-201-3344.', pages[0].text)).toBe(true);
     expect(figuresSupported('Call 555-999-0000.', pages[0].text)).toBe(false);
     expect(figuresSupported('We are open weekdays.', pages[1].text)).toBe(true);
+  });
+
+  it('a saving on the page stays a saving: it is never shown as what the service costs', () => {
+    // Real wording from a shop's coupon pages (mavis.com, 2026-12-30), where the first import got this wrong.
+    const alignment = 'Wheel Alignment Coupons Save $35 on Wheel Alignment. SAVE $35 WHEEL ALIGNMENT FREE ALIGNMENT CHECK';
+    const brake = 'Brakes Service Special Save up to $80 on Brake Service ($40 per axle) Free Visual Brake Check. SAVE $80 BRAKE SERVICE $40 PER AXLE';
+    expect(figuresSupported('Wheel alignment is $35 with a free alignment check.', alignment)).toBe(false);
+    expect(figuresSupported('Save $35 on a wheel alignment.', alignment)).toBe(true);
+    expect(figuresSupported('Brake service is $40 per axle.', brake)).toBe(false);
+    expect(figuresSupported('Save up to $80 on brake service, $40 per axle.', brake)).toBe(true);
+    expect(figuresSupported('Any oil change is $20 off.', 'Save $20 on Any Oil Change')).toBe(true);
+    expect(figuresSupported('Save $49.99 on an oil change.', pages[0].text)).toBe(false);
+  });
+
+  it('frames each dollar amount by its nearest cue in the same sentence', () => {
+    const at = (text: string, fig: string) => moneyFraming(text, text.indexOf(fig), text.indexOf(fig) + fig.length);
+    expect(at('Save $10 on oil, now $39.99 at all stores.', '$39.99')).toBe('price');
+    expect(at('Save $10 on oil, now $39.99 at all stores.', '$10')).toBe('saving');
+    expect(at('Get $20 off any oil change.', '$20')).toBe('saving');
+    expect(at('Save on tires all month. Brake pads $90 per axle.', '$90')).toBe('price');
+    expect(at('Oil change $49.99.', '$49.99')).toBe('price');
+    expect(at('Wheel Alignment CouponsSave $35 today', '$35')).toBe('saving');
+  });
+
+  it('keeps page text blocks apart without splitting words', () => {
+    expect(pageText(spaceBlocks('<body><div>SAVE $80</div><div>BRAKE SERVICE</div><p>$40 PER <b>AX</b>LE</p></body>')).text)
+      .toBe('SAVE $80 BRAKE SERVICE $40 PER AXLE');
   });
 
   it('drops answers citing a page not read, unsupported figures, duplicates and bad lengths; ids are stable', () => {
