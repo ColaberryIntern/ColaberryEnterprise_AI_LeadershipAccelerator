@@ -179,7 +179,10 @@ describeIfDb('card performance against real Postgres', () => {
         const scan = await visit({ source: CODE });
         await tap(scan, 1, 'pack_demo_started', 'sample-pack-two');
         await visit({ source: CODE, scanner: true });
-        const deps = { ledger: sequelizeLedgerStore, sources: sequelizeLeadSourceStore, packs: sequelizePackStore };
+        // The pack row here is bare (no content), and the real pack store refuses one that does not match the full pack
+        // contract; the ledger only reads the pack's id and slug, so that one lookup is stubbed. Ledger, sources and SQL are real.
+        const packs = { findById: async (id: string) => (id === PACK ? { id: PACK, slug: 'sample-pack-two', industry: 'Sample industry' } : null) } as unknown as typeof sequelizePackStore;
+        const deps = { ledger: sequelizeLedgerStore, sources: sequelizeLeadSourceStore, packs };
         const input = { source_id: CODE, customer_name: 'Sample Customer', contact_email: 'customer@example.com', monthly_fee_cents: 49900, months_billed: 2 };
         expect((await recordCustomer(input, deps)).added).toBe(2);
         expect((await recordCustomer(input, deps)).added).toBe(0);
