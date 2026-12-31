@@ -131,6 +131,20 @@ describe('what the card asks of a visitor', () => {
     CARD_CONTENT.tiles.forEach((t) => expect(t.icon).toMatch(/^ri-[a-z0-9-]+$/));
     expect(JSON.stringify(CARD_CONTENT)).not.toMatch(/\p{Extended_Pictographic}/u);
   });
+
+  it('the portrait is a same-site path to a square JPEG of at least 300 px that ships in frontend/public', () => {
+    const url = CARD_CONTENT.identity.portrait_url;
+    expect(url).toMatch(/^\/[a-z0-9-]+\.jpg$/);
+    const file = path.join(__dirname, '../../../../frontend/public', String(url).slice(1));
+    const bytes = fs.readFileSync(file);
+    expect(bytes.subarray(0, 3).toString('hex')).toBe('ffd8ff');
+    // Find the first start-of-frame marker (SOF0 to SOF2) and read height then width.
+    let i = 2;
+    while (i < bytes.length && !(bytes[i] === 0xff && bytes[i + 1] >= 0xc0 && bytes[i + 1] <= 0xc2)) i += 2 + bytes.readUInt16BE(i + 2);
+    const [h, w] = [bytes.readUInt16BE(i + 5), bytes.readUInt16BE(i + 7)];
+    expect(w).toBe(h);
+    expect(w).toBeGreaterThanOrEqual(300);
+  });
 });
 
 describe('the examples row (SC4.1)', () => {
