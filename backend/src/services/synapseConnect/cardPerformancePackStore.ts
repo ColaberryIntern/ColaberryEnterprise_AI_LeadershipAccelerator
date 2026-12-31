@@ -1,5 +1,6 @@
 import { QueryTypes, type Transaction } from 'sequelize';
 import { sequelize } from '../../config/database';
+import { CUSTOMER_KIND, TERMS_EVENT } from '../solutionPacks/partners/partnerLedgerKinds';
 
 /**
  * SP2.3: the reads behind the card performance "By pack" and "By partner" sections. Called by cardPerformanceStore
@@ -29,8 +30,8 @@ export const COMMISSIONS_SQL = `SELECT c.profile_id::text AS profile_id, ROUND(C
   c.payment_status::text AS payment_status,
   COALESCE(
     (SELECT e.metadata->>'source_id' FROM referral_activity_events e
-      WHERE e.referral_id = c.referral_id AND e.event_type = 'enrollment_completed'
-        AND e.metadata->>'kind' = 'solution_pack_customer' AND e.metadata->>'source_id' IN (:sourceIds)
+      WHERE e.referral_id = c.referral_id AND e.event_type = '${TERMS_EVENT}'
+        AND e.metadata->>'kind' = '${CUSTOMER_KIND}' AND e.metadata->>'source_id' IN (:sourceIds)
       ORDER BY e.created_at LIMIT 1),
     (SELECT s.field_lead_source_id::text FROM connect_sessions s
       WHERE r.lead_id IS NOT NULL AND s.lead_id = r.lead_id AND s.field_lead_source_id::text IN (:sourceIds)

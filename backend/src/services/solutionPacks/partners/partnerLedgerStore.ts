@@ -3,6 +3,7 @@ import { sequelize } from '../../../config/database';
 import AlumniReferral from '../../../models/AlumniReferral';
 import ReferralActivityEvent from '../../../models/ReferralActivityEvent';
 import ReferralCommission from '../../../models/ReferralCommission';
+import { CUSTOMER_KIND, TERMS_EVENT } from './partnerLedgerKinds';
 import { centsToDollars, COMMISSION_RATE_PCT, dollarsToCents, MAX_COMMISSION_MONTHS, type CommissionStatus } from './partnerRules';
 
 /**
@@ -23,8 +24,7 @@ import { centsToDollars, COMMISSION_RATE_PCT, dollarsToCents, MAX_COMMISSION_MON
  * transaction. A status change is a conditional UPDATE (WHERE payment_status = the expected one), so two clicks
  * cannot both win. Failure: any error rolls the whole transaction back (no half-recorded customer).
  */
-export const CUSTOMER_KIND = 'solution_pack_customer';
-export const TERMS_EVENT = 'enrollment_completed';
+export { CUSTOMER_KIND, TERMS_EVENT };
 
 export interface CustomerRecord {
   referral_id: string; profile_id: string; source_id: string; source_slug: string; pack_slug: string;

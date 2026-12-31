@@ -2,7 +2,7 @@ const query = jest.fn();
 jest.mock('../../../config/database', () => ({ sequelize: { query: (...args: unknown[]) => query(...args) } }));
 
 import { COMMISSIONS_SQL, PACKS_SQL, PARTNERS_SQL, loadPackFacts, partnerKeys } from '../cardPerformancePackStore';
-import { CUSTOMER_KIND, TERMS_EVENT } from '../../solutionPacks/partners/partnerLedgerStore';
+import { CUSTOMER_KIND, TERMS_EVENT } from '../../solutionPacks/partners/partnerLedgerKinds';
 import { SOURCES_SQL } from '../cardPerformanceStore';
 
 /** SP2.3: the pack and partner reads. The database is mocked; the SQL itself runs in the integration tier. */
