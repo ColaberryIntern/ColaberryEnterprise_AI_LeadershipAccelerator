@@ -42,6 +42,7 @@
      "open campaigns /admin/communications Communications",
      "open campaigns /admin/visitors Visitors",
      "open synapse_connect /admin/card-performance Card performance",
+     "open synapse_connect /admin/flyer-jobs Flyer jobs",
      "open campaigns /admin/growth-journey Growth Journey"
     ]
    },
@@ -188,6 +189,7 @@
      "open campaigns /admin/communications Communications",
      "open campaigns /admin/visitors Visitors",
      "shut synapse_connect /admin/card-performance Card performance",
+     "shut synapse_connect /admin/flyer-jobs Flyer jobs",
      "open campaigns /admin/growth-journey Growth Journey"
     ]
    },
@@ -333,6 +335,7 @@
      "shut campaigns /admin/communications Communications",
      "shut campaigns /admin/visitors Visitors",
      "shut synapse_connect /admin/card-performance Card performance",
+     "shut synapse_connect /admin/flyer-jobs Flyer jobs",
      "shut campaigns /admin/growth-journey Growth Journey"
     ]
    },
@@ -477,6 +480,7 @@
      "shut campaigns /admin/communications Communications",
      "shut campaigns /admin/visitors Visitors",
      "shut synapse_connect /admin/card-performance Card performance",
+     "shut synapse_connect /admin/flyer-jobs Flyer jobs",
      "shut campaigns /admin/growth-journey Growth Journey"
     ]
    },
@@ -576,6 +580,7 @@
   "/admin/communications": "Campaigns",
   "/admin/visitors": "Campaigns",
   "/admin/card-performance": "Campaigns",
+  "/admin/flyer-jobs": "Campaigns",
   "/admin/growth-journey": "Campaigns",
   "/admin/sources": "Lead Ingestion",
   "/admin/ingest-logs": "Lead Ingestion",
@@ -644,6 +649,7 @@
   "/admin/communications",
   "/admin/visitors",
   "/admin/card-performance",
+  "/admin/flyer-jobs",
   "/admin/growth-journey",
   "/admin/sources",
   "/admin/ingest-logs",

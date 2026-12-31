@@ -12,6 +12,7 @@ import { voiceStudioChildRoutes } from '../../components/admin/voiceStudio/voice
  */
 const AdminVisitorsPage = lazy(() => import('../../pages/admin/AdminVisitorsPage'));
 const AdminCardPerformancePage = lazy(() => import('../../pages/admin/AdminCardPerformancePage'));
+const AdminFlyerJobsPage = lazy(() => import('../../pages/admin/AdminFlyerJobsPage'));
 const AdminSolutionPacksPage = lazy(() => import('../../pages/admin/solutionPacks/AdminSolutionPacksPage'));
 const AdminTrackingEstatePage = lazy(() => import('../../pages/admin/AdminTrackingEstatePage'));
 const AdminCampaignsPage = lazy(() => import('../../pages/admin/AdminCampaignsPage'));
@@ -71,6 +72,8 @@ function marketingRoutes(): React.ReactElement[] {
     <Route key="/admin/visitors" path="/admin/visitors" element={<AdminVisitorsPage />} />,
     /* How Ali's /ali business card performs (Synapse Connect); gated by the synapse_connect section, not campaigns. */
     <Route key="/admin/card-performance" path="/admin/card-performance" element={<AdminCardPerformancePage />} />,
+    /* FJ1: flyer jobs (tasker links, verified drops, pins); Synapse Connect data, so the same synapse_connect gate. */
+    <Route key="/admin/flyer-jobs" path="/admin/flyer-jobs" element={<AdminFlyerJobsPage />} />,
     /* SP1.1: Solution Packs (record editor, codes), under card performance so they share its section and hub tab. */
     <Route key="/admin/card-performance/packs" path="/admin/card-performance/packs" element={<AdminSolutionPacksPage />} />,
     <Route key="/admin/card-performance/packs/:slug" path="/admin/card-performance/packs/:slug" element={<AdminSolutionPacksPage />} />,

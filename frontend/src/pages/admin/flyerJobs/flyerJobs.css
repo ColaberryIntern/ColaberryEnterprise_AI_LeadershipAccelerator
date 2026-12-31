@@ -1,0 +1,52 @@
+/* Flyer jobs admin page (FJ1). Scoped to .fja / .fjm / .fjh so nothing leaks into the rest of the admin app; palette as
+   on Card performance. The print rules apply only while body.fjh-printing is set (HandoffSheet.printHandoff), so this
+   file never changes how another page prints. */
+.fja { max-width: 880px; margin: 0 auto; padding: 16px 12px 32px; color: #14212b; display: flex; flex-direction: column; gap: 12px; }
+.fja-head { border-bottom: 2px solid #17566D; padding-bottom: 8px; }
+.fja-eyebrow { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: #17566D; margin: 0; }
+.fja h1 { font-family: Georgia, serif; font-weight: normal; font-size: 26px; margin: 4px 0 0; }
+.fja h2 { font-size: 17px; margin: 0 0 8px; }
+.fja h3 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: #4a5d6b; margin: 0 0 8px; }
+.fja-panel { background: #fff; border: 1px solid #dde3e8; border-radius: 10px; padding: 12px 14px; }
+.fja-detail { display: flex; flex-direction: column; gap: 12px; }
+.fja-big { font-size: 22px; font-weight: 700; }
+.fja-photo { max-width: 120px; max-height: 90px; border-radius: 6px; border: 1px solid #dde3e8; }
+.fja-out { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+.fja-verified { background: #e3f3e7; color: #2d7a43; } .fja-rejected { background: #fdecea; color: #b3261e; } .fja-skipped { background: #eef2f5; color: #4a5d6b; }
+
+.fjm-map { margin: 0; }
+.fjm-map svg { width: 100%; height: auto; display: block; border-radius: 8px; }
+.fjm-map figcaption { font-size: 12px; color: #4a5d6b; margin-top: 6px; }
+.fjm-bg { fill: #eef3f6; stroke: #b8c4cc; }
+.fjm-pin { fill: #17566D; stroke: #fff; stroke-width: 2; }
+.fjm-pin-label { fill: #fff; font: 700 10px Arial, sans-serif; pointer-events: none; }
+.fjm-empty { fill: #4a5d6b; font: 14px Arial, sans-serif; }
+.fjm-scale { stroke: #14212b; stroke-width: 2; }
+.fjm-scale-label { fill: #14212b; font: 11px Arial, sans-serif; }
+
+.fjh-wrap { display: flex; flex-direction: column; gap: 12px; }
+.fjh-actions { background: #fff4e0; border: 1px solid #f2a93b; border-radius: 10px; padding: 10px 12px; }
+.fjh-actions p { margin: 0 0 6px; font-size: 14px; }
+.fjh-sheet { background: #fff; border: 1px solid #dde3e8; border-radius: 10px; padding: 14px 20px; color: #000; font: 12px/1.35 Arial, Helvetica, sans-serif; }
+.fjh-top { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; border-bottom: 2px solid #17566D; padding-bottom: 10px; }
+.fjh-eyebrow { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: #17566D; margin: 0; }
+.fjh-sheet h2 { font-family: Georgia, serif; font-weight: normal; font-size: 22px; margin: 2px 0 8px; }
+.fjh-sheet dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0 0 8px; }
+.fjh-sheet dt { color: #444; } .fjh-sheet dd { margin: 0; font-weight: 700; }
+.fjh-steps { margin: 0; padding-left: 18px; }
+.fjh-qr { width: 150px; height: 150px; flex: none; }
+.fjh-cards { width: 100%; border-collapse: collapse; margin-top: 10px; }
+.fjh-cards th, .fjh-cards td { border-bottom: 1px solid #ccc; padding: 2px 6px; text-align: left; vertical-align: middle; font-size: 11.5px; }
+.fjh-cards th:first-child, .fjh-cards td:first-child { width: 28px; }
+.fjh-box { display: inline-block; width: 14px; height: 14px; border: 1.5px solid #000; border-radius: 2px; }
+.fjh-foot { margin: 8px 0 0; font-size: 10px; color: #444; }
+
+.fjh-print-root { display: none; }
+@media print {
+  body.fjh-printing > *:not(.fjh-print-root) { display: none !important; }
+  body.fjh-printing > .fjh-print-root { display: block; }
+  body.fjh-printing .fjh-print-root .fjh-sheet { border: 0; border-radius: 0; padding: 0; }
+  body.fjh-printing .fjh-print-root .fjh-cards th, body.fjh-printing .fjh-print-root .fjh-cards td { padding: 1px 6px; font-size: 11px; }
+  body.fjh-printing .fjh-print-root .fjh-qr { width: 130px; height: 130px; }
+  body.fjh-printing .fjh-cards tr { break-inside: avoid; }
+}

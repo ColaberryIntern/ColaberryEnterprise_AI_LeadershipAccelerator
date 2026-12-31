@@ -677,6 +677,15 @@
    "section": "program"
   },
   {
+   "path": "/admin/flyer-jobs",
+   "element": "lazy:pages/admin/AdminFlyerJobsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "synapse_connect"
+  },
+  {
    "path": "/admin/funnel",
    "element": "lazy:pages/admin/AdminFunnelPage",
    "guards": [

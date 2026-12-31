@@ -1,0 +1,86 @@
+import api from '../utils/api';
+
+/**
+ * Flyer jobs (FJ1). The tasker side (/api/flyer/:token) needs no login: the link token is the credential. The admin
+ * side (/api/admin/connect/flyer-jobs) is Synapse Connect operator only. Shapes mirror backend/src/schemas/flyerJobSchemas.ts.
+ */
+export type CardState = 'open' | 'verified' | 'skipped';
+export type DropOutcome = 'verified' | 'rejected' | 'skipped';
+export type JobStatus = 'open' | 'complete' | 'paid';
+
+export interface Pickup { store: string | null; address: string | null; order_ref: string | null; notes: string | null }
+export interface Progress { verified: number; skipped: number; total: number }
+export interface PlaceType { key: string; label: string }
+
+export interface TaskerCard { card_id: string; source_name: string; code: string; state: CardState; place_type: string | null; last_reject: string | null }
+export interface TaskerJob { name: string; status: JobStatus; pickup: Pickup; progress: Progress; place_types: PlaceType[]; cards: TaskerCard[] }
+export interface DropReply { created: boolean; progress: Progress; drop: { card_id: string; outcome: DropOutcome; place_type: string | null; message: string | null } }
+
+export interface PlacedDrop { lat: number; lng: number; accuracy_m: number | null; place_type: string; photo: File }
+
+const PUBLIC = '/api/flyer';
+const enc = encodeURIComponent;
+
+export async function getTaskerJob(token: string): Promise<TaskerJob> {
+  return (await api.get(`${PUBLIC}/${enc(token)}`, { quiet: true })).data;
+}
+
+export async function postDrop(token: string, cardId: string, d: PlacedDrop): Promise<DropReply> {
+  const form = new FormData();
+  form.append('lat', String(d.lat));
+  form.append('lng', String(d.lng));
+  if (d.accuracy_m !== null) form.append('accuracy_m', String(Math.round(d.accuracy_m)));
+  form.append('place_type', d.place_type);
+  form.append('photo', d.photo);
+  return (await api.post(`${PUBLIC}/${enc(token)}/cards/${enc(cardId)}/drop`, form, { quiet: true, headers: { 'Content-Type': 'multipart/form-data' } })).data;
+}
+
+export async function postSkip(token: string, cardId: string, reason: string): Promise<DropReply> {
+  return (await api.post(`${PUBLIC}/${enc(token)}/cards/${enc(cardId)}/skip`, reason ? { reason } : {}, { quiet: true })).data;
+}
+
+/* Admin */
+export interface Job { id: string; name: string; status: JobStatus; paid_at: string | null; created_at: string; pickup: Pickup }
+export interface JobSummary extends Job { total: number; verified: number; skipped: number }
+export interface Box { minLat: number; maxLat: number; minLng: number; maxLng: number }
+export interface AdminDrop {
+  id: string; card_id: string; source_name: string; code: string; outcome: DropOutcome; lat: number | null; lng: number | null;
+  accuracy_m: number | null; place_type: string | null; reject_reason: string | null; skip_reason: string | null; has_photo: boolean; created_at: string;
+}
+export interface AdminJobView {
+  job: Job; progress: Progress; box: Box;
+  cards: Array<{ card_id: string; source_id: string; source_name: string; code: string; state: CardState }>;
+  drops: AdminDrop[];
+}
+/** The one answer that carries the tasker link and its QR. Print the handoff sheet from it; it cannot be fetched again. */
+export interface CreatedJob { job: Job; link: string; qr_svg: string; cards: number; card_list: Array<{ source_name: string; code: string }> }
+export interface CreateJobInput { name: string; slug_prefix?: string; source_ids?: string[]; pickup?: Partial<Pickup> }
+
+const ADMIN = '/api/admin/connect/flyer-jobs';
+
+export async function listFlyerJobs(): Promise<JobSummary[]> {
+  return (await api.get(ADMIN, { quiet: true })).data.jobs;
+}
+export async function createFlyerJob(input: CreateJobInput): Promise<CreatedJob> {
+  return (await api.post(ADMIN, input, { quiet: true })).data;
+}
+export async function getFlyerJob(id: string): Promise<AdminJobView> {
+  return (await api.get(`${ADMIN}/${enc(id)}`, { quiet: true })).data;
+}
+export async function updatePickup(id: string, pickup: Pickup): Promise<Job> {
+  return (await api.patch(`${ADMIN}/${enc(id)}/pickup`, pickup, { quiet: true })).data.job;
+}
+export async function markJobPaid(id: string): Promise<Job> {
+  return (await api.post(`${ADMIN}/${enc(id)}/mark-paid`, {}, { quiet: true })).data.job;
+}
+export async function purgeExpiredPhotos(): Promise<{ due: number; purged: number; failed: number }> {
+  return (await api.post(`${ADMIN}/purge-photos`, {}, { quiet: true })).data;
+}
+/** The photo needs the admin bearer, so it is fetched as a blob and shown through an object URL (revoke it after). */
+export async function dropPhotoUrl(jobId: string, dropId: string): Promise<string> {
+  const blob = (await api.get(`${ADMIN}/${enc(jobId)}/drops/${enc(dropId)}/photo`, { responseType: 'blob', quiet: true })).data as Blob;
+  return URL.createObjectURL(blob);
+}
+
+export const statusOf = (err: unknown): number => (err as { response?: { status?: number } })?.response?.status ?? 0;
+export const errorOf = (err: unknown): string | null => (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? null;

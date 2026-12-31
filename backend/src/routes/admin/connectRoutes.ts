@@ -18,6 +18,7 @@ import type { PrepareStore } from '../../services/synapseConnect/prepareStore';
 import type { ContactDeps } from '../../services/synapseConnect/contactService';
 import { createConnectCardPerformanceRouter } from './connectCardPerformanceRoutes';
 import type { CardPerformanceDeps } from '../../services/synapseConnect/cardPerformance';
+import { createConnectFlyerJobRouter, type FlyerAdminDeps } from './connectFlyerJobRoutes';
 import { createConnectSolutionPackRouter, type SolutionPackAdminDeps } from './connectSolutionPackRoutes';
 import { landingUrlOf } from '../../services/solutionPacks/packUrls';
 import { sequelizePackStore } from '../../services/solutionPacks/packStore';
@@ -35,6 +36,7 @@ import { sequelizePackStore } from '../../services/solutionPacks/packStore';
  *   GET  /api/admin/connect/sources/:id/qr             the QR as SVG; it encodes only <site>/ali?s=<code>
  *   /api/admin/connect/contacts...                     SC5.4, see connectContactRoutes.ts
  *   GET /api/admin/connect/card-performance, PATCH /api/admin/connect/sources/:id/cost   see connectCardPerformanceRoutes.ts
+ *   /api/admin/connect/flyer-jobs...                   FJ1, see connectFlyerJobRoutes.ts
  */
 export const CONNECT_ADMIN_BASE = '/api/admin/connect';
 
@@ -82,7 +84,7 @@ function fail(res: Response, event: string, err: unknown): void {
 }
 
 export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps, captureDeps?: CaptureDeps, prepareStore?: PrepareStore, reviewStore?: ReviewStore,
-  performanceDeps?: CardPerformanceDeps, packDeps?: SolutionPackAdminDeps): Router {
+  performanceDeps?: CardPerformanceDeps, packDeps?: SolutionPackAdminDeps, flyerDeps?: FlyerAdminDeps): Router {
   const packStore = packDeps?.packs?.store;
   const router = Router();
   // SC5.4: the contacts API, same guards, same flag-gated mount.
@@ -98,6 +100,8 @@ export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps,
   // SP1.1/SP1.4: Solution Packs (record, codes, flyer, demo-knowledge purge), same guards.
   // Codes come from the same source store as the rest of this router unless the caller names another.
   router.use(createConnectSolutionPackRouter({ ...(deps?.store ? { sources: deps.store } : {}), ...packDeps }));
+  // FJ1: flyer jobs (create, progress, drops, pins, photos, mark paid).
+  router.use(createConnectFlyerJobRouter(flyerDeps));
   const guard = [withCorrelationId, requireAdmin, requireSection('synapse_connect'), requireConnectOperator];
 
   router.get(`${CONNECT_ADMIN_BASE}/sources`, ...guard, async (req: Request, res: Response) => {
