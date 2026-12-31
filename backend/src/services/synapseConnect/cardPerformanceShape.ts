@@ -133,6 +133,7 @@ export function sourceRow(src: SourceFact, sessions: readonly SessionFact[], con
     leads: leads.length, customers: custLeads.length, revenue_cents: revenue, cost_cents: src.cost_cents, ...roiOf(revenue, src.cost_cents),
     lead_rate_pct: ratePct(leads.length, visits), lead_to_customer_pct: ratePct(custLeads.length, leads.length),
     demos_tried: mine.filter((s) => has(taps.get(s.id), [PACK_DEMO_STARTED])).length,
+    pack_slug: src.pack_slug, partner_profile_id: src.partner_profile_id,
   };
 }
 
