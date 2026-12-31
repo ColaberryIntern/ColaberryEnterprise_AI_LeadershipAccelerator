@@ -213,4 +213,9 @@ describe('Maya for Explorer Growth', () => {
     expect(explorerMayaPrompt('An edited voice.')).toContain('Never use an exclamation mark anywhere');
     expect(EXPLORER_MAYA_PROMPT).not.toContain('pile-ups');
   });
+
+  it('forbids a labelled subject in the HARD rules (2026-12-31: 38 of 173 drafts had one)', () => {
+    expect(EXPLORER_MAYA_HARD_RULES).toContain('no colon and no label in front of it');
+    expect(explorerMayaPrompt('An edited voice.')).toContain('no colon and no label in front of it');
+  });
 });
