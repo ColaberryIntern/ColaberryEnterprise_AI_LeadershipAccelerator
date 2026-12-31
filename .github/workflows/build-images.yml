@@ -219,6 +219,9 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
           push: ${{ github.event_name != 'pull_request' }}
+          # Read by backend/Dockerfile only; the other images ignore an argument they do not declare.
+          build-args: |
+            SOURCE_COMMIT=${{ github.sha }}
           # Two tags on purpose: `main` is what a phase-2 rolling deploy would
           # track, and the commit SHA is what makes a rollback nameable.
           tags: |
