@@ -9,6 +9,7 @@ import {
   handleGetTimeline,
   handleGetEarnings,
 } from '../controllers/alumniReferralController';
+import { createReferralPartnerRouter } from './referralPartnerRoutes';
 
 const router = Router();
 
@@ -22,5 +23,8 @@ router.get('/api/referrals/list', requireAlumni, handleGetReferrals);
 router.post('/api/referrals/submit', requireAlumni, handleSubmitReferral);
 router.get('/api/referrals/:id/timeline', requireAlumni, handleGetTimeline);
 router.get('/api/referrals/earnings', requireAlumni, handleGetEarnings);
+
+// SP2.2: the partner's own Solution Pack links, QR and commission (requireAlumni inside).
+router.use(createReferralPartnerRouter());
 
 export default router;

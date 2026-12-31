@@ -64,6 +64,7 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
      created_by UUID,
      cost_cents INTEGER,
      solution_pack_id UUID,
+     referral_profile_id UUID,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      CONSTRAINT field_lead_sources_dates_check CHECK (ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on)
@@ -269,11 +270,15 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
   // SP1.3 (add-only): a code that lands on a pack's try-it page instead of the card. By value, no foreign key, like
   // brand_event_id: boot order cannot break the ensure, and a pack is never deleted (it goes back to draft).
   `ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS solution_pack_id UUID`,
+  // SP2.2 (add-only): a referral partner's own code for one pack (kind 'standing', slug partner-<pack>-<profile8>). The
+  // alumni_referral_profiles.id by value, no foreign key, like solution_pack_id. Null on every other source.
+  `ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS referral_profile_id UUID`,
+  `CREATE INDEX IF NOT EXISTS ix_field_lead_sources_referral_profile ON field_lead_sources (referral_profile_id) WHERE referral_profile_id IS NOT NULL`,
 ];
 
 /** Columns every boot checks are present (the postcondition). */
 export const REQUIRED_COLUMNS: Record<string, string[]> = {
-  field_lead_sources: ['id', 'slug', 'code', 'kind', 'brand_event_id', 'is_default', 'is_active', 'created_by', 'cost_cents', 'solution_pack_id'],
+  field_lead_sources: ['id', 'slug', 'code', 'kind', 'brand_event_id', 'is_default', 'is_active', 'created_by', 'cost_cents', 'solution_pack_id', 'referral_profile_id'],
   solution_packs: ['id', 'slug', 'industry', 'status', 'content'],
   solution_pack_demos: ['id', 'session_id', 'pack_slug', 'settings', 'site_key', 'site_text', 'site_status', 'created_at'],
   connect_sessions: ['id', 'field_lead_source_id', 'correlation_id', 'lead_id', 'blueprint_token', 'handoff_ref', 'signup_email', 'enrollment_id',
