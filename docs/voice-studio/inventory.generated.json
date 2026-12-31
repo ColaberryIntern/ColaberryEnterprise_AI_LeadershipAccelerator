@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 346,
+ "total": 348,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -8,8 +8,8 @@
   "CALLER": 12,
   "CONFIG": 20,
   "UI": 38,
-  "CONSUMER": 102,
-  "MENTION": 162
+  "CONSUMER": 103,
+  "MENTION": 163
  },
  "rows": [
   {
@@ -414,6 +414,14 @@
   },
   {
    "path": "backend/src/routes/admin/voiceStudioNumbersRoutes.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_STUDIO_UI_ENABLED"
+   ]
+  },
+  {
+   "path": "backend/src/routes/admin/voiceStudioPracticeRoutes.ts",
    "role": "MENTION",
    "callTypes": [],
    "envVars": [
@@ -1730,6 +1738,14 @@
    "role": "CONSUMER",
    "callTypes": [],
    "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/practice/practiceService.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_ENGINE_A_PROVIDER"
+   ]
   },
   {
    "path": "backend/src/services/voice/profiles/profileStore.ts",

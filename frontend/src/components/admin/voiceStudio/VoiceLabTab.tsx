@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { EmptyState, SectionCard } from '../shell';
+import PracticeChat from './PracticeChat';
 import {
   createTrial, getCatalog, previewVoice, scoreTrial, startTestCall, statusOf, stopTestCall, studioErrorMessage, trialClip, TEST_RUN_ESTIMATE_USD,
   type AbTrial, type CatalogVoice,
 } from '../../../services/voiceStudioApi';
 
 /**
- * Voice Lab (VS3.4): the verified voice catalog, real previews, a blind A/B comparison, and a test
+ * Voice Lab (VS3.4): the practice chat (text with a published agent), the verified voice catalog, real previews, a blind A/B comparison, and a test
  * call with an estimated spend and a stop button. Voices are named here only from the catalog; in a
  * trial the two voices are just X and Y until a preference is saved, and the server enforces that.
  * A dry run never dials. A live test uses the Test Lab and its caps (3 attempts, 180 seconds, $5).
@@ -53,6 +54,7 @@ export default function VoiceLabTab(): React.ReactElement {
 
   return (
     <div className="row g-3">
+      <div className="col-12"><PracticeChat /></div>
       <div className="col-lg-6">
         <SectionCard title="Voices" icon="sound-module-line" subtitle="Only voices a vendor page documents. OpenAI previews approximate the call voice; they are not identical by their docs.">
           <label className="form-label small fw-semibold" htmlFor="vs-lab-text">Sample sentence</label>

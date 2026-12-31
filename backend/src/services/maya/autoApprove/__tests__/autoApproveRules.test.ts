@@ -101,6 +101,38 @@ describe('same-day events: a message never advertises something already over (20
   });
 });
 
+describe('a weekday that carries its own date is judged by the date (2026-12-31)', () => {
+  // 9:00 AM CST, Thursday 2026-12-31, drafts written at 3 AM: the day 15 held drafts all said
+  // "Monday, January 4 at 6:30 PM CT", four days ahead, and were refused as a past weekday.
+  const THU = new Date('2026-12-31T15:00:00Z');
+  const written3am = new Date('2026-12-31T09:00:00Z');
+  const check = (body: string) => checkStaleDates({ subject: null, body, composedAt: written3am }, THU);
+
+  it('passes the real message, and the other ways of writing the same date', () => {
+    expect(check('One to note is "A New Year Plan That Tracks Itself" on Monday, January 4 at 6:30 PM CT.').ok).toBe(true);
+    expect(check('Join Ali on Monday Jan 4th at 6:30 PM CT').ok).toBe(true);
+    expect(check('Join Ali on Monday, January 4, 2027 at 6:30 PM CT').ok).toBe(true);
+    expect(check('Join Ali on Monday, 1/4 at 6:30 PM CT').ok).toBe(true);
+  });
+
+  it('still refuses a weekday whose date disagrees with it, or that has no date', () => {
+    expect(check('Join Ali on Tuesday, January 4 at 6:30 PM CT')).toMatchObject({ ok: false, refusal: 'names_a_past_weekday', phrase: 'tuesday' });
+    expect(check('Join Ali on Monday at 6:30 PM CT')).toMatchObject({ ok: false, refusal: 'names_a_past_weekday' });
+    expect(check('Wednesday, February 31 is not a date')).toMatchObject({ ok: false, refusal: 'names_a_past_weekday' });
+  });
+
+  it('a matching weekday cannot rescue a past date or today without a time ahead', () => {
+    expect(check('Our session on Monday, December 28 was great').refusal).toBe('names_a_past_date');
+    expect(check('Join us Thursday, December 31 at 9:15 AM').refusal).toBe('names_today');
+    expect(check('Join us Thursday, December 31 at 2:00 PM').ok).toBe(true);
+  });
+
+  it('a draft composed on an earlier day still refuses any weekday name, date or not', () => {
+    const fromYesterday = checkStaleDates({ subject: null, body: 'on Monday, January 4 at 6:30 PM CT', composedAt: new Date('2026-12-30T09:00:00Z') }, THU);
+    expect(fromYesterday.refusal).toBe('relative_day_from_an_earlier_day');
+  });
+});
+
 describe('settings: nothing stored can make it looser than the limits', () => {
   it('defaults to off, 3 a day, copy to Ali, 48 hours, no minimum score', () => {
     expect(normalizeSettings(undefined)).toMatchObject({

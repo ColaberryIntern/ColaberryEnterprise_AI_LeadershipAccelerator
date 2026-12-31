@@ -14,23 +14,35 @@ import { LEGACY_TENANT_ID } from '../gateway/legacyFacade';
 import { voiceAudit } from '../ops/voiceAudit';
 
 /** read_by: the agents whose LIVE version lists this source (what makes a call able to look it up). */
-export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number; read_by: Array<{ name: string; version: number }> }
+export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number; read_by: Array<{ id: string; name: string; version: number }> }
 export type AddEntryResult = { id: string; created: boolean; sameContent: boolean };
 export interface KnowledgeEntry { id: string; source_key: string; title: string; content: string; status: 'active' | 'retired'; updated_at: string }
 
 const T = LEGACY_TENANT_ID;
 const MAX_WORDS = 8;
 
-/** The words a search matches on: 3+ letters, lower-cased, de-duplicated, at most 8. Pure. */
+/**
+ * One word's singular stem, so a caller's plural finds the answer's singular and back again (matching is a
+ * substring, so "brake" also finds "brakes"): "batteries" -> "battery", "alignments" -> "alignment". Words of 4+
+ * letters only, and never "-ss", "-us", "-is" ("glass", "status", "this"). Pure.
+ */
+export function singular(w: string): string {
+  if (w.length < 4) return w;
+  if (w.endsWith('ies') && w.length > 4) return `${w.slice(0, -3)}y`;
+  if (w.endsWith('s') && !/(ss|us|is)$/.test(w)) return w.slice(0, -1);
+  return w;
+}
+
+/** The words a search matches on: 3+ letters, lower-cased, singular, de-duplicated, at most 8. Pure. */
 export function searchWords(question: string): string[] {
-  return [...new Set(question.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])].slice(0, MAX_WORDS);
+  return [...new Set((question.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).map(singular))].slice(0, MAX_WORDS);
 }
 const like = (w: string) => `%${w.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 
 export const knowledgeStore = {
   listSources: () => sequelize.query<KnowledgeSource>(
     `SELECT s.source_key, s.name, s.brand_slug, COUNT(e.id) FILTER (WHERE e.status = 'active')::int AS entries,
-            COALESCE((SELECT json_agg(json_build_object('name', p.name, 'version', v.version) ORDER BY p.name)
+            COALESCE((SELECT json_agg(json_build_object('id', p.id, 'name', p.name, 'version', v.version) ORDER BY p.name)
                         FROM voice_agent_profiles p JOIN voice_agent_versions v ON v.id = p.active_version_id
                        WHERE p.tenant_id = s.tenant_id AND v.kb_refs @> jsonb_build_array(s.source_key)), '[]'::json) AS read_by
        FROM voice_knowledge_sources s LEFT JOIN voice_knowledge_entries e ON e.tenant_id = s.tenant_id AND e.source_key = s.source_key

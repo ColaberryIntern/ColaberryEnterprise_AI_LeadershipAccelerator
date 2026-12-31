@@ -11,8 +11,9 @@ shows up on the Overview and the Brands page. Posts to that network are still **
 the platform prepares the exact post and a person publishes it. That continues until the
 network's publishing adapter is built and switched on in `LIVE_CONNECTORS`. As of 2026-09-18,
 direct posting is BUILT for LinkedIn personal profiles (live in production), LinkedIn Company
-Pages, Facebook Pages and Instagram; it is switched ON only for `linkedin_member`. YouTube, TikTok
-and X connect but still hand off. The Overview's "Posted by hand" line always shows which
+Pages, Facebook Pages and Instagram; it is switched ON only for `linkedin_member`. Publishing
+adapters for YouTube (2026-12-22), TikTok and X (2026-12-30) are built too; each stays handoff
+until its key is added to `LIVE_CONNECTORS` (see its section below). The Overview's "Posted by hand" line always shows which
 networks are still handoff.
 
 All times Central.
@@ -273,6 +274,29 @@ dead-letters with "Reconnect the YouTube channel". Quota exhaustion retries late
 **The rule that matters:** until TikTok audits the app, everything it posts is **private**
 (visible only to the account owner). Apply for the audit from the developer portal.
 
+### Publishing to TikTok (added 2026-12-30)
+
+The platform posts videos itself once switched on (`services/publishing/tiktokAdapter.ts`, Direct
+Post with a file upload). It renews the 24-hour TikTok token on its own from the stored refresh
+token and keeps the replacement refresh token TikTok hands back (`services/marketing/tiktokToken.ts`).
+
+1. Set the two variables above, restart the backend, and connect the account from the Brands page.
+2. Add `tiktok` to `LIVE_CONNECTORS` (comma-separated, beside the networks already on) and
+   restart. Until then TikTok posts are handed off, not uploaded.
+3. Publish one test video. It will be **SELF_ONLY** (visible to the account owner only): the
+   request asks for SELF_ONLY until the audit passes, and the receipt records
+   `privacy_forced_private: true`. TikTok may also refuse unaudited posts to a *public* account
+   (`unaudited_client_can_only_post_to_private_accounts`); if it does, make the test account
+   private or finish the audit.
+4. After the audit passes, set `TIKTOK_API_AUDITED=true` and restart. Posts then go to the widest
+   audience the account offers (public, or followers for a private account).
+
+Exactly one MP4, MOV or WebM video per post; the post text (with the link and any disclosure)
+becomes the caption, at most 2,200 characters. Photo posts are not built and are refused with a
+reason. A retry never posts twice: the publish id is recorded before any byte is sent, and a
+retry asks TikTok about that post instead of starting another. If the refresh token is revoked,
+the account is marked *needs reconnect*; TikTok's rate limits and daily post caps retry later.
+
 ## X
 
 1. https://developer.x.com → **Projects & Apps** → create an app.
@@ -286,6 +310,27 @@ credits bought in the developer console. As of 2026-09-18: about **$0.015 per po
 **$0.20 per post that contains a link**. Marketing posts usually carry a tracked link, so budget
 at the $0.20 rate: 60 posts a month is about $12. Connecting costs one account lookup.
 
+### Publishing to X (added 2026-12-30)
+
+The platform posts to X itself once switched on (`services/publishing/xAdapter.ts`): text, up to
+four images (JPEG, PNG, WebP, GIF, 5 MB each), or a poll. It renews the two-hour X token on its own
+and stores the new refresh token X issues on every renewal (`services/marketing/xToken.ts`).
+
+1. Set the two variables above and restart the backend. **Reconnect** any X account connected
+   before 2026-12-30: image posts need the new `media` scope, and the Brands page lists it as
+   missing until then (text and polls work without it).
+2. Buy prepaid credits in the X developer console.
+3. Add `x` to `LIVE_CONNECTORS` and restart. Until then X posts are handed off.
+
+Limits: 280 characters as X counts them (every link counts as 23; CJK characters and most emoji
+count as 2). Video to X is not built (X needs a chunked upload) and is refused with a reason.
+When the credits run out the post dead-letters as `x_credits_exhausted`; top up and press Retry.
+A revoked sign-in marks the account *needs reconnect*. Rate limits and X outages retry later.
+
+A retry never posts twice. If X never answered the request that creates the post, the job stops
+with "The post may or may not be on X": check the account, then press **Retry** in the queue if
+the post is not there, or cancel the job if it is.
+
 ---
 
 ## After connecting
@@ -297,4 +342,4 @@ at the $0.20 rate: 60 posts a month is about $12. Connecting costs one account l
   - LinkedIn personal: 60 days, no renewal. Reconnect before the date shown.
   - Meta Pages: tokens that do not expire.
   - X, YouTube and TikTok: short sign-ins with long-lived renewal keys, so their connections
-    stay alive. Renewing is built with each network's publishing adapter.
+    stay alive. Each network's publishing adapter renews its own sign-in before posting.

@@ -25,6 +25,7 @@ import { buildVoiceStudioEvidenceRouter } from './voiceStudioEvidenceRoutes';
 import { buildVoiceStudioNumbersRouter } from './voiceStudioNumbersRoutes';
 import { buildVoiceStudioCallOpsRouter } from './voiceStudioCallOpsRoutes';
 import { buildVoiceStudioKnowledgeRouter } from './voiceStudioKnowledgeRoutes';
+import { buildVoiceStudioPracticeRouter } from './voiceStudioPracticeRoutes';
 import { buildVoiceStudioToolsRouter } from './voiceStudioToolsRoutes';
 import { buildVoiceStudioBrowserCallRouter } from './voiceStudioBrowserCallRoutes';
 import { buildVoiceStudioHooksRouter } from './voiceStudioHooksRoutes';
@@ -103,4 +104,5 @@ voiceStudioAdmin.use(buildVoiceStudioKnowledgeRouter()); // AB3.2: knowledge sou
 voiceStudioAdmin.use(buildVoiceStudioToolsRouter()); // AB3.1: custom webhook tools (writes full admin, audited; owner allowlist)
 voiceStudioAdmin.use(buildVoiceStudioHooksRouter()); // AB3.3: post-call webhooks, deliveries, dead-letter requeue
 voiceStudioAdmin.use(buildVoiceStudioBrowserCallRouter()); // AB3.4: talk to a version in the browser (full admin; test limits)
+voiceStudioAdmin.use(buildVoiceStudioPracticeRouter()); // practice chat: text with a published version (full admin; nothing acts or is stored)
 export default voiceStudioAdmin;

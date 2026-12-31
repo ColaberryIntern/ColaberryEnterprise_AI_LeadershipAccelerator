@@ -24,7 +24,9 @@ import { readConfig } from '../connectorConfig';
  * tell which one a server is actually configured for.
  */
 
-export const X_SCOPES = ['tweet.read', 'tweet.write', 'users.read', 'offline.access'] as const;
+// `media` (added 2026-12-30 with the publishing adapter) is what the v2 image upload requires; an
+// account connected before then can post text and polls, and is listed as missing it until reconnected.
+export const X_SCOPES = ['tweet.read', 'tweet.write', 'users.read', 'offline.access', 'media'] as const;
 
 export const xConnector: Connector = {
   key: 'x',
@@ -107,7 +109,8 @@ export const xConnector: Connector = {
       expiresAt: token.expiresAt,
       refreshExpiresAt: token.refreshExpiresAt,
       grantedScopes: token.scopes,
-      missingScopes: missingFrom(['tweet.write', 'offline.access'], token.scopes),
+      // `media.write` is X's deprecated alias for `media`; tokens carrying it still upload.
+      missingScopes: missingFrom(['tweet.write', 'offline.access', 'media'], token.scopes.map((s) => (s === 'media.write' ? 'media' : s))),
       metadata: {},
     }];
   },

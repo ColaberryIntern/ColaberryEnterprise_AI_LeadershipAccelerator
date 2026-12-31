@@ -113,14 +113,20 @@ describe('an unapproved app yields Handoff even for a supported action', () => {
   });
 
   it('reports BOTH reasons when both apply, as separate problems with separate fixes', () => {
-    // TikTok: publish unsupported (unaudited apps are private-only) AND app not submitted.
-    const mode = decidePublishMode(getProviderCapabilities('tiktok'), 'publish');
+    // A synthetic network: publish unsupported AND app not submitted AND no connector. (TikTok was
+    // the real example until 2026-12-30, when its adapter made publish supported and self-serve.)
+    const caps: ProviderCapabilities = {
+      ...getProviderCapabilities('tiktok'),
+      supports: { ...getProviderCapabilities('tiktok').supports, publish: false },
+      appReview: { status: 'not_submitted', reviewedAt: null, note: 'Synthetic.' },
+    };
+    const mode = decidePublishMode(caps, 'publish', new Set());
     expect(mode.mode).toBe('handoff');
     if (mode.mode === 'handoff') {
       expect(mode.reasons).toHaveLength(3);
       expect(mode.reasons[0]).toMatch(/does not support/);
       expect(mode.reasons[1]).toMatch(/not approved/);
-      expect(mode.reasons[2]).toMatch(/No live connector/);
+      expect(mode.reasons[2]).toMatch(/built but switched off/);
     }
   });
 
