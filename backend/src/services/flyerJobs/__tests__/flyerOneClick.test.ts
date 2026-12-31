@@ -51,7 +51,9 @@ describe('createOneClickJob', () => {
     const w = world();
     const [a, b] = await Promise.all([createOneClickJob(INPUT, null, w.deps), createOneClickJob(INPUT, null, w.deps)]);
     expect(a.job.id).toBe(b.job.id);
+    const minted = w.minted.length;
     expect(await createOneClickJob(INPUT, null, w.deps)).toEqual({ job: expect.objectContaining({ id: a.job.id }), existing: true });
+    expect(w.minted).toHaveLength(minted); // a repeat, even days later, makes no cards
     expect(await w.store.listJobs(10)).toHaveLength(1);
     expect(w.sources).toHaveLength(3);
   });
