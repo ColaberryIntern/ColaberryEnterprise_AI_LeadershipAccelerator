@@ -25,9 +25,11 @@ it('turns on exactly the implemented providers named, tolerating spaces', () => 
 });
 
 it('drops a typo and a provider with no adapter, each with a warning, rather than switching it on', () => {
-  // TikTok is the example here because Meta stopped being one on 2026-09-18, when its adapter
-  // landed. Whichever provider is unimplemented, the env must not be able to switch it on.
-  const on = liveConnectorsFromEnv({ LIVE_CONNECTORS: 'linkedin_member,linkedn_member,tiktok' });
+  // Since 2026-12-30 every provider has an adapter (TikTok and X were the last), so the
+  // "unimplemented" case is driven through the injectable implemented set: whichever provider is
+  // unimplemented, the env must not be able to switch it on.
+  const implemented = new Set(['linkedin_member'] as const);
+  const on = liveConnectorsFromEnv({ LIVE_CONNECTORS: 'linkedin_member,linkedn_member,tiktok' }, implemented);
   expect([...on]).toEqual(['linkedin_member']);
   const warned = (console.warn as jest.Mock).mock.calls.map((c) => JSON.parse(c[0]));
   expect(warned.map((w) => [w.event, w.context.key])).toEqual([
@@ -37,6 +39,14 @@ it('drops a typo and a provider with no adapter, each with a warning, rather tha
   // Switching on a provider with no adapter would recreate the first dev deploy's
   // no_live_adapter dead letters. The env cannot do that.
   expect(decidePublishMode(getProviderCapabilities('tiktok'), 'publish', on).mode).toBe('handoff');
+});
+
+it('TikTok and X CAN be switched on now that their adapters exist - and are off until someone does', () => {
+  const on = liveConnectorsFromEnv({ LIVE_CONNECTORS: 'tiktok,x' });
+  expect([...on].sort()).toEqual(['tiktok', 'x']);
+  expect(decidePublishMode(getProviderCapabilities('tiktok'), 'publish', on).mode).toBe('direct');
+  expect(decidePublishMode(getProviderCapabilities('x'), 'publish', on).mode).toBe('direct');
+  expect(liveConnectorsFromEnv({}).has('x')).toBe(false);
 });
 
 it('Meta CAN be switched on now that its adapter exists - and is off until someone does', () => {
