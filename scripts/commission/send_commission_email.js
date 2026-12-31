@@ -161,13 +161,33 @@ async function main() {
   console.log('rejected  : ' + JSON.stringify(info.rejected));
   console.log('response  : ' + info.response);
 
+  // Gmail files Ali's own bcc copy under Sent only; he wants it in his inbox (Ali, 2026-12-31).
+  // Same lookup as the inbox-zero send kit. Never fails the send, which has already gone out.
+  const inbox = await copyToInbox(info.messageId);
+  console.log('inbox     : ' + JSON.stringify(inbox));
+  if (inbox.inbox !== 'added') console.log('           the bcc copy is NOT in Ali\'s inbox; add the INBOX label to it by hand.');
+
   fs.writeFileSync(path.join(DIR, 'send_receipt.json'), JSON.stringify({
     subject: m.subject, messageId: info.messageId, accepted: info.accepted,
-    rejected: info.rejected, response: info.response,
+    rejected: info.rejected, response: info.response, inbox,
     staff_commission: m.staff_commission, ali_comm: m.ali_comm,
   }, null, 2));
   console.log('\nreceipt written. Now run:  python preflight.py --month ' +
               m.year + '-' + String(m.month).padStart(2, '0') + ' --dir <dir> --record');
+}
+
+// The repo-root .env carries GMAIL_* (this runs on the workstation, like gmail_dl.js).
+async function copyToInbox(messageId) {
+  try {
+    const { bccCopyToInbox } = require('../../.claude/skills/inbox-zero/scripts/sendAsAli');
+    const { google } = require('googleapis');
+    if (!process.env.GMAIL_REFRESH_TOKEN) return { inbox: 'failed', error: 'GMAIL_REFRESH_TOKEN not set' };
+    const auth = new google.auth.OAuth2(process.env.GMAIL_CLIENT_ID, process.env.GMAIL_CLIENT_SECRET);
+    auth.setCredentials({ refresh_token: process.env.GMAIL_REFRESH_TOKEN });
+    return await bccCopyToInbox(messageId, google.gmail({ version: 'v1', auth }));
+  } catch (e) {
+    return { inbox: 'failed', error: String(e && e.message).slice(0, 120) };
+  }
 }
 
 main().catch(e => { console.error('ERR ' + e.message); process.exit(1); });
