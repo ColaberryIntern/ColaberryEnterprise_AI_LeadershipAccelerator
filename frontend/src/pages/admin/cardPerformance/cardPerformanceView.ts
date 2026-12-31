@@ -7,6 +7,7 @@ import {
   centralTime, changeText, count, money, moneyExact, pct, roiText, shortDate, toneOf, type ChangeView,
 } from './cardPerformanceFormat';
 import { lineMaxFor } from './dualAxis';
+import { COMMISSION_NOTE_FALLBACK, packLabels, packLines, partnerLines } from './cardPerformancePackView';
 import type { BarRow, CardView, Cell, EventLine, KpiTile, PersonLine, SourceLine } from './cardPerformanceViewTypes';
 
 const SCANNED_KINDS = new Set(['event', 'walk', 'meeting']);
@@ -18,10 +19,10 @@ const roiCell = (roi: number | null, status: RoiStatus): Cell =>
 const ratio = (part: number, whole: number) => (whole > 0 ? Math.round((100 * part) / whole) : null);
 
 function sourceLine(s: Pick<SourceRow, 'visits' | 'leads' | 'kind' | 'lead_rate_pct' | 'lead_to_customer_pct' | 'revenue_cents' | 'roi' | 'roi_status' | 'cost_cents'>,
-  id: string | null, name: string): SourceLine {
+  id: string | null, name: string, pack = '', partner = ''): SourceLine {
   const scanned = SCANNED_KINDS.has(s.kind);
   return {
-    id, name, visits: s.visits, leads: s.leads,
+    id, name, visits: s.visits, leads: s.leads, pack, partner,
     leadRate: scanned ? { text: 'n/a', tone: 'n' } : { text: pct(s.lead_rate_pct), tone: toneOf('lead_rate', s.lead_rate_pct) },
     toCustomer: { text: pct(s.lead_to_customer_pct), tone: toneOf('lead_to_customer', s.lead_to_customer_pct) },
     revenue: money(s.revenue_cents) ?? NO_REVENUE,
@@ -117,6 +118,7 @@ function person(c: CardPerformance['contacts'][number]): PersonLine {
 }
 
 export function toCardView(r: CardPerformance): CardView {
+  const labels = packLabels(r);
   return {
     mode: 'real',
     takeaway: takeaway(r),
@@ -129,8 +131,12 @@ export function toCardView(r: CardPerformance): CardView {
     },
     dailyNote: 'Bars are visits (left axis); the line is the share of visits that became leads (right axis). A day with no visits has no lead rate.',
     funnel: r.funnel.map((f) => ({ label: f.label, value: f.count })),
-    sources: r.sources.map((s) => sourceLine(s, s.source_id, s.demos_tried ? `${s.name} (${s.demos_tried} tried the demo)` : s.name)),
+    sources: r.sources.map((s) => sourceLine(s, s.source_id, s.demos_tried ? `${s.name} (${s.demos_tried} tried the demo)` : s.name,
+      labels.packOf(s), labels.partnerOf(s))),
     total: r.sources.length ? sourceLine({ ...r.totals, kind: 'total' }, null, 'Total') : null,
+    packs: packLines(r),
+    partners: partnerLines(r),
+    commissionNote: r.definitions.commission ?? COMMISSION_NOTE_FALLBACK,
     events: r.events.map((e) => ({
       name: e.name, kind: KIND_LABEL[e.kind] ?? 'Event', when: [shortDate(e.starts_on), e.city].filter(Boolean).join(' · '),
       visits: e.visits, leads: e.leads, customers: e.customers,

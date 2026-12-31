@@ -35,6 +35,8 @@ export const ACTION_LABELS: Readonly<Record<string, string | null>> = {
   pack_demo_message: 'Chatted with the Solution Pack demo',
   pack_demo_summary: 'Saw the ready-to-quote summary',
   pack_lead_shared: 'Shared details after the demo',
+  // SP2.1: a visitor opened a Solution Pack from the card (target = the pack slug).
+  pack_option_open: 'Opened a Solution Pack on the card',
   sheet_close: null,
   back: null,
 };
