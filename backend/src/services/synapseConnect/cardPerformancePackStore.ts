@@ -12,8 +12,9 @@ import { sequelize } from '../../config/database';
  *
  * Commission is read from the ledger the partner builder writes (referral_commissions: profile_id, commission_amount
  * in dollars, payment_status). It is a balance, not a window figure: every row ever recorded for the partner counts.
- * A row is credited to a partner SOURCE when its referral's lead first visited on one of that partner's sources
- * (COMMISSIONS_SQL.source_id); otherwise cardPerformancePacks credits it to the partner's first source by slug, so a
+ * A row is credited to a partner SOURCE by COMMISSIONS_SQL.source_id: first the code the ledger recorded the customer
+ * on (the 'solution_pack_customer' terms event's metadata.source_id, partnerLedgerStore), then the source its
+ * referral's lead first visited on; otherwise cardPerformancePacks credits it to the partner's first source by slug, so a
  * partner's total is never split twice or lost.
  */
 export interface PackFact { id: string; slug: string; industry: string; status: string }
@@ -26,9 +27,14 @@ export const PARTNERS_SQL = `SELECT p.id::text AS profile_id, p.alumni_name AS n
 
 export const COMMISSIONS_SQL = `SELECT c.profile_id::text AS profile_id, ROUND(COALESCE(c.commission_amount, 0) * 100)::int AS amount_cents,
   c.payment_status::text AS payment_status,
-  (SELECT s.field_lead_source_id::text FROM connect_sessions s
-    WHERE r.lead_id IS NOT NULL AND s.lead_id = r.lead_id AND s.field_lead_source_id::text IN (:sourceIds)
-    ORDER BY s.created_at LIMIT 1) AS source_id
+  COALESCE(
+    (SELECT e.metadata->>'source_id' FROM referral_activity_events e
+      WHERE e.referral_id = c.referral_id AND e.event_type = 'enrollment_completed'
+        AND e.metadata->>'kind' = 'solution_pack_customer' AND e.metadata->>'source_id' IN (:sourceIds)
+      ORDER BY e.created_at LIMIT 1),
+    (SELECT s.field_lead_source_id::text FROM connect_sessions s
+      WHERE r.lead_id IS NOT NULL AND s.lead_id = r.lead_id AND s.field_lead_source_id::text IN (:sourceIds)
+      ORDER BY s.created_at LIMIT 1)) AS source_id
 FROM referral_commissions c LEFT JOIN alumni_referrals r ON r.id = c.referral_id
 WHERE c.profile_id::text IN (:profileIds)
 ORDER BY c.created_at`;

@@ -2,6 +2,7 @@ const query = jest.fn();
 jest.mock('../../../config/database', () => ({ sequelize: { query: (...args: unknown[]) => query(...args) } }));
 
 import { COMMISSIONS_SQL, PACKS_SQL, PARTNERS_SQL, loadPackFacts, partnerKeys } from '../cardPerformancePackStore';
+import { CUSTOMER_KIND, TERMS_EVENT } from '../../solutionPacks/partners/partnerLedgerStore';
 import { SOURCES_SQL } from '../cardPerformanceStore';
 
 /** SP2.3: the pack and partner reads. The database is mocked; the SQL itself runs in the integration tier. */
@@ -51,5 +52,13 @@ describe('SQL shape', () => {
     expect(PARTNERS_SQL).toContain('IN (:profileIds)');
     expect(COMMISSIONS_SQL).toContain('IN (:profileIds)');
     expect(COMMISSIONS_SQL).toContain('IN (:sourceIds)');
+  });
+  it('credits a commission to the partner code its customer was recorded on, the terms event the ledger writes', () => {
+    // The ledger records a pack customer with lead_id null, so without this a partner with codes on two packs would
+    // see every commission under their first code. These literals must stay the ledger's own.
+    expect(COMMISSIONS_SQL).toContain(`e.event_type = '${TERMS_EVENT}'`);
+    expect(COMMISSIONS_SQL).toContain(`e.metadata->>'kind' = '${CUSTOMER_KIND}'`);
+    expect(COMMISSIONS_SQL).toContain("e.metadata->>'source_id' IN (:sourceIds)");
+    expect(COMMISSIONS_SQL.indexOf('referral_activity_events')).toBeLessThan(COMMISSIONS_SQL.indexOf('connect_sessions'));
   });
 });
