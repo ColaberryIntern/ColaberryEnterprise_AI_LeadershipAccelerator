@@ -45,7 +45,10 @@ function PackList() {
     <div className="container-fluid py-3">
       <div className="d-flex justify-content-between align-items-center mb-3">
         <h1 className="h4 mb-0">Solution packs</h1>
-        <PurgeButton />
+        <span className="d-flex align-items-center gap-2">
+          <Link className="btn btn-outline-primary btn-sm" to="/admin/card-performance/partners">Referral partners</Link>
+          <PurgeButton />
+        </span>
       </div>
       {error && <div className="alert alert-danger">{error}</div>}
       {!rows && !error && <p className="text-muted">Loading...</p>}

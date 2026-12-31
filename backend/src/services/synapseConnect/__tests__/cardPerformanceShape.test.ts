@@ -10,12 +10,13 @@ import type { ContactFact, CustomerFact, RawCardReport, SessionFact, SourceFact 
 const CARD = 'src-card';
 const LI = 'src-li';
 const EV = 'src-ev';
+const NO_PACK = { solution_pack_id: null, pack_slug: null, partner_profile_id: null };
 const SOURCES: SourceFact[] = [
-  { id: CARD, slug: 'printed-card', name: 'Printed business card', kind: 'standing', cost_cents: 35000, city: null, starts_on: null, ends_on: null },
-  { id: 'src-sig', slug: 'email-signature', name: 'Email signature', kind: 'standing', cost_cents: null, city: null, starts_on: null, ends_on: null },
-  { id: LI, slug: 'linkedin', name: 'LinkedIn', kind: 'standing', cost_cents: 0, city: null, starts_on: null, ends_on: null },
-  { id: 'src-old', slug: 'old-walk', name: 'Old walk', kind: 'walk', cost_cents: null, city: 'Dallas', starts_on: '2026-01-05', ends_on: null },
-  { id: EV, slug: 'summit-boston', name: 'Summit Boston', kind: 'event', cost_cents: null, city: 'Boston', starts_on: '2026-12-27', ends_on: '2026-12-28' },
+  { id: CARD, slug: 'printed-card', name: 'Printed business card', kind: 'standing', cost_cents: 35000, city: null, starts_on: null, ends_on: null, ...NO_PACK },
+  { id: 'src-sig', slug: 'email-signature', name: 'Email signature', kind: 'standing', cost_cents: null, city: null, starts_on: null, ends_on: null, ...NO_PACK },
+  { id: LI, slug: 'linkedin', name: 'LinkedIn', kind: 'standing', cost_cents: 0, city: null, starts_on: null, ends_on: null, ...NO_PACK },
+  { id: 'src-old', slug: 'old-walk', name: 'Old walk', kind: 'walk', cost_cents: null, city: 'Dallas', starts_on: '2026-01-05', ends_on: null, ...NO_PACK },
+  { id: EV, slug: 'summit-boston', name: 'Summit Boston', kind: 'event', cost_cents: null, city: 'Boston', starts_on: '2026-12-27', ends_on: '2026-12-28', ...NO_PACK },
 ];
 
 let n = 0;
@@ -35,7 +36,7 @@ function contact(over: Partial<ContactFact> = {}): ContactFact {
   };
 }
 const raw = (over: Partial<RawCardReport> = {}): RawCardReport => ({
-  window: { previous_from: '2026-12-17', from: '2026-12-24', today: '2026-12-30' }, sessions: [], events: [], contacts: [], sources: SOURCES, customers: [], internalSessions: 0, scannerSessions: 0, ...over,
+  window: { previous_from: '2026-12-17', from: '2026-12-24', today: '2026-12-30' }, sessions: [], events: [], contacts: [], sources: SOURCES, customers: [], packs: [], partners: [], commissions: [], internalSessions: 0, scannerSessions: 0, ...over,
 });
 const NOW = new Date('2026-12-30T18:00:00Z');
 
@@ -240,7 +241,7 @@ describe('change math', () => {
 
 describe('demos tried (SP1.3)', () => {
   it('counts the sessions of a source that started a Solution Pack demo, once each', () => {
-    const pack: SourceFact = { id: 'p1', slug: 'pack-insurance-ins01', name: 'INS01 Example Harbor Insurance', kind: 'walk', cost_cents: null, city: 'Sampletown', starts_on: null, ends_on: null };
+    const pack: SourceFact = { id: 'p1', slug: 'pack-insurance-ins01', name: 'INS01 Example Harbor Insurance', kind: 'walk', cost_cents: null, city: 'Sampletown', starts_on: null, ends_on: null, ...NO_PACK };
     const sessions = [session({ source_id: 'p1' }), session({ source_id: 'p1' }), session({ source_id: 'p1' })];
     const taps = new Map([
       [sessions[0].id, [{ name: 'pack_demo_started', target: 'insurance' }, { name: 'pack_demo_message', target: 'insurance' }]],
@@ -255,7 +256,7 @@ describe('demos tried (SP1.3)', () => {
 
 describe('events and runs table', () => {
   it('events, runs and meetings with activity or dated in the window, sorted by leads, with city and dates', () => {
-    const walk: SourceFact = { id: 'w1', slug: 'walk-deep-ellum', name: 'Walk: Deep Ellum', kind: 'walk', cost_cents: 2000, city: 'Dallas', starts_on: '2026-12-29', ends_on: null };
+    const walk: SourceFact = { id: 'w1', slug: 'walk-deep-ellum', name: 'Walk: Deep Ellum', kind: 'walk', cost_cents: 2000, city: 'Dallas', starts_on: '2026-12-29', ends_on: null, ...NO_PACK };
     const sources = [...SOURCES, walk];
     const sessions = [session({ source_id: 'w1', lead_id: 10 }), session({ source_id: 'w1', lead_id: 11 }), session({ source_id: EV })];
     const book = leadBook(sessions, []);

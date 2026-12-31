@@ -428,6 +428,24 @@
    "section": "synapse_connect"
   },
   {
+   "path": "/admin/card-performance/partners",
+   "element": "lazy:pages/admin/solutionPacks/AdminPackPartnersPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "synapse_connect"
+  },
+  {
+   "path": "/admin/card-performance/partners/:profileId",
+   "element": "lazy:pages/admin/solutionPacks/AdminPackPartnersPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "synapse_connect"
+  },
+  {
    "path": "/admin/career-review",
    "element": "lazy:pages/admin/CareerReviewPage",
    "guards": [

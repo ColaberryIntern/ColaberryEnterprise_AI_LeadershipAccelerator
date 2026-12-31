@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { errorText, fetchPack, startDemo, statusOf, type PackResponse, type StartResponse, type TryItBody } from '../../services/solutionPackApi';
-import DemoChat from './DemoChat';
-import TryItForm from './TryItForm';
+import { fetchPack, statusOf, type PackResponse } from '../../services/solutionPackApi';
+import PackDemo from './PackDemo';
 import './solutionPack.css';
 
 /**
@@ -30,10 +29,6 @@ export default function SolutionPackPage(): React.ReactElement {
   const code = params.get('s');
   const [load, setLoad] = useState<Load>('loading');
   const [data, setData] = useState<PackResponse | null>(null);
-  const [started, setStarted] = useState<StartResponse | null>(null);
-  const [agency, setAgency] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
 
   const loadPack = useCallback(async () => {
     try {
@@ -46,20 +41,6 @@ export default function SolutionPackPage(): React.ReactElement {
   useEffect(() => { void loadPack(); }, [loadPack]);
   useNoindex(load === 'notfound' || Boolean(data?.preview));
   useEffect(() => { if (data) document.title = data.pack.names.card_label; }, [data]);
-
-  const begin = async (body: TryItBody) => {
-    if (!data) return;
-    setBusy(true);
-    setStartError(null);
-    try {
-      setStarted(await startDemo(slug, data.session_id, body));
-      setAgency(body.agency);
-    } catch (err) {
-      setStartError(errorText(err, 'The demo could not start. Try again.'));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   if (load === 'loading') return <main className="sp-page"><p className="sp-note" role="status">Loading...</p></main>;
   if (load === 'notfound') return <main className="sp-page"><h1>This demo is not available.</h1><p className="sp-note">Check the link, or ask whoever shared it.</p></main>;
@@ -79,14 +60,7 @@ export default function SolutionPackPage(): React.ReactElement {
       <section className="sp-how" aria-label="How it works">
         <ol>{pack.flyer.steps.map((s) => <li key={s}>{s}</li>)}</ol>
       </section>
-      {!started ? (
-        <section aria-label="Set up your demo">
-          <h2>Set it up for your agency</h2>
-          <TryItForm pack={pack} busy={busy} error={startError} onSubmit={begin} />
-        </section>
-      ) : (
-        <DemoChat slug={slug} sessionId={data.session_id} turnsMax={started.turns_max} siteStatus={started.site_status} agency={agency} />
-      )}
+      <PackDemo slug={slug} sessionId={data.session_id} pack={pack} />
       <section className="sp-get" aria-label="What you get">
         <h2>What you get</h2>
         <ul>{pack.flyer.what_you_get.map((w) => <li key={w}>{w}</li>)}</ul>

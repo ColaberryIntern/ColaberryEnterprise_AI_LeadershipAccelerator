@@ -52,6 +52,36 @@ export interface SourceRow {
   lead_to_customer_pct: number | null;
   /** SP1.3: visits that started a Solution Pack demo (pack codes); absent on older servers. */
   demos_tried?: number;
+  /** SP2.3: the Solution Pack this source lands on, and the referral partner it belongs to (null = neither); absent on older servers. */
+  pack_slug?: string | null;
+  partner_profile_id?: string | null;
+}
+
+/** SP2.3: one Solution Pack's funnel in the window (a cut across sources: a card visit that opened the pack counts here too). */
+export interface PackRow {
+  pack_slug: string;
+  industry: string;
+  sources: number;
+  visits: number;
+  demos_tried: number;
+  contacts: number;
+  leads: number;
+  customers: number;
+  revenue_cents: number | null;
+}
+
+/** SP2.3: one referral partner's source for one pack. Commission owed is unpaid and all time; null = nothing recorded. */
+export interface PartnerRow {
+  profile_id: string;
+  name: string;
+  pack_slug: string;
+  source_slug: string;
+  visits: number;
+  demos_tried: number;
+  contacts: number;
+  leads: number;
+  customers: number;
+  commission_owed_cents: number | null;
 }
 
 export interface EventRow extends SourceRow { city: string | null; starts_on: string | null; ends_on: string | null }
@@ -97,6 +127,9 @@ export interface CardPerformance {
   funnel: FunnelStep[];
   sources: SourceRow[];
   totals: SourceTotals;
+  /** SP2.3; absent on older servers. */
+  packs?: PackRow[];
+  partners?: PartnerRow[];
   events: EventRow[];
   visits_per_day: DayRow[];
   top_actions: CountRow[];
@@ -105,7 +138,7 @@ export interface CardPerformance {
   contacts: ContactRow[];
   latest_visits: VisitRow[];
   excluded: { internal_sessions: number; scanner_sessions: number; internal_contacts: number };
-  definitions: { customer: string; revenue: string };
+  definitions: { customer: string; revenue: string; commission?: string };
 }
 
 const BASE = '/api/admin/connect';

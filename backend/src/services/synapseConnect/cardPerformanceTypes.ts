@@ -57,6 +57,43 @@ export interface SourceRow {
   lead_to_customer_pct: number | null;
   /** SP1.3: visits on this source that started a Solution Pack demo (a pack_demo_started event). */
   demos_tried: number;
+  /** SP2.3: the Solution Pack this source's code lands on (field_lead_sources.solution_pack_id), or null for a card source. */
+  pack_slug: string | null;
+  /** SP2.3: the referral partner (alumni_referral_profiles.id) this source belongs to, or null. */
+  partner_profile_id: string | null;
+}
+
+/**
+ * SP2.3: one Solution Pack's funnel in the window. A cut across sources, not a partition: a card visit that opened the
+ * pack also stays on the card's source row. See cardPerformancePacks.ts for each step's definition.
+ */
+export interface PackRow {
+  pack_slug: string;
+  /** The pack's industry label (solution_packs.industry). */
+  industry: string;
+  /** How many sources (codes) land on this pack, in the report's scope. */
+  sources: number;
+  visits: number;
+  demos_tried: number;
+  contacts: number;
+  leads: number;
+  customers: number;
+  revenue_cents: number | null;
+}
+
+/** SP2.3: one referral partner's source for one pack (a partner has one source per pack). */
+export interface PartnerRow {
+  profile_id: string;
+  name: string;
+  pack_slug: string;
+  source_slug: string;
+  visits: number;
+  demos_tried: number;
+  contacts: number;
+  leads: number;
+  customers: number;
+  /** Unpaid commission recorded for this partner on this pack, all time (not the window). null = nothing recorded. */
+  commission_owed_cents: number | null;
 }
 
 /** One event (kind event), run (kind walk) or meeting, with its own dates and city. */
@@ -110,6 +147,10 @@ export interface CardPerformance {
   funnel: FunnelStep[];
   sources: SourceRow[];
   totals: SourceTotals;
+  /** SP2.3: by Solution Pack (live packs, plus any pack with a source or activity in scope). */
+  packs: PackRow[];
+  /** SP2.3: by referral partner source. */
+  partners: PartnerRow[];
   events: EventRow[];
   visits_per_day: DayRow[];
   top_actions: CountRow[];
@@ -120,5 +161,5 @@ export interface CardPerformance {
   /** Left out of every number above: our own sessions, email link scanners and bots (not also internal), our own contacts. */
   excluded: { internal_sessions: number; scanner_sessions: number; internal_contacts: number };
   /** Plain sentences for the page: how customers and revenue are defined, and what is not known. */
-  definitions: { customer: string; revenue: string };
+  definitions: { customer: string; revenue: string; commission: string };
 }

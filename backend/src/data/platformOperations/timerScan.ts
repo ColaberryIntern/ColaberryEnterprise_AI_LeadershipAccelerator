@@ -160,7 +160,7 @@ export const TIMER_SCAN: TimerScan = {
   { file: "backend/src/services/scheduling/visitorGeoCrons.ts", line: 170, kind: "cron", schedule: null, reportsAs: "VisitorGeoEnrichment" },
   { file: "backend/src/services/scheduling/weeklyLiveBuzzWatchCrons.ts", line: 22, kind: "cron", schedule: "0 2 * * *", reportsAs: "WeeklyLiveBuzzWatch" },
   { file: "backend/src/services/scheduling/weeklyLiveRecapNudgeCrons.ts", line: 27, kind: "cron", schedule: "0 8 * * *", reportsAs: "WeeklyLiveRecapNudge" },
-  { file: "backend/src/services/voice/engines/voiceRuntime.ts", line: 248, kind: "interval", schedule: null, reportsAs: null },
+  { file: "backend/src/services/voice/engines/voiceRuntime.ts", line: 249, kind: "interval", schedule: null, reportsAs: null },
   { file: "backend/src/services/voice/load/loadRun.ts", line: 54, kind: "interval", schedule: "100 ms", reportsAs: null },
   { file: "backend/src/services/voice/load/syntheticCall.ts", line: 85, kind: "interval", schedule: "20 ms", reportsAs: null },
   { file: "backend/src/services/voice/session/sessionWorker.ts", line: 155, kind: "interval", schedule: null, reportsAs: null },

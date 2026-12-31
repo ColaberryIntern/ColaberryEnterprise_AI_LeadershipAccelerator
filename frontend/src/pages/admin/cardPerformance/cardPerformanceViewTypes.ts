@@ -21,6 +21,35 @@ export interface SourceLine {
   revenue: string;
   roi: Cell;
   costCents: number | null;
+  /** SP2.3: the pack this source lands on (its industry label) and the partner it belongs to; '' when none. */
+  pack: string;
+  partner: string;
+}
+
+/** SP2.3: one row of "By pack": source, scans, demo tried, contact shared, lead, customer, revenue. */
+export interface PackLine {
+  key: string;
+  industry: string;
+  sources: number;
+  visits: number;
+  demos: number;
+  contacts: number;
+  leads: number;
+  customers: number;
+  revenue: string;
+}
+
+/** SP2.3: one row of "By partner": the same funnel for one partner's pack link, plus commission owed. */
+export interface PartnerLine {
+  key: string;
+  name: string;
+  pack: string;
+  visits: number;
+  demos: number;
+  contacts: number;
+  leads: number;
+  customers: number;
+  commission: string;
 }
 
 export interface EventLine {
@@ -50,6 +79,10 @@ export interface CardView {
   funnel: BarRow[];
   sources: SourceLine[];
   total: SourceLine | null;
+  packs: PackLine[];
+  partners: PartnerLine[];
+  /** How commission owed is defined, shown under the partner table. */
+  commissionNote: string;
   events: EventLine[];
   eventChart: ChartData;
   industries: CloudWord[];

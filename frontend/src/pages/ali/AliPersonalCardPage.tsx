@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import AiBlueprint from '../../components/ali/AiBlueprint';
+import EnterpriseLockup from '../../components/publicV2/EnterpriseLockup';
 import RecipientCardView from '../../components/ali/RecipientCardView';
 import { statusOf } from '../../services/aliCardApi';
 import { fetchPersonalCard, isCardToken, setSharing, type PersonalCard } from '../../services/aliPersonalCardApi';
@@ -58,7 +59,7 @@ export default function AliPersonalCardPage(): React.ReactElement {
 
   const { p } = state;
   const bp = open ? p.blueprints.find((b) => b.key === open) ?? null : null;
-  const header = <header className="ac-bar"><img src="/colaberry-logo-transparent.png" alt="Colaberry" /></header>;
+  const header = <header className="ac-bar"><EnterpriseLockup tone="dark" /></header>;
   if (bp) {
     return (
       <div className="ali-card">

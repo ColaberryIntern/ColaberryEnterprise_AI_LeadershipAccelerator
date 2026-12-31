@@ -70,10 +70,14 @@ export function Bars({ rows, color = '#17566D', empty }: { rows: BarRow[]; color
   );
 }
 
-function SourceTr({ s, onSetCost, total }: { s: SourceLine; onSetCost?: (id: string, cents: number) => Promise<void>; total?: boolean }) {
+const orNone = (text: string) => (text ? text : <span className="cperf-muted">none</span>);
+
+function SourceTr({ s, onSetCost, total, packCols }: { s: SourceLine; onSetCost?: (id: string, cents: number) => Promise<void>; total?: boolean; packCols: boolean }) {
   return (
     <tr className={total ? 'tot' : undefined}>
-      <td>{s.name}</td><td className="n">{s.visits}</td><td className="n">{s.leads}</td>
+      <td>{s.name}</td>
+      {packCols && <><td>{total ? '' : orNone(s.pack)}</td><td>{total ? '' : orNone(s.partner)}</td></>}
+      <td className="n">{s.visits}</td><td className="n">{s.leads}</td>
       <ToneTd cell={s.leadRate} /><ToneTd cell={s.toCustomer} /><td className="n">{s.revenue}</td>
       <td className={`n ${s.roi.tone === 'n' ? '' : s.roi.tone}`}>
         {s.id && onSetCost && s.roi.text === 'Add cost' ? null : <>{s.roi.text}<ToneWord tone={s.roi.tone} /></>}
@@ -85,13 +89,15 @@ function SourceTr({ s, onSetCost, total }: { s: SourceLine; onSetCost?: (id: str
 
 export function SourceTable({ rows, total, onSetCost }: { rows: SourceLine[]; total: SourceLine | null; onSetCost?: (id: string, cents: number) => Promise<void> }) {
   if (!rows.length) return <p className="cperf-muted cperf-small">No sources have visits in this window.</p>;
+  // SP2.3: the Pack and Partner columns appear once any source lands on a pack or belongs to a partner.
+  const packCols = rows.some((s) => s.pack || s.partner);
   return (
     <div className="cperf-scroll">
       <table className="cperf-f">
-        <thead><tr><th>Source</th><th className="n">Visits</th><th className="n">Leads</th><th className="n">Lead rate</th><th className="n">To cust.</th><th className="n">Revenue</th><th className="n">ROI</th></tr></thead>
+        <thead><tr><th>Source</th>{packCols && <><th>Pack</th><th>Partner</th></>}<th className="n">Visits</th><th className="n">Leads</th><th className="n">Lead rate</th><th className="n">To cust.</th><th className="n">Revenue</th><th className="n">ROI</th></tr></thead>
         <tbody>
-          {rows.map((s) => <SourceTr key={s.id ?? s.name} s={s} onSetCost={onSetCost} />)}
-          {total && <SourceTr s={total} total />}
+          {rows.map((s) => <SourceTr key={s.id ?? s.name} s={s} onSetCost={onSetCost} packCols={packCols} />)}
+          {total && <SourceTr s={total} total packCols={packCols} />}
         </tbody>
       </table>
     </div>

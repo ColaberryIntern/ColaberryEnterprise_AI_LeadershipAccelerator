@@ -2,6 +2,7 @@ import { RelayConnection, MAX_MALFORMED, type RelayDeps } from '../../conversati
 import type { LlmTurnResult, VoiceLlm, VoiceMessage } from '../../claudeVoiceLlm';
 import { ToolBroker, nextOpenSlotsTool } from '../../toolBroker';
 import { TEST_PROFILE } from '../../voiceProfiles';
+import { FINAL_ROUND_NOTE } from '../../answerRounds';
 import { SessionWorker } from '../../../session/sessionWorker';
 import { correlationKey, mintToken } from '../../../twilio/correlationToken';
 
@@ -36,12 +37,12 @@ export function historyIsValid(messages: VoiceMessage[]): boolean {
 /** A scripted model turn: deltas, optional gate before each delta, then a stop. */
 interface Script { deltas?: string[]; gateAt?: number; ignoreAbort?: boolean; tool?: { id: string; name: string; input?: unknown }; stop?: string; fail?: string }
 function scriptedLlm(scripts: Script[]) {
-  const calls: Array<{ messages: VoiceMessage[]; tools: number }> = [];
+  const calls: Array<{ messages: VoiceMessage[]; tools: number; system: string }> = [];
   let release: () => void = () => undefined;
   const gate = new Promise<void>((r) => { release = r; });
   const llm: VoiceLlm = {
-    async streamTurn({ messages, tools, signal, onText }): Promise<LlmTurnResult> {
-      calls.push({ messages: JSON.parse(JSON.stringify(messages)), tools: tools.length });
+    async streamTurn({ system, messages, tools, signal, onText }): Promise<LlmTurnResult> {
+      calls.push({ messages: JSON.parse(JSON.stringify(messages)), tools: tools.length, system });
       if (!historyIsValid(messages)) return { ok: false, errorClass: 'LlmRequestRejected', aborted: false }; // what the real API's 400 becomes
       const s = scripts.shift() ?? { deltas: ['ok.'] };
       if (s.fail) return { ok: false, errorClass: s.fail, aborted: false };
@@ -232,6 +233,7 @@ describe('Engine A protocol: the read-only tool (VS2.3)', () => {
     await h.setup();
     await h.prompt('slots?');
     expect(h.calls.map((c) => c.tools)).toEqual([1, 1, 0]); // last round offers no tools
+    expect(h.calls.map((c) => c.system.includes(FINAL_ROUND_NOTE))).toEqual([false, false, true]); // ...and says so
     expect(h.spoken()).toBe('final');
   });
 });

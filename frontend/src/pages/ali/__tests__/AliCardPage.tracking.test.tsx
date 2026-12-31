@@ -91,7 +91,10 @@ describe('card taps (SC8.2)', () => {
     expect(COMPANY_SITE).toBe('https://enterprise.colaberry.ai/');
     expect(logo.getAttribute('target')).toBe('_blank');
     expect(logo.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(logo.querySelector('img')?.getAttribute('alt')).toBe('Colaberry');
+    // The Colaberry Enterprise lockup, never the red-and-green Colaberry Training wordmark (Ali, 2026-12-31).
+    expect(logo.querySelector('[data-enterprise-mark]')).not.toBeNull();
+    expect(logo.textContent).toBe('ColaberryEnterprise');
+    expect(container.innerHTML).not.toContain('colaberry-logo-transparent');
     await click(logo);
     expect(names()).toContainEqual(['website_open', undefined]);
   });

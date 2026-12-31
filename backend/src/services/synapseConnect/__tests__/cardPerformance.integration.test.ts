@@ -133,6 +133,30 @@ describeIfDb('card performance against real Postgres', () => {
       expect(r.excluded).toEqual({ internal_sessions: 0, scanner_sessions: 0, internal_contacts: 0 });
     });
 
+    it('SP2.3: a pack source carries its pack slug, the pack row counts its scans and card demos, and an internal visit is left out', async () => {
+      const PACK = '0f1e0000-0000-4000-8000-0000000000b1';
+      const FLYER = '0f1e0000-0000-4000-8000-0000000000a3';
+      await q(`INSERT INTO solution_packs (id, slug, industry, status) VALUES (:id, 'sample-pack', 'Sample industry', 'live')`, { id: PACK });
+      await q(`INSERT INTO field_lead_sources (id, slug, code, name, kind, is_default, is_active, solution_pack_id)
+        VALUES (:id, 'sample-pack-flyer', 'spf', 'Sample flyer', 'standing', false, true, :pack)`, { id: FLYER, pack: PACK });
+      try {
+        const scan = await visit({ source: FLYER });
+        await tap(scan, 1, 'pack_demo_started', 'sample-pack');
+        const fromCard = await visit();
+        await tap(fromCard, 1, 'pack_option_open', 'sample-pack');
+        const mine = await visit({ source: FLYER, internal: true });
+        await tap(mine, 1, 'pack_demo_started', 'sample-pack');
+        const r = await report(7);
+        expect(r.sources.find((s) => s.slug === 'sample-pack-flyer')).toMatchObject({ pack_slug: 'sample-pack', partner_profile_id: null, visits: 1 });
+        expect(r.packs).toEqual([expect.objectContaining({ pack_slug: 'sample-pack', industry: 'Sample industry', sources: 1, visits: 2, demos_tried: 1 })]);
+        expect(r.partners).toEqual([]);
+      } finally {
+        await q('TRUNCATE connect_events, connect_sessions CASCADE');
+        await q('DELETE FROM field_lead_sources WHERE id = :id', { id: FLYER });
+        await q('DELETE FROM solution_packs WHERE id = :id', { id: PACK });
+      }
+    });
+
     it('happy path: outside visits only, leads de-duplicated, paid app checkouts as customers and revenue', async () => {
       const s1 = await visit({ lead: 101, answer: 'We run a construction company.' });
       await tap(s1, 1, 'save_contact');

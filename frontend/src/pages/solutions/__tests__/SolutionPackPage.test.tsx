@@ -35,6 +35,7 @@ const pack = {
   lines: [{ key: 'auto', label: 'Auto' }, { key: 'home', label: 'Home' }],
   flyer: { kicker: 'k', headline: 'Example headline', steps: ['One', 'Two', 'Three'], what_you_get: ['A'], price_line: '', fine_print: '' },
   sample_phone: null,
+  call_available: false,
 };
 
 let container: HTMLDivElement;
@@ -82,6 +83,24 @@ describe('SolutionPackPage', () => {
     await act(async () => { (container.querySelector('.sp-go') as HTMLButtonElement).click(); });
     expect(mockStart).not.toHaveBeenCalled();
     expect(container.textContent).toMatch(/Please fill in: Agency name, Agent first name/);
+  });
+
+  it('SP2.1 extraction: a filled form starts the demo on the page session and shows the chat', async () => {
+    mockFetchPack.mockResolvedValue({ session_id: 's1', preview: false, turns_max: 12, pack });
+    mockStart.mockResolvedValue({ turns_max: 12, site_status: 'none', office_hours: null, office_hours_source: null });
+    await render();
+    expect(container.querySelector('[aria-label="Set up your demo"] h2')?.textContent).toBe('Set it up for your business');
+    await act(async () => {
+      for (const [id, v] of [['sp-agency', 'Sample Agency'], ['sp-agent_first_name', 'Sam']]) {
+        const input = container.querySelector(`#${id}`) as HTMLInputElement;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, v);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    await act(async () => { (container.querySelector('.sp-go') as HTMLButtonElement).click(); });
+    expect(mockStart).toHaveBeenCalledWith('insurance', 's1', expect.objectContaining({ agency: 'Sample Agency', agent_first_name: 'Sam', persona: 'alex' }));
+    expect(container.querySelector('.sp-chat')).not.toBeNull();
+    expect(container.querySelector('.sp-form')).toBeNull();
   });
 });
 
