@@ -24,6 +24,7 @@ import { verifyToken } from '../twilio/correlationToken';
 import type { LlmUsage, VoiceLlm, VoiceMessage } from './claudeVoiceLlm';
 import { endSession, languageSwitch, parseRelayMessage, SUPPORTED_LANGUAGES, textToken, type RelayInbound } from './relayProtocol';
 import type { ToolBroker } from './toolBroker';
+import { MAX_TOOL_ROUNDS, roundRequest } from './answerRounds';
 import type { VoiceProfile } from './voiceProfiles';
 import { TRANSFER_REASON } from '../transfer/humanTransfer';
 import { detectsOptOut } from '../optout/optOut';
@@ -65,7 +66,7 @@ export interface RelayDeps {
 
 export const MAX_TRANSCRIPT_LINES = 400;
 
-export const MAX_TOOL_ROUNDS = 2;
+export { MAX_TOOL_ROUNDS }; // defined in answerRounds.ts, shared with the practice chat
 export const MAX_HISTORY = 24;
 export const MAX_MALFORMED = 10;
 /** Messages that arrive while the session reference is still being checked wait here (VS4.1). */
@@ -289,7 +290,7 @@ export class RelayConnection {
 
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       const r = await this.d.llm.streamTurn({
-        system: this.profile.system, messages: this.history, tools: round < MAX_TOOL_ROUNDS ? this.broker!.defs() : [],
+        ...roundRequest(this.profile.system, round, () => this.broker!.defs()), messages: this.history, // last round: no tools, told so
         signal, onText: (delta) => { if (!signal.aborted) say(delta, false); },
       });
       if (r.ok && r.usage) this.addLlmUsage(r.usage); // billed even when the answer then turns out stale
