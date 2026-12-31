@@ -13,7 +13,8 @@ import { sequelize } from '../../../config/database';
 import { LEGACY_TENANT_ID } from '../gateway/legacyFacade';
 import { voiceAudit } from '../ops/voiceAudit';
 
-export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number }
+/** read_by: the agents whose LIVE version lists this source (what makes a call able to look it up). */
+export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number; read_by: Array<{ name: string; version: number }> }
 export type AddEntryResult = { id: string; created: boolean; sameContent: boolean };
 export interface KnowledgeEntry { id: string; source_key: string; title: string; content: string; status: 'active' | 'retired'; updated_at: string }
 
@@ -28,9 +29,12 @@ const like = (w: string) => `%${w.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 
 export const knowledgeStore = {
   listSources: () => sequelize.query<KnowledgeSource>(
-    `SELECT s.source_key, s.name, s.brand_slug, COUNT(e.id) FILTER (WHERE e.status = 'active')::int AS entries
+    `SELECT s.source_key, s.name, s.brand_slug, COUNT(e.id) FILTER (WHERE e.status = 'active')::int AS entries,
+            COALESCE((SELECT json_agg(json_build_object('name', p.name, 'version', v.version) ORDER BY p.name)
+                        FROM voice_agent_profiles p JOIN voice_agent_versions v ON v.id = p.active_version_id
+                       WHERE p.tenant_id = s.tenant_id AND v.kb_refs @> jsonb_build_array(s.source_key)), '[]'::json) AS read_by
        FROM voice_knowledge_sources s LEFT JOIN voice_knowledge_entries e ON e.tenant_id = s.tenant_id AND e.source_key = s.source_key
-      WHERE s.tenant_id = :t GROUP BY s.source_key, s.name, s.brand_slug ORDER BY s.name`, { replacements: { t: T }, type: QueryTypes.SELECT }),
+      WHERE s.tenant_id = :t GROUP BY s.tenant_id, s.source_key, s.name, s.brand_slug ORDER BY s.name`, { replacements: { t: T }, type: QueryTypes.SELECT }),
 
   sourceKeys: async (): Promise<Set<string>> => new Set((await sequelize.query<{ source_key: string }>(
     'SELECT source_key FROM voice_knowledge_sources WHERE tenant_id = :t', { replacements: { t: T }, type: QueryTypes.SELECT })).map((r) => r.source_key)),

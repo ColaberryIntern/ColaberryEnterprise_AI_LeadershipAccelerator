@@ -8,6 +8,7 @@
  *   GET  /api/admin/voice-studio/knowledge/sources/:key/entries         entries, active first
  *   POST /api/admin/voice-studio/knowledge/sources/:key/entries         { title, content }
  *   POST /api/admin/voice-studio/knowledge/sources/:key/entries/:id     { title?, content?, status? }  edit or retire
+ *   GET  /api/admin/voice-studio/knowledge/sources/:key/try?q=          what an agent's lookup finds for a caller's question
  *   POST /api/admin/voice-studio/knowledge/sources/:key/imports         { url }  read the website into DRAFTS (202)
  *   GET  /api/admin/voice-studio/knowledge/sources/:key/imports/latest  the newest import, drafts marked new/changed/same
  *   POST /api/admin/voice-studio/knowledge/sources/:key/imports/:id/apply  { draftIds }  approved drafts become entries
@@ -55,6 +56,9 @@ const EntryChange = z.object({ title: z.string().trim().min(3).max(200).optional
   .strict().refine((c) => Object.keys(c).length > 0, 'nothing to change');
 const NewImport = z.object({ url: z.string().trim().min(4).max(500) }).strict();
 const ApplyImport = z.object({ draftIds: z.array(z.string().regex(/^[0-9a-f]{16}$/)).min(1).max(50) }).strict();
+const TryQuestion = z.string().trim().min(3).max(300);
+/** How many notes a call's lookup returns: the same number as MAX_NOTES in profiles/knowledgeTool.ts (a test pins it). */
+export const TRY_LIMIT = 3;
 const issues = (e: z.ZodError) => e.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`);
 
 export function buildVoiceStudioKnowledgeRouter(deps: () => KnowledgeRouteDeps = productionKnowledgeRouteDeps): Router {
@@ -84,6 +88,17 @@ export function buildVoiceStudioKnowledgeRouter(deps: () => KnowledgeRouteDeps =
     if (!k.success) { res.status(400).json({ error: 'ValidationError' }); return; }
     if (!(await deps().store().sourceKeys()).has(k.data)) { res.status(404).json({ error: 'NotFound' }); return; }
     res.json({ entries: await deps().store().listEntries(k.data) });
+  }));
+
+  // Read-only: the same search the agent_knowledge tool runs on a call (active entries only, best first), so an
+  // admin can see what the agent would find without placing a call.
+  router.get(`${P}/:key/try`, gate, requireAdmin, (req, res) => run(res, 'voice_knowledge_try_failed', async () => {
+    const k = Key.safeParse(req.params.key);
+    const q = TryQuestion.safeParse(typeof req.query.q === 'string' ? req.query.q : '');
+    if (!k.success || !q.success) { res.status(400).json({ error: 'ValidationError', issues: q.success ? [] : ['q: a question of 3 to 300 characters'] }); return; }
+    if (!(await deps().store().sourceKeys()).has(k.data)) { res.status(404).json({ error: 'NotFound' }); return; }
+    const found = await deps().store().search([k.data], q.data, TRY_LIMIT);
+    res.json({ matches: found.map((e) => ({ id: e.id, title: e.title, content: e.content })) });
   }));
 
   router.post(`${P}/:key/entries`, gate, requireAdmin, requireFullAdmin, (req, res) => run(res, 'voice_knowledge_entry_add_failed', async () => {

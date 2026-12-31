@@ -18,15 +18,17 @@ import crypto from 'crypto';
 import { z } from 'zod';
 import { untrustedBlock } from '../../factory/govUntrustedText';
 import type { CrawledPage } from './siteCrawl';
+import { draftFlags } from './siteImportFlags';
 
 export const MAX_DRAFTS = 30;
 export const DRAFT_TIMEOUT_MS = 90_000;
 export const MAX_OUTPUT_TOKENS = 6000;
 export const PROMPT_VERSION = 'voice-site-import-v2';
 
-export interface Draft { id: string; title: string; content: string; url: string }
+/** flags: why the admin should read this draft before approving it (siteImportFlags.ts); absent on imports made before flags. */
+export interface Draft { id: string; title: string; content: string; url: string; flags?: string[] }
 export type DraftState = 'new' | 'changed' | 'same';
-export interface ReviewedDraft extends Draft { state: DraftState; entryId: string | null; applied: boolean }
+export interface ReviewedDraft extends Draft { flags: string[]; state: DraftState; entryId: string | null; applied: boolean }
 
 export type DraftModel = (req: { system: string; user: string; maxTokens: number }, signal: AbortSignal) => Promise<string | null>;
 
@@ -107,7 +109,7 @@ export function keepSupported(raw: string | null, pages: readonly CrawledPage[])
     if (!page || title.length < 3 || content.length < 10 || content.length > 4000 || seen.has(key) || !figuresSupported(content, `${page.title} ${page.text}`)
       || drafts.length >= MAX_DRAFTS) { dropped += 1; continue; }
     seen.add(key);
-    drafts.push({ id: crypto.createHash('sha256').update(key).digest('hex').slice(0, 16), title, content, url: page.url });
+    drafts.push({ id: crypto.createHash('sha256').update(key).digest('hex').slice(0, 16), title, content, url: page.url, flags: draftFlags(content, `${page.title} ${page.text}`) });
   }
   return { drafts, dropped };
 }
@@ -135,6 +137,6 @@ export function reviewDrafts(drafts: readonly Draft[], active: ReadonlyArray<{ i
   return drafts.map((d) => {
     const hit = byTitle.get(d.title.toLowerCase());
     const state: DraftState = !hit ? 'new' : hit.content.trim() === d.content ? 'same' : 'changed';
-    return { ...d, state, entryId: hit?.id ?? null, applied: applied.has(d.id) };
+    return { ...d, flags: d.flags ?? [], state, entryId: hit?.id ?? null, applied: applied.has(d.id) };
   });
 }
