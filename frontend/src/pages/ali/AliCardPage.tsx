@@ -41,6 +41,8 @@ const newId = (): string => {
   return c?.randomUUID ? c.randomUUID() : `an-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 };
 export const VCARD_HREF = '/api/ali/vcard';
+/** The logo opens the company website in a new tab, so the card stays open (Ali, 2026-12-31). */
+export const COMPANY_SITE = 'https://enterprise.colaberry.ai/';
 export const TAP_NOTICE = 'This card records what you open so Ali can follow up usefully.';
 
 export default function AliCardPage(): React.ReactElement {
@@ -192,7 +194,10 @@ export default function AliCardPage(): React.ReactElement {
     <CardTapContext.Provider value={tap}>
     <div className="ali-card">
       <header className="ac-bar">
-        <img src="/colaberry-logo-transparent.png" alt="Colaberry" />
+        <a className="ac-logo" href={COMPANY_SITE} target="_blank" rel="noopener noreferrer" onClick={() => tap('website_open')}
+          aria-label="Colaberry website (opens in a new tab)">
+          <img src="/colaberry-logo-transparent.png" alt="Colaberry" />
+        </a>
         <span className="ac-status"><i aria-hidden="true" />{card.status}</span>
       </header>
       {stage !== 'card' && (

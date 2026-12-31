@@ -19,6 +19,7 @@ export const ACTION_LABELS: Readonly<Record<string, string | null>> = {
   save_contact: "Saved Ali's contact",
   linkedin_open: "Opened Ali's LinkedIn",
   qr_share_open: 'Opened "Share my QR code"',
+  website_open: 'Opened the company website',
   build_with_ali: 'Clicked "Build with Ali"',
   tile_open: 'Opened a help tile',
   offering_action: 'Clicked an offer',

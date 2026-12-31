@@ -497,6 +497,13 @@ Every ticket from here on: loop-task-verifier PASS (11/12, no zero), a commit wi
   - Verification: commits 1f176f80d, bc8b01065; new AliCardPage.qrShare.test.tsx (8 tests), aliCardContent (+5), connectEvents (+1); mutants 14/18 then 3/3 after two tests (sc65/mut_qr.out, mut_qr_r2.out; the two remaining survivors are the equivalent Q1 and Q2 above; S8 counted as caught on a run that exited non-zero with no failing test reported); gates and full suites as in the SC6.5 grade line above (same head). Screens: sc65/shot_qrlink.png, shot_qr.png, shown to Ali in kc-art/qrshare/qr-share-preview.html.
   - Notes: assumptions logged (3): (1) an in-page cover rather than a jump to /ali/qr, which would reload the card and open a second visit; (2) a separate s=share code, which falls back to the default source like s=phone until a source claims it; (3) shipped with the Release 3 PR rather than its own PR. Not a ticket on the Synapse Connect list; recorded here and as a call-out on the SC6.6 PR.
 
+- [x] The /ali logo opens the company website in a new tab (Ali's request 2026-12-31; built and tested; PR open, not merged)
+  - Date: 2026-12-31
+  - Session: CC-20261210-86k5
+  - What changed: the Colaberry logo in the card's top bar is a link to https://enterprise.colaberry.ai/ (COMPANY_SITE) with target _blank and rel noopener noreferrer, so the card stays open; a 44px tap target and a focus ring; new tap `website_open` ("Opened the company website from the logo"; card performance "Opened the company website").
+  - Verification: AliCardPage.tracking.test.tsx (+1: href, new tab, rel, alt kept, tap reported), connectEvents.test.ts (+1: accepted, unknown name refused, label); frontend ali suites `Tests:       260 passed, 260 total`, connectEvents + cardPerformanceShape `Tests:       43 passed, 43 total`; tsc shows no errors in touched files (remaining local errors are missing local modules: @dnd-kit, gsap, twilio, maxmind).
+  - Notes: assumption logged: "the company website" is the enterprise site the card already lives on (enterprise.colaberry.ai), not colaberry.com. Entry placed here rather than at the file end so it does not conflict with PR 5044's append.
+
 - [ ] SC6.6 Ship Release 3 (in progress)
   - Date: 2026-12-28
   - Session: CC-20261210-86k5

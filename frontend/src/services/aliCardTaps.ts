@@ -18,7 +18,7 @@ export type TapName =
   | 'sample_chip' | 'answer_sent' | 'opportunity_open' | 'custom_problem' | 'back'
   | 'unit_switch' | 'slider_change' | 'watch_run' | 'run_approve'
   | 'blueprint_get' | 'blueprint_saved' | 'copy_link' | 'build_with_ali' | 'other_opportunities'
-  | 'story_open' | 'signup_sent' | 'qr_share_open';
+  | 'story_open' | 'signup_sent' | 'qr_share_open' | 'website_open';
 
 export interface QueuedTap { seq: number; name: TapName; target?: string }
 
