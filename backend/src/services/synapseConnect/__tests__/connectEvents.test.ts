@@ -59,6 +59,12 @@ describe('EVENTS_BODY', () => {
     expect(EVENTS_BODY.safeParse({ taps: [{ seq: 1, name: 'qr_share_open' }] }).success).toBe(true);
     expect(tapLabel('qr_share_open')).toBe('Opened the QR code to share the card');
   });
+
+  it('website_open (the logo opens the company website) is accepted without a target and labelled', () => {
+    expect(EVENTS_BODY.safeParse({ taps: [{ seq: 1, name: 'website_open' }] }).success).toBe(true);
+    expect(EVENTS_BODY.safeParse({ taps: [{ seq: 1, name: 'website_opened' }] }).success).toBe(false);
+    expect(tapLabel('website_open')).toBe('Opened the company website from the logo');
+  });
 });
 
 describe('dedupeTaps', () => {

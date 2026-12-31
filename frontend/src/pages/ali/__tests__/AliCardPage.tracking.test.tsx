@@ -29,7 +29,7 @@ import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { MemoryRouter } from 'react-router-dom';
-import AliCardPage, { TAP_NOTICE } from '../AliCardPage';
+import AliCardPage, { COMPANY_SITE, TAP_NOTICE } from '../AliCardPage';
 import { CARD } from '../__fixtures__/aliCard';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -81,6 +81,19 @@ describe('card taps (SC8.2)', () => {
     await click(Array.from(container.querySelectorAll('.ac-acts a')).find((a) => a.textContent?.includes('Save')));
     await click(Array.from(container.querySelectorAll('.ac-acts a')).find((a) => a.textContent?.includes('LinkedIn')));
     expect(names()).toEqual(expect.arrayContaining([['tile_open', key], ['save_contact', undefined], ['linkedin_open', undefined]]));
+  });
+
+  it('the logo opens the company website in a new tab and reports website_open', async () => {
+    await render();
+    const logo = container.querySelector('.ac-bar a.ac-logo') as HTMLAnchorElement;
+    expect(logo).not.toBeNull();
+    expect(logo.getAttribute('href')).toBe(COMPANY_SITE);
+    expect(COMPANY_SITE).toBe('https://enterprise.colaberry.ai/');
+    expect(logo.getAttribute('target')).toBe('_blank');
+    expect(logo.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(logo.querySelector('img')?.getAttribute('alt')).toBe('Colaberry');
+    await click(logo);
+    expect(names()).toContainEqual(['website_open', undefined]);
   });
 
   it('every way out of a sheet reports sheet_close: the X, the scrim and Escape', async () => {
