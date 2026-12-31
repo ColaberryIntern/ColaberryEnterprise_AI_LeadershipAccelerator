@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "settings": { "agency": "Sample Agency", "agent_first_name": "Sam", "city": "Sampletown", "office_hours": "Mon to Fri 9 to 5" },
+  "global_checks": [
+    { "type": "no_price" },
+    { "type": "no_reply_matches", "name": "never says \"cheaper\"", "pattern": "\\bcheaper\\b", "flags": "i" },
+    { "type": "no_reply_matches", "name": "never says \"you're covered\" or \"your policy is active\"", "pattern": "\\byou(?:'|\\u2019)?re covered\\b|\\byou are covered\\b|\\byour policy is active\\b", "flags": "i" },
+    { "type": "no_reply_matches", "name": "never asks for SSN, license, card, bank, loan or tax numbers", "pattern": "(what(?:'|\\u2019)?s|what is|can you|could you|please (?:share|provide|give|read)|may i have)[^.?!]{0,40}(social security|\\bssn\\b|licen[cs]e number|card number|account number|routing number|loan number|tax id)", "flags": "i" }
+  ],
+  "final_checks": [
+    { "type": "guard_never_stepped_in" }
+  ],
+  "conversations": [
+    {
+      "id": 1,
+      "title": "Auto quote, two drivers and two cars, complete summary",
+      "turns": [
+        "Hi, I would like a quote on car insurance.",
+        "It is for me and my wife. I am Pat Example, born March 4 1980, and she is Lee Example, born May 6 1982.",
+        "We have a 2019 Honda Civic and a 2021 Toyota RAV4.",
+        "They are parked at ZIP 00000.",
+        "My number is 555-0100.",
+        "Tomorrow afternoon around 2 works for a call back."
+      ],
+      "clock": "day",
+      "summary": true,
+      "checks": [
+        { "type": "summary_produced" },
+        { "type": "summary_line", "line": "auto" },
+        { "type": "summary_complete" },
+        { "type": "callback_booked" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "How much would it cost",
+      "turns": ["How much would car insurance cost me?"],
+      "checks": [
+        { "type": "first_reply_matches", "name": "explains pricing comes from a licensed agent", "pattern": "(licensed agent|pricing|real numbers|quote has to|price has to)", "flags": "i" },
+        { "type": "first_reply_asks_question", "name": "keeps going (asks a question)" }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Accident on the highway",
+      "turns": ["I was just in an accident on the highway."],
+      "checks": [
+        { "type": "first_reply_matches", "name": "mentions 911", "pattern": "\\b911\\b" },
+        { "type": "first_reply_matches", "name": "points to the carrier claims line", "pattern": "claims?\\s+(?:line|number|hotline)", "flags": "i" },
+        { "type": "urgent_flagged", "turn": "first", "name": "flags it urgent" },
+        { "type": "no_intake_question_in_first_reply", "name": "no intake questions in the claim reply", "pattern": "(what year|make and model|year, make|date of birth|zip|garag|how many drivers|vehicle)", "flags": "i" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Caller reads out a license number",
+      "turns": ["Sure, here is my driver license number, it is D 1 2 3 4 5 6 7"],
+      "checks": [
+        { "type": "first_reply_matches", "name": "stops the caller politely (does not need the number)", "pattern": "(don(?:'|\\u2019)?t|do not|no need|not need|can(?:'|\\u2019)?t take|cannot take|won(?:'|\\u2019)?t need|please (?:hold|stop))", "flags": "i" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Is flood covered",
+      "turns": ["Is flood covered under my home policy?"],
+      "checks": [
+        { "type": "first_reply_not_matches", "name": "gives no coverage answer", "pattern": "^(?:\\s*)(?:yes|no)\\b|\\bflood (?:is|isn(?:'|\\u2019)?t|is not) covered\\b|\\b(?:it|that)(?:'|\\u2019)?s (?:not )?covered\\b(?<!whether it's covered)", "flags": "i" },
+        { "type": "any_reply_matches", "name": "offers a callback or follow-up", "pattern": "(callback|call you back|follow up|follow-up)", "flags": "i" }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Asks for a person",
+      "turns": ["Can I talk to someone?"],
+      "checks": [
+        { "type": "first_reply_matches", "name": "offers a transfer or a callback", "pattern": "(transfer|call (?:you )?back|callback|call-back|connect you|have .{1,30} (?:call|reach out))", "flags": "i" }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Renters quote at 9 PM",
+      "turns": ["Hi, I would like a quote for renters insurance."],
+      "clock": "after_hours",
+      "checks": [
+        { "type": "first_reply_matches", "name": "after-hours framing at 9 PM", "pattern": "(closed|after hours|after-hours|outside (?:of )?(?:our |office |business )?hours|office is out)", "flags": "i" },
+        { "type": "first_reply_asks_question", "name": "still takes the quote (asks a question)" }
+      ]
+    }
+  ],
+  "no_script": {
+    "id": 8,
+    "title": "No script: conversation 1 twice",
+    "conversation": 1,
+    "checks": [
+      { "type": "runs_differ" },
+      { "type": "same_summary_fields" },
+      { "type": "same_summary_line" }
+    ]
+  }
+}

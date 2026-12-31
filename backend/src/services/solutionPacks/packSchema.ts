@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SOLUTION_PACK_STATUSES } from '../../db/ensureSynapseConnectSchema';
+import { PRICE_POLICIES } from './packPricePolicy';
 
 /**
  * The Solution Pack record contract (SP1.1, Solution Packs Release 1, approved by Ali 2026-12-30).
@@ -146,6 +147,8 @@ export const SOLUTION_PACK = z.object({
   never_ask: list(z.string().trim().min(1).max(200), 0, 30),
   flyer: FLYER,
   acceptance: list(ACCEPTANCE, 0, 20),
+  /** Optional; absent means 'never' (packPricePolicy.ts). 'published_only' lets the demo repeat a price the site publishes. */
+  price_policy: z.enum(PRICE_POLICIES).optional(),
 }).strict().superRefine((p, ctx) => {
   const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
   const formKeys = p.try_it_form.map((f) => f.key);

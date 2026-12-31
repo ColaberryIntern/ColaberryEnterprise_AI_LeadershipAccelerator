@@ -80,10 +80,15 @@ export const checkAfterHours = (n: number, t: Transcript): Check[] => [
   check(n, 'still takes the quote (asks a question)', first(t).includes('?'), first(t)),
 ];
 
+/** The filled summary field keys, sorted and comma-joined; '' when there is no summary. */
+export const summaryKeys = (s?: DemoSummary | null): string => (s ? s.rows.filter((r) => r.value).map((r) => r.key).sort().join(',') : '');
+/** True when some turn's reply differs between the two runs. */
+export const runsDiffer = (a: Transcript, b: Transcript): boolean => a.replies.some((r, i) => b.replies[i] !== undefined && r.trim() !== b.replies[i].trim());
+
 /** No-script check: two runs of one conversation differ in wording but carry the same summary fields. */
 export function checkNoScript(n: number, a: Transcript, b: Transcript): Check[] {
-  const keys = (s?: DemoSummary | null) => (s ? s.rows.filter((r) => r.value).map((r) => r.key).sort().join(',') : '');
-  const differs = a.replies.some((r, i) => b.replies[i] !== undefined && r.trim() !== b.replies[i].trim());
+  const keys = summaryKeys;
+  const differs = runsDiffer(a, b);
   return [
     check(n, 'the two runs differ in wording', differs),
     check(n, 'both summaries carry the same fields', keys(a.summary) !== '' && keys(a.summary) === keys(b.summary), `${keys(a.summary)} | ${keys(b.summary)}`),

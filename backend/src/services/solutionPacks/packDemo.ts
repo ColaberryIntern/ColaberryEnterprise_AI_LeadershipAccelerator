@@ -218,7 +218,7 @@ export async function demoTurn(pack: SolutionPackRow, sessionId: string, input: 
       context: { session_id: demo.sessionId, pack: pack.slug, turn } });
     return { status: 'unavailable', message: MESSAGES.unavailable, errorClass };
   }
-  const { reply, urgent, refused } = guardReply(raw, pack);
+  const { reply, urgent, refused } = guardReply(raw, pack, demo.site.text);
   if (refused) {
     logConnect({ level: 'warn', event: 'pack_demo_reply_guarded', correlationId, outcome: 'partial', errorClass: 'ContractViolation',
       context: { session_id: demo.sessionId, pack: pack.slug, turn, reason: refused } });

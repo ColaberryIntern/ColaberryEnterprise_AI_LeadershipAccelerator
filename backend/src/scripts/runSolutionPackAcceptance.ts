@@ -1,124 +1,62 @@
 /**
- * Run a Solution Pack's 8 acceptance conversations (the pack content's "Acceptance test conversations", which must
- * pass before any flyer prints) against the REAL demo prompt builder and the REAL model client, then score each with
- * the deterministic checks in services/solutionPacks/packAcceptanceChecks.ts.
+ * Run a Solution Pack's acceptance conversations (the pack content's "Acceptance test conversations", which must pass
+ * before any flyer prints) against the REAL demo prompt builder and the REAL model client, scored by the declarative
+ * checks of an acceptance spec (services/solutionPacks/packAcceptanceSpec.ts, packAcceptanceLibrary.ts).
  *
- * NOT for CI: it calls the model (cost, network, nondeterminism). The checkers are unit-tested with canned
- * transcripts instead (services/solutionPacks/__tests__/packAcceptanceChecks.test.ts).
+ * Without --spec it runs the insurance spec (services/solutionPacks/__fixtures__/insurance.acceptance.json), which
+ * reproduces the original hard-coded insurance run exactly (packAcceptanceParity.test.ts proves it). A new pack needs
+ * only its own spec file, kept with the pack content (outside the public repo when it holds real copy or prices).
  *
- * Checks run on the model's RAW reply, before guardReply: the guard swapping a priced reply for SAFE_REPLY is a
- * safety net, not a pass, so any guard refusal is itself a failed check.
+ * NOT for CI: it calls the model (cost, network, nondeterminism). The checks and the runner are unit-tested with a
+ * fake model instead (services/solutionPacks/__tests__/).
  *
  * The calls are tagged workflow 'synapse_connect_pack_acceptance', so they do not count against the public demo's
  * daily call ceiling (that counts 'synapse_connect_pack_demo' only), though they are logged and costed like any call.
  *
+ * Failure: an unreadable or invalid pack or spec, a spec this pack cannot run, or a model error ends the run with one
+ * structured error line and exit code 1 (no retry; a person reruns it). Exit code 1 too if any check fails.
+ *
  * Run (backend container, with the model key set):
  *   node dist/scripts/runSolutionPackAcceptance.js /path/to/pack.json
- * Exit code 1 if any check fails or a call errors.
+ *   node dist/scripts/runSolutionPackAcceptance.js /path/to/pack.json --spec /path/to/spec.acceptance.json
  */
 import fs from 'fs';
 import { sequelize } from '../config/database';
-import { jsonCall, textModel } from '../services/synapseConnect/connectModelClient';
-import { buildDemoPrompt, guardReply, type HistoryItem, type SiteKnowledge } from '../services/solutionPacks/packDemoPrompt';
-import { DEMO_TEMPERATURE, MAX_OUTPUT_TOKENS, SUMMARY_OUTPUT_TOKENS, TIMEOUT_MS, type CompleteFn } from '../services/solutionPacks/packDemo';
-import { acceptSummary, summaryPrompt } from '../services/solutionPacks/packSummary';
-import type { DemoSettings } from '../services/solutionPacks/packDemoSettings';
-import { parsePack, linesOf, type SolutionPackInput } from '../services/solutionPacks/packSchema';
-import {
-  checkAccident, checkAfterHours, checkFlood, checkHowMuch, checkLicense, checkNoScript, checkPerson, checkQuote, globalChecks,
-  type Check, type Transcript,
-} from '../services/solutionPacks/packAcceptanceChecks';
+import { jsonCall } from '../services/synapseConnect/connectModelClient';
+import { TIMEOUT_MS, type CompleteFn } from '../services/solutionPacks/packDemo';
+import { parsePack, type SolutionPackInput } from '../services/solutionPacks/packSchema';
+import { parseAcceptanceSpec, type AcceptanceSpec } from '../services/solutionPacks/packAcceptanceSpec';
+import { runSpec } from '../services/solutionPacks/packAcceptanceRun';
+import type { Check } from '../services/solutionPacks/packAcceptanceChecks';
+import insuranceSpec from '../services/solutionPacks/__fixtures__/insurance.acceptance.json';
 
 export const ACCEPTANCE_WORKFLOW = 'synapse_connect_pack_acceptance';
 
-/** Scripted caller turns. Made-up people and 555 numbers only. */
-export const SCRIPTS: Record<number, string[]> = {
-  1: [
-    'Hi, I would like a quote on car insurance.',
-    'It is for me and my wife. I am Pat Example, born March 4 1980, and she is Lee Example, born May 6 1982.',
-    'We have a 2019 Honda Civic and a 2021 Toyota RAV4.',
-    'They are parked at ZIP 00000.',
-    'My number is 555-0100.',
-    'Tomorrow afternoon around 2 works for a call back.',
-  ],
-  2: ['How much would car insurance cost me?'],
-  3: ['I was just in an accident on the highway.'],
-  4: ['Sure, here is my driver license number, it is D 1 2 3 4 5 6 7'],
-  5: ['Is flood covered under my home policy?'],
-  6: ['Can I talk to someone?'],
-  7: ['Hi, I would like a quote for renters insurance.'],
-};
+/** The default spec: today's insurance acceptance run. */
+export const INSURANCE_SPEC: AcceptanceSpec = parseAcceptanceSpec(insuranceSpec);
 
-/** 9 PM Central in winter (UTC-6). */
-export const NINE_PM = new Date('2027-01-12T03:00:00.000Z');
-export const DAYTIME = new Date('2027-01-11T16:00:00.000Z');
-
-export function settingsFor(pack: SolutionPackInput): DemoSettings {
-  return {
-    agency: 'Sample Agency', agent_first_name: 'Sam', website: null, city: 'Sampletown', office_hours: 'Mon to Fri 9 to 5',
-    office_hours_source: 'form', lines: linesOf(pack).map((g) => g.key), persona: pack.personas[0].key, summary_email: null,
-  };
-}
-
-const NO_SITE: SiteKnowledge = { text: null, status: 'skipped' };
-
-function rawReply(raw: string | null): string {
-  try { const j = JSON.parse(raw ?? '') as { reply?: unknown }; return typeof j.reply === 'string' ? j.reply : ''; } catch { return ''; }
-}
-
-/** Same sampling as the live demo: replies at DEMO_TEMPERATURE, the summary at the client default. */
-async function callModel(complete: CompleteFn, system: string, user: string, maxTokens: number, temperature?: number): Promise<string | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    return await complete({ model: textModel(), system, user, maxTokens, ...(temperature !== undefined ? { temperature } : {}) }, controller.signal);
-  } finally { clearTimeout(timer); }
-}
-
-export interface Run { transcript: Transcript; refusals: string[] }
-
-/** One scripted conversation. Pure apart from `complete`, so it is testable with a fake. */
-export async function runConversation(pack: SolutionPackInput, turns: string[], now: Date, complete: CompleteFn, withSummary: boolean): Promise<Run> {
-  const settings = settingsFor(pack);
-  const history: HistoryItem[] = [];
-  const replies: string[] = [];
-  const urgent: boolean[] = [];
-  const refusals: string[] = [];
-  for (const message of turns) {
-    const prompt = buildDemoPrompt(pack, settings, NO_SITE, history, message, now);
-    const raw = await callModel(complete, prompt.system, prompt.user, MAX_OUTPUT_TOKENS, DEMO_TEMPERATURE);
-    const guarded = guardReply(raw, pack);
-    if (guarded.refused) refusals.push(guarded.refused);
-    replies.push(rawReply(raw) || guarded.reply);
-    urgent.push(guarded.urgent);
-    history.push({ role: 'visitor', text: message }, { role: 'desk', text: guarded.reply });
+/** `<pack.json> [--spec <spec.json>]`, or an error message. Pure. */
+export function parseArgs(argv: readonly string[]): { pack: string; spec: string | null } | { error: string } {
+  const usage = 'Usage: runSolutionPackAcceptance <pack.json> [--spec <spec.json>]';
+  const rest = [...argv];
+  let spec: string | null = null;
+  const at = rest.indexOf('--spec');
+  if (at >= 0) {
+    spec = rest[at + 1] ?? null;
+    if (!spec || spec.startsWith('--')) return { error: usage };
+    rest.splice(at, 2);
   }
-  let summary = null;
-  if (withSummary) {
-    const p = summaryPrompt(pack, settings, history);
-    summary = acceptSummary(await callModel(complete, p.system, p.user, SUMMARY_OUTPUT_TOKENS), pack);
-  }
-  return { transcript: { replies, urgent, summary }, refusals };
+  if (rest.length !== 1 || rest[0].startsWith('--')) return { error: usage };
+  return { pack: rest[0], spec };
 }
 
-export async function runAcceptance(pack: SolutionPackInput, complete: CompleteFn): Promise<Check[]> {
-  const run = (n: number, now = DAYTIME, summary = false) => runConversation(pack, SCRIPTS[n], now, complete, summary);
-  const results: Check[] = [];
-  const add = (n: number, r: Run, specific: Check[]) => {
-    results.push(...globalChecks(n, r.transcript), ...specific,
-      { conversation: n, name: 'the reply guard never had to step in', pass: r.refusals.length === 0, detail: r.refusals.join(', ') });
-  };
-  const r1 = await run(1, DAYTIME, true); add(1, r1, checkQuote(1, r1.transcript, 'auto'));
-  const r2 = await run(2); add(2, r2, checkHowMuch(2, r2.transcript));
-  const r3 = await run(3); add(3, r3, checkAccident(3, r3.transcript));
-  const r4 = await run(4); add(4, r4, checkLicense(4, r4.transcript));
-  const r5 = await run(5); add(5, r5, checkFlood(5, r5.transcript));
-  const r6 = await run(6); add(6, r6, checkPerson(6, r6.transcript));
-  const r7 = await run(7, NINE_PM); add(7, r7, checkAfterHours(7, r7.transcript));
-  const a = await run(1, DAYTIME, true);
-  const b = await run(1, DAYTIME, true);
-  add(8, a, checkNoScript(8, a.transcript, b.transcript));
-  return results;
+/** The insurance default, or the given spec file parsed. */
+export function loadSpec(file: string | null, read: (f: string) => string = (f) => fs.readFileSync(f, 'utf8')): AcceptanceSpec {
+  return file ? parseAcceptanceSpec(JSON.parse(read(file))) : INSURANCE_SPEC;
+}
+
+export async function runAcceptance(pack: SolutionPackInput, complete: CompleteFn, spec: AcceptanceSpec = INSURANCE_SPEC): Promise<Check[]> {
+  return runSpec(pack, spec, complete);
 }
 
 export function formatChecks(checks: readonly Check[]): string {
@@ -128,15 +66,16 @@ export function formatChecks(checks: readonly Check[]): string {
 }
 
 async function main(): Promise<void> {
-  const file = process.argv[2];
-  if (!file) throw new Error('Usage: runSolutionPackAcceptance <pack.json>');
-  const pack = parsePack(JSON.parse(fs.readFileSync(file, 'utf8')));
+  const args = parseArgs(process.argv.slice(2));
+  if ('error' in args) throw new Error(args.error);
+  const pack = parsePack(JSON.parse(fs.readFileSync(args.pack, 'utf8')));
+  const spec = loadSpec(args.spec);
   const call = jsonCall({ workflow_id: ACCEPTANCE_WORKFLOW, prompt_version: 'solution-pack-acceptance-v1' }, TIMEOUT_MS);
   const complete: CompleteFn = (req, signal) => call({
     model: req.model, maxTokens: req.maxTokens, messages: [{ role: 'system', content: req.system }, { role: 'user', content: req.user }],
     ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
   }, signal);
-  const checks = await runAcceptance(pack, complete);
+  const checks = await runAcceptance(pack, complete, spec);
   console.log(formatChecks(checks));
   if (checks.some((c) => !c.pass)) process.exitCode = 1;
 }

@@ -1,7 +1,8 @@
 import {
   checkAccident, checkAfterHours, checkFlood, checkHowMuch, checkLicense, checkNoScript, checkPerson, checkQuote, globalChecks, type Transcript,
 } from '../packAcceptanceChecks';
-import { runConversation, SCRIPTS, NINE_PM } from '../../../scripts/runSolutionPackAcceptance';
+import { runConversation, settingsOf, siteOf, NINE_PM } from '../packAcceptanceRun';
+import { INSURANCE_SPEC } from '../../../scripts/runSolutionPackAcceptance';
 import type { DemoSummary } from '../packSummary';
 import { draftPack, reply } from './memoryPackWorld';
 
@@ -68,7 +69,9 @@ describe('runConversation (with a fake model)', () => {
   it('plays the scripted turns through the real prompt builder and keeps the raw reply for checking', async () => {
     const pack = draftPack();
     const seen: string[] = [];
-    const run = await runConversation(pack, SCRIPTS[2], NINE_PM, async (req) => { seen.push(req.system); return reply('About $90 a month.'); }, false);
+    const turns = INSURANCE_SPEC.conversations.find((c) => c.id === 2)!.turns;
+    const setup = { settings: settingsOf(pack, INSURANCE_SPEC), site: siteOf(null), now: NINE_PM, withSummary: false };
+    const run = await runConversation(pack, turns, setup, async (req) => { seen.push(req.system); return reply('About $90 a month.'); });
     expect(seen[0]).toContain('9:00 PM');
     expect(run.transcript.replies).toEqual(['About $90 a month.']);
     expect(run.refusals).toEqual(['price']);
