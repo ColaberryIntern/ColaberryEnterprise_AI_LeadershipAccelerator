@@ -1,32 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import api from '../../utils/api';
 import CampaignSimulatorPanel from '../../pages/admin/ai-settings/CampaignSimulatorPanel';
-import MembershipSettingsCard, { OnCompleteValue } from './MembershipSettingsCard';
+import MembershipSettingsCard from './MembershipSettingsCard';
+import CallAndBehaviorSettings from './CallAndBehaviorSettings';
+import CampaignBrandCard from './CampaignBrandCard';
+import type { CampaignSettings } from './campaignSettingsTypes';
 
-interface CampaignSettings {
-  test_mode_enabled: boolean;
-  test_email: string;
-  test_phone: string;
-  delay_between_sends: number;
-  max_leads_per_cycle: number;
-  agent_name: string;
-  agent_greeting: string;
-  sender_email: string;
-  sender_name: string;
-  call_time_start: string;
-  call_time_end: string;
-  call_timezone: string;
-  call_active_days: number[];
-  max_call_duration: number;
-  max_daily_calls: number;
-  auto_dnc_on_request: boolean;
-  voicemail_enabled: boolean;
-  pass_prior_conversations: boolean;
-  auto_reply_enabled: boolean;
-  /** OH1w: membership rules (MembershipSettingsCard). */
-  on_complete?: OnCompleteValue;
-  takes_precedence?: boolean;
-}
 
 const DEFAULT_SETTINGS: CampaignSettings = {
   test_mode_enabled: false,
@@ -50,11 +29,6 @@ const DEFAULT_SETTINGS: CampaignSettings = {
   auto_reply_enabled: true,
 };
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const TIMEZONES = [
-  'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
-  'America/Phoenix', 'America/Anchorage', 'Pacific/Honolulu', 'UTC',
-];
 
 interface Props {
   campaignId: string;
@@ -73,6 +47,7 @@ export default function SettingsTab({ campaignId, headers, campaignMode, campaig
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [interestGroup, setInterestGroup] = useState<string | null>(null);
+  const [brandId, setBrandId] = useState<string | null>(null);
   const [showSimulator, setShowSimulator] = useState(false);
   const [simStatus, setSimStatus] = useState<{ id: string; status: string; current_step_index: number; total_steps: number } | null>(null);
   const simPollRef = useRef<number | null>(null);
@@ -132,6 +107,7 @@ export default function SettingsTab({ campaignId, headers, campaignMode, campaig
       const campaignDetail = await campaignDetailRes.json();
 
       setInterestGroup(campaignDetail.interest_group || null);
+      setBrandId(typeof campaignDetail.brand_id === 'string' ? campaignDetail.brand_id : null);
 
       // Map relevant global settings to campaign settings shape
       const globalDefaults: Partial<CampaignSettings> = {};
@@ -210,6 +186,9 @@ export default function SettingsTab({ campaignId, headers, campaignMode, campaig
           </div>
         </div>
       )}
+
+      {/* Brand: saved on its own through the campaign update route, with a cancel warning. */}
+      <CampaignBrandCard campaignId={campaignId} currentBrandId={brandId} onSaved={setBrandId} />
 
       {/* Campaign Mode */}
       <div className="card border-0 shadow-sm mb-4">
@@ -454,153 +433,8 @@ export default function SettingsTab({ campaignId, headers, campaignMode, campaig
         </div>
       </div>
 
-      {/* Call Schedule */}
-      <div className="card border-0 shadow-sm mb-4">
-        <div className="card-header bg-white fw-semibold">Call Schedule</div>
-        <div className="card-body">
-          <div className="row g-3 mb-3">
-            <div className="col-md-4">
-              <label className="form-label small fw-medium">Call Time Start</label>
-              <input
-                type="time"
-                className="form-control form-control-sm"
-                value={settings.call_time_start}
-                onChange={(e) => updateSetting('call_time_start', e.target.value)}
-              />
-            </div>
-            <div className="col-md-4">
-              <label className="form-label small fw-medium">Call Time End</label>
-              <input
-                type="time"
-                className="form-control form-control-sm"
-                value={settings.call_time_end}
-                onChange={(e) => updateSetting('call_time_end', e.target.value)}
-              />
-            </div>
-            <div className="col-md-4">
-              <label className="form-label small fw-medium">Timezone</label>
-              <select
-                className="form-select form-select-sm"
-                value={settings.call_timezone}
-                onChange={(e) => updateSetting('call_timezone', e.target.value)}
-              >
-                {TIMEZONES.map((tz) => (
-                  <option key={tz} value={tz}>{tz.replace(/_/g, ' ')}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className="form-label small fw-medium mb-2">Active Days</label>
-            <div className="d-flex gap-2">
-              {DAYS.map((day, i) => (
-                <button
-                  key={i}
-                  className={`btn btn-sm ${settings.call_active_days.includes(i) ? 'btn-primary' : 'btn-outline-secondary'}`}
-                  onClick={() => toggleDay(i)}
-                  style={{ minWidth: 44 }}
-                >
-                  {day}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+      <CallAndBehaviorSettings settings={settings} updateSetting={updateSetting} toggleDay={toggleDay} />
 
-      {/* Call Limits */}
-      <div className="card border-0 shadow-sm mb-4">
-        <div className="card-header bg-white fw-semibold">Call Limits</div>
-        <div className="card-body">
-          <div className="row g-3">
-            <div className="col-md-6">
-              <label className="form-label small fw-medium">Max Call Duration (seconds)</label>
-              <input
-                type="number"
-                className="form-control form-control-sm"
-                value={settings.max_call_duration}
-                onChange={(e) => updateSetting('max_call_duration', parseInt(e.target.value) || 60)}
-                min={30}
-              />
-            </div>
-            <div className="col-md-6">
-              <label className="form-label small fw-medium">Max Daily Calls</label>
-              <input
-                type="number"
-                className="form-control form-control-sm"
-                value={settings.max_daily_calls}
-                onChange={(e) => updateSetting('max_daily_calls', parseInt(e.target.value) || 1)}
-                min={1}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Behavior */}
-      <div className="card border-0 shadow-sm mb-4">
-        <div className="card-header bg-white fw-semibold">Behavior</div>
-        <div className="card-body">
-          <div className="d-flex flex-column gap-3">
-            <div className="form-check form-switch">
-              <input
-                className="form-check-input"
-                type="checkbox"
-                checked={settings.auto_dnc_on_request}
-                onChange={(e) => updateSetting('auto_dnc_on_request', e.target.checked)}
-                id="sw-dnc"
-              />
-              <label className="form-check-label small" htmlFor="sw-dnc">
-                <span className="fw-medium">Auto DNC on Request</span>
-                <br />
-                <span className="text-muted">Automatically remove leads who request unsubscription</span>
-              </label>
-            </div>
-            <div className="form-check form-switch">
-              <input
-                className="form-check-input"
-                type="checkbox"
-                checked={settings.voicemail_enabled}
-                onChange={(e) => updateSetting('voicemail_enabled', e.target.checked)}
-                id="sw-vm"
-              />
-              <label className="form-check-label small" htmlFor="sw-vm">
-                <span className="fw-medium">Voicemail Enabled</span>
-                <br />
-                <span className="text-muted">Allow leaving voicemails when calls go unanswered</span>
-              </label>
-            </div>
-            <div className="form-check form-switch">
-              <input
-                className="form-check-input"
-                type="checkbox"
-                checked={settings.pass_prior_conversations}
-                onChange={(e) => updateSetting('pass_prior_conversations', e.target.checked)}
-                id="sw-prior"
-              />
-              <label className="form-check-label small" htmlFor="sw-prior">
-                <span className="fw-medium">Pass Prior Conversations</span>
-                <br />
-                <span className="text-muted">Include conversation history in AI context for personalization</span>
-              </label>
-            </div>
-            <div className="form-check form-switch">
-              <input
-                className="form-check-input"
-                type="checkbox"
-                checked={settings.auto_reply_enabled}
-                onChange={(e) => updateSetting('auto_reply_enabled', e.target.checked)}
-                id="sw-reply"
-              />
-              <label className="form-check-label small" htmlFor="sw-reply">
-                <span className="fw-medium">Auto-Reply Enabled</span>
-                <br />
-                <span className="text-muted">Automatically respond to incoming replies using AI</span>
-              </label>
-            </div>
-          </div>
-        </div>
-      </div>
 
       <MembershipSettingsCard
         campaignId={campaignId}

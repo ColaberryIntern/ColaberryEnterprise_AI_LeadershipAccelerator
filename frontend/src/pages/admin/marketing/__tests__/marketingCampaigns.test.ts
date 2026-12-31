@@ -1,4 +1,4 @@
-import { forBrand, missingSlug, toMarketingCampaigns, type MarketingCampaign } from '../marketingCampaigns';
+import { forBrand, missingSlug, ownedByBrand, toMarketingCampaigns, type MarketingCampaign } from '../marketingCampaigns';
 
 /**
  * The marketing/email split and the brand rule, now that TWO screens read them.
@@ -79,5 +79,32 @@ describe('missingSlug - what cannot be attributed', () => {
 
   it('is empty when every campaign can be attributed', () => {
     expect(missingSlug([list[0]])).toEqual([]);
+  });
+});
+
+describe('ownedByBrand - the Brands tab count', () => {
+  const list = toMarketingCampaigns([
+    row({ id: 'mine', brand_id: 'b-1' }),
+    row({ id: 'theirs', brand_id: 'b-2' }),
+    row({ id: 'unbranded', brand_id: null }),
+  ]);
+
+  it('counts only campaigns whose brand_id equals the brand', () => {
+    expect(ownedByBrand(list, 'b-1').map((c) => c.id)).toEqual(['mine']);
+    expect(ownedByBrand(list, 'b-2').map((c) => c.id)).toEqual(['theirs']);
+  });
+
+  it('no longer counts an unbranded campaign under every brand', () => {
+    expect(ownedByBrand(list, 'b-1').some((c) => c.id === 'unbranded')).toBe(false);
+    expect(ownedByBrand(list, 'b-2').some((c) => c.id === 'unbranded')).toBe(false);
+  });
+
+  it('owns nothing when no brand is selected or the brand is empty', () => {
+    expect(ownedByBrand(list, null)).toEqual([]);
+    expect(ownedByBrand(list, '')).toEqual([]);
+  });
+
+  it('is zero for a brand with no campaigns', () => {
+    expect(ownedByBrand(list, 'b-3')).toHaveLength(0);
   });
 });

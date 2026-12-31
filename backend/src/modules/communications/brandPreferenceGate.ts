@@ -37,10 +37,41 @@ export interface BrandPreferenceInput {
   category?: string;
 }
 
-function channelAllowed(pref: CommunicationPreference, channel: string): boolean {
+/** The channel flags of a stated preference; all the decision needs from the row. */
+export type PreferenceFlags = Pick<CommunicationPreference, 'email_allowed' | 'sms_allowed' | 'voice_allowed'>;
+
+function channelAllowed(pref: PreferenceFlags, channel: string): boolean {
   if (channel === 'sms') return pref.sms_allowed;
   if (channel === 'voice') return pref.voice_allowed;
   return pref.email_allowed;
+}
+
+/**
+ * The decision itself, pure: given what was found for this lead under one brand, is the
+ * send allowed? Shared by `checkBrandPreference` (send time) and the campaign brand-change
+ * guard (preview before a brand change), so the two can never disagree about "blocked".
+ */
+export function decideBrandPreference(
+  pref: PreferenceFlags | null,
+  context: { consent_contact: boolean } | null,
+  channel: BrandPreferenceInput['channel'],
+): PreferenceDecision {
+  // 1. An explicit per-brand, per-category preference is the most specific answer and
+  //    wins outright, in both directions.
+  if (pref) {
+    return channelAllowed(pref, channel)
+      ? { allowed: true, reason: 'preference_allows' }
+      : { allowed: false, reason: 'preference_denies' };
+  }
+  // 2. No relationship with this brand at all. This is the case that matters most:
+  //    it stops a CPN campaign mailing someone who only ever dealt with Colaberry.
+  //    "Exists in the leads table" is not permission for every brand to contact them.
+  if (!context) return { allowed: false, reason: 'no_relationship' };
+  // 3. Otherwise the consent captured when this person formed a relationship with
+  //    THIS brand. Consent is per brand and is never inherited from another one.
+  return context.consent_contact
+    ? { allowed: true, reason: 'relationship_consent' }
+    : { allowed: false, reason: 'no_consent' };
 }
 
 /**
@@ -72,33 +103,18 @@ export async function checkBrandPreference(
     const category =
       input.category || (campaign as any)?.settings?.communication_category || 'marketing';
 
-    // 1. An explicit per-brand, per-category preference is the most specific answer and
-    //    wins outright, in both directions.
+    // A preference wins outright; otherwise the relationship's consent decides. See
+    // decideBrandPreference for the order. Both lookups are read-only.
     const pref = await CommunicationPreference.findOne({
       where: { lead_id: input.leadId, tenant_id: tenantId, brand_id: brandId, category },
     });
-    if (pref) {
-      return channelAllowed(pref, input.channel)
-        ? { allowed: true, reason: 'preference_allows' }
-        : { allowed: false, reason: 'preference_denies' };
-    }
+    if (pref) return decideBrandPreference(pref, null, input.channel);
 
-    // 2. No stated preference: fall back to the consent captured when this person formed
-    //    a relationship with THIS brand. Consent is per brand and is never inherited
-    //    from another one.
     const context = await LeadTenantContext.findOne({
       where: { lead_id: input.leadId, tenant_id: tenantId, brand_id: brandId },
       attributes: ['id', 'consent_contact'],
     });
-
-    // 3. No relationship with this brand at all. This is the case that matters most:
-    //    it stops a CPN campaign mailing someone who only ever dealt with Colaberry.
-    //    "Exists in the leads table" is not permission for every brand to contact them.
-    if (!context) return { allowed: false, reason: 'no_relationship' };
-
-    return context.consent_contact
-      ? { allowed: true, reason: 'relationship_consent' }
-      : { allowed: false, reason: 'no_consent' };
+    return decideBrandPreference(null, context, input.channel);
   } catch (err) {
     console.error(
       JSON.stringify({

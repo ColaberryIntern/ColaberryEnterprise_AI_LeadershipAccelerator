@@ -15,6 +15,8 @@ import {
   getCampaignStats,
   getCampaignLeads,
   CampaignApprovalNotWritableError,
+  type CampaignType,
+  type CampaignStatus,
 } from '../services/campaignService';
 import {
   searchPeople,
@@ -44,18 +46,29 @@ import {
   resolveCampaignBrand,
 } from '../services/campaignBrandAssignment';
 import { CampaignFunnelStageSchema } from '../schemas/campaignPlanningSchema';
+import { CampaignListQuerySchema } from '../schemas/campaignBrandSchema';
+import { applyBrandPatch, BRAND_REQUIRED_MESSAGE } from './adminCampaignBrandController';
 import { CAMPAIGN_TYPES, CAMPAIGN_FUNNEL_STAGES } from '../models/Campaign';
 
 // ── Campaign CRUD ────────────────────────────────────────────────────
 
 export async function handleListCampaigns(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { type, status, page, limit } = req.query;
+    // Validated so a malformed brand filter is a 400, not a filter that silently matches
+    // nothing and reads as "this brand has no campaigns".
+    const parsed = CampaignListQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid campaign list query', error_class: 'ValidationError', issues: parsed.error.issues });
+      return;
+    }
+    const { type, status, brand, page, limit } = parsed.data;
     const result = await listCampaigns({
-      type: type as any,
-      status: status as any,
-      page: page ? parseInt(page as string, 10) : undefined,
-      limit: limit ? parseInt(limit as string, 10) : undefined,
+      // type/status stay free strings as before; the service narrows them to its unions.
+      type: type as CampaignType | undefined,
+      status: status as CampaignStatus | undefined,
+      brand,
+      page,
+      limit,
     });
     res.json(result);
   } catch (error) {
@@ -110,6 +123,14 @@ export async function handleCreateCampaign(req: Request, res: Response, next: Ne
         return;
       }
       throw err;
+    }
+
+    // Brand is required. A campaign with no brand is invisible to the brand filters and is
+    // never scoped by the send-time brand gate, so it is refused here rather than created
+    // as Unattributed.
+    if (!brand.brand_id) {
+      res.status(400).json({ error: BRAND_REQUIRED_MESSAGE, error_class: 'ValidationError' });
+      return;
     }
 
     const campaign = await createCampaign({
@@ -168,7 +189,7 @@ export async function handleUpdateCampaign(req: Request, res: Response, next: Ne
   try {
     // Re-resolved on update too, so correcting a campaign's brand is possible and
     // an invalid one is still refused rather than written.
-    const patch = { ...req.body };
+    const patch: Record<string, any> = { ...req.body };
 
     // funnel_stage is an enum the ranking logic branches on, so an unrecognised value is
     // refused here rather than stored and discovered later by whatever tries to rank on it.
@@ -187,26 +208,15 @@ export async function handleUpdateCampaign(req: Request, res: Response, next: Ne
       patch.funnel_stage = parsed.data;
     }
 
-    if ('brand_id' in patch || 'sender_profile_id' in patch) {
-      try {
-        const brand = await resolveCampaignBrand({
-          brandId: patch.brand_id,
-          senderProfileId: patch.sender_profile_id,
-        });
-        patch.brand_id = brand.brand_id;
-        // Only overwrite the tenant when a brand actually resolved; clearing it
-        // because someone unset the brand would orphan the campaign from its tenant.
-        if (brand.tenant_id) patch.tenant_id = brand.tenant_id;
-      } catch (err) {
-        if (err instanceof InvalidBrandError) {
-          res.status(400).json({ error: err.message });
-          return;
-        }
-        throw err;
-      }
+    // Brand fields are validated, resolved and guarded in one place: a change that would
+    // make the brand gate cancel queued sends is a 409 unless confirm_brand_change=true.
+    const brandOutcome = await applyBrandPatch(req.params.id as string, patch);
+    if (!brandOutcome.ok) {
+      res.status(brandOutcome.status).json(brandOutcome.body);
+      return;
     }
 
-    const campaign = await updateCampaign(req.params.id as string, patch);
+    const campaign = await updateCampaign(req.params.id as string, brandOutcome.patch);
     if (!campaign) {
       res.status(404).json({ error: 'Campaign not found' });
       return;

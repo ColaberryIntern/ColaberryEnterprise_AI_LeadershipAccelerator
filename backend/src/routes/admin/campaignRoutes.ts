@@ -76,6 +76,8 @@ import {
   handleBulkApproveRecommendations,
 } from '../../controllers/leadRecommendationController';
 
+import { handleBrandChangePreview } from '../../controllers/adminCampaignBrandController';
+
 const router = Router();
 
 // Campaigns
@@ -88,6 +90,9 @@ router.get('/api/admin/campaigns/assignable-brands', requireAdmin, handleListAss
 router.get('/api/admin/campaigns/sequence-templates', requireAdmin, handleGetSequenceTemplates);
 router.get('/api/admin/campaigns/:id', requireAdmin, handleGetCampaign);
 router.patch('/api/admin/campaigns/:id', requireAdmin, handleUpdateCampaign);
+// READ-ONLY: how many queued sends a brand change would cancel. The settings form calls it
+// before saving so the operator sees the count; the PATCH enforces the same rule (409).
+router.post('/api/admin/campaigns/:id/brand-change-preview', requireAdmin, handleBrandChangePreview);
 
 // Assign (or confirm) the campaign's canonical UTM slug. The composer needs one before it
 // can mint tracked links; until this endpoint existed nothing in the app wrote the column.
