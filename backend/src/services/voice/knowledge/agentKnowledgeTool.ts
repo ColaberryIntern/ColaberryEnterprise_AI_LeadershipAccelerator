@@ -29,7 +29,7 @@ export function agentKnowledgeTool(sources: readonly string[], search: SourceSea
   return {
     def: {
       name: 'agent_knowledge',
-      description: 'Look up an approved answer in this agent\'s knowledge sources. Read-only.',
+      description: 'Look up an approved answer in this agent\'s knowledge sources. Read-only. One topic per lookup; when the caller asks about several things, look them all up at once, in the same turn.',
       input_schema: { type: 'object', properties: { question: { type: 'string', description: 'The caller question, in a few words.' } }, required: ['question'], additionalProperties: false },
     },
     schema: z.object({ question: z.string().trim().min(3).max(300) }).strict() as z.ZodType<unknown>,

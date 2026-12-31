@@ -17,8 +17,9 @@
 import type { CallSessionSpec } from '../rollout/callSessions';
 import type { VoiceLlm, VoiceMessage } from '../engines/claudeVoiceLlm';
 import { ToolBroker, type RegisteredTool } from '../engines/toolBroker';
+import { MAX_TOOL_ROUNDS, roundRequest } from '../engines/answerRounds';
 
-export const MAX_TOOL_ROUNDS = 2; // the phone engine's limit (conversationRelayEngine.ts; a test pins them equal)
+export { MAX_TOOL_ROUNDS }; // the phone engine's limit, from the same module (answerRounds.ts)
 export const MAX_CALLER_TURNS = 30;
 export const MAX_LINE_CHARS = 1000;
 export const LOOKUP_EXCERPT = 600;
@@ -56,7 +57,7 @@ export async function practiceTurn(spec: CallSessionSpec, lines: readonly Practi
   const signal = AbortSignal.timeout(timeoutMs);
   let said = '';
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-    const r = await llm.streamTurn({ system: spec.profile.system, messages: history, tools: round < MAX_TOOL_ROUNDS ? broker.defs() : [], signal, onText: () => undefined });
+    const r = await llm.streamTurn({ ...roundRequest(spec.profile.system, round, () => broker.defs()), messages: history, signal, onText: () => undefined });
     if (!r.ok) return { ok: false, reply: '(The agent could not answer. On a call it would say: "Sorry, I had trouble with that. Could you say it again?")', errorClass: r.errorClass, tools: used };
     said = [said, r.text.trim()].filter(Boolean).join(' '); // a caller hears every round ("Let me check..." then the answer)
     if (r.stopReason === 'refusal') return { ok: false, reply: "(The model declined. On a call the agent would say: \"I can't help with that one, but a teammate can follow up.\")", errorClass: 'Refusal', tools: used };

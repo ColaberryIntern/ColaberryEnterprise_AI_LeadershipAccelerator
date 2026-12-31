@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_TOOL_ROUNDS as ENGINE_ROUNDS } from '../../engines/conversationRelayEngine';
+import { FINAL_ROUND_NOTE } from '../../engines/answerRounds';
 import type { LlmTurnResult, VoiceLlm, VoiceMessage } from '../../engines/claudeVoiceLlm';
 import type { RegisteredTool } from '../../engines/toolBroker';
 import type { CallSessionSpec } from '../../rollout/callSessions';
@@ -58,6 +59,9 @@ describe('practice chat: one answer, as on a call', () => {
     const llm = scripted(ok('', [loop]), ok('', [{ ...loop, id: 'y' }]), ok('Here it is.'));
     expect((await practiceTurn(SPEC, [{ role: 'caller', text: 'hours?' }], llm)).reply).toBe('Here it is.');
     expect(llm.seen.map((s) => s.tools)).toEqual([2, 2, 0]);
+    // the last round is TOLD it cannot look anything up, so it never ends on "let me check" (Dec 31)
+    expect(llm.seen.map((s) => s.system.includes(FINAL_ROUND_NOTE))).toEqual([false, false, true]);
+    expect(llm.seen[2].system.startsWith('SYSTEM')).toBe(true);
     const down = await practiceTurn(SPEC, [{ role: 'caller', text: 'hi' }], scripted({ ok: false, errorClass: 'TimeoutError', aborted: true }));
     expect(down).toMatchObject({ ok: false, errorClass: 'TimeoutError', reply: expect.stringContaining('could not answer') });
     const no = await practiceTurn(SPEC, [{ role: 'caller', text: 'hi' }], scripted({ ...ok('x'), stopReason: 'refusal' } as LlmTurnResult));
