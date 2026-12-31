@@ -1,6 +1,7 @@
 import { crawlSite, MAX_PAGES, pageScore, rankPages, siteLinks, sitePageUrl, spaceBlocks, type CrawlDeps } from '../siteCrawl';
 import { draftAnswers, draftUser, figuresSupported, keepSupported, MAX_DRAFTS, moneyFraming, reviewDrafts, type Draft } from '../siteImportDrafts';
 import { runSiteImport, type RunDeps } from '../siteImportRun';
+import { draftFlags, MAX_FLAGS } from '../siteImportFlags';
 import { pageText } from '../../../enterpriseIntake/companySiteFetch';
 
 const html = (title: string, body: string, links: string[] = []) =>
@@ -172,6 +173,37 @@ describe('website import: drafts keep only what the pages say', () => {
     ];
     const r = reviewDrafts(drafts, [{ id: 'e1', title: 'hours', content: 'Open 8 to 6.' }, { id: 'e2', title: 'Prices', content: 'From $39.' }], new Set(['c'.repeat(16)]));
     expect(r.map((d) => [d.state, d.entryId, d.applied])).toEqual([['same', 'e1', false], ['changed', 'e2', false], ['new', null, true]]);
+  });
+});
+
+describe('website import: drafts that need a look', () => {
+  // The three the first reviewed Mavis import got past the price check (2026-12-31).
+  const home = 'Mavis has over 2,100 locations across 36 states. Schedule online or walk in. Special financing on purchases of $199 or more.';
+  const coupons = 'Service Specials. Save up to $80 on Brake Service ($40 per axle). SAVE $80 BRAKE SERVICE. SAVE $20 Any Oil Change.';
+
+  it('flags a number that is not on its page, and only that', () => {
+    expect(draftFlags('Mavis operates 24/7 for online services.', home)).toEqual(['"24/7" is not on its page.']);
+    expect(draftFlags('Mavis has over 2,100 locations across 36 states.', home)).toEqual([]);
+    expect(draftFlags('Over 2100 locations.', home)).toEqual([]); // commas do not matter
+    expect(draftFlags('Mavis has 3,500 locations.', home)).toEqual(['"3,500" is not on its page.']);
+    expect(draftFlags('Financing on purchases of $199 or more.', home)).toEqual([]); // prices are the price check's job
+    expect(draftFlags('Call (800) 487-2284 to book.', home)).toEqual([]); // so are phone numbers
+  });
+
+  it('flags a dollar amount the page gives as "up to" when the answer drops it', () => {
+    expect(draftFlags('Mavis has $80 off brake service and $20 off oil changes.', coupons)).toEqual(['The page says "up to $80".']);
+    expect(draftFlags('Save up to $80 on brake service.', coupons)).toEqual([]);
+    expect(draftFlags('Save $20 on any oil change.', coupons)).toEqual([]);
+    expect(draftFlags('Save $8 on wipers.', coupons)).toEqual([]); // $8 is not "up to $80"
+  });
+
+  it('caps the flags, and a kept draft carries them (none on a clean one)', () => {
+    expect(draftFlags('Open 24/7, 365 days, 9 bays, 12 lifts, 40 techs.', 'Open daily.')).toHaveLength(MAX_FLAGS);
+    const kept = keepSupported(JSON.stringify({ entries: [
+      { title: 'Hours', content: 'Mavis operates 24/7 for online services.', url: 'https://www.mavis.com/' },
+      { title: 'Locations', content: 'Mavis has over 2,100 locations across 36 states.', url: 'https://www.mavis.com/' },
+    ] }), [{ url: 'https://www.mavis.com/', title: 'Mavis', text: home }]);
+    expect(kept?.drafts.map((d) => d.flags)).toEqual([['"24/7" is not on its page.'], []]);
   });
 });
 

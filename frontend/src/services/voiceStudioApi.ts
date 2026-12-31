@@ -248,7 +248,8 @@ export async function cancelBrowserTest(callId: string): Promise<void> {
 
 /* -- Knowledge base (AB3.2) ---------------------------------------------------- */
 
-export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number }
+/** read_by: agents whose LIVE version lists this source; only they can look it up on a call. */
+export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number; read_by?: Array<{ name: string; version: number }> }
 export interface KnowledgeEntry { id: string; source_key: string; title: string; content: string; status: 'active' | 'retired'; updated_at: string }
 const KB = '/api/admin/voice-studio/knowledge/sources';
 export async function listKnowledgeSources(): Promise<KnowledgeSource[]> { return (await api.get<{ sources: KnowledgeSource[] }>(KB)).data.sources; }
@@ -260,7 +261,12 @@ export async function changeKnowledgeEntry(key: string, id: string, change: { ti
 }
 
 /** Website import: a run that reads a site into DRAFT answers; nothing reaches a call until applied. */
-export interface ImportDraft { id: string; title: string; content: string; url: string; state: 'new' | 'changed' | 'same'; entryId: string | null; applied: boolean }
+/** What the agent's knowledge lookup finds in this source for a caller's question (the same search a call runs). */
+export async function tryKnowledgeQuestion(key: string, q: string): Promise<Array<{ id: string; title: string; content: string }>> {
+  return (await api.get<{ matches: Array<{ id: string; title: string; content: string }> }>(`${KB}/${encodeURIComponent(key)}/try`, { params: { q } })).data.matches;
+}
+/** flags: why to read this draft before approving it (a number not on its page, a dropped "up to"). */
+export interface ImportDraft { id: string; title: string; content: string; url: string; state: 'new' | 'changed' | 'same'; entryId: string | null; applied: boolean; flags?: string[] }
 export interface KnowledgeImport {
   id: string; url: string; state: 'running' | 'ready' | 'failed'; errorClass: string | null;
   pages: Array<{ url: string; title: string }>; failedPages: number; dropped: number; drafts: ImportDraft[]; createdAt: string;

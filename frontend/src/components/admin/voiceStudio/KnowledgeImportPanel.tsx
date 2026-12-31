@@ -1,20 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { StatusBadge } from '../shell';
+import KnowledgeDraftGroups, { needsLook } from './KnowledgeDraftGroups';
 import {
   applyKnowledgeImport, latestKnowledgeImport, startKnowledgeImport, statusOf, studioErrorMessage,
-  type ImportDraft, type KnowledgeImport,
+  type KnowledgeImport,
 } from '../../../services/voiceStudioApi';
 
 /**
  * Website import for one knowledge source: read a business's own site (up to 25 pages) into DRAFT answers.
- * Nothing reaches a call until a full admin ticks drafts and approves them. Each draft shows the page it came
- * from and whether it is new, changes an existing answer, or is already there. Prices and phone numbers that
- * do not appear on the cited page were already dropped by the server. Re-importing later shows what changed.
+ * Nothing reaches a call until a full admin ticks drafts and approves them. Drafts are grouped by topic
+ * (KnowledgeDraftGroups); flagged ones come first, unticked. Each shows the page it came from and whether it is
+ * new, changes an existing answer, or is already there. Prices and phone numbers that do not appear on the cited
+ * page were already dropped by the server. Re-importing later shows what changed.
  */
 const POLL_MS = 4000;
-const STATE_LABEL: Record<ImportDraft['state'], { label: string; tone: 'info' | 'warning' | 'neutral' }> = {
-  new: { label: 'new', tone: 'info' }, changed: { label: 'changes an answer', tone: 'warning' }, same: { label: 'already there', tone: 'neutral' },
-};
 const FAILED: Record<string, string> = {
   SiteUnreadable: 'The site could not be read. Check the address, or try a specific page such as its prices page.',
   ModelUnavailable: 'The pages were read but drafting timed out. Press Import again.',
@@ -34,7 +32,7 @@ export default function KnowledgeImportPanel({ sourceKey, onApplied }: { sourceK
     try {
       const r = await latestKnowledgeImport(sourceKey);
       setImp(r);
-      if (r?.state === 'ready') setPicked(new Set(r.drafts.filter((d) => d.state !== 'same' && !d.applied).map((d) => d.id)));
+      if (r?.state === 'ready') setPicked(new Set(r.drafts.filter((d) => d.state !== 'same' && !d.applied && !needsLook(d)).map((d) => d.id)));
       if (r?.state === 'running') timer.current = setTimeout(() => { void refresh(); }, POLL_MS);
     } catch { setImp(null); }
   }, [sourceKey]);
@@ -58,8 +56,10 @@ export default function KnowledgeImportPanel({ sourceKey, onApplied }: { sourceK
     } finally { setBusy(false); }
   };
   const toggle = (id: string) => setPicked((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const setMany = (ids: string[], on: boolean) => setPicked((cur) => { const n = new Set(cur); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); return n; });
 
   const pending = imp?.state === 'ready' ? imp.drafts.filter((d) => !d.applied) : [];
+  const flagged = pending.filter(needsLook).length;
   return (
     <div className="border rounded p-2 mb-3" data-testid="kb-import">
       <form onSubmit={start} aria-label="Import from a website">
@@ -83,19 +83,11 @@ export default function KnowledgeImportPanel({ sourceKey, onApplied }: { sourceK
           </p>
           {pending.length === 0 ? <p className="small text-muted mb-0" data-testid="kb-import-none">Every draft from this import is already in this source.</p> : (
             <>
-              <ul className="list-unstyled d-grid gap-2 mb-2" data-testid="kb-import-drafts">
-                {pending.map((d) => (
-                  <li key={d.id} className="border-bottom pb-2">
-                    <div className="form-check">
-                      <input className="form-check-input" type="checkbox" id={`kb-d-${d.id}`} checked={picked.has(d.id)} disabled={d.state === 'same'} onChange={() => toggle(d.id)} />
-                      <label className="form-check-label small" htmlFor={`kb-d-${d.id}`}><strong>{d.title}</strong></label>{' '}
-                      <StatusBadge label={STATE_LABEL[d.state].label} tone={STATE_LABEL[d.state].tone} />
-                    </div>
-                    <p className="small mb-1 ms-4">{d.content}</p>
-                    <a className="small ms-4" href={d.url} target="_blank" rel="noopener noreferrer">From {new URL(d.url).pathname}</a>
-                  </li>
-                ))}
-              </ul>
+              <p className="small mb-1" data-testid="kb-import-summary">
+                <strong>{pending.length} to review</strong> · {picked.size} ticked{flagged ? ` · ${flagged} need a look` : ''}.{' '}
+                <span className="text-muted">Flags catch numbers that are not on the page; names and wording still need your eye.</span>
+              </p>
+              <KnowledgeDraftGroups drafts={pending} picked={picked} onToggle={toggle} onSetMany={setMany} />
               <button type="button" className="btn btn-sm btn-primary" disabled={busy || picked.size === 0} onClick={() => { void apply(); }}>Approve {picked.size} selected</button>
             </>
           )}

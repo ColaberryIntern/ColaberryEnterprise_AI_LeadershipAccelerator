@@ -14,7 +14,8 @@ jest.mock('../../../middlewares/authMiddleware', () => ({
   },
 }));
 
-import { buildVoiceStudioKnowledgeRouter } from '../voiceStudioKnowledgeRoutes';
+import { buildVoiceStudioKnowledgeRouter, TRY_LIMIT } from '../voiceStudioKnowledgeRoutes';
+import { MAX_NOTES } from '../../../services/voice/profiles/knowledgeTool';
 import { buildVoiceStudioConsoleRouter, type ConsoleDeps } from '../voiceStudioConsoleRoutes';
 
 const E = '44444444-4444-4444-8444-444444444444';
@@ -99,6 +100,30 @@ describe('Voice Studio knowledge routes (AB3.2)', () => {
     expect((await as(request(a).get(`${P}/missing/entries`), 'full')).status).toBe(404);
     store.changeEntry.mockResolvedValueOnce(false);
     expect((await as(request(a).post(`${P}/policies/entries/${E}`), 'full').send({ status: 'retired' })).status).toBe(404);
+  });
+});
+
+describe('Voice Studio knowledge: try a caller question', () => {
+  it('any admin sees what the agent lookup finds in THIS source, with the same note limit as a call', async () => {
+    const { a, store } = make();
+    store.search.mockResolvedValue([{ id: E, title: 'Oil change', content: 'Save $20 on any oil change.', updated_at: 'x' }]);
+    const r = await as(request(a).get(`${P}/policies/try`).query({ q: 'How much is an oil change?' }), 'scoped');
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ matches: [{ id: E, title: 'Oil change', content: 'Save $20 on any oil change.' }] });
+    expect(store.search).toHaveBeenCalledWith(['policies'], 'How much is an oil change?', TRY_LIMIT);
+    expect(TRY_LIMIT).toBe(MAX_NOTES);
+  });
+
+  it('nothing found is an empty list; a bad question is 400, an unknown source 404, no login 401', async () => {
+    const { a, store } = make();
+    store.search.mockResolvedValue([]);
+    expect((await as(request(a).get(`${P}/policies/try`).query({ q: 'tow truck' }), 'scoped')).body).toEqual({ matches: [] });
+    expect((await as(request(a).get(`${P}/policies/try`).query({ q: 'hi' }), 'scoped')).status).toBe(400);
+    expect((await as(request(a).get(`${P}/policies/try`), 'scoped')).status).toBe(400);
+    expect((await as(request(a).get(`${P}/policies/try`).query({ q: 'x'.repeat(301) }), 'scoped')).status).toBe(400);
+    expect((await as(request(a).get(`${P}/ghost/try`).query({ q: 'oil change' }), 'scoped')).status).toBe(404);
+    expect((await as(request(a).get(`${P}/policies/try`).query({ q: 'oil change' }), 'none')).status).toBe(401);
+    expect(store.search).toHaveBeenCalledTimes(1);
   });
 });
 
