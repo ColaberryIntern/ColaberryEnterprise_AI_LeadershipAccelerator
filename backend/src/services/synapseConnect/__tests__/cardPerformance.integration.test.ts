@@ -157,6 +157,45 @@ describeIfDb('card performance against real Postgres', () => {
       }
     });
 
+    it('SP2.4: a partner code with a customer recorded by the REAL ledger shows its visit, demo and commission owed', async () => {
+      // The referral tables come from their Sequelize models, so a query that names a column they do not have fails
+      // here (production hit "column e.created_at does not exist" on the first partner code, 2026-12-31).
+      const models = ['AlumniReferralProfile', 'AlumniReferral', 'ReferralActivityEvent', 'ReferralCommission'];
+      for (const m of models) await createFromModel((await import(`../../../models/${m}`)).default as unknown as ModelStatic<Model>);
+      const { recordCustomer } = await import('../../solutionPacks/partners/partnerLedger');
+      const { sequelizeLedgerStore } = await import('../../solutionPacks/partners/partnerLedgerStore');
+      const { sequelizeLeadSourceStore } = await import('../leadSourceStore');
+      const { sequelizePackStore } = await import('../../solutionPacks/packStore');
+      const PACK = '0f1e0000-0000-4000-8000-0000000000b2';
+      const CODE = '0f1e0000-0000-4000-8000-0000000000a4';
+      const PROFILE = '0f1e0000-0000-4000-8000-0000000000c1';
+      await q(`INSERT INTO solution_packs (id, slug, industry, status) VALUES (:id, 'sample-pack-two', 'Sample industry', 'live')`, { id: PACK });
+      await q(`INSERT INTO alumni_referral_profiles (id, alumni_email, alumni_name, status, total_referrals, total_earnings, created_at, updated_at)
+        VALUES (:id, 'partner@example.com', 'Sample Partner', 'active', 0, 0, NOW(), NOW())`, { id: PROFILE });
+      await q(`INSERT INTO field_lead_sources (id, slug, code, name, kind, is_default, is_active, solution_pack_id, referral_profile_id)
+        VALUES (:id, 'partner-sample-pack-two-0f1e0000', 'ptn', 'Sample Partner (Sample industry)', 'standing', false, true, :pack, :profile)`,
+      { id: CODE, pack: PACK, profile: PROFILE });
+      try {
+        const scan = await visit({ source: CODE });
+        await tap(scan, 1, 'pack_demo_started', 'sample-pack-two');
+        await visit({ source: CODE, scanner: true });
+        const deps = { ledger: sequelizeLedgerStore, sources: sequelizeLeadSourceStore, packs: sequelizePackStore };
+        const input = { source_id: CODE, customer_name: 'Sample Customer', contact_email: 'customer@example.com', monthly_fee_cents: 49900, months_billed: 2 };
+        expect((await recordCustomer(input, deps)).added).toBe(2);
+        expect((await recordCustomer(input, deps)).added).toBe(0);
+        const r = await report(7);
+        expect(r.sources.find((s) => s.source_id === CODE)).toMatchObject({ pack_slug: 'sample-pack-two', partner_profile_id: PROFILE, visits: 1 });
+        expect(r.partners).toEqual([expect.objectContaining({
+          profile_id: PROFILE, name: 'Sample Partner', pack_slug: 'sample-pack-two', visits: 1, demos_tried: 1, customers: expect.any(Number), commission_owed_cents: 9980,
+        })]);
+      } finally {
+        await q('TRUNCATE connect_events, connect_sessions CASCADE');
+        for (const t of ['referral_commissions', 'referral_activity_events', 'alumni_referrals', 'alumni_referral_profiles']) await q(`DROP TABLE IF EXISTS ${t} CASCADE`);
+        await q('DELETE FROM field_lead_sources WHERE id = :id', { id: CODE });
+        await q('DELETE FROM solution_packs WHERE id = :id', { id: PACK });
+      }
+    });
+
     it('happy path: outside visits only, leads de-duplicated, paid app checkouts as customers and revenue', async () => {
       const s1 = await visit({ lead: 101, answer: 'We run a construction company.' });
       await tap(s1, 1, 'save_contact');

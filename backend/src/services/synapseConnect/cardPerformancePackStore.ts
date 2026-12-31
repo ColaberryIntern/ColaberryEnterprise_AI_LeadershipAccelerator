@@ -32,7 +32,7 @@ export const COMMISSIONS_SQL = `SELECT c.profile_id::text AS profile_id, ROUND(C
     (SELECT e.metadata->>'source_id' FROM referral_activity_events e
       WHERE e.referral_id = c.referral_id AND e.event_type = '${TERMS_EVENT}'
         AND e.metadata->>'kind' = '${CUSTOMER_KIND}' AND e.metadata->>'source_id' IN (:sourceIds)
-      ORDER BY e.created_at LIMIT 1),
+      ORDER BY e.event_timestamp LIMIT 1),
     (SELECT s.field_lead_source_id::text FROM connect_sessions s
       WHERE r.lead_id IS NOT NULL AND s.lead_id = r.lead_id AND s.field_lead_source_id::text IN (:sourceIds)
       ORDER BY s.created_at LIMIT 1)) AS source_id
