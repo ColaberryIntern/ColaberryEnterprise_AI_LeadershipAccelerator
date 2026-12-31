@@ -262,6 +262,25 @@ export function normalizeDraft(raw: unknown): ToolRequestDetailInput {
 }
 
 /**
+ * Name as a dataset every `reads` entry that IS a catalogued dataset. PURE.
+ *
+ * The model often writes a table under `reads` and leaves `read_datasets` empty. The gate then
+ * refuses a production request with `production_reads_unscoped`, and the board panel has no field
+ * to fix it in. Exact names only: a near match would be a guess about scope, and scope is what is
+ * being approved. Nothing is added that the draft does not already say it reads.
+ */
+export function nameCataloguedReads(
+  detail: ToolRequestDetailInput,
+  datasets: ReadonlyArray<string>,
+): ToolRequestDetailInput {
+  const catalogued = new Set(datasets);
+  const already = detail.read_datasets ?? [];
+  const missing = (detail.reads ?? []).filter((r) => catalogued.has(r) && !already.includes(r));
+  if (missing.length === 0) return detail;
+  return { ...detail, read_datasets: [...already, ...new Set(missing)] };
+}
+
+/**
  * AF11.13 — THE ONE BLOCK THE DRAFTER MUST NOT WRITE.
  *
  * `simulated_action`, `simulated_against` and `simulated_at` are the record of a run that actually
