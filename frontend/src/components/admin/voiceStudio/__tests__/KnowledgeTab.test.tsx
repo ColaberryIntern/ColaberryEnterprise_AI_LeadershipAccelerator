@@ -89,10 +89,11 @@ describe('KnowledgeTab (AB3.2)', () => {
   });
 
   it('says which live agents read the source, or that none does yet', async () => {
-    mockApi.listKnowledgeSources.mockResolvedValue([{ source_key: 'policies', name: 'Program policies', brand_slug: 'colaberry', entries: 1, read_by: [{ name: 'Demo: auto-shop front desk', version: 2 }] }]);
+    mockApi.listKnowledgeSources.mockResolvedValue([{ source_key: 'policies', name: 'Program policies', brand_slug: 'colaberry', entries: 1, read_by: [{ id: 'p1', name: 'Demo: auto-shop front desk', version: 2 }] }]);
     mockApi.listKnowledgeEntries.mockResolvedValue([ENTRY]);
     await act(async () => { root.render(<KnowledgeTab />); }); await settle();
-    expect(text('[data-testid="kb-read-by"]')).toBe('Read on calls by Demo: auto-shop front desk (live version 2).');
+    expect(text('[data-testid="kb-read-by"]')).toContain('Read on calls by Demo: auto-shop front desk (live version 2).');
+    expect(host.querySelector('[data-testid="kb-practice-link"]')?.getAttribute('href')).toBe('/admin/voice-studio/lab?agent=p1');
     mockApi.listKnowledgeSources.mockResolvedValue([{ source_key: 'policies', name: 'Program policies', brand_slug: 'colaberry', entries: 1, read_by: [] }]);
     act(() => root.unmount()); root = createRoot(host);
     await act(async () => { root.render(<KnowledgeTab />); }); await settle();

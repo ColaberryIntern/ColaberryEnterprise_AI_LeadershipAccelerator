@@ -249,7 +249,7 @@ export async function cancelBrowserTest(callId: string): Promise<void> {
 /* -- Knowledge base (AB3.2) ---------------------------------------------------- */
 
 /** read_by: agents whose LIVE version lists this source; only they can look it up on a call. */
-export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number; read_by?: Array<{ name: string; version: number }> }
+export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number; read_by?: Array<{ id?: string; name: string; version: number }> }
 export interface KnowledgeEntry { id: string; source_key: string; title: string; content: string; status: 'active' | 'retired'; updated_at: string }
 const KB = '/api/admin/voice-studio/knowledge/sources';
 export async function listKnowledgeSources(): Promise<KnowledgeSource[]> { return (await api.get<{ sources: KnowledgeSource[] }>(KB)).data.sources; }
@@ -261,6 +261,17 @@ export async function changeKnowledgeEntry(key: string, id: string, change: { ti
 }
 
 /** Website import: a run that reads a site into DRAFT answers; nothing reaches a call until applied. */
+/* -- Practice chat: text with an agent's published version (nothing acts, nothing is stored) ---------- */
+export interface PracticeLine { role: 'caller' | 'agent'; text: string }
+export interface PracticeToolUse { tool: string; question: string | null; ran: boolean; result: string }
+export interface PracticeReply { ok: boolean; reply: string; errorClass?: string; tools: PracticeToolUse[]; agent: string; version: number; greeting: string }
+export async function practiceTurn(profileId: string, lines: PracticeLine[]): Promise<PracticeReply> {
+  return (await api.post<PracticeReply>(`/api/admin/voice-studio/agents/${encodeURIComponent(profileId)}/practice`, { lines })).data;
+}
+export async function finishPractice(profileId: string, lines: PracticeLine[]): Promise<{ email: { to: string; subject: string; text: string } | null; sent: false }> {
+  return (await api.post(`/api/admin/voice-studio/agents/${encodeURIComponent(profileId)}/practice/finish`, { lines })).data;
+}
+
 /** What the agent's knowledge lookup finds in this source for a caller's question (the same search a call runs). */
 export async function tryKnowledgeQuestion(key: string, q: string): Promise<Array<{ id: string; title: string; content: string }>> {
   return (await api.get<{ matches: Array<{ id: string; title: string; content: string }> }>(`${KB}/${encodeURIComponent(key)}/try`, { params: { q } })).data.matches;
