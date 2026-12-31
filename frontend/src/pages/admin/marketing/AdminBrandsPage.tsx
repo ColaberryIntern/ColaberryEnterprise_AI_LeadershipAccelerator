@@ -35,7 +35,7 @@ import ContentProgramPanel from './ContentProgramPanel';
 import { connectFailureText, genericConnectNotice } from './connectNotices';
 import { getProgram } from '../../../services/brandContentApi';
 import api from '../../../utils/api';
-import { forBrand, missingSlug, toMarketingCampaigns, type MarketingCampaign } from './marketingCampaigns';
+import { ownedByBrand, missingSlug, toMarketingCampaigns, type MarketingCampaign } from './marketingCampaigns';
 
 /**
  * Brand administration — brands, their sending domains, and whether they can actually send.
@@ -305,7 +305,8 @@ function AdminBrandsPage() {
     pendingApprovals: awaiting?.length ?? 0,
   };
   const summary = setupSummary(facts);
-  const brandCampaigns = forBrand(campaigns, selectedBrandId);
+  // Only campaigns this brand owns; an unbranded campaign no longer counts under every brand.
+  const brandCampaigns = ownedByBrand(campaigns, selectedBrandId);
   const unslugged = missingSlug(brandCampaigns);
   const brandName = brands.find((b) => b.id === selectedBrandId)?.name ?? null;
 

@@ -1,5 +1,6 @@
 import { Campaign, FollowUpSequence } from '../models';
 import { createCampaign } from './campaignService';
+import { CAMPAIGN_BRAND_SLUGS, resolveBrandBySlug } from './campaignBrandDefaults';
 import { createSequence } from './sequenceService';
 import type { SequenceStep } from '../models/FollowUpSequence';
 
@@ -132,7 +133,11 @@ export async function seedAlumniReferralCampaign(): Promise<void> {
   const { AdminUser } = await import('../models');
   const admin = await AdminUser.findOne();
 
+  // Alumni referrals are B2C, so the campaign sends as Colaberry Training.
+  const brand = await resolveBrandBySlug(CAMPAIGN_BRAND_SLUGS.B2C);
   const campaign = await createCampaign({
+    brand_id: brand.brand_id,
+    tenant_id: brand.tenant_id,
     name: CAMPAIGN_NAME,
     type: 'alumni_referral' as any,
     sequence_id: sequence.id,

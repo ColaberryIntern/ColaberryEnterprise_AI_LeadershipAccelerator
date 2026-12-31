@@ -10,6 +10,7 @@ import {
   type LandingPageOption,
 } from './landingPageChoices';
 import { forBrand } from '../marketingCampaigns';
+import QuickCampaignCreator from './QuickCampaignCreator';
 
 /**
  * Steps 1, 3 and 4: the choices that fix WHAT is being said and FOR WHOM.
@@ -56,7 +57,8 @@ export interface ComposerSetupProps {
    * only' - was false here. Null means nothing has decided yet, and only then is a picker shown.
    */
   /** Create a marketing campaign for this brand, in place. Absent when creation is unavailable. */
-  onCreateCampaign?: (name: string) => void;
+  /** The brand is required: the create API refuses a campaign without one. */
+  onCreateCampaign?: (name: string, brandId: string) => void;
   brandFixedBy?: 'scope' | 'draft' | null;
   /** The decided brand's name, for display when there is no picker. */
   brandName?: string | null;
@@ -100,7 +102,6 @@ export default function ComposerSetup({
 }: ComposerSetupProps) {
   const [topic, setTopic] = React.useState('');
   const [namingCampaign, setNamingCampaign] = React.useState(false);
-  const [campaignName, setCampaignName] = React.useState('');
   /** 'upload' or 'link', for a video. Local: choosing it is not yet a change to the post. */
   const [videoSource, setVideoSource] = React.useState<'upload' | 'link'>('upload');
   const [videoLink, setVideoLink] = React.useState('');
@@ -157,27 +158,12 @@ export default function ComposerSetup({
               way to fill it. */}
           {onCreateCampaign && !locked && values.brand_id && (
             namingCampaign ? (
-              <div className="d-flex flex-wrap gap-2 mt-2" data-testid="campaign-creator">
-                <input
-                  className="form-control form-control-sm" style={{ minWidth: '10rem', flex: 1 }}
-                  placeholder="Name it, e.g. October $0 class"
-                  value={campaignName} disabled={busy}
-                  onChange={(e) => setCampaignName(e.target.value)}
-                  data-testid="new-campaign-name"
-                />
-                <button
-                  type="button" className="btn btn-sm btn-primary"
-                  disabled={busy || campaignName.trim().length < 3}
-                  onClick={() => { onCreateCampaign(campaignName.trim()); setCampaignName(''); setNamingCampaign(false); }}
-                  data-testid="create-campaign"
-                >
-                  Create and use
-                </button>
-                <button type="button" className="btn btn-sm btn-link" disabled={busy} onClick={() => { setNamingCampaign(false); setCampaignName(''); }}>
-                  Cancel
-                </button>
-                <div className="form-text small w-100">Its tracked-link slug is made for you, so clicks can be attributed.</div>
-              </div>
+              <QuickCampaignCreator
+                defaultBrandId={values.brand_id}
+                busy={busy}
+                onCreate={(name, brandId) => { onCreateCampaign(name, brandId); setNamingCampaign(false); }}
+                onCancel={() => setNamingCampaign(false)}
+              />
             ) : (
               <button type="button" className="btn btn-link btn-sm p-0 mt-1" disabled={busy} onClick={() => setNamingCampaign(true)} data-testid="open-campaign-creator">
                 + Create a campaign here

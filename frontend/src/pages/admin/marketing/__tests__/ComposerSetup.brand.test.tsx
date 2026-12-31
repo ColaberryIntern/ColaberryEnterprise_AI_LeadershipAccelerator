@@ -3,6 +3,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import ComposerSetup, { type ComposerSetupProps, type SetupValues } from '../composer/ComposerSetup';
 
+// The quick-create loads the brands a campaign can belong to. b-1 is assignable; b-2 is not.
+const mockFetchAssignableBrands = jest.fn();
+jest.mock('../../../../services/campaignBrandApi', () => ({
+  fetchAssignableBrands: () => mockFetchAssignableBrands(),
+}));
+
 /**
  * One brand on this page, and a way to make a campaign.
  *
@@ -67,6 +73,10 @@ beforeEach(() => {
   root = createRoot(container);
   onChange = jest.fn();
   onCreateCampaign = jest.fn();
+  mockFetchAssignableBrands.mockResolvedValue([
+    { id: 'b-1', slug: 'colaberry-training', name: 'Colaberry Training' },
+    { id: 'b-3', slug: 'colaberry-enterprise', name: 'Colaberry Enterprise' },
+  ]);
 });
 afterEach(async () => {
   await act(async () => { root.unmount(); });
@@ -139,7 +149,45 @@ describe('a campaign can be created without leaving the post', () => {
     await act(async () => { testid('open-campaign-creator')!.click(); });
     await act(async () => { type(testid('new-campaign-name')!, '  October $0 class  '); });
     await act(async () => { testid('create-campaign')!.click(); });
-    expect(onCreateCampaign).toHaveBeenCalledWith('October $0 class');
+    // The post's brand (b-1) is assignable, so it is pre-selected and handed over with the name.
+    expect(onCreateCampaign).toHaveBeenCalledWith('October $0 class', 'b-1');
+  });
+
+  it('cannot submit without a brand, and says so inline', async () => {
+    // b-2 is the post's brand but is not assignable, so nothing is pre-selected.
+    await mount({ onCreateCampaign, values: { ...VALUES, brand_id: 'b-2' } });
+    await act(async () => { testid('open-campaign-creator')!.click(); });
+    await act(async () => { type(testid('new-campaign-name')!, 'October $0 class'); });
+    expect((testid('new-campaign-brand') as HTMLSelectElement).value).toBe('');
+    expect((testid('create-campaign') as HTMLButtonElement).disabled).toBe(true);
+    expect(testid('new-campaign-brand-msg')!.textContent).toContain('Choose the brand');
+    await act(async () => { testid('create-campaign')!.click(); });
+    expect(onCreateCampaign).not.toHaveBeenCalled();
+  });
+
+  it('submits once a brand is chosen', async () => {
+    await mount({ onCreateCampaign, values: { ...VALUES, brand_id: 'b-2' } });
+    await act(async () => { testid('open-campaign-creator')!.click(); });
+    await act(async () => { type(testid('new-campaign-name')!, 'Q1 CIO roundtable'); });
+    const select = testid('new-campaign-brand') as HTMLSelectElement;
+    await act(async () => {
+      select.value = 'b-3';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect((testid('create-campaign') as HTMLButtonElement).disabled).toBe(false);
+    expect(testid('new-campaign-brand-msg')).toBeNull();
+    await act(async () => { testid('create-campaign')!.click(); });
+    expect(onCreateCampaign).toHaveBeenCalledWith('Q1 CIO roundtable', 'b-3');
+  });
+
+  it('cannot create when the brand list fails to load', async () => {
+    mockFetchAssignableBrands.mockRejectedValue(new Error('offline'));
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await mount({ onCreateCampaign });
+    await act(async () => { testid('open-campaign-creator')!.click(); });
+    await act(async () => { type(testid('new-campaign-name')!, 'October $0 class'); });
+    expect((testid('create-campaign') as HTMLButtonElement).disabled).toBe(true);
+    expect(testid('new-campaign-brand-msg')!.textContent).toContain('could not be loaded');
   });
 
   it('promises the slug, because a campaign without one cannot be attributed', async () => {
