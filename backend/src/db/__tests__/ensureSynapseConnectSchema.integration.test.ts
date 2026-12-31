@@ -19,7 +19,7 @@ jest.setTimeout(120_000);
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 const describeIfDb = HAS_DB ? describe : describe.skip;
-const OWN_TABLES = ['field_lead_sources', 'connect_sessions', 'connect_contacts', 'connect_cards', 'connect_events', 'enterprise_intake_drafts', 'solution_packs', 'solution_pack_demos'];
+const OWN_TABLES = ['field_lead_sources', 'connect_sessions', 'connect_contacts', 'connect_cards', 'connect_events', 'enterprise_intake_drafts', 'solution_packs', 'solution_pack_demos', 'solution_pack_calls'];
 const ALL_TABLES = [...OWN_TABLES, 'lead_sources', 'entry_points'];
 
 if (!HAS_DB) {

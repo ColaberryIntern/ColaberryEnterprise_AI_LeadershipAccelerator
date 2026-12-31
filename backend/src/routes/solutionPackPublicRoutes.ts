@@ -16,7 +16,11 @@ import { defaultPackDeps, packForVisitor, type PackDeps } from '../services/solu
 import { PACK_SLUG } from '../services/solutionPacks/packSchema';
 import { publicView, PublicPackView, samplePhone } from '../services/solutionPacks/packPublicView';
 import type { SolutionPackRow } from '../services/solutionPacks/packSchema';
+import { callsAvailable } from '../services/solutionPacks/packCall/packCallConfig';
+import { productionPackCallDeps } from '../services/solutionPacks/packCall/packCallDeps';
+import type { PackCallDeps } from '../services/solutionPacks/packCall/packCallService';
 import { sendValidated } from './campusRoutes';
+import { createSolutionPackCallRouter } from './solutionPackCallRoutes';
 
 /**
  * Public Solution Pack routes (SP1.2) under /api/solutions, mounted inside the /api/ali public router, so with
@@ -27,6 +31,7 @@ import { sendValidated } from './campusRoutes';
  *   POST /api/solutions/:slug/session/:id/message      { history, message } -> one demo reply
  *   POST /api/solutions/:slug/session/:id/summary      { history } -> the ready-to-quote summary, on screen only
  *   POST /api/solutions/:slug/session/:id/share        { name, email, consent: true } -> a lead (optional)
+ *   POST /api/solutions/:slug/session/:id/call/code    and  .../call   "Call me now" (SP1.10, solutionPackCallRoutes.ts)
  *
  * Only a 'live' pack exists publicly. A draft answers 404 to everyone except a signed-in admin (the bearer check the
  * card uses to mark a visit internal), who gets the draft as a preview, marked internal and noindex.
@@ -78,7 +83,7 @@ const failClass = (err: unknown): string => (err as { errorClass?: string })?.er
 const NOINDEX = 'noindex, nofollow';
 const RELOAD = 'Reload the page to start again.';
 
-export interface SolutionPackPublicDeps { packs?: PackDeps; sessions?: SessionDeps; demo?: DemoDeps; share?: ShareDeps; samplePhone?: string | null }
+export interface SolutionPackPublicDeps { packs?: PackDeps; sessions?: SessionDeps; demo?: DemoDeps; share?: ShareDeps; samplePhone?: string | null; calls?: PackCallDeps }
 
 const defaultSessions = (): SessionDeps => ({ sessions: sequelizeSessionStore, sources: { store: sequelizeLeadSourceStore, now: () => new Date(), code: () => '' } });
 
@@ -90,6 +95,8 @@ export function createSolutionPackPublicRouter(deps: SolutionPackPublicDeps = {}
   const demoDeps = (): DemoDeps => (demo ??= defaultDemoDeps(sessions));
   const share: ShareDeps = deps.share ?? { sessions, sourceById: (id) => sessions.sources.store.findById(id), store: sequelizeDemoStore };
   const phone = deps.samplePhone !== undefined ? deps.samplePhone : samplePhone();
+  let calls = deps.calls;
+  const callDeps = (): PackCallDeps => (calls ??= productionPackCallDeps());
   const reads = limiter(READS_PER_MINUTE);
   const writes = [limiter(DEMO_WRITES_PER_MINUTE), limiter(DEMO_GLOBAL_PER_MINUTE, 60 * 1000, true)];
   const starts = limiter(SITE_STARTS_PER_HOUR, 60 * 60 * 1000);
@@ -137,7 +144,7 @@ export function createSolutionPackPublicRouter(deps: SolutionPackPublicDeps = {}
         logConnect({ level: 'info', event: 'synapse_connect_session_started', correlationId, outcome: 'success',
           context: { session_id: session.id, field_lead_source_id: session.field_lead_source_id, code_matched: matched, internal, scanner: session.is_scanner, pack: seen.pack.slug } });
       }
-      sendValidated(res, PackResponse, { session_id: session.id, preview: seen.preview, turns_max: MAX_TURNS, pack: publicView(seen.pack, phone) }, 'solution_pack_served');
+      sendValidated(res, PackResponse, { session_id: session.id, preview: seen.preview, turns_max: MAX_TURNS, pack: publicView(seen.pack, phone, callsAvailable(callDeps().config())) }, 'solution_pack_served');
       logConnect({ level: 'info', event: 'solution_pack_served', correlationId, outcome: 'success', durationMs: Date.now() - started, context: { pack: seen.pack.slug, resumed, preview: seen.preview } });
     } catch (err) { fail(res, 'solution_pack_serve_failed', err, started); }
   });
@@ -214,6 +221,9 @@ export function createSolutionPackPublicRouter(deps: SolutionPackPublicDeps = {}
       sendValidated(res, ShareResponse, { shared: true }, 'solution_pack_share');
     } catch (err) { fail(res, 'pack_lead_share_failed', err, started); }
   });
+
+  // SP1.10: "Call me now" (code, then call), in its own router; same visibility rule and failure handling.
+  router.use(createSolutionPackCallRouter({ visible, fail, calls: callDeps }));
 
   return router;
 }

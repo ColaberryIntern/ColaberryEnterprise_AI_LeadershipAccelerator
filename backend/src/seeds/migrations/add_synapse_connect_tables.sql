@@ -239,6 +239,35 @@ CREATE INDEX IF NOT EXISTS ix_solution_pack_demos_site ON solution_pack_demos (s
 
 CREATE INDEX IF NOT EXISTS ix_solution_pack_demos_created ON solution_pack_demos (created_at);
 
+CREATE TABLE IF NOT EXISTS solution_pack_calls (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     ref_no BIGSERIAL,
+     session_id UUID NOT NULL REFERENCES connect_sessions(id) ON DELETE CASCADE,
+     pack_slug VARCHAR(80) NOT NULL,
+     phone_hash VARCHAR(64) NOT NULL,
+     phone_restricted VARCHAR(16),
+     ip_hash VARCHAR(64),
+     status VARCHAR(16) NOT NULL DEFAULT 'code_sent' CONSTRAINT solution_pack_calls_status_check CHECK (status IN ('code_sent', 'verified', 'dialing', 'ended', 'failed', 'refused', 'expired')),
+     consent_at TIMESTAMPTZ NOT NULL,
+     verified_at TIMESTAMPTZ,
+     verify_attempts INTEGER NOT NULL DEFAULT 0,
+     call_id UUID,
+     dialed_at TIMESTAMPTZ,
+     error_class VARCHAR(100),
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_solution_pack_calls_ref ON solution_pack_calls (ref_no);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_solution_pack_calls_call ON solution_pack_calls (call_id) WHERE call_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS ix_solution_pack_calls_session ON solution_pack_calls (session_id, created_at);
+
+CREATE INDEX IF NOT EXISTS ix_solution_pack_calls_phone ON solution_pack_calls (phone_hash, created_at);
+
+CREATE INDEX IF NOT EXISTS ix_solution_pack_calls_created ON solution_pack_calls (created_at);
+
 ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS solution_pack_id UUID;
 
 COMMIT;

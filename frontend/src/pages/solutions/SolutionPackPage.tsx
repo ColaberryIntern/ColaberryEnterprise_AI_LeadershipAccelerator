@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { errorText, fetchPack, startDemo, statusOf, type PackResponse, type StartResponse, type TryItBody } from '../../services/solutionPackApi';
+import CallMePanel from './CallMePanel';
 import DemoChat from './DemoChat';
 import TryItForm from './TryItForm';
 import './solutionPack.css';
@@ -87,6 +88,7 @@ export default function SolutionPackPage(): React.ReactElement {
       ) : (
         <DemoChat slug={slug} sessionId={data.session_id} turnsMax={started.turns_max} siteStatus={started.site_status} agency={agency} />
       )}
+      {started && pack.call_available && <CallMePanel slug={slug} sessionId={data.session_id} agency={agency} />}
       <section className="sp-get" aria-label="What you get">
         <h2>What you get</h2>
         <ul>{pack.flyer.what_you_get.map((w) => <li key={w}>{w}</li>)}</ul>

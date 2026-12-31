@@ -47,6 +47,16 @@
 .sp-consent { font-size: 0.9rem; }
 .sp-consent input { margin-right: 6px; }
 .sp-done { background: #eaf6ee; border-radius: 6px; padding: 10px 12px; }
+.sp-call { display: grid; gap: 10px; border: 1px solid #c9d3db; border-radius: 10px; padding: 16px; margin-top: 16px; background: #fff; }
+.sp-call h3 { margin: 0; }
+.sp-call .sp-note { margin: 0; }
+.sp-call-form { display: grid; gap: 10px; }
+.sp-call-form .form-control { min-height: 44px; max-width: 320px; }
+.sp-call-form .sp-code { max-width: 160px; letter-spacing: 0.3em; font-variant-numeric: tabular-nums; }
+.sp-call-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sp-call-form button { justify-self: start; min-height: 44px; }
+.sp-call .sp-consent { display: flex; align-items: flex-start; gap: 6px; min-height: 44px; }
+.sp-call .sp-consent input { margin: 4px 0 0; width: 20px; height: 20px; flex: none; }
 
 .sp-get ul { padding-left: 1.2rem; }
 .sp-price { font-weight: 700; }

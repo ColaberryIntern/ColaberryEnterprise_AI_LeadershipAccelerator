@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 341,
+ "total": 348,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -8,8 +8,8 @@
   "CALLER": 12,
   "CONFIG": 20,
   "UI": 38,
-  "CONSUMER": 99,
-  "MENTION": 160
+  "CONSUMER": 103,
+  "MENTION": 163
  },
  "rows": [
   {
@@ -164,6 +164,12 @@
   {
    "path": "backend/src/db/ensureProjectUnderstandingSchema.ts",
    "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/db/ensureSynapseConnectSchema.ts",
+   "role": "CONSUMER",
    "callTypes": [],
    "envVars": []
   },
@@ -570,6 +576,12 @@
   {
    "path": "backend/src/seeds/explorerGrowth/explorerSequenceDefinitions.ts",
    "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/seeds/migrations/add_synapse_connect_tables.sql",
+   "role": "CONSUMER",
    "callTypes": [],
    "envVars": []
   },
@@ -1291,6 +1303,40 @@
   {
    "path": "backend/src/services/settingsService.ts",
    "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/solutionPacks/packCall/packCallConfig.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_STUDIO_ENABLED"
+   ]
+  },
+  {
+   "path": "backend/src/services/solutionPacks/packCall/packCallDeps.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/solutionPacks/packCall/packCallProfile.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_RULES"
+   ]
+  },
+  {
+   "path": "backend/src/services/solutionPacks/packCall/packCallService.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/solutionPacks/packCall/packCallStore.ts",
+   "role": "CONSUMER",
    "callTypes": [],
    "envVars": []
   },
