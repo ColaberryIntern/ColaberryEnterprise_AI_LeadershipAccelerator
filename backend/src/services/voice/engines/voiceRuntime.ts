@@ -43,6 +43,7 @@ import { buildStreamTwiml } from './realtime/streamProtocol';
 import { meterSinkFor } from '../metering/meterStore';
 import { onMockTranscript } from '../phoneMock/phoneMockCoach';
 import { sweepPhoneMocks } from '../phoneMock/phoneMockStore';
+import { sweepPackCalls } from '../../solutionPacks/packCall/packCallStore';
 import { onJobRequestTranscript, retryJobRequestEmails } from '../postcall/jobRequestEmail';
 
 const HANGUP = '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>';
@@ -257,6 +258,9 @@ export async function sweepOnce(): Promise<boolean> {
     // Always, even with voice off: a stale phone mock's number is cleared and 30-day-old transcripts removed.
     await sweepPhoneMocks().then((r) => { if (r.stale || r.purged) log({ level: 'info', event: 'voice_phone_mock_sweep', outcome: 'success', stale: r.stale, purged: r.purged }); },
       (e: Error) => log({ level: 'error', event: 'voice_phone_mock_sweep_failed', outcome: 'failure', error_class: e.name || 'DatabaseError' }));
+    // Solution Pack "Call me now" (SP1.10): expire stale codes, end stale dials, and clear their numbers. Always, like the mock sweep.
+    await sweepPackCalls().then((n) => { if (n) log({ level: 'info', event: 'solution_pack_call_sweep', outcome: 'success', changed: n }); },
+      (e: Error) => log({ level: 'error', event: 'solution_pack_call_sweep_failed', outcome: 'failure', error_class: e.name || 'DatabaseError' }));
     if (!(await watching())) return false;
     await runOpsSweep(); // before the reconcilers, so it sees what they have not fixed yet; never throws
     await reconcileOptOuts().catch((e: Error) => log({ level: 'error', event: 'voice_opt_out_sweep_failed', outcome: 'failure', error_class: e.name || 'Error' }));

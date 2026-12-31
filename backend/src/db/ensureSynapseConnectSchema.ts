@@ -39,6 +39,8 @@ export const ANALYZERS = ['model', 'matcher'] as const;
 export const SOLUTION_PACK_STATUSES = ['draft', 'live'] as const;
 /** How a demo got its site text: read now, reused from a read in the last 24 h, failed, skipped (a cap), or none given. */
 export const SITE_STATUSES = ['read', 'cached', 'failed', 'skipped', 'none'] as const;
+/** A "Call me now" request (SP1.10); equals packCall/packCallStore.ts STATUSES (a test pins it). */
+export const PACK_CALL_STATUSES = ['code_sent', 'verified', 'dialing', 'ended', 'failed', 'refused', 'expired'] as const;
 
 const list = (xs: readonly string[]): string => xs.map((x) => `'${x}'`).join(', ');
 
@@ -266,6 +268,32 @@ export const SYNAPSE_CONNECT_SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_solution_pack_demos_session ON solution_pack_demos (session_id)`,
   `CREATE INDEX IF NOT EXISTS ix_solution_pack_demos_site ON solution_pack_demos (site_key, created_at)`,
   `CREATE INDEX IF NOT EXISTS ix_solution_pack_demos_created ON solution_pack_demos (created_at)`,
+  // SP1.10: one "Call me now" request on a pack demo, from the texted code to the dial. phone_restricted holds the
+  // number only until the dial attempt (cleared after it, on failure and on expiry); every count uses phone_hash (the
+  // voice gateway's keyed hash). ref_no is the opaque reference the voice gateway resolves (never the number).
+  `CREATE TABLE IF NOT EXISTS solution_pack_calls (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     ref_no BIGSERIAL,
+     session_id UUID NOT NULL REFERENCES connect_sessions(id) ON DELETE CASCADE,
+     pack_slug VARCHAR(80) NOT NULL,
+     phone_hash VARCHAR(64) NOT NULL,
+     phone_restricted VARCHAR(16),
+     ip_hash VARCHAR(64),
+     status VARCHAR(16) NOT NULL DEFAULT 'code_sent' CONSTRAINT solution_pack_calls_status_check CHECK (status IN (${list(PACK_CALL_STATUSES)})),
+     consent_at TIMESTAMPTZ NOT NULL,
+     verified_at TIMESTAMPTZ,
+     verify_attempts INTEGER NOT NULL DEFAULT 0,
+     call_id UUID,
+     dialed_at TIMESTAMPTZ,
+     error_class VARCHAR(100),
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_solution_pack_calls_ref ON solution_pack_calls (ref_no)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_solution_pack_calls_call ON solution_pack_calls (call_id) WHERE call_id IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS ix_solution_pack_calls_session ON solution_pack_calls (session_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS ix_solution_pack_calls_phone ON solution_pack_calls (phone_hash, created_at)`,
+  `CREATE INDEX IF NOT EXISTS ix_solution_pack_calls_created ON solution_pack_calls (created_at)`,
   // SP1.3 (add-only): a code that lands on a pack's try-it page instead of the card. By value, no foreign key, like
   // brand_event_id: boot order cannot break the ensure, and a pack is never deleted (it goes back to draft).
   `ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS solution_pack_id UUID`,
@@ -276,6 +304,7 @@ export const REQUIRED_COLUMNS: Record<string, string[]> = {
   field_lead_sources: ['id', 'slug', 'code', 'kind', 'brand_event_id', 'is_default', 'is_active', 'created_by', 'cost_cents', 'solution_pack_id'],
   solution_packs: ['id', 'slug', 'industry', 'status', 'content'],
   solution_pack_demos: ['id', 'session_id', 'pack_slug', 'settings', 'site_key', 'site_text', 'site_status', 'created_at'],
+  solution_pack_calls: ['id', 'ref_no', 'session_id', 'pack_slug', 'phone_hash', 'phone_restricted', 'status', 'consent_at', 'verified_at', 'verify_attempts', 'call_id', 'created_at'],
   connect_sessions: ['id', 'field_lead_source_id', 'correlation_id', 'lead_id', 'blueprint_token', 'handoff_ref', 'signup_email', 'enrollment_id',
     'is_internal', 'visit_count', 'last_seen_at', 'is_scanner', 'client_key'],
   connect_contacts: ['id', 'capture_id', 'field_lead_source_id', 'email', 'status', 'lead_id', 'prepare_claimed_at'],

@@ -35,6 +35,7 @@ const pack = {
   lines: [{ key: 'auto', label: 'Auto' }, { key: 'home', label: 'Home' }],
   flyer: { kicker: 'k', headline: 'Example headline', steps: ['One', 'Two', 'Three'], what_you_get: ['A'], price_line: '', fine_print: '' },
   sample_phone: null,
+  call_available: false,
 };
 
 let container: HTMLDivElement;

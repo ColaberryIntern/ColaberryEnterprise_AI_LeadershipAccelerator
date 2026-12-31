@@ -148,6 +148,7 @@ describe('Synapse Connect schema is additive and idempotent', () => {
       'uq_connect_cards_token', 'uq_connect_cards_contact', 'uq_connect_events_session_seq',
       'uq_enterprise_intake_drafts_enrollment',
       'uq_solution_packs_slug', 'uq_solution_pack_demos_session',
+      'uq_solution_pack_calls_ref', 'uq_solution_pack_calls_call',
     ]));
   });
 
@@ -169,7 +170,7 @@ describe('Synapse Connect schema is additive and idempotent', () => {
     expect(first).toEqual({ ok: true, missing: [], missingIndexes: [], missingSeeds: [] });
     expect(second).toEqual(first);
     expect({ tables: [...db.tables.keys()].sort(), indexes: [...db.indexes].sort() }).toEqual(snapshot);
-    expect(snapshot.tables).toEqual(['connect_cards', 'connect_contacts', 'connect_events', 'connect_sessions', 'enterprise_intake_drafts', 'field_lead_sources', 'solution_pack_demos', 'solution_packs']);
+    expect(snapshot.tables).toEqual(['connect_cards', 'connect_contacts', 'connect_events', 'connect_sessions', 'enterprise_intake_drafts', 'field_lead_sources', 'solution_pack_calls', 'solution_pack_demos', 'solution_packs']);
     expect(db.executed).toHaveLength(SYNAPSE_CONNECT_SCHEMA_STATEMENTS.length * 2);
     expect([db.leadSources.length, db.entryPoints.length, db.fieldSources.length]).toEqual([1, 7, 3]);
     expect(errSpy).not.toHaveBeenCalled();
