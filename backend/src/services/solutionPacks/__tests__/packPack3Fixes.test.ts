@@ -2,6 +2,7 @@ import { FREE_WORD_RULE } from '../../content/bannedCopyRule';
 import { BANNED_WORD_LINE, guardReply, systemPrompt, URGENT_WHEN } from '../packDemoPrompt';
 import { acceptSummary, notesFields, summaryPrompt } from '../packSummary';
 import { siteOf } from '../packAcceptanceRun';
+import type { DemoSettings } from '../packDemoSettings';
 import { draftPack } from './memoryPackWorld';
 
 /**
@@ -16,7 +17,10 @@ import { draftPack } from './memoryPackWorld';
 const pack = draftPack();
 const W = FREE_WORD_RULE.word;
 const raw = (o: Record<string, unknown>) => JSON.stringify({ line: 'auto', fields: {}, callback: null, notes: null, urgent: false, ...o });
-const settings = { agency: 'Sample Agency', agent_first_name: 'Sam', website: null, city: 'Sampletown', office_hours: 'Mon to Fri 9 to 5', lines: [], persona: pack.personas[0].key, summary_email: null };
+const settings: DemoSettings = {
+  agency: 'Sample Agency', agent_first_name: 'Sam', website: null, city: 'Sampletown', office_hours: 'Mon to Fri 9 to 5',
+  office_hours_source: 'form', lines: [], persona: pack.personas[0].key, summary_email: null,
+};
 
 describe('summary: notes, callback and urgent are as forgiving as fields', () => {
   it('keeps the summary when notes is an object, and reads intake fields filed under notes', () => {
