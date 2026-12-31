@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { hasLiveParticipantSession, isReadOnlyParticipantSession } from '../../utils/participantToken';
 import AiBlueprint from '../../components/ali/AiBlueprint';
+import EnterpriseLockup from '../../components/publicV2/EnterpriseLockup';
 import BusinessQuestion from '../../components/ali/BusinessQuestion';
 import OfferingSheet from '../../components/ali/OfferingSheet';
 import OfferingTiles from '../../components/ali/OfferingTiles';
@@ -196,7 +197,7 @@ export default function AliCardPage(): React.ReactElement {
       <header className="ac-bar">
         <a className="ac-logo" href={COMPANY_SITE} target="_blank" rel="noopener noreferrer" onClick={() => tap('website_open')}
           aria-label="Colaberry website (opens in a new tab)">
-          <img src="/colaberry-logo-transparent.png" alt="Colaberry" />
+          <EnterpriseLockup tone="dark" />
         </a>
         <span className="ac-status"><i aria-hidden="true" />{card.status}</span>
       </header>

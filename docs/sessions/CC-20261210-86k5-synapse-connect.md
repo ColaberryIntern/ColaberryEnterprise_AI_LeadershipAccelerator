@@ -504,6 +504,13 @@ Every ticket from here on: loop-task-verifier PASS (11/12, no zero), a commit wi
   - Verification: AliCardPage.tracking.test.tsx (+1: href, new tab, rel, alt kept, tap reported), connectEvents.test.ts (+1: accepted, unknown name refused, label); frontend ali suites `Tests:       260 passed, 260 total`, connectEvents + cardPerformanceShape `Tests:       43 passed, 43 total`; tsc shows no errors in touched files (remaining local errors are missing local modules: @dnd-kit, gsap, twilio, maxmind).
   - Notes: assumption logged: "the company website" is the enterprise site the card already lives on (enterprise.colaberry.ai), not colaberry.com. Entry placed here rather than at the file end so it does not conflict with PR 5044's append.
 
+- [x] The card pages show the Colaberry Enterprise logo, not the Colaberry Training wordmark (Ali, 2026-12-31: "the Colaberry logo in the top left is training brand when it should be Colaberry Enterprise logo"; built and tested; PR open, not merged)
+  - Date: 2026-12-31
+  - Session: CC-20261210-86k5
+  - What changed: /ali (AliCardPage, inside the logo link), /ali/p/<token> (AliPersonalCardPage) and the saved blueprint page (AliBlueprintPage) render EnterpriseLockup tone="dark" (the blue cherry-pair mark, "Colaberry" and the ENTERPRISE tag from Aleem's design system) in place of /colaberry-logo-transparent.png; aliCard.css repeats the lockup's rules scoped to .ali-card (publicV2.css is not loaded there) and drops the link underline.
+  - Verification: AliCardPage.tracking.test.tsx now checks the logo link holds the enterprise mark, reads "ColaberryEnterprise" and the page has no training PNG; frontend ali suites `Test Suites: 14 passed, 14 total` / `Tests:       179 passed, 179 total`; tsc: no errors in touched files; the bar rendered with the real aliCard.css at 360 and 414 px: no horizontal overflow.
+  - Notes: entry placed mid-file so it does not conflict with PR 5054's append.
+
 - [ ] SC6.6 Ship Release 3 (in progress)
   - Date: 2026-12-28
   - Session: CC-20261210-86k5

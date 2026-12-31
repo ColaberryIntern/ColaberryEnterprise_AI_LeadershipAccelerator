@@ -24,7 +24,13 @@
 
 .ali-card .ac-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid #ffffff12; background: var(--ac-deep); }
 .ali-card .ac-bar img { height: 22px; width: auto; }
-.ali-card .ac-logo { display: inline-flex; align-items: center; min-height: 44px; border-radius: 6px; }
+/* The Colaberry Enterprise lockup (components/publicV2/EnterpriseLockup), dark-ground form. Its rules live in
+   publicV2.css, which this page does not load, so the lockup's own rules are repeated here, scoped to the card. */
+.ali-card .cbv2-lockup { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; color: #fff; }
+.ali-card .cbv2-lockup__mark { width: 24px; height: 24px; flex: 0 0 auto; display: block; color: #6F9DB6; }
+.ali-card .cbv2-lockup__word { font-family: 'Roboto', system-ui, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; line-height: 1; }
+.ali-card .cbv2-lockup__tag { font-family: 'Roboto', system-ui, sans-serif; font-size: 9px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; line-height: 1; color: #6F9DB6; border: 1px solid currentColor; border-radius: 4px; padding: 3px 6px; }
+.ali-card .ac-logo { display: inline-flex; align-items: center; min-height: 44px; border-radius: 6px; text-decoration: none; }
 .ali-card .ac-logo:focus-visible { outline: 2px solid var(--ac-leaf); outline-offset: 3px; }
 .ali-card .ac-status { margin-left: auto; font-size: 12px; color: var(--ac-muted); display: flex; align-items: center; gap: 7px; }
 .ali-card .ac-status i { width: 7px; height: 7px; border-radius: 50%; background: var(--ac-leaf); animation: ac-ping 2.4s infinite; }
