@@ -37,7 +37,9 @@ function errorFor(status, msg, data) {
     .map((f) => ({ file: f.file.slice(0, 200), line: Number(f.line) || 0, rule: f.rule.slice(0, 60), level: f.level === 'warn' ? 'warn' : 'block' })) : undefined;
   e.detail = { ...(findings ? { findings } : {}), ...(Number.isFinite(d.limit) ? { limit: d.limit } : {}), ...(typeof d.resetsAt === 'string' ? { resetsAt: d.resetsAt.slice(0, 40) } : {}),
     ...(Number.isInteger(d.lastChangeNumber) && d.lastChangeNumber >= 0 ? { lastChangeNumber: d.lastChangeNumber } : {}), // LB4.1 InstallConflict (D11)
-    ...(Array.isArray(d.problems) ? { problems: d.problems.filter((x) => typeof x === 'string').slice(0, 8).map((x) => x.slice(0, 300)) } : {}) }; // the bid rubric's shape problems (2026-12-03)
+    ...(Array.isArray(d.problems) ? { problems: d.problems.filter((x) => typeof x === 'string').slice(0, 8).map((x) => x.slice(0, 300)) } : {}), // the bid rubric's shape problems (2026-12-03)
+    // GR1 (CC-20261222-tmag): a governed refusal's every reason ({rule, detail}), so a grant refusal is shown whole, not cut at 200.
+    ...(Array.isArray(d.issues) ? { issues: d.issues.filter((x) => x && typeof x.detail === 'string').slice(0, 12).map((x) => x.detail.slice(0, 400)) } : {}) };
   return e;
 }
 /** Errors that are answers, not trouble on the way: never retried. */
