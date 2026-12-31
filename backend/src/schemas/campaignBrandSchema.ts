@@ -38,7 +38,7 @@ export const CampaignIdParamsSchema = z.object({ id: z.string().uuid() });
  * Only the fields this layer owns are checked; the rest of the PATCH body still goes through
  * the existing allowlist in campaignService. `brand_id: null` is allowed and means "unset".
  * `confirm_brand_change` is the operator's explicit acknowledgement that queued sends will be
- * cancelled by the brand gate; it is never written to the row.
+ * canceled by the brand gate; it is never written to the row.
  */
 export const CampaignBrandPatchSchema = z.object({
   brand_id: z.string().uuid().nullable().optional(),

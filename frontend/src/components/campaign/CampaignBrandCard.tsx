@@ -136,7 +136,7 @@ export default function CampaignBrandCard({ campaignId, currentBrandId, onSaved 
               </div>
             ) : (
               <div className="small text-muted mt-2">
-                No queued emails would be cancelled ({impact.queued_sends} queued).
+                No queued emails would be canceled ({impact.queued_sends} queued).
               </div>
             )
           )}

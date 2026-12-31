@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 341,
+ "total": 342,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -9,7 +9,7 @@
   "CONFIG": 20,
   "UI": 38,
   "CONSUMER": 99,
-  "MENTION": 160
+  "MENTION": 161
  },
  "rows": [
   {
@@ -797,6 +797,12 @@
   {
    "path": "backend/src/services/campaignActivationAuditService.ts",
    "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/campaignBrandChangeGuard.ts",
+   "role": "MENTION",
    "callTypes": [],
    "envVars": []
   },

@@ -3,7 +3,7 @@
 // WHY. `checkBrandPreference` cancels a queued send PERMANENTLY when the campaign's brand
 // has no preference or consent for the lead. So moving a campaign from one brand to another
 // is not a label change: every queued email whose lead never consented to the NEW brand will
-// be cancelled the moment the scheduler reaches it. Doing that from a settings dropdown with
+// be canceled the moment the scheduler reaches it. Doing that from a settings dropdown with
 // no warning is how a whole sequence disappears.
 //
 // WHAT IT DOES. Counts the campaign's queued sends that WOULD be blocked under the target

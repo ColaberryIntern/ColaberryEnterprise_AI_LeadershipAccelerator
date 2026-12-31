@@ -44,7 +44,7 @@ export async function previewBrandChange(campaignId: string, brandId: string | n
 
 /**
  * Save a campaign's brand through the normal update route, so the server's brand
- * resolution validates it. `confirm` acknowledges that queued sends will be cancelled.
+ * resolution validates it. `confirm` acknowledges that queued sends will be canceled.
  */
 export async function saveCampaignBrand(campaignId: string, brandId: string | null, confirm: boolean): Promise<void> {
   await api.patch(`/api/admin/campaigns/${campaignId}`, {

@@ -242,7 +242,7 @@ export async function seedAlumniCampaigns(createdBy: string): Promise<SeedResult
     });
   }
 
-  // 3. Create AI Champion campaign (idempotent — skip if exists). Alumni outreach is B2C,
+  // 3. Create AI Champion campaign (idempotent: skip if exists). Alumni outreach is B2C,
   //    so new alumni campaigns send as Colaberry Training. Existing rows are not touched.
   let championCampaign = await Campaign.findOne({ where: { name: 'Colaberry Alumni AI Champion Campaign' } });
   if (!championCampaign) {

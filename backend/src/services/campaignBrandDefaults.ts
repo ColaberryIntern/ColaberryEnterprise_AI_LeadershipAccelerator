@@ -11,7 +11,7 @@
 // FAILURE MODE. A missing/inactive brand or a lookup error returns an unresolved brand
 // (NULL) and logs a structured warning. It does not throw: these paths include boot-time
 // seeds, and a brand table problem must not stop the backend starting. NULL is the
-// pre-existing behaviour, surfaced downstream as Unattributed.
+// pre-existing behavior, surfaced downstream as Unattributed.
 
 import { Brand } from '../models';
 import { UNRESOLVED, type ResolvedCampaignBrand } from './campaignBrandAssignment';

@@ -63,7 +63,7 @@ export async function handleListCampaigns(req: Request, res: Response, next: Nex
     }
     const { type, status, brand, page, limit } = parsed.data;
     const result = await listCampaigns({
-      // type/status stay free strings as before; the service narrows them to its unions.
+      // type/status stay plain strings as before; the service narrows them to its unions.
       type: type as CampaignType | undefined,
       status: status as CampaignStatus | undefined,
       brand,
