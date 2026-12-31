@@ -110,6 +110,8 @@ const PINNED_NON_AUTOMATED: Record<string, string> = {
   'services/enrollmentService.ts::createExplorerEnrollment::sendPortalWelcome': "input.welcomePurpose ?? 'login'",
   'services/enterpriseIntake/enterpriseIntakeEmails.ts::send::guardedSendMail': 'purpose',
   'services/freeSignupService.ts::createFreeAccount::sendPortalWelcome': "'login'",
+  // Flyer jobs (FJ2): "ready for payment", to the fixed ALERT_TO (ali@) only, never a tasker or a lead.
+  'services/flyerJobs/flyerReadyAlert.ts::defaultSend::sendRawEmail': "'staff'",
   'services/govStudio/studioBugReport.ts::handleGovStudioBugReport::guardedSendMail': "'staff'",
   'services/incidentSubscriberBootstrap.ts::registerCognitiveIncidentSubscriber::sendRawEmail': "'staff'",
   'services/placement/clientAuth.ts::deliver::guardedSendMail': "'login'",

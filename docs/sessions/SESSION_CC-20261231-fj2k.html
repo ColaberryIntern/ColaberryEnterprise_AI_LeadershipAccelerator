@@ -56,7 +56,7 @@
   <header>
     <div class="eyebrow">Colaberry Accelerator · Session Change Report</div>
     <h1>What changed this session</h1>
-    <div class="meta">Generated Thursday, December 31, 2026 at 10:44 AM</div>
+    <div class="meta">Generated Thursday, December 31, 2026 at 11:13 AM</div>
     <div><span class="sid">CC-20261231-fj2k</span><span class="count">2 changes</span></div>
   </header>
   <main>
@@ -71,7 +71,7 @@
           <div class="row"><span class="k">What changed</span><span class="v">&quot;Create flyer job&quot; takes a start town, boards per kind of place, a budget and a pickup name. It makes the tracked cards (admin-owned, no end date), the job and the tasker link, a print PDF with four flyers to a page, and a list of the nearest FedEx Office and UPS Store shops. When every card is placed or skipped, Ali gets one email. New files: `flyerOneClick.ts`, `flyerPrint.ts`, `flyerReadyAlert.ts`, `printStores.ts`, `dallasPlaces.ts`, `flyerOneClickRoutes.ts`, `OneClickJobForm.tsx`, `PrintOrderPanel.tsx`.</span></div>
           <div class="row"><span class="k">Verification</span><span class="v ver">backend flyer tests 149/149 and frontend flyer tests 27/27 pass; 11/11 pass on real Postgres 16, including a double click making one job; all 40 QR codes on the rendered print sheet decode to tracked links; route-auth, secret scan and ticket-close lints pass. Not deployed yet.</span></div>
           
-        <div class="row"><span class="k">Notes</span><span class="v">The shop list was exported once from OpenStreetMap, so nothing is looked up at run time; 51 of 114 shops have no street address there. Neither chain&#39;s site says whether someone else can collect an order, so the page tells Ali to ask the shop. Photo deletion after 90 days still runs only from the admin button. `tsc` reports 9 errors in 4 untouched backend files on this machine, from its package versions; none are in flyer files.</span></div>
+        <div class="row"><span class="k">Notes</span><span class="v">The shop list was exported once from OpenStreetMap, so nothing is looked up at run time; 51 of 114 shops have no street address there. Neither chain&#39;s site says whether someone else can collect an order, so the page tells Ali to ask the shop. Photo deletion after 90 days still runs only from the admin button. `tsc` reports 9 errors in 4 untouched backend files on this machine, from its package versions; none are in flyer files. CI&#39;s first run failed one test: the finished-job email had to be added to the reviewed list of `staff` emails in `emailPurposeCallSites.test.ts`. It goes only to Ali.</span></div>
           
         </div>
       </article>
