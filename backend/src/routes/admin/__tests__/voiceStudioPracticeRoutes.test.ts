@@ -22,7 +22,7 @@ const P = `/api/admin/voice-studio/agents/${ID}/practice`;
 const SPEC = { profile: { versionId: 'v2', greeting: 'Hi, I am an AI assistant.', system: 'S', language: 'en-US' }, tools: [], agentKey: 'demo-auto-shop-front-desk', held: [] };
 
 function make(opts: { enabled?: boolean; clock?: { t: number } } = {}) {
-  const llm = { streamTurn: jest.fn(async () => ({ ok: true as const, stopReason: 'end_turn', text: 'Save $20 on any oil change.', toolCalls: [], assistantContent: [] })) };
+  const llm = { streamTurn: jest.fn(async () => ({ ok: true as const, stopReason: 'end_turn', text: 'We do oil changes most days.', toolCalls: [], assistantContent: [] })) };
   const deps: PracticeDeps = {
     loadAgent: jest.fn(async () => ({ id: 'v2', status: 'published', agentKey: 'demo-auto-shop-front-desk', brandSlug: 'colaberry', content: {}, name: 'Demo', version: 2 })),
     session: jest.fn(async () => ({ ok: true as const, engine: 'conversation_relay' as const, spec: SPEC })),
@@ -50,7 +50,7 @@ describe('Voice Studio practice chat routes', () => {
     expect(first.body).toMatchObject({ ok: true, reply: 'Hi, I am an AI assistant.', agent: 'Demo', version: 2 });
     expect(first.headers['cache-control']).toBe('no-store');
     const next = await full(request(a).post(P)).send({ lines: [caller('How much is an oil change?')] });
-    expect(next.body).toMatchObject({ ok: true, reply: 'Save $20 on any oil change.' });
+    expect(next.body).toMatchObject({ ok: true, reply: 'We do oil changes most days.' });
   });
 
   it('every turn is a paid model call: a scoped admin is 403, no login 401, and nothing runs', async () => {
