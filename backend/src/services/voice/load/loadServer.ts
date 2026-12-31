@@ -80,7 +80,7 @@ function mockLlm(f: Faults): VoiceLlm {
       }
       let text = '';
       for (let i = 0; i < 12 && !signal.aborted; i++) {
-        const delta = `${performance.now().toFixed(3)} `;
+        const delta = `${performance.now().toFixed(3)}. `; // a whole sentence per token, so the price guard releases each at once
         text += delta;
         onText(delta);
         await sleep(5); // eslint-disable-line no-await-in-loop -- a stream arrives over time

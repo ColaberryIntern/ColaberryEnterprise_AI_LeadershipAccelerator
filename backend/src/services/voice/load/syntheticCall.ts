@@ -92,7 +92,7 @@ export function runCall(base: string, s: CallScript): Promise<CallResult> {
       if (relay) {
         if (m.type === 'end') { ws.close(1000); return; }
         if (m.type !== 'text') return;
-        const stamp = Number((m.token ?? '').trim());
+        const stamp = parseFloat((m.token ?? '').trim()); // tokens are "<stamp>. "
         if (m.token && Number.isFinite(stamp) && stamp > 0) {
           out.overheadMs.push(now - stamp);
           if (firstToken) { firstToken = false; out.turnMs.push(now - turnAt); }

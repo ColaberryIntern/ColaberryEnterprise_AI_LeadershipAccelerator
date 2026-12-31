@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MAX_TOOL_ROUNDS as ENGINE_ROUNDS } from '../../engines/conversationRelayEngine';
 import { FINAL_ROUND_NOTE } from '../../engines/answerRounds';
+import { PRICE_FALLBACK } from '../../engines/priceGuard';
 import type { LlmTurnResult, VoiceLlm, VoiceMessage } from '../../engines/claudeVoiceLlm';
 import type { RegisteredTool } from '../../engines/toolBroker';
 import type { CallSessionSpec } from '../../rollout/callSessions';
@@ -66,6 +67,15 @@ describe('practice chat: one answer, as on a call', () => {
     expect(down).toMatchObject({ ok: false, errorClass: 'TimeoutError', reply: expect.stringContaining('could not answer') });
     const no = await practiceTurn(SPEC, [{ role: 'caller', text: 'hi' }], scripted({ ...ok('x'), stopReason: 'refusal' } as LlmTurnResult));
     expect(no).toMatchObject({ ok: false, errorClass: 'Refusal' });
+  });
+
+  it('runs the call\'s price guard: a made-up price is replaced and counted, a looked-up one is kept', async () => {
+    const made = await practiceTurn(SPEC, [{ role: 'caller', text: 'how much is an oil change?' }], scripted(ok('An oil change is $39.99. Want to book?')));
+    expect(made).toEqual({ ok: true, reply: `${PRICE_FALLBACK} Want to book?`, tools: [], blockedPrices: 1 });
+    const look = { id: 'k', name: 'agent_knowledge', input: { question: 'oil change price' } };
+    const kept = await practiceTurn(SPEC, [{ role: 'caller', text: 'how much is an oil change?' }], scripted(ok('', [look]), ok('You can save $20 on any oil change.')));
+    expect(kept).toMatchObject({ ok: true, reply: 'You can save $20 on any oil change.' });
+    expect(kept).not.toHaveProperty('blockedPrices');
   });
 
   it('writes the transcript the way a call does, greeting first', () => {
