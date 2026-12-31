@@ -134,7 +134,11 @@ export const FRONTEND_TYPOGRAPHY_BASELINE_TOTALS: Readonly<Record<string, number
   // components/admin/session/AttendanceModal.tsx, and the dash in its title (between
   // "Attendance" and the class name) became a colon on the way. AdminAcceleratorPage's entry drops 16 -> 15; the
   // new component gets no entry, because it has no violation.
-  [DASH_RULE.id]: 2086,
+  //
+  // 2026-12-30: 2086 -> 2085. WS2.4 (Pricing): the team plan's unit line in config/v2Pricing.ts
+  // takes Aleem's wording ("per seat, per year, with volume pricing as you scale"); its one dash
+  // went with it, so the entry is DELETED.
+  [DASH_RULE.id]: 2085,
   // 2026-11-15: 74 -> 72. The v5 site adoption rewrote HomeV2 and ServicesV2,
   // and the four new pages were written to house style, so the two entries
   // those files held are gone rather than carried over.
@@ -180,7 +184,20 @@ export const FRONTEND_TYPOGRAPHY_BASELINE_TOTALS: Readonly<Record<string, number
   // 2026-12-29: 737 -> 727. WS1.6 replaced Home with Aleem's v6 Home and deleted the Home-only
   // TwoWaysToGrow.tsx; its ten emoji went with the file, so its entry is DELETED. No copy was
   // rewritten: the ratchet turned because the surface went away.
-  [EMOJI_RULE.id]: 727,
+  //
+  // 2026-12-30: 727 -> 717. WS2.2 replaced /how-it-works with Aleem's v6 page, which carries no
+  // emoji. GrowthSections.tsx (How it works only) is deleted, so its entry (8) is DELETED, and
+  // HowItWorksV2.tsx's two (the pace cards) went with its rewrite, so its entry is DELETED too.
+  //
+  // 2026-12-30: 717 -> 699. WS2.4 replaced /pricing with Aleem's v6 page, which carries no emoji.
+  // BuildLadder.tsx (4) and FundingPicture.tsx (9), pricing only, are deleted, so their entries
+  // are DELETED; the ladder's emoji field in config/v2Pricing.ts went with BuildLadder (10 -> 5;
+  // the five left are the comparison table's, still rendered on /services).
+  //
+  // 2026-12-30: 699 -> 694. WS2.7 ported /demo-pilot to Aleem's v6 page, which carries no emoji.
+  // demoPilotModel.ts's five (the Pilot step title and the three growth choices) are removed from
+  // the copy (the stored growth values are unchanged), so its entry is DELETED.
+  [EMOJI_RULE.id]: 694,
 };
 
 /**

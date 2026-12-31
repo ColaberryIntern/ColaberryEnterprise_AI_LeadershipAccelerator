@@ -17,6 +17,10 @@ export interface CtaV6Props {
   readonly demoPilot?: string;
   /** The secondary button's address. */
   readonly startTraining?: string;
+  /** The secondary button's label, where a page keeps its live one (Pricing). */
+  readonly secondaryLabel?: string;
+  /** The line under the headline, where a page carries Aleem's longer wording (Pricing). */
+  readonly body?: string;
 }
 
 const S = {
@@ -27,18 +31,21 @@ const S = {
 } as const;
 
 const BRING = ['One process', 'What it costs you today', 'What you need it to return'];
+const BODY = 'Bring one process and two numbers. We will show you the demo pilot that proves it.';
 
-export default function CtaV6({ demoPilot = '/demo-pilot', startTraining = '/try' }: CtaV6Props): React.ReactElement {
+export default function CtaV6({
+  demoPilot = '/demo-pilot', startTraining = '/try', secondaryLabel = 'Start training', body = BODY,
+}: CtaV6Props): React.ReactElement {
   return (
     <section className="b-section lp-sec" id="start" aria-labelledby="c-t">
       <div className="b-section__inner b-cta">
         <div>
           <p className="b-eyebrow" style={S.eyebrow}>Start here</p>
           <h2 className="b-cta__title" id="c-t" style={S.title as React.CSSProperties}>See AI run on one of your processes, before you commit to anything.</h2>
-          <p className="b-cta__body" style={S.body}>Bring one process and two numbers. We will show you the demo pilot that proves it.</p>
+          <p className="b-cta__body" style={S.body}>{body}</p>
           <div className="b-btn-row">
             <ChromeLink className="b-btn" href={demoPilot}>Book a demo pilot<Ic name="i-arrow" cls="b-icon b-icon--trail" /></ChromeLink>
-            <ChromeLink className="b-btn b-btn--ghost" href={startTraining}>Start training</ChromeLink>
+            <ChromeLink className="b-btn b-btn--ghost" href={startTraining}>{secondaryLabel}</ChromeLink>
           </div>
           <p style={S.sign}>Build · Guide · Train, with Claude Code</p>
         </div>

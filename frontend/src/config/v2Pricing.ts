@@ -16,7 +16,8 @@
  */
 
 import type { IconName } from '../components/publicV2/Icon';
-import { ENTERPRISE_PILOT_PRICE, LADDER_UNPRICED } from './claimsRegistry';
+import { LADDER_UNPRICED } from './claimsRegistry';
+import { GUIDE_COHORT_LENGTH, PRICING_FIGURES, TIER_CLAIMS } from './pricingFigures';
 
 export interface PricingTier {
   readonly key: string;
@@ -47,7 +48,7 @@ export const PRICING_TIERS: readonly PricingTier[] = [
     key: 'free',
     badge: 'Start here',
     name: 'Start free',
-    priceClaim: 'pricing.free',
+    priceClaim: TIER_CLAIMS.start,
     unit: 'for the whole platform',
     blurb:
       'Explore the whole platform yourself, with both the learner experience and your own ' +
@@ -68,7 +69,7 @@ export const PRICING_TIERS: readonly PricingTier[] = [
     key: 'individual',
     badge: 'Activate a license',
     name: 'One license',
-    priceClaim: 'pricing.individual.annual',
+    priceClaim: TIER_CLAIMS.individual,
     unit: 'per person, per month, billed annually',
     blurb:
       'Full platform access for one person, from first login through to certification ' +
@@ -88,9 +89,9 @@ export const PRICING_TIERS: readonly PricingTier[] = [
     key: 'team',
     badge: 'Activate licenses',
     name: 'Team and department',
-    priceClaim: 'pricing.team',
-    secondaryClaim: 'pricing.department',
-    unit: 'per seat, per year — volume pricing as you scale',
+    priceClaim: TIER_CLAIMS.team,
+    secondaryClaim: TIER_CLAIMS.department,
+    unit: 'per seat, per year, with volume pricing as you scale',
     blurb:
       'Annual seats for your organization, reassignable as people move, plus the management ' +
       'dashboard across everyone you develop.',
@@ -159,10 +160,10 @@ export const SERVICE_SHAPES: readonly ServiceShape[] = [
       'We work with your business experts, the people who know how your industry actually ' +
       'runs, to design and build an application around the way you work.',
     // 2026-12-13 (Ali: "Pilot price only"): Build starts with the paid Pilot, the one
-    // price on the site, read through the claims registry so it can never drift.
+    // price on the site, read through the claims registry (via PRICING_FIGURES) so it can never drift.
     termsLabel: 'Starts with a Pilot',
     terms: 'A Pilot first, then a monthly plan that grows with you',
-    pilotPrice: ENTERPRISE_PILOT_PRICE,
+    pilotPrice: PRICING_FIGURES.pilot,
     includes: [
       'Custom made and custom designed, not a template',
       'Designed with your own business experts',
@@ -186,7 +187,7 @@ export const SERVICE_SHAPES: readonly ServiceShape[] = [
       'No new tool to log into. Your people build workflows that run locally, in your own ' +
       'environment, against the systems you already have.',
     termsLabel: 'Cohort',
-    terms: 'A 6-month cohort, training and guided building together',
+    terms: `A ${GUIDE_COHORT_LENGTH} cohort, training and guided building together`,
     includes: [
       'Built locally, in your environment and current systems',
       'Claude Code training for your builders',
@@ -297,7 +298,7 @@ export const COMPARE_ROWS: readonly CompareRow[] = [
   {
     label: 'Commercial terms',
     build: 'A Pilot first, then a monthly plan that grows with you',
-    guide: 'A 6-month cohort',
+    guide: `A ${GUIDE_COHORT_LENGTH} cohort`,
     train: 'An assigned FDE',
   },
 ];
@@ -318,22 +319,21 @@ export const SERVICES_PRICING_NOTE =
  */
 export interface LadderStep {
   readonly key: string;
-  readonly emoji: string;
   readonly name: string;
   readonly price: string;
   readonly rightWhen: string;
 }
 
 export const BUILD_LADDER: readonly LadderStep[] = [
-  { key: 'pilot', emoji: '🧪', name: 'Pilot', price: ENTERPRISE_PILOT_PRICE,
+  { key: 'pilot', name: 'Pilot', price: PRICING_FIGURES.pilot,
     rightWhen: 'you want to see how we work, on one real workflow.' },
-  { key: 'deploy', emoji: '⚙️', name: 'Deploy', price: LADDER_UNPRICED,
+  { key: 'deploy', name: 'Deploy', price: LADDER_UNPRICED,
     rightWhen: 'the Pilot showed it is worth running for real.' },
-  { key: 'system', emoji: '🔗', name: 'System Build', price: LADDER_UNPRICED,
+  { key: 'system', name: 'System Build', price: LADDER_UNPRICED,
     rightWhen: 'several workflows depend on each other.' },
-  { key: 'application', emoji: '🏗️', name: 'Application Build', price: LADDER_UNPRICED,
+  { key: 'application', name: 'Application Build', price: LADDER_UNPRICED,
     rightWhen: 'a business function needs its own software.' },
-  { key: 'department', emoji: '🏢', name: 'Department', price: LADDER_UNPRICED,
+  { key: 'department', name: 'Department', price: LADDER_UNPRICED,
     rightWhen: 'you want a whole department moved to AI.' },
 ];
 
@@ -346,7 +346,7 @@ export const PRICING_FAQ: readonly PricingFaq[] = [
   {
     q: 'What does the Pilot cost?',
     a:
-      `The Pilot is ${ENTERPRISE_PILOT_PRICE.replace(/^From/, 'from')}. It builds one workflow ` +
+      `The Pilot is ${PRICING_FIGURES.pilotInline}. It builds one workflow ` +
       'so we can both see how we work together.',
   },
   {

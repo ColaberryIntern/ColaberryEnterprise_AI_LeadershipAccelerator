@@ -103,6 +103,9 @@ function chromeSelector(sel) {
     const rest = s.slice(WHERE.length).trim();
     // Aleem's body rules (font, color, line-height) belong on the chrome root, which passes them down.
     if (/^body(?![\w-])/.test(rest)) return CHROME + rest.slice(4);
+    // His :root property rules keep his weight in the v6 sheets (:where(html.ent6):root, scopeCss.js);
+    // here, as before, they sit on the chrome under <html>.
+    if (/^:root(?![\w-])/.test(rest)) return `html ${CHROME}${rest.slice(5)}`;
     return `${CHROME} ${rest}`;
   }
   if (s.startsWith('html.ent6')) {

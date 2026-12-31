@@ -10,12 +10,37 @@
  * ADD A ROUTE HERE WHEN ITS PAGE BODY IS PORTED TO V6. Exact pathnames, or patterns with
  * `:param` segments (e.g. '/stories/:slug'); a trailing slash is ignored.
  *   '/'  Home, Aleem's v6 Home (WS1.6)
+ *   '/services' and '/services/build', '/services/guide', '/services/train'  Services (WS2.1).
+ *        The three live slugs are listed one by one, NOT as '/services/:slug': any other slug
+ *        renders the app's 404 page (a V2-era body), which must stay light. ServicesV2.test.tsx
+ *        fails if a slug in SERVICE_PAGES is missing here.
+ *   '/how-it-works'  How it works (WS2.2)
+ *   '/platform'  Platform (WS2.3)
+ *   '/pricing'  Pricing (WS2.4)
+ *   '/free-workspace'  Free workspace, with the workspace preview folded in (WS2.6). NOT '/try':
+ *        that is the real workspace (ManagementPreviewPage), outside the public layout.
+ *   '/demo-pilot'  Book a demo pilot, the form (WS2.7). Its two after-send views (`?intake=` and
+ *        the signed-in "already sent") keep their V2 bodies inside a data-theme="light" section.
+ *        /contact and /lab only redirect here, so they are not listed.
+ *   '/book'  The book, Trust Before Intelligence, with the 3D book (WS2.8).
  *
  * ONE SOURCE OF TRUTH: public/index.html's pre-paint script carries a copy of this list
  * (`var R=[...]`), and scripts/enterpriseV6/buildGovChrome.js reads it for /government/.
  * themeV6Gate.test.tsx fails if the copy in index.html differs from this array.
  */
-export const V6_PORTED_ROUTES: readonly string[] = ['/'];
+export const V6_PORTED_ROUTES: readonly string[] = [
+  '/',
+  '/services',
+  '/services/build',
+  '/services/guide',
+  '/services/train',
+  '/how-it-works',
+  '/platform',
+  '/pricing',
+  '/free-workspace',
+  '/demo-pilot',
+  '/book',
+];
 
 function trimSlash(p: string): string {
   return p.length > 1 && p.endsWith('/') ? p.slice(0, -1) : p;

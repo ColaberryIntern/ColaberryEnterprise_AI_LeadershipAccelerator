@@ -772,8 +772,8 @@
 /* =========================================================================
    14. INNER PAGES (2026-11-16, page group 1: /services and the three service
    pages). Shared by every inner page, so it lives here, not in a page chunk.
-   Suffix-5 names: servicesV2.css, pricingV2.css and platformV2.css already own
-   .cbv2-svc, .cbv2-split, .cbv2-faq and .cbv2-compare.
+   Suffix-5 names: servicesV2.css already owns (platformV2.css and pricingV2.css,
+   the others, were removed in WS2.3 and WS2.4) .cbv2-svc, .cbv2-split, .cbv2-faq and .cbv2-compare.
    ========================================================================= */
 
 /* Labels the model writes as `.k`: mono 12px, tracked .14em. The accent opener
@@ -1448,9 +1448,10 @@
 }
 
 /* =========================================================================
-   15. HOW IT WORKS AND PLATFORM (2026-11-16, page group 2). Suffix-5 names:
-   howItWorksV2.css, platformV2.css and platformV2Surfaces.css already own
-   .cbv2-paths, .cbv2-path, .cbv2-surf, .cbv2-rollout and .cbv2-repo.
+   15. HOW IT WORKS AND PLATFORM (2026-11-16, page group 2). Suffix-5 names, chosen
+   when platformV2.css, platformV2Surfaces.css and howItWorksV2.css owned .cbv2-paths,
+   .cbv2-path, .cbv2-surf, .cbv2-rollout and .cbv2-repo (all three removed, WS2.2 and WS2.3;
+   both pages are v6 now).
    ========================================================================= */
 
 /* How it works: the positioning line, quiet, under the hero buttons. */

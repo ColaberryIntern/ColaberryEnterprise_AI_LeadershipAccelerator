@@ -68,8 +68,9 @@ export const WHAT_HAPPENS: readonly { n: string; title: string; body: string }[]
   },
   {
     // 2026-12-13 (Ali): the paid Pilot is the step after the demo, and both ways to grow stay open.
+    // WS2.7: no emoji here or in GROWTH_CHOICES (Aleem's v6 page has none; the emoji ratchet only goes down).
     n: '4',
-    title: 'Start your Pilot, then grow your way 🌱🚀',
+    title: 'Start your Pilot, then grow your way',
     body:
       `Your Pilot (${ENTERPRISE_PILOT_PRICE.replace(/^From/, 'from')}) builds it for real. After that, grow one ` +
       'step at a time and let the value help fund each build, or start a bigger partnership right away.',
@@ -78,9 +79,9 @@ export const WHAT_HAPPENS: readonly { n: string; title: string; body: string }[]
 
 /** Optional: how they want to grow after the pilot. Tells sales which conversation to have. */
 export const GROWTH_CHOICES: readonly { value: string; label: string }[] = [
-  { value: 'step_by_step', label: '🌱 Step by step, and let the value help fund each next build' },
-  { value: 'budget', label: '🚀 We have a budget for a bigger project' },
-  { value: 'not_sure', label: '🤔 Not sure yet' },
+  { value: 'step_by_step', label: 'Step by step, and let the value help fund each next build' },
+  { value: 'budget', label: 'We have a budget for a bigger project' },
+  { value: 'not_sure', label: 'Not sure yet' },
 ];
 
 export interface PilotForm {
