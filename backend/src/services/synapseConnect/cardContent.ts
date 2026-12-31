@@ -44,7 +44,9 @@ export const CARD_CONTENT: CardContent = {
     role: 'Managing Director and Forward Deployed Engineer',
     statement: 'I build AI systems. I teach people how to build them. I speak about how they are changing the way we work.',
     linkedin_url: 'https://www.linkedin.com/in/ali-muwwakkil-6278992b/',
-    portrait_url: null,
+    // The same headshot as the instructor page (frontend/public/ali-muwwakkil.png), cropped square at 400 px:
+    // sharp enough for the card's 72 px circle at 3x and the flyer's 0.4 in photo at 300 dpi (SP0 default 4).
+    portrait_url: '/ali-card-portrait.jpg',
   },
   status: 'AI systems online',
   tiles_heading: 'How can I help you?',
