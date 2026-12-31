@@ -22,7 +22,8 @@ import { centralClock, centralDateKey } from '../centralTime';
  *      time named means no way to know, so it waits for a person.
  *   1c. A weekday EARLIER in this week than today ("Monday" read on a Tuesday) refuses, even in a
  *      message written today, unless it says "next Monday": in a "your week" message it is a day
- *      that has passed.
+ *      that has passed. EXCEPT a weekday followed by its own matching date ("Monday, January 4"):
+ *      the date decides, under rules 1 and 1b (added 2026-12-31).
  *   2. A word whose meaning depends on the day it was written ("today", "tonight", "tomorrow",
  *      "this week", a weekday name...) refuses unless the message was composed TODAY (Central).
  *      Composed today, "tomorrow" still means what the writer meant.
@@ -61,6 +62,29 @@ const AHEAD_MINUTES = 30;
 function centralWeekday(at: Date): number {
   const c = centralClock(at);
   return (new Date(Date.UTC(c.year, c.month - 1, c.day)).getUTCDay() + 6) % 7;
+}
+
+/** A calendar date written right after a weekday: "Monday, January 4", "Monday Jan 4th", "Monday, 1/4". */
+const DATE_RIGHT_AFTER = new RegExp(`^,?\\s+(?:(${MONTH_RE})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b|(\\d{1,2})\\/(\\d{1,2})(?:\\/(\\d{2}|\\d{4}))?\\b)`, 'i');
+
+/**
+ * Does the weekday ending at `end` carry its own calendar date, and is that date really that
+ * weekday? Then the DATE decides, and the date rules above already refused it if it is past or
+ * today without a time still ahead. Found 2026-12-31: all 15 held drafts said "Monday, January 4
+ * at 6:30 PM CT" on a Thursday, four days AHEAD, and were refused as a past weekday. A weekday
+ * that disagrees with its date ("Tuesday, January 4") is not trusted and stays on the strict rule.
+ */
+function weekdayCarriesItsDate(text: string, end: number, weekday: number, composedKey: string): boolean {
+  const m = text.slice(end, end + 40).match(DATE_RIGHT_AFTER);
+  if (!m) return false;
+  const key = m[1]
+    ? resolveKey(MONTHS[m[1].toLowerCase()], Number(m[2]), fullYear(m[3]), composedKey)
+    : resolveKey(Number(m[4]), Number(m[5]), fullYear(m[6]), composedKey);
+  if (!key) return false;
+  const [y, mo, d] = key.split('-').map(Number);
+  const real = new Date(Date.UTC(y, mo - 1, d));
+  if (real.getUTCMonth() !== mo - 1) return false; // "February 31" is not a date
+  return (real.getUTCDay() + 6) % 7 === weekday;
 }
 
 /** Is the first clock time within 80 characters after `index` still comfortably ahead of now? */
@@ -134,6 +158,8 @@ export function checkStaleDates(
   for (const m of text.matchAll(WEEKDAY_RE)) {
     if (m[1]) continue; // "next Monday" is ahead by construction
     const day = WEEKDAYS.indexOf(m[2].toLowerCase());
+    // "Monday, January 4": the date was judged above, so the weekday adds nothing to judge.
+    if (weekdayCarriesItsDate(text, (m.index ?? 0) + m[0].length, day, composedKey)) continue;
     if (day < today) return { ok: false, refusal: 'names_a_past_weekday', phrase: m[0].toLowerCase() };
     if (day === today && !sameDayTimeStillAhead(text, m.index ?? 0, now)) {
       return { ok: false, refusal: 'names_today', phrase: m[0].toLowerCase() };
