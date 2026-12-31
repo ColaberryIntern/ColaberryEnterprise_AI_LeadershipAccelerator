@@ -51,6 +51,18 @@ export async function fetchPack(slug: string, code: string | null): Promise<Pack
   return res.data;
 }
 
+/**
+ * SP2.1: the pack as the card (/ali) opens it. The card's own visit id is sent as `session`, so the server resumes the
+ * card's session (no second connect_sessions row, and the demo counts on the card's source). The card's code rides
+ * along only so that, if that visit has expired, the fallback session still lands on the card's source. Nothing is
+ * stored: the /solutions page keeps its own per-pack session key untouched.
+ */
+export async function fetchPackForCard(slug: string, code: string | null, cardSessionId: string): Promise<PackResponse> {
+  const params: Record<string, string> = { session: cardSessionId };
+  if (code) params.s = code;
+  return (await api.get<PackResponse>(`${BASE}/${encodeURIComponent(slug)}`, { params, quiet: true })).data;
+}
+
 const path = (slug: string, id: string, what: string) => `${BASE}/${encodeURIComponent(slug)}/session/${encodeURIComponent(id)}/${what}`;
 
 export async function startDemo(slug: string, id: string, body: TryItBody): Promise<StartResponse> {

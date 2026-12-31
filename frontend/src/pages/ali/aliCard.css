@@ -246,3 +246,20 @@
 .ali-card .ac-switch { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
 .ali-card .ac-switch input { width: 20px; height: 20px; accent-color: var(--ac-berry); }
 .ali-card .ac-switch b { margin-left: auto; font-weight: 500; }
+
+/* SP2.1 Solution Packs: gold-star options (the star plus the words "Working demo", never color alone), ranked above the
+   opportunities, and the pack's demo inside the card on a light panel so the shared try-it styles read as they do on
+   /solutions. */
+.ali-card .ac-packs { display: flex; flex-direction: column; gap: 10px; }
+.ali-card .ac-packs-h { display: inline-flex; align-items: center; gap: 8px; }
+.ali-card .ac-packs-h i, .ali-card .ac-star { color: var(--ac-amber); }
+.ali-card .ac-opp-pack { border-color: var(--ac-amber); }
+.ali-card .ac-opp-pack:hover, .ali-card .ac-opp-pack:focus-visible { border-color: var(--ac-amber); box-shadow: 0 0 0 2px var(--ac-amber); }
+.ali-card .ac-why-pack { color: var(--ac-amber); }
+.ali-card .ac-pack-note { color: var(--ac-muted); font-size: 14px; }
+.ali-card .ac-pack-panel { background: var(--ac-paper); color: var(--ac-ink); border-radius: 12px; padding: 18px 16px 22px; }
+.ali-card .ac-pack-panel h2, .ali-card .ac-pack-panel h3 { color: var(--ac-ink); font-weight: 700; margin: 18px 0 10px; }
+.ali-card .ac-pack-panel h2 { font-size: 1.25rem; }
+.ali-card .ac-pack-panel h3 { font-size: 1.05rem; }
+.ali-card .ac-pack-panel .sp-head h2 { margin-top: 6px; }
+.ali-card .ac-pack-panel p { margin: 0 0 8px; }

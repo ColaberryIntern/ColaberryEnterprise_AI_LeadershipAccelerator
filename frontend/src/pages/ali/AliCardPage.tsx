@@ -3,13 +3,15 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { hasLiveParticipantSession, isReadOnlyParticipantSession } from '../../utils/participantToken';
 import AiBlueprint from '../../components/ali/AiBlueprint';
 import BusinessQuestion from '../../components/ali/BusinessQuestion';
+import CardPackDemo from '../../components/ali/CardPackDemo';
+import PackOptions from '../../components/ali/PackOptions';
 import OfferingSheet from '../../components/ali/OfferingSheet';
 import OfferingTiles from '../../components/ali/OfferingTiles';
 import OpportunityList from '../../components/ali/OpportunityList';
 import QrShare from '../../components/ali/QrShare';
 import {
   errorMessageOf, fetchCard, saveBlueprint, selectOpportunity, statusOf, submitAnswer,
-  type AnswerResponse, type BlueprintDetails, type BlueprintInputs, type CardContent, type Interest, type OfferingKey, type SelectedOpportunity, type SheetKey,
+  type AnswerResponse, type BlueprintDetails, type BlueprintInputs, type CardContent, type CardPackOption, type Interest, type OfferingKey, type SelectedOpportunity, type SheetKey,
 } from '../../services/aliCardApi';
 import { CardTapContext, useCardTapSender } from '../../components/ali/cardTaps';
 import { inputsLine, ownBlueprint } from './blueprintView';
@@ -31,9 +33,12 @@ import './aliCard.css';
  * with the notice line under the tiles. Still no site tracker and no third-party script.
  * Share my QR code (2026-12-28): #qr covers the card with Ali's QR (components/ali/QrShare); Back, Escape or the
  * phone's back key returns to the card where it was.
+ * SP2.1: live Solution Packs (the card response's solution_packs) show as gold-star options on the card and above the
+ * opportunities (components/ali/PackOptions). Opening one records pack_option_open and runs the pack's demo inside the
+ * card on this visit's session (components/ali/CardPackDemo); Back returns to where it was opened. No packs: no change.
  */
 type Load = 'loading' | 'ready' | 'notfound' | 'error';
-type Stage = 'card' | 'opportunities' | 'blueprint';
+type Stage = 'card' | 'opportunities' | 'blueprint' | 'pack';
 interface Picked { card: ViewCard; opportunity: SelectedOpportunity | null; error: string | null }
 const ANSWER_FAILED = 'That did not go through. Try again.';
 const newId = (): string => {
@@ -51,6 +56,9 @@ export default function AliCardPage(): React.ReactElement {
   const [load, setLoad] = useState<Load>('loading');
   const [card, setCard] = useState<CardContent | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [packs, setPacks] = useState<CardPackOption[]>([]);
+  const [openSlug, setOpenSlug] = useState<string | null>(null);
+  const packFrom = useRef<{ stage: Stage; y: number; el: HTMLElement | null }>({ stage: 'card', y: 0, el: null });
   const [sheet, setSheet] = useState<SheetKey | null>(null);
   const [interest, setInterest] = useState<Interest | null>(null);
   const [answer, setAnswer] = useState('');
@@ -75,6 +83,7 @@ export default function AliCardPage(): React.ReactElement {
       if ('redirect_to' in res) { navigate(res.redirect_to, { replace: true }); return; }
       setCard(res.card);
       setSessionId(res.session_id);
+      setPacks(res.solution_packs ?? []);
       setLoad('ready');
     } catch (err) {
       setLoad(statusOf(err) === 404 ? 'notfound' : 'error');
@@ -163,6 +172,18 @@ export default function AliCardPage(): React.ReactElement {
     window.requestAnimationFrame(() => { window.scrollTo(0, y); el?.focus({ preventScroll: true }); });
   }, [qrOpen]);
   const toOthers = (): void => { tap('other_opportunities'); setStage('opportunities'); window.scrollTo(0, 0); };
+  const openPack = (p: CardPackOption, from: HTMLElement): void => {
+    tap('pack_option_open', p.slug);
+    packFrom.current = { stage, y: window.scrollY, el: from };
+    setOpenSlug(p.slug); setStage('pack');
+    window.scrollTo(0, 0);
+  };
+  const closePack = (): void => {
+    const { stage: to, y, el } = packFrom.current;
+    tap('back'); setOpenSlug(null); setStage(to);
+    window.requestAnimationFrame(() => { window.scrollTo(0, y); el?.focus({ preventScroll: true }); });
+  };
+  const packOptions = (level: 2 | 3) => (sessionId ? <PackOptions packs={packs} onOpen={openPack} level={level} /> : null);
   const aboutPick = (o: SelectedOpportunity, i: BlueprintInputs, ask: string): string => `${asked}\n\n${ask}: ${o.title} (${inputsLine(i, o.unit)})`;
   const saveFor = (sid: string, key: string) => async (i: BlueprintInputs, d: BlueprintDetails) => {
     const saved = await saveBlueprint(sid, key, i, d, newId());
@@ -203,7 +224,12 @@ export default function AliCardPage(): React.ReactElement {
       {stage !== 'card' && (
         <div hidden={stage !== 'opportunities'} aria-hidden={sheet ? true : undefined}>
           <OpportunityList answer={asked} result={result} error={askError} onPick={(c) => { void onPick(c); }} onBack={back}
-            onRetry={() => { void ask(asked); }} onSendInstead={() => toAli(asked)} />
+            onRetry={() => { void ask(asked); }} onSendInstead={() => toAli(asked)} leading={packOptions(3)} />
+        </div>
+      )}
+      {stage === 'pack' && openSlug && sessionId && (
+        <div aria-hidden={sheet ? true : undefined}>
+          <CardPackDemo key={openSlug} slug={openSlug} code={code} cardSessionId={sessionId} onBack={closePack} />
         </div>
       )}
       {stage === 'blueprint' && picked && (
@@ -250,6 +276,7 @@ export default function AliCardPage(): React.ReactElement {
         <h2 className="ac-h">{card.tiles_heading}</h2>
         <OfferingTiles tiles={card.tiles} onSelect={onTile} />
         <p className="ac-fine ac-tapnotice">{TAP_NOTICE}</p>
+        {packOptions(2)}
         <BusinessQuestion question={card.question} value={answer} onChange={setAnswer} onSubmit={() => { void ask(answer.trim()); }}
           askRef={askRef} />
         <p className="ac-powered">{card.powered_by}</p>

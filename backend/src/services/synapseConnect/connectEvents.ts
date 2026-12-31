@@ -27,6 +27,8 @@ export const TAP_NAMES = [
   'unit_switch', 'slider_change', 'watch_run', 'run_approve',
   'blueprint_get', 'blueprint_saved', 'copy_link', 'build_with_ali', 'other_opportunities',
   'story_open', 'signup_sent', 'qr_share_open', 'website_open',
+  // SP2.1: a Solution Pack opened from the card's gold-star options; the target is the pack slug.
+  'pack_option_open',
 ] as const;
 export type TapName = (typeof TAP_NAMES)[number];
 
@@ -140,6 +142,7 @@ const LABELS: Record<TapName, string> = {
   story_open: 'Opened a story', signup_sent: 'Created an account (sign-in email sent)',
   qr_share_open: 'Opened the QR code to share the card',
   website_open: 'Opened the company website from the logo',
+  pack_option_open: 'Opened a Solution Pack demo',
 };
 export const tapLabel = (name: string): string => LABELS[name as TapName] ?? name;
 
