@@ -13,6 +13,7 @@ import {
   BLOCKS_THE_DRAFTER_MUST_NOT_WRITE,
   buildDraftMessages,
   draftTitle,
+  nameCataloguedReads,
   normalizeDraft,
   normalizePackageDraft,
   type DraftContext,
@@ -285,5 +286,32 @@ describe('AF11.13 the decision package', () => {
     expect(normalizePackageDraft(null)).toEqual({});
     expect(normalizePackageDraft('a string')).toEqual({});
     expect(normalizePackageDraft([1, 2])).toEqual({});
+  });
+});
+
+describe('a catalogued table named under reads is also named as a dataset', () => {
+  const DATASETS = ['leads', 'timeline_cards'];
+
+  it('adds it when the model left the dataset list empty or out', () => {
+    const reads = ['timeline_cards', 'class slide text in the platform code'];
+    expect(nameCataloguedReads({ reads, read_datasets: [] }, DATASETS).read_datasets).toEqual(['timeline_cards']);
+    expect(nameCataloguedReads({ reads }, DATASETS).read_datasets).toEqual(['timeline_cards']);
+  });
+
+  it('adds nothing on a near match, so the scope is never a guess', () => {
+    const detail = { reads: ['timeline_cards table', 'timeline', 'Leads'], read_datasets: [] };
+    expect(nameCataloguedReads(detail, DATASETS)).toEqual(detail);
+  });
+
+  it('keeps what the model chose and does not repeat it', () => {
+    const detail = { reads: ['timeline_cards', 'timeline_cards', 'leads'], read_datasets: ['leads'] };
+    const once = nameCataloguedReads(detail, DATASETS);
+    expect(once.read_datasets).toEqual(['leads', 'timeline_cards']);
+    expect(nameCataloguedReads(once, DATASETS)).toEqual(once);
+  });
+
+  it('leaves a draft alone when there are no reads or no catalog', () => {
+    expect(nameCataloguedReads({}, DATASETS)).toEqual({});
+    expect(nameCataloguedReads({ reads: ['leads'] }, [])).toEqual({ reads: ['leads'] });
   });
 });
