@@ -81,7 +81,11 @@ export async function verifySignIn(rawEmail: string, code: string, state: string
 export async function verifyBoardToken(token: string, store: BoardSessionStore = sqlBoardSessionStore, now = Date.now()):
   Promise<{ email: string; sessionId: string } | null> {
   let payload: any;
-  try { payload = jwt.verify(token, env.jwtSecret); } catch { return null; }
+  // The session row decides how long a sign-in lives (30 days from its last use, revocable), not the token's own exp.
+  // Until 2027-01 the token's fixed 30-day exp (400 for School) signed every board out 30 days after sign-in even while
+  // the row slid forward: Ali's board dropped its token on 2026-12-31, four seconds after its last touch. The signature,
+  // role, sub, row, expiry and email checks below all still apply.
+  try { payload = jwt.verify(token, env.jwtSecret, { ignoreExpiration: true }); } catch { return null; }
   if (!payload || payload.role !== 'board' || typeof payload.sub !== 'string' || !UUID_RE.test(payload.sub) || typeof payload.email !== 'string') return null;
   const s = await store.loadSession(payload.sub);
   if (!s || s.revoked_at || new Date(s.expires_at).getTime() <= now || s.email !== payload.email.toLowerCase()) return null;

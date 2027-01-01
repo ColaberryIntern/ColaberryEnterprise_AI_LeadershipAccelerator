@@ -208,6 +208,23 @@ describe('sign-in: a 6-digit code emailed to the person, typed back into the boa
     store.sessions.get(id).expires_at = new Date(Date.now() + 1e9); store.sessions.get(id).email = 'b@x.com';
     expect(await verifyBoardToken(token, store)).toBeNull();
   });
+  it('a sign-in outlives its token date while the session row is live (sliding sign-in), and only then', async () => {
+    const store = memSessions();
+    const { token } = (await verifySignIn('a@x.com', await codeFor(store, 'a@x.com'), STATE, store))!;
+    const id = (jwt.decode(token) as any).sub, past = Math.floor(Date.now() / 1000) - 60;
+    // A token whose own exp ran out a minute ago (30+ days after sign-in) while the row was kept alive by use.
+    const old = jwt.sign({ sub: id, email: 'a@x.com', role: 'board', iat: past - 31 * 86400, exp: past }, 'test-secret');
+    expect(() => jwt.verify(old, 'test-secret')).toThrow(/expired/); // the token really is past its date
+    expect((await verifyBoardToken(old, store))!.email).toBe('a@x.com');
+    expect((await verifyBoardToken(old, store))!.sessionId).toBe(id); // same answer twice
+    // Every other check still holds for an out-of-date token.
+    expect(await verifyBoardToken(jwt.sign({ sub: id, email: 'a@x.com', role: 'board', exp: past }, 'other-secret'), store)).toBeNull();
+    expect(await verifyBoardToken(jwt.sign({ sub: id, email: 'a@x.com', role: 'participant', exp: past }, 'test-secret'), store)).toBeNull();
+    store.sessions.get(id).expires_at = new Date(Date.now() - 1); // 30 days unused: the row ends it
+    expect(await verifyBoardToken(old, store)).toBeNull();
+    store.sessions.get(id).expires_at = new Date(Date.now() + 1e9); await store.revokeSession(id); // signed out: ends it
+    expect(await verifyBoardToken(old, store)).toBeNull();
+  });
 });
 
 const who = (o: Partial<BoardIdentity>): BoardIdentity => ({ email: 'omolola@gmail.com', name: 'Omolola', known: true, isApprover: false, sections: [],
