@@ -1,15 +1,15 @@
 {
  "generatedFrom": "git ls-files",
- "total": 349,
+ "total": 354,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
   "GUARD": 6,
   "CALLER": 12,
   "CONFIG": 20,
-  "UI": 38,
-  "CONSUMER": 103,
-  "MENTION": 164
+  "UI": 39,
+  "CONSUMER": 105,
+  "MENTION": 166
  },
  "rows": [
   {
@@ -329,6 +329,12 @@
    "envVars": []
   },
   {
+   "path": "backend/src/routes/admin/flyerPickupCallRoutes.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
    "path": "backend/src/routes/admin/kbRoutes.ts",
    "role": "MENTION",
    "callTypes": [],
@@ -486,6 +492,12 @@
   {
    "path": "backend/src/routes/webhookRoutes.ts",
    "role": "INGEST",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/schemas/flyerJobSchemas.ts",
+   "role": "MENTION",
    "callTypes": [],
    "envVars": []
   },
@@ -1004,6 +1016,21 @@
   },
   {
    "path": "backend/src/services/explorerGrowth/send/explorerSendGuards.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/flyerJobs/flyerPickupCall.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_TEST_ALLOWED_NUMBER",
+    "VOICE_TEST_ENABLED"
+   ]
+  },
+  {
+   "path": "backend/src/services/flyerJobs/pickupCallScript.ts",
    "role": "MENTION",
    "callTypes": [],
    "envVars": []
@@ -2395,6 +2422,12 @@
   },
   {
    "path": "frontend/src/services/explorerGrowthApi.ts",
+   "role": "UI",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "frontend/src/services/flyerJobApi.ts",
    "role": "UI",
    "callTypes": [],
    "envVars": []

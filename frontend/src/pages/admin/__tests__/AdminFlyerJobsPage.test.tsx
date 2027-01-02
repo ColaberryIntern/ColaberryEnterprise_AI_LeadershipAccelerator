@@ -12,6 +12,7 @@ jest.mock('../../../services/flyerJobApi', () => ({
   ...jest.requireActual('../../../services/flyerJobApi'),
   listFlyerJobs: jest.fn(), createFlyerJob: jest.fn(), getFlyerJob: jest.fn(), purgeExpiredPhotos: jest.fn(),
   createOneClickJob: jest.fn(), getFlyerOptions: jest.fn(), newJobLink: jest.fn(), flyerPdfUrl: jest.fn(), updatePickup: jest.fn(), saveStops: jest.fn(),
+  getPickupCall: jest.fn(async () => ({ live_calls: false, blocked: 'Test calls are turned off on the server.', script: null, last_call: null })),
 }));
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

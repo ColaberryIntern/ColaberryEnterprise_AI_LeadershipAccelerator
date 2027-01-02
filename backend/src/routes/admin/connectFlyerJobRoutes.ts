@@ -13,6 +13,7 @@ import {
 } from '../../schemas/flyerJobSchemas';
 import { sendValidated } from '../campusRoutes';
 import { addFlyerOneClickRoutes, type OneClickRouteDeps } from './flyerOneClickRoutes';
+import { addFlyerPickupCallRoutes, type PickupCallRouteDeps } from './flyerPickupCallRoutes';
 
 /**
  * Flyer jobs, admin side (FJ1). Same guard chain as the rest of /api/admin/connect: requireAdmin (401/403),
@@ -22,6 +23,7 @@ import { addFlyerOneClickRoutes, type OneClickRouteDeps } from './flyerOneClickR
  *   GET   /api/admin/connect/flyer-jobs                         jobs with progress
  *   POST  /api/admin/connect/flyer-jobs                         { name, source_ids | slug_prefix, pickup?, stops? } -> 201, link ONCE
  *   (FJ2 and FJ4: options, one-click, :id/new-link, :id/stops and :id/flyers.pdf are in flyerOneClickRoutes.ts)
+ *   (FJ3: :id/pickup-call and :id/pickup-call/test are in flyerPickupCallRoutes.ts)
  *   GET   /api/admin/connect/flyer-jobs/:id                     progress, cards, drops, the pin box
  *   PATCH /api/admin/connect/flyer-jobs/:id/pickup              { store, address, order_ref, notes }
  *   POST  /api/admin/connect/flyer-jobs/:id/mark-paid           sets paid_at once (idempotent)
@@ -35,7 +37,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const adminIdOf = (req: Request): string | null => (req.admin?.sub && UUID.test(req.admin.sub) ? req.admin.sub : null);
 const failClass = (err: unknown): string => (err as { errorClass?: string })?.errorClass || (err as Error)?.name || 'UnknownError';
 
-export interface FlyerAdminDeps extends FlyerDeps, OneClickRouteDeps {
+export interface FlyerAdminDeps extends FlyerDeps, OneClickRouteDeps, PickupCallRouteDeps {
   now?: () => Date;
   readPhoto?: (ref: string) => Promise<Buffer>;
   removePhoto?: (ref: string) => Promise<void>;
@@ -83,6 +85,7 @@ export function createConnectFlyerJobRouter(deps?: FlyerAdminDeps): Router {
   });
 
   addFlyerOneClickRoutes(router, FLYER_ADMIN_BASE, d, { fail, noStore, adminIdOf });
+  addFlyerPickupCallRoutes(router, FLYER_ADMIN_BASE, d, { fail, noStore });
 
   router.get(`${FLYER_ADMIN_BASE}/:id`, ...guard, async (req: Request, res: Response) => {
     const p = idParam.safeParse(req.params);

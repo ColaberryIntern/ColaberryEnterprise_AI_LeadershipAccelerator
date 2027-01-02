@@ -114,3 +114,12 @@ export const AdminJobViewResponse = z.object({
     reject_reason: z.string().nullable(), skip_reason: z.string().nullable(), has_photo: z.boolean(), created_at: z.string(),
   }).strict()),
 }).strict();
+
+/** FJ3: the pickup check by phone, test calls only. Strict: a phone number under any key is refused. */
+export const PickupCallBody = z.object({ confirm: z.literal(true), last_call_id: z.string().uuid().nullable() }).strict();
+export const PickupCallStartResponse = z.object({ call_id: z.string().uuid() }).strict();
+export const PickupCallViewResponse = z.object({
+  live_calls: z.literal(false), blocked: z.string().nullable(),
+  script: z.object({ version: z.number().int(), status: z.enum(['draft', 'approved', 'published']) }).strict().nullable(),
+  last_call: z.object({ id: z.string().uuid(), state: z.string(), error_class: z.string().nullable(), created_at: z.string(), ended_at: z.string().nullable() }).strict().nullable(),
+}).strict();

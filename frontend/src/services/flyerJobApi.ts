@@ -103,6 +103,19 @@ export async function updatePickup(id: string, pickup: Pickup): Promise<Job> {
 export async function markJobPaid(id: string): Promise<Job> {
   return (await api.post(`${ADMIN}/${enc(id)}/mark-paid`, {}, { quiet: true })).data.job;
 }
+/** FJ3: the pickup check by phone. live_calls is always false: only the server's test number can ring. */
+export interface PickupCall {
+  live_calls: false; blocked: string | null;
+  script: { version: number; status: 'draft' | 'approved' | 'published' } | null;
+  last_call: { id: string; state: string; error_class: string | null; created_at: string; ended_at: string | null } | null;
+}
+export async function getPickupCall(jobId: string): Promise<PickupCall> {
+  return (await api.get(`${ADMIN}/${enc(jobId)}/pickup-call`, { quiet: true })).data;
+}
+/** lastCallId is the newest call the page shows, so a repeated click is refused instead of ringing twice. */
+export async function startPickupTest(jobId: string, lastCallId: string | null): Promise<{ call_id: string }> {
+  return (await api.post(`${ADMIN}/${enc(jobId)}/pickup-call/test`, { confirm: true, last_call_id: lastCallId }, { quiet: true })).data;
+}
 export async function purgeExpiredPhotos(): Promise<{ due: number; purged: number; failed: number }> {
   return (await api.post(`${ADMIN}/purge-photos`, {}, { quiet: true })).data;
 }

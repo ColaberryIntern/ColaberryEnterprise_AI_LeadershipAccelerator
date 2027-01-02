@@ -4,6 +4,7 @@ import {
 } from '../../../services/flyerJobApi';
 import FlyerPinMap from './FlyerPinMap';
 import HandoffSheet from './HandoffSheet';
+import PickupCheckPanel from './PickupCheckPanel';
 import PrintOrderPanel from './PrintOrderPanel';
 import StopsPanel from './StopsPanel';
 import { centralTime, dollars, outcomeLabel, placeLabel, REJECT_LABELS, statusLabel } from './flyerJobFormat';
@@ -86,6 +87,7 @@ export default function FlyerJobDetail({ id, onBack }: { id: string; onBack: () 
         {job.status === 'complete' && <p className="small mb-0 mt-2">Look over the pins and photos, approve the hours in TaskRabbit, then mark it paid. Nothing is paid automatically.</p>}
       </div>
       {job.status === 'open' && <PrintOrderPanel job={job} stores={view.nearby_stores} onSaved={() => void load()} />}
+      {job.status === 'open' && <PickupCheckPanel job={job} />}
       <StopsPanel view={view} onSaved={() => void load()} />
       <div className="fja-panel"><h3>Pins</h3><FlyerPinMap pins={pins} box={view.box} /></div>
       <div className="fja-panel"><h3>Drops</h3>
