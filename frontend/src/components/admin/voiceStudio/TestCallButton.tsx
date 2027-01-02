@@ -26,9 +26,12 @@ export function testCallRefusal(err: unknown): string {
   return 'the server refused it';
 }
 
-interface Props { version: AgentVersion; onStarted?: (callId: string) => void }
+/** What a test needs of a version: the Agents list passes a full version, Test your agent its live version. */
+export type CallableVersion = Pick<AgentVersion, 'id' | 'version' | 'engine' | 'status'>;
 
-export default function TestCallButton({ version, onStarted }: Props): React.ReactElement | null {
+interface Props { version: CallableVersion; onStarted?: (callId: string) => void; label?: string; confirmLabel?: string }
+
+export default function TestCallButton({ version, onStarted, label = 'Test call', confirmLabel = 'Call the test phone' }: Props): React.ReactElement | null {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
@@ -49,12 +52,12 @@ export default function TestCallButton({ version, onStarted }: Props): React.Rea
     <span className="d-inline-flex flex-wrap gap-1 align-items-center">
       {confirming ? (
         <>
-          <button type="button" className="btn btn-sm btn-warning" onClick={() => { void call(); }}>Call the test phone</button>
+          <button type="button" className="btn btn-sm btn-warning" onClick={() => { void call(); }}>{confirmLabel}</button>
           <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setConfirming(false)}>Cancel</button>
         </>
       ) : (
         <button type="button" className="btn btn-sm btn-outline-dark" disabled={busy} onClick={() => setConfirming(true)}
-          aria-label={`Test call with version ${version.version}`}>{busy ? 'Calling...' : 'Test call'}</button>
+          aria-label={`Test call with version ${version.version}`}>{busy ? 'Calling...' : label}</button>
       )}
       <span role="status" aria-live="polite" className={msg ? `small text-${msg.tone}` : 'visually-hidden'}>{msg?.text ?? ''}</span>
     </span>

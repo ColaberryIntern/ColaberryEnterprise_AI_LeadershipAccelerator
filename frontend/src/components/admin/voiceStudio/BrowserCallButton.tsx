@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { cancelBrowserTest, startBrowserTest, statusOf, type AgentVersion } from '../../../services/voiceStudioApi';
-import { testCallRefusal } from './TestCallButton';
+import { cancelBrowserTest, startBrowserTest, statusOf } from '../../../services/voiceStudioApi';
+import { testCallRefusal, type CallableVersion } from './TestCallButton';
 
 /**
  * AB3.4 "Talk in browser": talk to THIS version from the console with the computer's microphone, no phone.
@@ -29,7 +29,7 @@ export function browserCallRefusal(err: unknown): string {
   return testCallRefusal(err);
 }
 
-interface Props { version: AgentVersion; loadSdk?: SdkLoader }
+interface Props { version: CallableVersion; loadSdk?: SdkLoader }
 
 export default function BrowserCallButton({ version, loadSdk = defaultLoader }: Props): React.ReactElement | null {
   const [phase, setPhase] = useState<Phase>('idle');

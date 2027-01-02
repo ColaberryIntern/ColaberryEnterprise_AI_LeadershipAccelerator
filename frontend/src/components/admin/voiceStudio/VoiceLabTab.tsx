@@ -101,7 +101,7 @@ export default function VoiceLabTab(): React.ReactElement {
           )}
         </SectionCard>
         <div className="mt-3">
-          <SectionCard title="Test call" icon="phone-line" subtitle="Only the authorized test phone can ring. 3 attempts, 180 seconds and $5 per run are hard limits.">
+          <SectionCard title="Voice test call" icon="phone-line" subtitle="Hear a voice on a real call, with the standard test script (not an agent). To test an agent, use Test your agent above. Only the authorized test phone can ring; 3 attempts, 180 seconds and $5 per run are hard limits.">
             <div className="form-check form-switch mb-2">
               <input className="form-check-input" type="checkbox" id="vs-dry" checked={dry} onChange={(e) => { setDry(e.target.checked); setConfirming(false); }} />
               <label className="form-check-label small" htmlFor="vs-dry">Dry run (dials nothing)</label>
