@@ -7,6 +7,7 @@ import { UNBRANDED_FILTER, type CampaignBrand } from '../../services/campaignBra
 import OutreachJourneyFlow from '../../components/admin/campaigns/journey/OutreachJourneyFlow';
 import { PageHeader, StatCard, StatusBadge, SectionCard } from '../../components/admin/shell';
 import { TrustSignal, TrustLevel } from '../../components/admin/shell/trust';
+import { brandTagColors } from '../../theme/brandTagColors';
 
 interface Campaign {
   id: string;
@@ -71,7 +72,16 @@ interface BrandPillProps {
 /** Which brand a campaign sends as. An unbranded campaign says so, in a warning tone. */
 function BrandPill({ brand, brandId }: BrandPillProps) {
   if (brand) {
-    return <span className="badge rounded-pill bg-primary-subtle text-primary-emphasis border" title={`Brand: ${brand.name}`}>{brand.name}</span>;
+    const colors = brandTagColors(brand.default_theme_key);
+    return (
+      <span
+        className={colors ? 'badge rounded-pill border' : 'badge rounded-pill bg-primary-subtle text-primary-emphasis border'}
+        style={colors ?? undefined}
+        title={`Brand: ${brand.name}`}
+      >
+        {brand.name}
+      </span>
+    );
   }
   return (
     <span className="badge rounded-pill bg-warning-subtle text-warning-emphasis border" title="This campaign has no brand">
