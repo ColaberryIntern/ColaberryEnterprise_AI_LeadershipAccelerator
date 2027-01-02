@@ -41,7 +41,7 @@ function fakeStore() {
         ],
         packs: [{ id: PACK, slug: 'sample-pack', industry: 'Sample industry', status: 'live' }],
         partners: [{ profile_id: PROFILE, name: 'Sample Partner' }],
-        commissions: [{ profile_id: PROFILE, amount_cents: 1234, payment_status: 'pending', source_id: null }],
+        commissions: [{ profile_id: PROFILE, referral_id: null, amount_cents: 1234, payment_status: 'pending', source_id: null }],
       };
     },
     async setSourceCost(id, cents) { if (!costs.has(id)) return false; costs.set(id, cents); return true; },
