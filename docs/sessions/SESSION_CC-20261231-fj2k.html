@@ -56,8 +56,8 @@
   <header>
     <div class="eyebrow">Colaberry Accelerator · Session Change Report</div>
     <h1>What changed this session</h1>
-    <div class="meta">Generated Saturday, January 2, 2027 at 5:59 AM</div>
-    <div><span class="sid">CC-20261231-fj2k</span><span class="count">3 changes</span></div>
+    <div class="meta">Generated Saturday, January 2, 2027 at 7:10 AM</div>
+    <div><span class="sid">CC-20261231-fj2k</span><span class="count">4 changes</span></div>
   </header>
   <main>
     
@@ -99,9 +99,24 @@
         </div>
         <div class="card-body">
           <div class="row"><span class="k">What changed</span><span class="v">paste stops (name and address, in driving order) when making a job, or add and edit them on a job that is not paid. Each stop gets one flyer. The tasker page leads with the next stop and a &quot;Take me there&quot; button that opens Google Maps directions on the phone; the handoff sheet lists the stops; the admin job page sets planned against placed. A login the page does not accept is now told which one to use. New files: `flyerStops.ts`, `stopList.ts`, `StopsField.tsx`, `StopsPanel.tsx`. Two nullable columns on `flyer_job_cards`.</span></div>
-          <div class="row"><span class="k">Verification</span><span class="v ver">backend flyer and email-purpose tests 176 pass (the 11 database tests run separately: 12 of 12 on real Postgres 16, including two saves at once and a failure half way); frontend flyer tests 40 of 40; five deliberate breaks each failed a test; pages checked at phone and desktop width and a 30-stop sheet prints on one page; a real directions link opened the right place with a route on an emulated phone. Not deployed yet.</span></div>
+          <div class="row"><span class="k">Verification</span><span class="v ver">backend flyer and email-purpose tests 176 pass (the 11 database tests run separately: 12 of 12 on real Postgres 16, including two saves at once and a failure half way); frontend flyer tests 40 of 40; five deliberate breaks each failed a test; pages checked at phone and desktop width and a 30-stop sheet prints on one page; a real directions link opened the right place with a route on an emulated phone. Live since 2027-01-02 6:54 AM CST (PR 5065) and checked there with a two-stop test job, since deleted.</span></div>
           
         <div class="row"><span class="k">Notes</span><span class="v">The directions button is a plain link, so there is no maps account, key, cost or server call, and a misspelled address is first noticed by the maps app. Nothing measures how far a flyer went from its planned stop: with no address lookup there is no planned GPS point, so the admin page links both places side by side. Stops are kept in the order pasted; the app does not choose places or reorder the route.</span></div>
+          
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="num">04</span>
+          <h2>Flyer jobs: &quot;your box is ready&quot; message and a test of the pickup call (FJ3)</h2>
+          <span class="badge">2027-01-02</span>
+        </div>
+        <div class="card-body">
+          <div class="row"><span class="k">What changed</span><span class="v">an open job page now writes the message for the TaskRabbit chat, with a Copy button, and has a &quot;Call my test number&quot; button. That call is an AI asking if the order is ready, if the pickup name is on it, and when the shop closes. It goes through the existing Voice Test Lab, which rings only the server&#39;s own test number. New files: `pickupCallScript.ts`, `flyerPickupCall.ts`, `flyerPickupCallRoutes.ts`, `seedPickupCheckAgent.ts`, `boxReady.ts`, `PickupCheckPanel.tsx`. No table changes and no voice service files edited.</span></div>
+          <div class="row"><span class="k">Verification</span><span class="v ver">backend flyer and seed tests 214 of 214, frontend flyer tests 47 of 47, 3 of 3 on real Postgres 16 (five clicks at once ring once); seven deliberate breaks each fail a test; page checked at phone and desktop width. No call has been placed. Not deployed yet.</span></div>
+          
+        <div class="row"><span class="k">Notes</span><span class="v">Calls to shops are not connected; that is Ali&#39;s decision. The shared test line is in use until Jan 9, so no test calls before then. The AI cannot hang up by itself: on voicemail it is told to say only &quot;Goodbye&quot;, and the call ends when the other side hangs up or at the 3-minute limit. Test calls keep no transcript, so the page shows only whether the call connected and ended. Limits: 3 test calls per job per day, and 3 a day to the test number overall.</span></div>
           
         </div>
       </article>
