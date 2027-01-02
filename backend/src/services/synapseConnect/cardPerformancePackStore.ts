@@ -20,13 +20,14 @@ import { CUSTOMER_KIND, TERMS_EVENT } from '../solutionPacks/partners/partnerLed
  */
 export interface PackFact { id: string; slug: string; industry: string; status: string }
 export interface PartnerFact { profile_id: string; name: string }
-export interface CommissionFact { profile_id: string; amount_cents: number; payment_status: string; source_id: string | null }
+/** referral_id: the partner's customer (alumni_referrals row); several billed months of one customer share it. */
+export interface CommissionFact { profile_id: string; referral_id: string | null; amount_cents: number; payment_status: string; source_id: string | null }
 
 export const PACKS_SQL = `SELECT id::text AS id, slug, industry, status FROM solution_packs ORDER BY (status = 'live') DESC, slug`;
 
 export const PARTNERS_SQL = `SELECT p.id::text AS profile_id, p.alumni_name AS name FROM alumni_referral_profiles p WHERE p.id::text IN (:profileIds)`;
 
-export const COMMISSIONS_SQL = `SELECT c.profile_id::text AS profile_id, ROUND(COALESCE(c.commission_amount, 0) * 100)::int AS amount_cents,
+export const COMMISSIONS_SQL = `SELECT c.profile_id::text AS profile_id, c.referral_id::text AS referral_id, ROUND(COALESCE(c.commission_amount, 0) * 100)::int AS amount_cents,
   c.payment_status::text AS payment_status,
   COALESCE(
     (SELECT e.metadata->>'source_id' FROM referral_activity_events e
