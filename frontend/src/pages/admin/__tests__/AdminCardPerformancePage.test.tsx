@@ -4,7 +4,7 @@ import { act } from 'react-dom/test-utils';
 import { MemoryRouter } from 'react-router-dom';
 import AdminCardPerformancePage from '../AdminCardPerformancePage';
 import { getCardPerformance, setSourceCost } from '../../../services/cardPerformanceApi';
-import { emptyReport, liveReport } from '../cardPerformance/__fixtures__/cardPerformanceReport';
+import { emptyReport, liveReport, packReport } from '../cardPerformance/__fixtures__/cardPerformanceReport';
 
 // No @testing-library in this repo: react-dom/client + act, as AdminToolsPage.test.tsx does.
 jest.mock('../../../services/cardPerformanceApi', () => ({
@@ -63,6 +63,29 @@ describe('AdminCardPerformancePage', () => {
     expect(container.querySelector('.cperf-sample')).toBeNull();
     expect(text()).not.toContain('Sample data');
     expect(text()).not.toContain('No outside scans yet');
+  });
+
+  it('SP2.3: By pack and By partner sections, and Pack and Partner columns on the sources table', async () => {
+    getMock.mockResolvedValue(packReport());
+    await renderPage();
+    const section = (title: string) => container.querySelector<HTMLElement>(`section[aria-label="${title}"]`);
+    expect(section('By pack')?.textContent).toContain('Sample industry');
+    expect(section('By pack')?.textContent).toContain('Tried the demo');
+    const partners = section('By partner')?.textContent ?? '';
+    expect(partners).toContain('Sample Partner');
+    expect(partners).toContain('$12.34');
+    expect(partners).toContain('None recorded');
+    const heads = Array.from(section('By source')?.querySelectorAll('th') ?? []).map((th) => th.textContent);
+    expect(heads.slice(0, 3)).toEqual(['Source', 'Pack', 'Partner']);
+  });
+
+  it('SP2.3: with no pack or partner source, the sources table keeps its approved columns and the new sections say so', async () => {
+    getMock.mockResolvedValue(liveReport());
+    await renderPage();
+    const heads = Array.from(container.querySelector('section[aria-label="By source"]')?.querySelectorAll('th') ?? []).map((th) => th.textContent);
+    expect(heads).not.toContain('Pack');
+    expect(text()).toContain('No Solution Pack is live or has activity in this window.');
+    expect(text()).toContain('No referral partner has a pack link yet.');
   });
 
   it('zero live visits: opens the sample preview with the banner, and every sample panel is tagged', async () => {

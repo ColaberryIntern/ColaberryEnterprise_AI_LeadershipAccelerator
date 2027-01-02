@@ -20,6 +20,8 @@ export const PublicPackView = z.object({
   lines: z.array(z.object({ key: z.string(), label: z.string() }).strict()),
   flyer: z.object({ kicker: z.string(), headline: z.string(), steps: z.array(z.string()).length(3), what_you_get: z.array(z.string()), price_line: z.string(), fine_print: z.string() }).strict(),
   sample_phone: z.string().nullable(),
+  /** SP1.10: "Call me now" is switched on and can dial (packCall/packCallConfig.ts callsAvailable); false when off. */
+  call_available: z.boolean(),
 }).strict();
 export type PublicPack = z.infer<typeof PublicPackView>;
 
@@ -30,7 +32,7 @@ export function samplePhone(raw: string | undefined = process.env.SOLUTION_PACK_
   return PHONE.test(v) ? v : null;
 }
 
-export function publicView(p: SolutionPackRow, phone: string | null): PublicPack {
+export function publicView(p: SolutionPackRow, phone: string | null, callAvailable = false): PublicPack {
   return {
     slug: p.slug, status: p.status, industry: p.industry,
     names: { card_label: p.names.card_label, card_tag: p.names.card_tag, promise: p.names.promise },
@@ -40,5 +42,6 @@ export function publicView(p: SolutionPackRow, phone: string | null): PublicPack
     lines: linesOf(p).map((g) => ({ key: g.key, label: g.label })),
     flyer: { kicker: p.flyer.kicker, headline: p.flyer.headline, steps: [...p.flyer.steps], what_you_get: p.flyer.what_you_get, price_line: p.flyer.price_line, fine_print: p.flyer.fine_print },
     sample_phone: phone,
+    call_available: callAvailable,
   };
 }

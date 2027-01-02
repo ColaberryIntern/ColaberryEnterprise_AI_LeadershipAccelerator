@@ -24,7 +24,7 @@ import FlyerJobPage from '../FlyerJobPage';
 const TOKEN = 'A'.repeat(43);
 const card = (n: number) => ({ card_id: `0f1e0000-0000-4000-8000-00000000000${n}`, source_name: `Flyer P0${n} - Test board`, code: `c0000${n}`, state: 'open', place_type: null, last_reject: null });
 const JOB = {
-  name: 'Round 1 test', status: 'open', pickup: { store: 'Test print shop', address: '1 Sample St', order_ref: 'ORD-9', notes: null },
+  name: 'Round 1 test', status: 'open', pickup: { name: null, store: 'Test print shop', address: '1 Sample St', order_ref: 'ORD-9', notes: null },
   progress: { verified: 0, skipped: 0, total: 3 },
   place_types: [{ key: 'coffee_shop', label: 'Coffee shop' }, { key: 'library', label: 'Library' }],
   cards: [card(1), card(2), card(3)],
@@ -73,6 +73,31 @@ async function choosePlace(key: string) {
 }
 
 describe('/flyer/:token', () => {
+  it('leads the tasker to the next stop, then to the one after it once the first is placed', async () => {
+    const stop = (n: number) => ({ name: `Stop ${n}`, address: `${n} Sample St, Plano`, directions_url: `https://www.google.com/maps/dir/?api=1&destination=${n}` });
+    mockGet.mockResolvedValue({ ...JOB, cards: [1, 2, 3].map((n) => ({ ...card(n), stop: n === 3 ? null : stop(n) })) });
+    mockSkip.mockResolvedValue(reply('skipped'));
+    await render();
+    const next = () => container.querySelector('.fj-next') as HTMLElement | null;
+    expect(next()?.textContent).toContain('Next stop: number 1');
+    expect(next()?.textContent).toContain('1 Sample St, Plano');
+    expect(next()?.textContent).toContain('Post flyer P01 here');
+    expect(next()?.querySelector('a')?.getAttribute('href')).toContain('destination=1');
+    await click(button('Stop 1'));
+    expect(text()).toContain('If this place says no, post the flyer somewhere nearby');
+    await click(button('Refused / skip'));
+    await click(button('Confirm skip'));
+    expect(next()?.textContent).toContain('Next stop: number 2');
+    expect(next()?.querySelector('a')?.getAttribute('href')).toContain('destination=2');
+  });
+
+  it('a job without stops shows no directions', async () => {
+    mockGet.mockResolvedValue(JOB);
+    await render();
+    expect(container.querySelector('.fj-next')).toBeNull();
+    expect(text()).not.toContain('Take me there');
+  });
+
   it('shows the job name, pickup, "0 of 3 placed" and every card with its code', async () => {
     mockGet.mockResolvedValue(JOB);
     await render();
@@ -162,5 +187,23 @@ describe('/flyer/:token', () => {
     expect(mockSkip).toHaveBeenCalledWith(TOKEN, card(1).card_id, 'Manager said no');
     expect(text()).toContain('Skipped');
     expect(text()).toContain('0 of 3 placed, 1 skipped');
+  });
+
+  it('a refused drop empties the photo box, so the same photo can be chosen again (found in the live check, 2026-12-31)', async () => {
+    mockGet.mockResolvedValue(JOB);
+    mockDrop.mockResolvedValue(reply('rejected', { message: 'This spot is outside the job area.' }));
+    await render();
+    await click(container.querySelector('.fj-card-head') as HTMLElement);
+    await click(button("I'm here"));
+    await choosePhoto();
+    await choosePlace('coffee_shop');
+    const before = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await click(button('Save'));
+    const after = container.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(after).not.toBe(before);
+    expect(after.files).toHaveLength(0);
+    await click(button("I'm here"));
+    await choosePhoto();
+    expect(button('Save').disabled).toBe(false);
   });
 });

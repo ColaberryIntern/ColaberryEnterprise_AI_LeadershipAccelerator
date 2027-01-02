@@ -5,6 +5,7 @@ import {
 } from '../../services/cardPerformanceApi';
 import { Bars, EventTable, IndustryCloud, KpiGrid, LeadsTable, Panel, RulesLegend, SourceTable, VisitsTable } from './cardPerformance/CardPanels';
 import { CannotTellPanel, TodayPanel } from './cardPerformance/CardNotes';
+import { PackTable, PartnerTable } from './cardPerformance/PackPanels';
 import DualAxisChart from './cardPerformance/DualAxisChart';
 import { centralTime } from './cardPerformance/cardPerformanceFormat';
 import { SAMPLE_VIEW } from './cardPerformance/cardPerformanceSample';
@@ -133,6 +134,15 @@ export default function AdminCardPerformancePage() {
               <p className="cperf-muted cperf-small">Events show &quot;n/a&quot; lead rate: people you scan count as leads without a card visit.</p>
             </Panel>
           </div>
+
+          <Panel mode={mode} title="By pack">
+            <PackTable rows={view.packs} />
+            <p className="cperf-muted cperf-small">A pack counts scans of its own codes plus card visits that opened it, so a card visit can show here and under its source.</p>
+          </Panel>
+          <Panel mode={mode} title="By partner">
+            <PartnerTable rows={view.partners} />
+            <p className="cperf-muted cperf-small">{view.commissionNote}</p>
+          </Panel>
 
           <header className="cperf-head cperf-head2">
             <div><div className="eyebrow">Ali&apos;s card · what is working</div><h1>Events, runs and the people behind them</h1></div>

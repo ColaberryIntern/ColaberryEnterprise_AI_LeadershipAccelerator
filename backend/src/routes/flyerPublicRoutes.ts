@@ -8,6 +8,7 @@ import { correlationIdOf, logConnect, withCorrelationId } from '../services/syna
 import {
   dropReply, jobForToken, progressOf, recordFlyerDrop, taskerView, type DropInput, type FlyerDeps,
 } from '../services/flyerJobs/flyerJobService';
+import { alertWhenResolved, type AlertDeps } from '../services/flyerJobs/flyerReadyAlert';
 import { sequelizeFlyerStore } from '../services/flyerJobs/flyerJobStore';
 import type { JobRow } from '../services/flyerJobs/flyerJobTypes';
 import { DropReplyResponse, PlacedDropBody, SkipBody, TaskerViewResponse } from '../schemas/flyerJobSchemas';
@@ -39,6 +40,8 @@ export const FLYER_DROPS_PER_IP_HOUR = 200;
 export interface FlyerPublicDeps extends FlyerDeps {
   storePhoto: (tempPath: string) => Promise<string>;
   removePhoto: (ref: string) => Promise<void>;
+  /** FJ2: tells Ali once when every card is resolved. */
+  alert?: AlertDeps;
 }
 export const defaultFlyerPublicDeps = (): FlyerPublicDeps => ({
   store: sequelizeFlyerStore,
@@ -81,8 +84,11 @@ async function record(req: Request, res: Response, input: DropInput, deps: Flyer
   if (result.kind === 'no_card') { res.status(404).json(NOT_FOUND); return 'not_stored'; }
   if (result.kind === 'paid') { res.status(409).json({ error: 'This job is closed.' }); return 'not_stored'; }
   const [cards, drops] = await Promise.all([deps.store.cards(job.id), deps.store.drops(job.id)]);
+  const progress = progressOf(cards, drops);
   res.status(result.created ? 201 : 200);
-  sendValidated(res, DropReplyResponse, dropReply(result.drop, result.created, progressOf(cards, drops)), 'flyer_job_drop');
+  sendValidated(res, DropReplyResponse, dropReply(result.drop, result.created, progress), 'flyer_job_drop');
+  // After the answer, never awaited: the tasker does not wait for an email. It never throws and sends at most once per job.
+  void alertWhenResolved(job, progress, cid, deps.alert);
   logConnect({ level: 'info', event: 'flyer_drop_recorded', correlationId: cid, outcome: result.drop.outcome === 'rejected' ? 'partial' : 'success',
     context: { job_id: job.id, card_id: result.drop.card_id, outcome: result.drop.outcome, reason: result.drop.reject_reason, created: result.created } });
   return result.created ? 'stored' : 'not_stored';

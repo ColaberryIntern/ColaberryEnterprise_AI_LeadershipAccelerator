@@ -18,6 +18,9 @@ const token = (claims: object) => `Bearer ${jwt.sign({ sub: ALI_ID, email: 'ali@
 const ALI = token({});
 const NOT_OPERATOR = token({ sub: '33333333-3333-4333-8333-333333333333', email: 'ram@colaberry.com', role: 'admin', mgmt_role: 'admin' });
 const SRC = '0f1e0000-0000-4000-8000-0000000000c1';
+const PSRC = '0f1e0000-0000-4000-8000-0000000000c2';
+const PACK = '0f1e0000-0000-4000-8000-0000000000d1';
+const PROFILE = 'a1b2c3d4-0000-4000-8000-0000000000e1';
 const URL = '/api/admin/connect/card-performance';
 const COST = `/api/admin/connect/sources/${SRC}/cost`;
 
@@ -30,7 +33,15 @@ function fakeStore() {
       return {
         window: { previous_from: '2026-12-17', from: '2026-12-24', today: '2026-12-30' },
         sessions: [], events: [], contacts: [], customers: [], internalSessions: 2, scannerSessions: 3,
-        sources: [{ id: SRC, slug: 'printed-card', name: 'Printed business card', kind: 'standing', cost_cents: costs.get(SRC) ?? null, city: null, starts_on: null, ends_on: null }],
+        sources: [
+          { id: SRC, slug: 'printed-card', name: 'Printed business card', kind: 'standing', cost_cents: costs.get(SRC) ?? null, city: null, starts_on: null, ends_on: null,
+            solution_pack_id: null, pack_slug: null, partner_profile_id: null },
+          { id: PSRC, slug: 'partner-sample-pack-a1b2c3d4', name: 'Sample Partner (Sample industry)', kind: 'standing', cost_cents: null, city: null, starts_on: null,
+            ends_on: null, solution_pack_id: PACK, pack_slug: 'sample-pack', partner_profile_id: PROFILE },
+        ],
+        packs: [{ id: PACK, slug: 'sample-pack', industry: 'Sample industry', status: 'live' }],
+        partners: [{ profile_id: PROFILE, name: 'Sample Partner' }],
+        commissions: [{ profile_id: PROFILE, amount_cents: 1234, payment_status: 'pending', source_id: null }],
       };
     },
     async setSourceCost(id, cents) { if (!costs.has(id)) return false; costs.set(id, cents); return true; },
@@ -77,6 +88,26 @@ describe('GET /api/admin/connect/card-performance', () => {
     expect(CardPerformanceResponse.safeParse(res.body).success).toBe(true);
     expect(calls).toEqual([{ days: 30, scope: { sourceId: null } }]);
     expect(res.body).toMatchObject({ window: { days: 30 }, scope: { source: null }, excluded: { internal_sessions: 2, scanner_sessions: 3 } });
+  });
+
+  it('SP2.3: answers the per-pack and per-partner rows and the pack and partner columns, inside the validated contract', async () => {
+    const { app } = appWith();
+    const res = await request(app).get(URL).set('Authorization', ALI);
+    expect(res.status).toBe(200);
+    expect(CardPerformanceResponse.safeParse(res.body).success).toBe(true);
+    expect(res.body.packs).toEqual([{ pack_slug: 'sample-pack', industry: 'Sample industry', sources: 1, visits: 0, demos_tried: 0, contacts: 0, leads: 0, customers: 0, revenue_cents: null }]);
+    expect(res.body.partners).toEqual([{ profile_id: PROFILE, name: 'Sample Partner', pack_slug: 'sample-pack', source_slug: 'partner-sample-pack-a1b2c3d4',
+      visits: 0, demos_tried: 0, contacts: 0, leads: 0, customers: 0, commission_owed_cents: 1234 }]);
+    expect(res.body.sources.find((s: { slug: string }) => s.slug === 'partner-sample-pack-a1b2c3d4')).toMatchObject({ pack_slug: 'sample-pack', partner_profile_id: PROFILE });
+    expect(res.body.sources.find((s: { slug: string }) => s.slug === 'printed-card')).toMatchObject({ pack_slug: null, partner_profile_id: null });
+  });
+
+  it('SP2.3: scoped to the card source, the partner row and the pack row (no source, no activity) drop out', async () => {
+    const { app } = appWith();
+    const res = await request(app).get(`${URL}?source=printed-card`).set('Authorization', ALI);
+    expect(res.status).toBe(200);
+    expect(res.body.packs).toEqual([]);
+    expect(res.body.partners).toEqual([]);
   });
 
   it.each(['7', '90'])('days=%s is passed through', async (days) => {

@@ -18,14 +18,14 @@ if (!HAS_DB) {
   // eslint-disable-next-line no-console
   console.warn('[flyerJobStore.integration] database part SKIPPED: no DATABASE_URL. It is NOT evidence of the drop guarantees unless it ran.');
 }
-it('the suite file loads without a database', () => { expect(FLYER_REQUIRED_INDEXES.length).toBe(3); });
+it('the suite file loads without a database', () => { expect(FLYER_REQUIRED_INDEXES.length).toBe(4); });
 
 describeIfDb('flyer jobs against real Postgres', () => {
   let sequelize: import('sequelize').Sequelize;
   let ensure: typeof import('../../../db/ensureFlyerJobSchema').ensureFlyerJobSchema;
   let store: typeof import('../flyerJobStore').sequelizeFlyerStore;
   let svc: typeof import('../flyerJobService');
-  const PICKUP = { store: 'Test print shop', address: null, order_ref: null, notes: null };
+  const PICKUP = { name: null, store: 'Test print shop', address: null, order_ref: null, notes: null };
   const HERE = { kind: 'placed' as const, lat: 32.9, lng: -96.8, accuracy_m: 6, place_type: 'library', photo_ref: `flyer/${'c'.repeat(32)}.jpg` };
   let spies: jest.SpyInstance[] = [];
 
@@ -61,6 +61,29 @@ describeIfDb('flyer jobs against real Postgres', () => {
   beforeEach(() => { spies = (['log', 'warn', 'error'] as const).map((k) => jest.spyOn(console, k).mockImplementation(() => undefined)); });
   afterEach(() => { spies.forEach((s) => s.mockRestore()); });
   afterAll(async () => { await sequelize?.close(); });
+
+  it('planned stops: written with the job, replaced in card order, all or nothing, and closed once paid', async () => {
+    await ensure();
+    const stop = (n: number) => ({ name: `Stop ${n}`, address: `${n} Sample St` });
+    const ids = [await source(1), await source(2), await source(3)];
+    const out = await svc.createFlyerJob({ name: 'IT stops', source_ids: ids, pickup: PICKUP, stops: [stop(1), stop(2)] }, null, { store, baseUrl: 'https://example.test' });
+    const plan = async () => (await store.cards(out.job.id)).map((c) => c.stop);
+    expect(await plan()).toEqual([stop(1), stop(2), null]);
+    expect(await store.setStops(out.job.id, [1, 2, 3, 4].map(stop))).toBe('too_many');
+    expect(await plan()).toEqual([stop(1), stop(2), null]);
+    expect(await store.setStops(out.job.id, [stop(9)])).toBe('saved');
+    expect(await plan()).toEqual([stop(9), null, null]);
+    // Two saves at once: one whole list wins, never a mix of both.
+    await Promise.all([store.setStops(out.job.id, [1, 2, 3].map(stop)), store.setStops(out.job.id, [4, 5, 6].map(stop))]);
+    expect([[1, 2, 3].map(stop), [4, 5, 6].map(stop)]).toContainEqual(await plan());
+    // A failure half way (address over the column limit) leaves the old plan.
+    const before = await plan();
+    await expect(store.setStops(out.job.id, [stop(7), { name: 'x', address: 'y'.repeat(301) }])).rejects.toThrow();
+    expect(await plan()).toEqual(before);
+    await store.markPaid(out.job.id);
+    expect(await store.setStops(out.job.id, [])).toBe('paid');
+    expect(await store.setStops('0f1e0000-0000-4000-8000-00000000ffff', [])).toBe('no_job');
+  });
 
   it('the ensure creates the three tables and every unique index; a second run and two racing runs change nothing', async () => {
     expect(await ensure()).toEqual({ ok: true, missing: [], missingIndexes: [] });
@@ -152,6 +175,35 @@ describeIfDb('flyer jobs against real Postgres', () => {
     await store.markPhotoPurged(dropId);
     await store.markPhotoPurged(dropId);
     expect((await store.photoCandidates()).map((c) => c.drop_id)).not.toContain(dropId);
-    expect((await store.findDrop(j.id, dropId))?.photo_ref).toBeNull();
+    expect(await store.findDrop(j.id, dropId)).toMatchObject({ photo_ref: null, lat: null, lng: null, accuracy_m: null });
+  });
+
+  it('FJ2: purging clears the pickup name; a new link replaces the old one, and never on a paid job', async () => {
+    const { job: j, cards } = await job(1);
+    await store.updatePickup(j.id, { ...PICKUP, name: 'Sample Person' });
+    const r = await svc.recordFlyerDrop(j, cards[0].card_id, { ...HERE, lat: 33.3 }, 'cid', { store });
+    const [old] = await q<{ token_hash: string }>(`SELECT token_hash FROM flyer_jobs WHERE id = :id`, { id: j.id });
+    const link = await svc.newJobLink(j.id, { store, baseUrl: 'https://example.test' });
+    expect(await store.findJobByTokenHash(old.token_hash)).toBeNull();
+    expect((await svc.jobForToken(link!.link.split('/').pop(), { store }))?.id).toBe(j.id);
+    await store.markPaid(j.id);
+    expect(await svc.newJobLink(j.id, { store, baseUrl: 'https://example.test' })).toBeNull();
+    await store.markPhotoPurged(r.kind === 'recorded' ? r.drop.id : '');
+    expect((await store.getJob(j.id))?.pickup.name).toBeNull();
+  });
+
+  it('FJ2: one click twice at the same moment makes ONE job and one source per board, with real walk sources', async () => {
+    const { createOneClickJob } = await import('../flyerOneClick');
+    const { randomUUID } = await import('crypto');
+    const input = { request_id: randomUUID(), town: 'Plano', mix: [{ place_type: 'auto_parts' as const, count: 2 }, { place_type: 'library' as const, count: 1 }], stops: [], budget_cents: 7500, pickup_name: 'Sample Person' };
+    const deps = { store, baseUrl: 'https://example.test' };
+    const [a, b] = await Promise.all([createOneClickJob(input, null, deps), createOneClickJob(input, null, deps)]);
+    expect(a.job.id).toBe(b.job.id);
+    expect([a, b].filter((x) => 'link' in x)).toHaveLength(1);
+    expect(a.job).toMatchObject({ area: 'Plano', budget_cents: 7500, pickup: { name: 'Sample Person' } });
+    const tag = `J${input.request_id.slice(0, 6).toUpperCase()}`;
+    const rows = await q<{ created_by: string | null; ends_on: string | null }>(`SELECT created_by, ends_on FROM field_lead_sources WHERE name LIKE :n`, { n: `Flyer ${tag}-%` });
+    expect(rows).toEqual([1, 2, 3].map(() => ({ created_by: null, ends_on: null })));
+    expect(await createOneClickJob(input, null, deps)).toEqual({ job: expect.objectContaining({ id: a.job.id }), existing: true });
   });
 });

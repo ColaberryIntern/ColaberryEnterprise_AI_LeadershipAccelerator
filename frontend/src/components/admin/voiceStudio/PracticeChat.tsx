@@ -12,7 +12,7 @@ import {
  * would have taken (never run here). "End practice" shows the post-call email the call would send, unsent.
  * Phone-line (Engine A) agents only. Nothing is stored; a reload starts over. ?agent=<profile id> preselects.
  */
-type Turn = PracticeLine & { tools?: PracticeToolUse[]; failed?: boolean };
+type Turn = PracticeLine & { tools?: PracticeToolUse[]; failed?: boolean; blockedPrices?: number };
 type Email = { to: string; subject: string; text: string } | null;
 
 const found = (result: string): string => {
@@ -63,7 +63,7 @@ export default function PracticeChat(): React.ReactElement {
       // The greeting is the first agent line; the server adds it itself, so it is not sent back.
       const r = await practiceTurn(agentId, lines(next).slice(1));
       // A failed answer leaves the conversation with its question, so the next turn does not send two caller lines.
-      setTurns([...turns, { role: 'caller', text: said, failed: !r.ok }, { role: 'agent', text: r.reply, tools: r.tools, failed: !r.ok }]);
+      setTurns([...turns, { role: 'caller', text: said, failed: !r.ok }, { role: 'agent', text: r.reply, tools: r.tools, failed: !r.ok, blockedPrices: r.blockedPrices }]);
     } catch (err) { fail(err, 'The agent did not answer. Send it again.'); setTurns(turns); setText(said); } finally { setBusy(false); }
   };
   const finish = async () => {
@@ -105,6 +105,12 @@ export default function PracticeChat(): React.ReactElement {
                         ))}
                       </ul>
                     )}
+                    {t.blockedPrices ? (
+                      <p className="mb-0 mt-1 text-muted" data-testid="practice-price-blocked">
+                        <i className="ri-shield-check-line me-1" aria-hidden="true" />
+                        Price check: the agent tried to say a price it had no source for, so the caller hears the safe line instead.
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               ))}

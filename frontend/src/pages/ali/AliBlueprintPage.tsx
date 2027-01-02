@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import AiBlueprint from '../../components/ali/AiBlueprint';
+import EnterpriseLockup from '../../components/publicV2/EnterpriseLockup';
 import { fetchSavedBlueprint, statusOf, type SavedBlueprint } from '../../services/aliCardApi';
 import AliCardPage from './AliCardPage';
 import { isBlueprintToken, untilLabel } from './blueprintLinkView';
@@ -49,7 +50,7 @@ export default function AliBlueprintPage(): React.ReactElement {
   const until = untilLabel(saved.expires_at);
   return (
     <div className="ali-card">
-      <header className="ac-bar"><img src="/colaberry-logo-transparent.png" alt="Colaberry" /></header>
+      <header className="ac-bar"><EnterpriseLockup tone="dark" /></header>
       <AiBlueprint opportunity={saved.selected} crumb={`${saved.industry_name ?? 'Your business'} / ${saved.selected.title}`}
         onBuild={() => navigate('/ali')}
         note={<p className="ac-fine ac-savednote"><i className="ri-lock-line" aria-hidden="true" />Your saved blueprint.{until ? ` This private link works until ${until}.` : ''}</p>} />

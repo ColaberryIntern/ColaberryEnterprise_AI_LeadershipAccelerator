@@ -12,6 +12,7 @@ import {
   AdminJobViewResponse, CreateJobBody, CreateJobResponse, JobListResponse, JobResponse, PickupBody,
 } from '../../schemas/flyerJobSchemas';
 import { sendValidated } from '../campusRoutes';
+import { addFlyerOneClickRoutes, type OneClickRouteDeps } from './flyerOneClickRoutes';
 
 /**
  * Flyer jobs, admin side (FJ1). Same guard chain as the rest of /api/admin/connect: requireAdmin (401/403),
@@ -19,7 +20,8 @@ import { sendValidated } from '../campusRoutes';
  * ENABLE_SYNAPSE_CONNECT off every path is a 404.
  *
  *   GET   /api/admin/connect/flyer-jobs                         jobs with progress
- *   POST  /api/admin/connect/flyer-jobs                         { name, source_ids | slug_prefix, pickup? } -> 201, link ONCE
+ *   POST  /api/admin/connect/flyer-jobs                         { name, source_ids | slug_prefix, pickup?, stops? } -> 201, link ONCE
+ *   (FJ2 and FJ4: options, one-click, :id/new-link, :id/stops and :id/flyers.pdf are in flyerOneClickRoutes.ts)
  *   GET   /api/admin/connect/flyer-jobs/:id                     progress, cards, drops, the pin box
  *   PATCH /api/admin/connect/flyer-jobs/:id/pickup              { store, address, order_ref, notes }
  *   POST  /api/admin/connect/flyer-jobs/:id/mark-paid           sets paid_at once (idempotent)
@@ -33,7 +35,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const adminIdOf = (req: Request): string | null => (req.admin?.sub && UUID.test(req.admin.sub) ? req.admin.sub : null);
 const failClass = (err: unknown): string => (err as { errorClass?: string })?.errorClass || (err as Error)?.name || 'UnknownError';
 
-export interface FlyerAdminDeps extends FlyerDeps {
+export interface FlyerAdminDeps extends FlyerDeps, OneClickRouteDeps {
   now?: () => Date;
   readPhoto?: (ref: string) => Promise<Buffer>;
   removePhoto?: (ref: string) => Promise<void>;
@@ -59,9 +61,9 @@ export function createConnectFlyerJobRouter(deps?: FlyerAdminDeps): Router {
 
   router.post(FLYER_ADMIN_BASE, ...guard, async (req: Request, res: Response) => {
     const body = CreateJobBody.safeParse(req.body);
-    if (!body.success) { res.status(400).json({ error: 'Give a name, and source ids or a slug prefix (one of them).' }); return; }
+    if (!body.success) { res.status(400).json({ error: body.error.issues.find((i) => i.path[0] === 'stops')?.message ?? 'Give a name, and source ids or a slug prefix (one of them).' }); return; }
     try {
-      const pickup = body.data.pickup ?? { store: null, address: null, order_ref: null, notes: null };
+      const pickup = body.data.pickup ?? { name: null, store: null, address: null, order_ref: null, notes: null };
       const out = await createFlyerJob({ ...body.data, pickup }, adminIdOf(req), d);
       noStore(res);
       res.status(201);
@@ -79,6 +81,8 @@ export function createConnectFlyerJobRouter(deps?: FlyerAdminDeps): Router {
       res.json(out);
     } catch (err) { fail(res, 'flyer_photo_purge_route_failed', err, 'Photos could not be deleted. Try again.'); }
   });
+
+  addFlyerOneClickRoutes(router, FLYER_ADMIN_BASE, d, { fail, noStore, adminIdOf });
 
   router.get(`${FLYER_ADMIN_BASE}/:id`, ...guard, async (req: Request, res: Response) => {
     const p = idParam.safeParse(req.params);

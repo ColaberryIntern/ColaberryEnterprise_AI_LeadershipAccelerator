@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { CreatedJob } from '../../../services/flyerJobApi';
+import { flyerLabel } from '../../flyer/flyerView';
 
 /**
  * The printable tasker handoff sheet (FJ1): one letter page with the job name, a QR that opens the tasker's job link,
@@ -25,6 +26,7 @@ export function printHandoff(win: Window = window): void {
 export default function HandoffSheet({ created, onClose }: { created: CreatedJob; onClose: () => void }): React.ReactElement {
   const { job, link, qr_svg: qr, card_list: cards } = created;
   const pickup = job.pickup;
+  const planned = cards.some((c) => c.stop);
   useEffect(() => () => { document.body.classList.remove(PRINTING_CLASS); }, []);
   const sheet = (
     <article className="fjh-sheet">
@@ -34,23 +36,24 @@ export default function HandoffSheet({ created, onClose }: { created: CreatedJob
           <h2>{job.name}</h2>
           <dl>
             {pickup.store && <><dt>Pick up at</dt><dd>{pickup.store}</dd></>}
+            {pickup.name && <><dt>Name</dt><dd>{pickup.name}</dd></>}
             {pickup.address && <><dt>Address</dt><dd>{pickup.address}</dd></>}
             {pickup.order_ref && <><dt>Order</dt><dd>{pickup.order_ref}</dd></>}
             {pickup.notes && <><dt>Notes</dt><dd>{pickup.notes}</dd></>}
           </dl>
           <ol className="fjh-steps">
             <li>Scan the code with your phone camera to open your job.</li>
-            <li>At each place: tap the card, tap "I'm here", photograph the posted flyer, pick the place type, Save.</li>
-            <li>Keep each flyer at least 150 m from the others. Tap "Refused / skip" if a place says no.</li>
+            <li>{planned ? 'Follow the stops in order. Tap "Take me there" for directions. Each flyer has its label in the bottom corner. ' : ''}At each place: tap the card, tap "I'm here", photograph the posted flyer, pick the place type, Save.</li>
+            <li>Keep each flyer at least 150 m from the others. {planned ? 'If a place says no, post it nearby or tap "Refused / skip".' : 'Tap "Refused / skip" if a place says no.'}</li>
           </ol>
         </div>
         <img className="fjh-qr" alt="QR code that opens your job link" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qr)}`} />
       </header>
       <table className="fjh-cards">
-        <thead><tr><th scope="col" aria-label="Done" /><th scope="col">#</th><th scope="col">Card</th><th scope="col">Code</th></tr></thead>
+        <thead><tr><th scope="col" aria-label="Done" /><th scope="col">#</th><th scope="col">{planned ? 'Stop' : 'Card'}</th><th scope="col">{planned ? 'Flyer' : 'Code'}</th></tr></thead>
         <tbody>
           {cards.map((c, i) => (
-            <tr key={c.code}><td><span className="fjh-box" /></td><td>{i + 1}</td><td>{c.source_name}</td><td>{c.code}</td></tr>
+            <tr key={c.code}><td><span className="fjh-box" /></td><td>{i + 1}</td><td>{c.stop ? <><strong>{c.stop.name}</strong>{c.stop.address !== c.stop.name && <>, {c.stop.address}</>}</> : c.source_name}</td><td>{planned ? flyerLabel(c) : c.code}</td></tr>
           ))}
         </tbody>
       </table>
@@ -60,7 +63,7 @@ export default function HandoffSheet({ created, onClose }: { created: CreatedJob
   return (
     <section className="fjh-wrap" aria-label="Handoff sheet">
       <div className="fjh-noprint fjh-actions">
-        <p><strong>Job created.</strong> This is the only time the tasker link is shown. Print the handoff sheet now, or copy the link.</p>
+        <p><strong>Tasker link ready.</strong> It is shown only once. Print the handoff sheet now, or copy the link. If you lose it, open the job and make a new one.</p>
         <input className="form-control form-control-sm" readOnly value={link} aria-label="Tasker link" onFocus={(e) => e.currentTarget.select()} />
         <div className="d-flex gap-2 mt-2">
           <button type="button" className="btn btn-primary btn-sm" onClick={() => printHandoff()}>Print handoff sheet</button>

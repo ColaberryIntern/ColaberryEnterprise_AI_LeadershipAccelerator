@@ -7,6 +7,7 @@ import {
 } from './icpProfileService';
 import { importApolloResults } from './apolloService';
 import { Campaign } from '../models';
+import { CAMPAIGN_BRAND_SLUGS, resolveBrandBySlug } from './campaignBrandDefaults';
 import type { SequenceStep } from '../models/FollowUpSequence';
 import OpenAI from 'openai';
 import { getInstrumentedOpenAI } from './openaiInstrumented';
@@ -327,8 +328,12 @@ export async function buildColdCampaign(
   if (sizeMin != null) targeting_criteria.company_size_min = sizeMin;
   if (sizeMax != null) targeting_criteria.company_size_max = sizeMax;
 
-  // 3. Create the campaign
+  // 3. Create the campaign. "Build Cold Campaign" is B2B outreach, so it sends as
+  //    Colaberry Enterprise (resolved by slug, never a hardcoded id).
+  const brand = await resolveBrandBySlug(CAMPAIGN_BRAND_SLUGS.B2B);
   const campaign = await createCampaign({
+    brand_id: brand.brand_id,
+    tenant_id: brand.tenant_id,
     name: params.name,
     description: params.description,
     type: 'cold_outbound',

@@ -5,6 +5,7 @@ import { changeOf, zeroFillDays } from './cardPerformanceMath';
 import {
   CUSTOMER_DEFINITION, REVENUE_DEFINITION, coreOf, eventTable, ideasOf, industriesOf, sourceTable, tapsBySession, topActions, totalsOf,
 } from './cardPerformanceShape';
+import { COMMISSION_DEFINITION, packRows, partnerRows, type PackInputs } from './cardPerformancePacks';
 
 /**
  * Assembles the whole card performance report from raw rows (pure; `now` is only stamped as generated_at).
@@ -48,6 +49,7 @@ export function shapeCardPerformance(raw: RawCardReport, days: CardPerformanceDa
     .map((s) => ({ at: s.created_at, source_name: nameById.get(s.source_id) ?? null, actions: actionsOf(taps.get(s.id) ?? []) }))
     .filter((v) => v.actions.length > 0).sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, VISITS_SHOWN);
   const leadDays = [...core.book.firstTouch.values()].map((t) => t.day);
+  const packInputs: PackInputs = { sessions, contacts, taps, book: core.book, cust: core.cust };
 
   return {
     window: { days, from, to: today, previous_from: previousFrom, timezone: 'America/Chicago' },
@@ -59,6 +61,8 @@ export function shapeCardPerformance(raw: RawCardReport, days: CardPerformanceDa
     funnel: core.funnel,
     sources,
     totals: totalsOf(sources),
+    packs: packRows(raw.packs, scoped, packInputs, scopeSlug !== null),
+    partners: partnerRows(scoped, raw.sources, raw.partners, raw.commissions, packInputs),
     events: eventTable(core.rows, raw.sources, from, today),
     visits_per_day: zeroFillDays(from, today, sessions, new Map(raw.sources.map((s) => [s.id, s.slug])), leadDays),
     top_actions: topActions(sessions, taps),
@@ -67,6 +71,6 @@ export function shapeCardPerformance(raw: RawCardReport, days: CardPerformanceDa
     contacts: contactRows,
     latest_visits: latest,
     excluded: { internal_sessions: raw.internalSessions, scanner_sessions: raw.scannerSessions, internal_contacts: raw.contacts.filter(inCurrent).length - contacts.length },
-    definitions: { customer: CUSTOMER_DEFINITION, revenue: REVENUE_DEFINITION },
+    definitions: { customer: CUSTOMER_DEFINITION, revenue: REVENUE_DEFINITION, commission: COMMISSION_DEFINITION },
   };
 }

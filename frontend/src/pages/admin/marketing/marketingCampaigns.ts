@@ -86,6 +86,21 @@ export function forBrand(list: MarketingCampaign[], brandId: string | null): Mar
   return list.filter((c) => !c.brand_id || c.brand_id === brandId);
 }
 
+/**
+ * The campaigns a brand actually OWNS: `brand_id` equals the brand, nothing else.
+ *
+ * Used by brand setup's Campaigns tab count. `forBrand` above deliberately shows unbranded
+ * campaigns to every brand (so the composer picker is never empty), but as a COUNT that made
+ * every NULL-brand campaign appear under every brand at once. A count answers "whose is
+ * this?", so an unbranded campaign belongs to no brand here.
+ *
+ * `brandId` of null (no brand selected) owns nothing.
+ */
+export function ownedByBrand(list: MarketingCampaign[], brandId: string | null): MarketingCampaign[] {
+  if (!brandId) return [];
+  return list.filter((c) => c.brand_id === brandId);
+}
+
 /** Campaigns that cannot attribute a click yet, because nothing tracks an unslugged campaign. */
 export function missingSlug(list: MarketingCampaign[]): MarketingCampaign[] {
   return list.filter((c) => !c.utm_campaign_slug);

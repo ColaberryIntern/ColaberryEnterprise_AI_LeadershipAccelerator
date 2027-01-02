@@ -16,6 +16,8 @@ export interface PublicPack {
   lines: Array<{ key: string; label: string }>;
   flyer: { kicker: string; headline: string; steps: string[]; what_you_get: string[]; price_line: string; fine_print: string };
   sample_phone: string | null;
+  /** SP1.10: "Call me now" is switched on (the panel shows only after the demo starts). */
+  call_available: boolean;
 }
 export type TryItKey = 'agency' | 'agent_first_name' | 'website' | 'city' | 'office_hours' | 'lines' | 'persona' | 'summary_email';
 export interface PackResponse { session_id: string; preview: boolean; turns_max: number; pack: PublicPack }
@@ -51,6 +53,18 @@ export async function fetchPack(slug: string, code: string | null): Promise<Pack
   return res.data;
 }
 
+/**
+ * SP2.1: the pack as the card (/ali) opens it. The card's own visit id is sent as `session`, so the server resumes the
+ * card's session (no second connect_sessions row, and the demo counts on the card's source). The card's code rides
+ * along only so that, if that visit has expired, the fallback session still lands on the card's source. Nothing is
+ * stored: the /solutions page keeps its own per-pack session key untouched.
+ */
+export async function fetchPackForCard(slug: string, code: string | null, cardSessionId: string): Promise<PackResponse> {
+  const params: Record<string, string> = { session: cardSessionId };
+  if (code) params.s = code;
+  return (await api.get<PackResponse>(`${BASE}/${encodeURIComponent(slug)}`, { params, quiet: true })).data;
+}
+
 const path = (slug: string, id: string, what: string) => `${BASE}/${encodeURIComponent(slug)}/session/${encodeURIComponent(id)}/${what}`;
 
 export async function startDemo(slug: string, id: string, body: TryItBody): Promise<StartResponse> {
@@ -64,6 +78,19 @@ export async function fetchSummary(slug: string, id: string, history: HistoryIte
 }
 export async function shareLead(slug: string, id: string, body: { name: string; email: string; consent: true; business_name?: string }): Promise<void> {
   await api.post(path(slug, id, 'share'), body, { quiet: true });
+}
+
+/** SP1.10 "Call me now": text a 6-digit code to a US mobile number (consent required), then ask for the call. */
+export async function requestCallCode(slug: string, id: string, phone: string): Promise<{ status: 'code_sent'; expires_in_minutes: number }> {
+  return (await api.post(path(slug, id, 'call/code'), { phone, consent: true }, { quiet: true })).data;
+}
+export async function requestCall(slug: string, id: string, code: string): Promise<{ status: 'calling'; outcome: 'accepted' | 'unknown' }> {
+  return (await api.post(path(slug, id, 'call'), { code }, { quiet: true })).data;
+}
+/** The stable reason code a refusal carries (error_class), or ''. */
+export function errorClassOf(err: unknown): string {
+  const c = (err as { response?: { data?: { error_class?: unknown } } }).response?.data?.error_class;
+  return typeof c === 'string' ? c : '';
 }
 
 /** The server's own words for a failed call (they are written for visitors), else a generic line. */

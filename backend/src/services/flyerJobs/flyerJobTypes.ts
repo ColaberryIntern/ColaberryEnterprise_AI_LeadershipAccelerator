@@ -5,6 +5,8 @@ export type FlyerJobStatus = 'open' | 'complete' | 'paid';
 export type DropOutcome = 'verified' | 'rejected' | 'skipped';
 
 export interface Pickup {
+  /** Who picks up the print order (FJ2). Third-party personal data: cleared with the job's photos. */
+  name: string | null;
   store: string | null;
   address: string | null;
   order_ref: string | null;
@@ -17,6 +19,9 @@ export interface JobRow {
   status: FlyerJobStatus;
   paid_at: string | null;
   created_at: string;
+  /** The town the tasker starts from and the budget, on jobs made by the one-click form (FJ2). */
+  area: string | null;
+  budget_cents: number | null;
   pickup: Pickup;
 }
 
@@ -26,12 +31,16 @@ export interface JobSummary extends JobRow {
   skipped: number;
 }
 
+/** FJ4: where a flyer is meant to go. A plan, not proof: the drop's GPS point says where it went. */
+export interface PlannedStop { name: string; address: string }
+
 export interface CardRow {
   card_id: string;
   source_id: string;
   source_name: string;
   code: string;
   position: number;
+  stop: PlannedStop | null;
 }
 
 export interface DropRow {
@@ -66,14 +75,39 @@ export type RecordResult =
 
 export interface PhotoCandidate { drop_id: string; photo_ref: string; paid_at: string | null }
 
+export interface NewJob {
+  name: string;
+  tokenHash: string;
+  pickup: Pickup;
+  createdBy: string | null;
+  sourceIds: string[];
+  area?: string | null;
+  budgetCents?: number | null;
+  /** One-click idempotency key: a second insert with the same id throws DuplicateRequestError. */
+  requestId?: string | null;
+  /** FJ4: stops in card order. Cards past the end of the list have no planned stop. */
+  stops?: PlannedStop[];
+}
+
+export type SetStopsResult = 'saved' | 'paid' | 'too_many' | 'no_job';
+
+export class DuplicateRequestError extends Error {
+  readonly errorClass = 'DuplicateRequest';
+}
+
 export interface FlyerStore {
   findSources(ids: string[]): Promise<SourceLite[]>;
   findSourcesBySlugPrefix(prefix: string, limit: number): Promise<SourceLite[]>;
-  createJob(input: { name: string; tokenHash: string; pickup: Pickup; createdBy: string | null; sourceIds: string[] }): Promise<JobRow>;
+  createJob(input: NewJob): Promise<JobRow>;
+  findJobByRequestId(requestId: string): Promise<JobRow | null>;
+  /** Replaces the link token of a job that is not paid (the old link stops working). Null: unknown or paid. */
+  rotateToken(id: string, tokenHash: string): Promise<JobRow | null>;
   findJobByTokenHash(hash: string): Promise<JobRow | null>;
   getJob(id: string): Promise<JobRow | null>;
   listJobs(limit: number): Promise<JobSummary[]>;
   cards(jobId: string): Promise<CardRow[]>;
+  /** Replaces the whole plan, in card order, in one transaction under the job row lock. An empty list clears it. */
+  setStops(jobId: string, stops: PlannedStop[]): Promise<SetStopsResult>;
   drops(jobId: string): Promise<DropRow[]>;
   updatePickup(id: string, pickup: Pickup): Promise<JobRow | null>;
   /** Sets status paid and paid_at once; a repeat returns the row as it is. */
@@ -86,5 +120,6 @@ export interface FlyerStore {
   recordDrop(jobId: string, cardId: string, req: DropRequest, decide: Decide, area: (p: Point) => string): Promise<RecordResult>;
   findDrop(jobId: string, dropId: string): Promise<DropRow | null>;
   photoCandidates(): Promise<PhotoCandidate[]>;
+  /** Clears the drop's photo and GPS point, and the pickup name on its job. */
   markPhotoPurged(dropId: string): Promise<void>;
 }

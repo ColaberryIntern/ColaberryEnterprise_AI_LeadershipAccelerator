@@ -3,6 +3,9 @@
 // answered is ever returned. See services/spark/sparkService.ts.
 import { Router, Request, Response, NextFunction } from 'express';
 import * as S from '../services/spark/sparkService';
+import { z } from 'zod';
+import * as D from '../services/spark/datePicksService';
+import * as E from '../services/spark/datePicksEmail';
 
 const router = Router();
 type Authed = Request & { sparkPerson?: S.Person };
@@ -109,6 +112,32 @@ router.post('/api/spark/game/lock', needKey, needSession, async (req, res) => {
 
 router.post('/api/spark/wager', needKey, needSession, async (req, res) => {
   try { res.json(await S.saveWager(me(req), req.body?.groups)); } catch (e) { fail(res, e); }
+});
+
+// Date Night Picks vote links (services/spark/datePicksService.ts). The link itself is the credential: a
+// signed, expiring token naming the week, option, person and vote. GET only shows a confirm button (mail
+// scanners fetch every link); the POST from that button records the vote.
+const VoteQuery = z.object({ t: z.string().min(10).max(400) });
+const voteToken = (req: Request): string | null => { const q = VoteQuery.safeParse(req.query); return q.success ? q.data.t : null; };
+const NO_LINK = 'This vote link is not valid or has expired. Use the buttons in the latest Date Night Picks email.';
+const sendHtml = (res: Response, status: number, html: string) => res.status(status).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).send(html);
+
+router.get('/api/spark/date-vote', async (req, res) => {
+  try {
+    const t = voteToken(req);
+    const r = t ? await D.readVote(t) : null;
+    if (!t || !r || !r.ok) return sendHtml(res, 400, E.renderErrorPage(NO_LINK));
+    sendHtml(res, 200, E.renderConfirmPage(r.option, r.vote, t));
+  } catch (e) { console.warn('[Spark] date vote page failed:', (e as Error)?.message); sendHtml(res, 500, E.renderErrorPage('Something went wrong. Try again in a minute.')); }
+});
+
+router.post('/api/spark/date-vote', async (req, res) => {
+  try {
+    const t = voteToken(req);
+    const r = t ? await D.castVote(t) : null;
+    if (!r || !r.ok) return sendHtml(res, 400, E.renderErrorPage(NO_LINK));
+    sendHtml(res, 200, E.renderDonePage(r.option, r.vote));
+  } catch (e) { console.warn('[Spark] date vote failed:', (e as Error)?.message); sendHtml(res, 500, E.renderErrorPage('Something went wrong. Try again in a minute.')); }
 });
 
 export default router;

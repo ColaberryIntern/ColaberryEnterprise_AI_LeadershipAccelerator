@@ -24,6 +24,8 @@ import { verifyToken } from '../twilio/correlationToken';
 import type { LlmUsage, VoiceLlm, VoiceMessage } from './claudeVoiceLlm';
 import { endSession, languageSwitch, parseRelayMessage, SUPPORTED_LANGUAGES, textToken, type RelayInbound } from './relayProtocol';
 import type { ToolBroker } from './toolBroker';
+import { MAX_TOOL_ROUNDS, roundRequest } from './answerRounds';
+import { createPriceGuard, PriceSources } from './priceGuard';
 import type { VoiceProfile } from './voiceProfiles';
 import { TRANSFER_REASON } from '../transfer/humanTransfer';
 import { detectsOptOut } from '../optout/optOut';
@@ -65,7 +67,7 @@ export interface RelayDeps {
 
 export const MAX_TRANSCRIPT_LINES = 400;
 
-export const MAX_TOOL_ROUNDS = 2;
+export { MAX_TOOL_ROUNDS }; // defined in answerRounds.ts, shared with the practice chat
 export const MAX_HISTORY = 24;
 export const MAX_MALFORMED = 10;
 /** Messages that arrive while the session reference is still being checked wait here (VS4.1). */
@@ -89,6 +91,8 @@ export class RelayConnection {
   private readonly transcript: string[] = [];
   private transcriptSent = false;
   private optedOut = false;
+  /** Dollar amounts this call has a source for: prompt, caller, tool results, what was already said (priceGuard.ts). */
+  private prices: PriceSources | null = null;
   /** VS3.2: a transfer_to_human tool returned the transfer control in the current answer. */
   private pendingTransfer = false;
   private handedOff = false;
@@ -196,6 +200,7 @@ export class RelayConnection {
     this.handle.dispatch({ type: 'connected' });
     this.handle.dispatch({ type: 'greeting_done' }); // Twilio speaks the TwiML welcomeGreeting itself
     this.history.push({ role: 'assistant', content: this.profile.greeting });
+    this.prices = new PriceSources(this.profile.system, this.profile.greeting);
     this.line('Agent', this.profile.greeting);
     this.handle.onEnd((reason) => {
       this.meter?.close();
@@ -225,6 +230,7 @@ export class RelayConnection {
     if (!r.ok) return;
     this.meter?.callerTurn();
     this.push({ role: 'user', content: text });
+    this.prices?.add(text); // a caller's own figure may be repeated back
     this.line('Caller', text);
     await this.answer(h);
   }
@@ -272,6 +278,8 @@ export class RelayConnection {
     let started = false;
     let spoken = '';
     this.turnSaid = ''; // everything said this answer, across tool rounds (spoken resets per round)
+    // Speech is released a sentence at a time, and a sentence with an unsourced dollar amount is replaced.
+    const guard = createPriceGuard(this.prices ?? (this.prices = new PriceSources(this.profile.system)));
     const start = (): boolean => {
       if (started) return h.accepts(turnId, genId);
       started = h.dispatch({ type: 'generation_started', generationId: genId }).ok;
@@ -289,8 +297,8 @@ export class RelayConnection {
 
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       const r = await this.d.llm.streamTurn({
-        system: this.profile.system, messages: this.history, tools: round < MAX_TOOL_ROUNDS ? this.broker!.defs() : [],
-        signal, onText: (delta) => { if (!signal.aborted) say(delta, false); },
+        ...roundRequest(this.profile.system, round, () => this.broker!.defs()), messages: this.history, // last round: no tools, told so
+        signal, onText: (delta) => { if (signal.aborted) return; const ok = guard.push(delta); if (ok) say(ok, false); },
       });
       if (r.ok && r.usage) this.addLlmUsage(r.usage); // billed even when the answer then turns out stale
       if (local.signal.aborted && started) return this.finishAnswer(h, genId, spoken); // length cut: close politely
@@ -301,12 +309,19 @@ export class RelayConnection {
         return this.finishAnswer(h, genId, spoken);
       }
       if (r.stopReason === 'refusal') { say(SAFE_DECLINE, true); return this.finishAnswer(h, genId, spoken); }
-      if (r.stopReason !== 'tool_use' || r.toolCalls.length === 0) { say('', true); return this.finishAnswer(h, genId, spoken); }
+      if (r.stopReason !== 'tool_use' || r.toolCalls.length === 0) {
+        say(guard.flush(), true);
+        if (guard.blocked()) this.log('warn', 'voice_price_blocked', { sentences: guard.blocked() }); // never the text itself
+        return this.finishAnswer(h, genId, spoken);
+      }
+      const filler = guard.flush(); // "Let me check..." before the tool runs
+      if (filler) say(filler, false);
       const results = await Promise.all(r.toolCalls.map(async (c) => {
         h.toolStarted(c.id, c.name);
         const out = await this.broker!.run(c.id, c.name, c.input);
         h.toolFinished(c.id, out.committed, out.errorClass);
         if (out.errorClass) this.log('warn', 'voice_tool_failed', { tool: c.name, error_class: out.errorClass });
+        this.prices?.add(out.content); // a looked-up price may be spoken
         return { type: 'tool_result' as const, tool_use_id: c.id, content: out.content, is_error: out.isError, control: out.control };
       }));
       // The tool round enters history ATOMICALLY and only if this answer is still current. While the

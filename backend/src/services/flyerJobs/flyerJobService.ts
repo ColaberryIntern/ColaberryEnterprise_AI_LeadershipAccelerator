@@ -5,7 +5,9 @@ import {
   DALLAS_BOX, PLACE_TYPES, REJECT_MESSAGES, areaLabel, evaluateDrop, type RejectReason,
 } from './flyerDropRules';
 import { flyerJobUrl, hashFlyerToken, isFlyerToken, mintFlyerToken } from './flyerToken';
-import type { CardRow, DropRow, FlyerStore, JobRow, Pickup, RecordResult } from './flyerJobTypes';
+import { nearbyStores } from './printStores';
+import { stopView } from './flyerStops';
+import type { CardRow, DropRow, FlyerStore, JobRow, Pickup, PlannedStop, RecordResult } from './flyerJobTypes';
 
 /**
  * Flyer job rules (FJ1) between the routes and the store. The tasker side knows a job only by its link token (hashed
@@ -20,7 +22,7 @@ export interface FlyerDeps {
 }
 
 export class FlyerJobError extends Error {
-  constructor(public readonly errorClass: 'NoSources' | 'UnknownSources' | 'TooManyCards', message: string) {
+  constructor(public readonly errorClass: 'NoSources' | 'UnknownSources' | 'TooManyCards' | 'TooManyStops', message: string) {
     super(message);
     this.name = 'FlyerJobError';
   }
@@ -48,11 +50,13 @@ export function progressOf(cards: CardRow[], drops: DropRow[]): Progress {
 const rejectMessage = (d: DropRow | null): string | null =>
   d?.reject_reason && d.reject_reason in REJECT_MESSAGES ? REJECT_MESSAGES[d.reject_reason as RejectReason] : null;
 
+export interface CreatedJob { job: JobRow; link: string; qr_svg: string; cards: number; card_list: Array<{ source_name: string; code: string; stop: PlannedStop | null }> }
+
 /** Create a job from source ids or a slug prefix. The link is in the answer ONCE; only its hash is stored. */
 export async function createFlyerJob(
-  input: { name: string; source_ids?: string[]; slug_prefix?: string; pickup: Pickup },
+  input: { name: string; source_ids?: string[]; slug_prefix?: string; pickup: Pickup; area?: string; budget_cents?: number | null; request_id?: string; stops?: PlannedStop[] },
   adminId: string | null, deps: FlyerDeps,
-): Promise<{ job: JobRow; link: string; qr_svg: string; cards: number; card_list: Array<{ source_name: string; code: string }> }> {
+): Promise<CreatedJob> {
   const ids = [...new Set(input.source_ids ?? [])];
   const sources = ids.length > 0 ? await deps.store.findSources(ids)
     : input.slug_prefix ? await deps.store.findSourcesBySlugPrefix(input.slug_prefix, MAX_CARDS_PER_JOB + 1) : [];
@@ -62,14 +66,32 @@ export async function createFlyerJob(
   }
   if (sources.length === 0) throw new FlyerJobError('NoSources', 'No sources match. Give source ids or a slug prefix that matches.');
   if (sources.length > MAX_CARDS_PER_JOB) throw new FlyerJobError('TooManyCards', `A job holds at most ${MAX_CARDS_PER_JOB} cards.`);
+  if ((input.stops?.length ?? 0) > sources.length) {
+    throw new FlyerJobError('TooManyStops', `There are ${input.stops?.length} stops but only ${sources.length} cards.`);
+  }
   const token = (deps.mintToken ?? mintFlyerToken)();
   const order = ids.length > 0 ? ids : sources.map((s) => s.id);
-  const job = await deps.store.createJob({ name: input.name, tokenHash: hashFlyerToken(token), pickup: input.pickup, createdBy: adminId, sourceIds: order });
+  const job = await deps.store.createJob({ name: input.name, tokenHash: hashFlyerToken(token), pickup: input.pickup, createdBy: adminId, sourceIds: order,
+    area: input.area ?? null, budgetCents: input.budget_cents ?? null, requestId: input.request_id ?? null, stops: input.stops });
+  return withLink(job, token, deps);
+}
+
+/**
+ * A new link for a job (FJ2): the old one stops working at once. This is how a lost link or handoff sheet is replaced,
+ * since only the token's hash is stored. Null when the job does not exist or is already paid.
+ */
+export async function newJobLink(jobId: string, deps: FlyerDeps): Promise<CreatedJob | null> {
+  const token = (deps.mintToken ?? mintFlyerToken)();
+  const job = await deps.store.rotateToken(jobId, hashFlyerToken(token));
+  return job ? withLink(job, token, deps) : null;
+}
+
+async function withLink(job: JobRow, token: string, deps: FlyerDeps): Promise<CreatedJob> {
   const link = flyerJobUrl(token, deps.baseUrl ?? env.publicAppUrl);
   // The QR encodes the tasker link and nothing else. Built now because the token is never readable again.
   const qr_svg = await QRCode.toString(link, QR_OPTIONS);
   const cards = await deps.store.cards(job.id);
-  return { job, link, qr_svg, cards: cards.length, card_list: cards.map((c) => ({ source_name: c.source_name, code: c.code })) };
+  return { job, link, qr_svg, cards: cards.length, card_list: cards.map((c) => ({ source_name: c.source_name, code: c.code, stop: c.stop })) };
 }
 
 /** The job behind a link, or null for a malformed or unknown token (the route answers 404 either way). */
@@ -88,7 +110,7 @@ export async function taskerView(job: JobRow, deps: FlyerDeps) {
     cards: cards.map((c) => {
       const s = states.get(c.card_id);
       return { card_id: c.card_id, source_name: c.source_name, code: c.code, state: s?.state ?? 'open',
-        place_type: s?.counted?.place_type ?? null, last_reject: s?.state === 'open' ? rejectMessage(s.lastReject) : null };
+        place_type: s?.counted?.place_type ?? null, last_reject: s?.state === 'open' ? rejectMessage(s.lastReject) : null, stop: stopView(c.stop, job.area) };
     }),
   };
 }
@@ -118,8 +140,8 @@ export async function adminJobView(job: JobRow, deps: FlyerDeps) {
   const states = cardStates(cards, drops);
   const byCard = new Map(cards.map((c) => [c.card_id, c]));
   return {
-    job, progress: progressOf(cards, drops), box: { ...DALLAS_BOX },
-    cards: cards.map((c) => ({ card_id: c.card_id, source_id: c.source_id, source_name: c.source_name, code: c.code, state: states.get(c.card_id)?.state ?? 'open' })),
+    job, progress: progressOf(cards, drops), box: { ...DALLAS_BOX }, nearby_stores: nearbyStores(job.area),
+    cards: cards.map((c) => ({ card_id: c.card_id, source_id: c.source_id, source_name: c.source_name, code: c.code, state: states.get(c.card_id)?.state ?? 'open', stop: stopView(c.stop, job.area) })),
     drops: drops.map((d) => ({
       id: d.id, card_id: d.card_id, source_name: byCard.get(d.card_id)?.source_name ?? '', code: byCard.get(d.card_id)?.code ?? '',
       outcome: d.outcome, lat: d.lat, lng: d.lng, accuracy_m: d.accuracy_m, place_type: d.place_type, reject_reason: d.reject_reason,

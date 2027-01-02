@@ -4,7 +4,7 @@ import { createFlyerJob, jobForToken } from '../flyerJobService';
 import { fakeSource, memoryFlyerStore } from './memoryFlyerStore';
 
 /** FJ1 job link: the token's shape, its hash (the only thing stored) and the lookup the public routes run. */
-const NO_PICKUP = { store: null, address: null, order_ref: null, notes: null };
+const NO_PICKUP = { name: null, store: null, address: null, order_ref: null, notes: null };
 
 describe('mintFlyerToken', () => {
   it('is 32 random bytes as 43 base64url characters, different every time', () => {

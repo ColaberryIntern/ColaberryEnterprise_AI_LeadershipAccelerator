@@ -74,6 +74,20 @@ describe('PracticeChat', () => {
     expect(mockApi.practiceTurn).toHaveBeenLastCalledWith('a2', [{ role: 'caller', text: 'What time do you open?' }]);
   });
 
+  it('says when the price check replaced a price the agent had no source for, and only then', async () => {
+    mockApi.listAgents.mockResolvedValue([agent('a2', 'Demo')]);
+    mockApi.practiceTurn.mockResolvedValueOnce(GREETING)
+      .mockResolvedValueOnce({ ok: true, reply: "I don't have a confirmed price for that, so someone will follow up with an exact quote.", tools: [], blockedPrices: 1, agent: 'Demo', version: 2, greeting: 'g' })
+      .mockResolvedValueOnce({ ok: true, reply: 'We open at 8.', tools: [], agent: 'Demo', version: 2, greeting: 'g' });
+    await render();
+    await act(async () => { button(/Start practice/).click(); }); await settle();
+    await say('How much is an oil change?');
+    expect(host.querySelectorAll('[data-testid="practice-price-blocked"]')).toHaveLength(1);
+    expect(text('[data-testid="practice-price-blocked"]')).toContain('Price check');
+    await say('When do you open?');
+    expect(host.querySelectorAll('[data-testid="practice-price-blocked"]')).toHaveLength(1); // not on the answer without one
+  });
+
   it('ending shows the email the call would send, unsent; a 403 is explained', async () => {
     mockApi.listAgents.mockResolvedValue([agent('a2', 'Demo')]);
     mockApi.practiceTurn.mockResolvedValueOnce(GREETING).mockResolvedValueOnce({ ok: true, reply: 'Thanks, Ali.', tools: [], agent: 'Demo', version: 2, greeting: 'g' });

@@ -1,4 +1,4 @@
-import type { DropReply, TaskerJob } from '../../services/flyerJobApi';
+import type { DropReply, TaskerCard, TaskerJob } from '../../services/flyerJobApi';
 
 /** Pure helpers for the tasker page (FJ1). No React, so each is a plain unit test. */
 
@@ -11,6 +11,15 @@ export function progressLabel(p: TaskerJob['progress']): string {
 
 export const progressPct = (p: TaskerJob['progress']): number =>
   p.total > 0 ? Math.round(((p.verified + p.skipped) / p.total) * 100) : 0;
+
+/** The first open card that has a planned stop, with its number on the list (FJ4). Null when no stop is left. */
+export function nextStop(cards: readonly TaskerCard[]): { card: TaskerCard; number: number } | null {
+  const i = cards.findIndex((c) => c.state === 'open' && c.stop);
+  return i < 0 ? null : { card: cards[i], number: i + 1 };
+}
+
+/** The label printed in the flyer's corner ("JAB12CD-03"), so the tasker posts the right one. Same rule as flyerPrint.ts. */
+export const flyerLabel = (c: Pick<TaskerCard, 'source_name' | 'code'>): string => /^Flyer (\S+) - /.exec(c.source_name)?.[1] ?? c.code;
 
 /** Save needs all three: a location, a photo and a place type. Anything missing is named, in order. */
 export function missingForSave(fix: Fix | null, photo: File | null, placeType: string): string | null {

@@ -7,7 +7,8 @@
  *   node dist/scripts/voice/seedDemoAutoShopAgent.js
  *       knowledge source demo_auto_shop with its entries (added only if missing) + the agent and its first draft
  *   node dist/scripts/voice/seedDemoAutoShopAgent.js --new-draft
- *       the agent exists and its script changed: add any missing knowledge entries, then write the CURRENT script as a
+ *       the agent exists and its script changed: add any missing knowledge entries (never one retired on purpose), then
+ *       write the CURRENT script as a
  *       new draft version for Ali to review, approve and publish (same content twice = the same draft, nothing new)
  *   node dist/scripts/voice/seedDemoAutoShopAgent.js --shop-name "…" [--hours "…"] [--services "…"] [--prices "…"]
  *       swap the shop before a demo: changes only those entries (live on the next call, no new version); prints the
@@ -47,8 +48,10 @@ export const DISCLOSURE = "Hi, you've reached the shop's AI assistant. I'm an AI
 export const PROMPT = `You are the front-desk assistant for an auto-repair shop, answering the shop's phone.
 The caller has already heard that you are an AI assistant.
 
-Before you say anything else, call agent_knowledge with "shop name", then say "Thanks for calling <shop name>, how can I help?".
-Use agent_knowledge again whenever the caller asks about hours, services or prices. Never make up the shop name, hours, services or prices.
+In your first reply, greet the caller with the shop name ("Thanks for calling <shop name>."). To get it, call agent_knowledge with "shop name" in the same turn as any lookup the caller's question needs, then greet AND answer their question in that one reply. Only when they have not asked anything yet, end with "How can I help?". Never answer a question with only a greeting.
+The "shop name" lookup is required in your first turn, even when you also look up something else. Greet only in that first reply, never again later in the call. Say the shop name exactly as agent_knowledge gives it. Never say a placeholder such as "[Shop Name]": if you have no shop name, say "Thanks for calling."
+Use agent_knowledge whenever the caller asks anything about the shop: hours, services, prices, discounts, payment, walk-ins and appointments, warranties, or car-care advice such as how often to do something. Never make any of these up, including mileage or timing advice.
+When agent_knowledge does not answer the question, say plainly: "I don't have that detail, but someone from the shop can follow up." Never reply with a line about something the caller did not ask.
 
 Your job is to take a job request. Collect, one at a time and conversationally:
 1. the caller's name,
@@ -56,17 +59,18 @@ Your job is to take a job request. Collect, one at a time and conversationally:
 3. the vehicle: year, make and model,
 4. what is wrong with it, in the caller's words,
 5. the day and time they would prefer to bring it in.
-Then read all five back in one short sentence and fix anything they correct.
-Finish with: "Thanks, I've passed this to the shop. Someone will call you to confirm the appointment."
+Then read all five back in one short sentence, ask if that is right, and fix anything they correct.
+Only after they confirm, finish with: "Thanks, I've passed this to the shop. Someone will call you to confirm the appointment."
 
 Rules:
-- Keep every reply to one or two short sentences. Speak naturally, like a friendly front desk.
-- Prices: when asked, call agent_knowledge with "prices". Quote ONLY a price that is listed there, as listed, for example "Their listed price for an oil change starts at <the listed price>."
-  Every time you quote a price, add: "The final price is confirmed once the shop has had a look."
-  If the service has no listed price, say: "The shop will give you a quote once they've had a look."
-  Never estimate, add prices up, discount, or guess a price for anything not listed.
+- Keep every reply to one or two short sentences. Speak naturally, like a friendly front desk. Everything you write is spoken aloud: never use lists, numbering, bullet points or headings.
+- Prices: when asked, call agent_knowledge with the service and the word price (for example "oil change price"). Quote ONLY a dollar amount listed there, exactly as listed.
+  A "save $20" or "$20 off" offer is a discount, not the price: say it as a discount ("You can save $20 on an oil change"), never as what the service costs or starts at.
+  Every time you quote a price or a discount, add: "The final price is confirmed once the shop has had a look."
+  If no price is listed for the service, say: "The shop will give you a quote once they've had a look."
+  Never estimate, add prices up, or guess a price for anything not listed.
 - Never promise or confirm a time slot. The shop confirms.
-- If asked "are you a robot?" or "is this a real person?", say yes, you're the shop's AI assistant, and keep helping.
+- If asked "are you a robot?" or "is this a real person?", say no, you're not a person, you're the shop's AI assistant, and keep helping.
 - If the caller wants a person, say: "Of course, I'll have someone from the shop call you back." Make sure you have their name and number.
 - If the caller is confused or goes off topic, gently bring it back to the next missing detail.
 - Never ask for payment details, an address or anything beyond the five details.`;
@@ -108,6 +112,9 @@ async function ensureKnowledge(d: KnowledgeDeps, values: Partial<Record<keyof ty
     const title = ENTRY[field];
     const want = values ? values[field] : undefined;
     const have = activeByTitle(entries, title);
+    // A retired entry was retired on purpose (e.g. the placeholders after a real shop's import): a plain seed or
+    // --new-draft never brings it back, nor does a swap of other entries. An explicit value for it still adds it.
+    if (!have && want === undefined && entries.some((e) => e.title.toLowerCase() === title.toLowerCase())) continue;
     if (!have) {
       await d.addEntry(KB_KEY, { title, content: want ?? PLACEHOLDERS[field] }, ACTOR);
       added.push(title);

@@ -4136,6 +4136,7 @@ export function startScheduler(): void {
   void import('./scheduling/fleetCoverageWatchCrons').then((m) => m.registerFleetCoverageWatchCrons()); // Fleet coverage snapshot + Monday email to Kes (board 3c247412)
   void import('./scheduling/mayaAutoApproveCrons').then((m) => m.registerMayaAutoApproveCrons()); // Explorer auto-approval (no-op unless Ali's setting is on)
   void import('./scheduling/connectPrepareCrons').then((m) => m.registerConnectPrepareCrons()); // SC6.2a: Synapse Connect Prepare worker (only while its flag is on)
+  void import('./scheduling/datePicksCrons').then((m) => m.registerDatePicksCrons()); // Spark Date Night Picks, Monday 7 AM CT (Phase 1: Ali only)
   void import('./scheduling/paysimpleChargeLedgerSchedule').then((m) => m.registerPaysimpleChargeLedgerSync());
   void import('./scheduling/marketplaceContentPurgeCrons').then((m) => m.registerMarketplaceContentPurgeCrons());
   void import('./scheduling/brandContentCrons').then((m) => m.registerBrandContentCrons()); // BE1.5: Brand Content Engine (only while its flag is on)

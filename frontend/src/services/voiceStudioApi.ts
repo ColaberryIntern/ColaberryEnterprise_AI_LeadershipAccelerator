@@ -264,7 +264,7 @@ export async function changeKnowledgeEntry(key: string, id: string, change: { ti
 /* -- Practice chat: text with an agent's published version (nothing acts, nothing is stored) ---------- */
 export interface PracticeLine { role: 'caller' | 'agent'; text: string }
 export interface PracticeToolUse { tool: string; question: string | null; ran: boolean; result: string }
-export interface PracticeReply { ok: boolean; reply: string; errorClass?: string; tools: PracticeToolUse[]; agent: string; version: number; greeting: string }
+export interface PracticeReply { ok: boolean; reply: string; errorClass?: string; tools: PracticeToolUse[]; blockedPrices?: number; agent: string; version: number; greeting: string }
 export async function practiceTurn(profileId: string, lines: PracticeLine[]): Promise<PracticeReply> {
   return (await api.post<PracticeReply>(`/api/admin/voice-studio/agents/${encodeURIComponent(profileId)}/practice`, { lines })).data;
 }

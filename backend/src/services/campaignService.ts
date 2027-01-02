@@ -1,6 +1,7 @@
 import { Op } from 'sequelize';
 import { sequelize } from '../config/database';
 import { Campaign, CampaignLead, Lead, FollowUpSequence, ScheduledEmail, AdminUser, InteractionOutcome, Activity, CampaignDeployment } from '../models';
+import { brandWhere, loadBrandSummaries } from './campaignBrandListing';
 import StrategyCall from '../models/StrategyCall';
 import { enrollLeadInSequence } from './sequenceService';
 import { admitToCampaign } from './campaignMembership';
@@ -72,19 +73,22 @@ export async function createCampaign(params: CreateCampaignParams) {
   return campaign;
 }
 
-interface ListCampaignsParams {
+export interface ListCampaignsParams {
   type?: CampaignType;
   status?: CampaignStatus;
+  /** A brand id, or 'none' for campaigns with no brand. Absent means every brand. */
+  brand?: string;
   page?: number;
   limit?: number;
 }
+
 
 export async function listCampaigns(params: ListCampaignsParams = {}) {
   const page = params.page || 1;
   const limit = params.limit || 25;
   const offset = (page - 1) * limit;
 
-  const where: any = {};
+  const where: any = { ...brandWhere(params.brand) };
   if (params.type) where.type = params.type;
   if (params.status) where.status = params.status;
 
@@ -99,6 +103,9 @@ export async function listCampaigns(params: ListCampaignsParams = {}) {
     offset,
   });
 
+  // One query for every brand on the page, rather than one per card.
+  const brands = await loadBrandSummaries(campaigns.map((c) => c.brand_id));
+
   // Attach lead counts
   const campaignData = await Promise.all(
     campaigns.map(async (c) => {
@@ -108,6 +115,7 @@ export async function listCampaigns(params: ListCampaignsParams = {}) {
         ...c.toJSON(),
         lead_count: leadCount,
         active_lead_count: activeCount,
+        brand: (c.brand_id && brands.get(c.brand_id)) || null,
       };
     })
   );

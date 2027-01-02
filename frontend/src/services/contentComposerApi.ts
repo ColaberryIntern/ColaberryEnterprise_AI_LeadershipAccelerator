@@ -278,7 +278,8 @@ export async function runAction(id: string, action: ComposerAction, scheduledFor
  * back with a null slug and the picker's existing 'no UTM slug' warning does its job.
  */
 export async function createMarketingCampaign(
-  input: { name: string; brand_id: string | null },
+  // Required: the admin create API answers 400 for a campaign with no brand.
+  input: { name: string; brand_id: string },
 ): Promise<{ id: string; name: string; brand_id: string | null; utm_campaign_slug: string | null }> {
   const created = await api.post('/api/admin/campaigns', {
     name: input.name,

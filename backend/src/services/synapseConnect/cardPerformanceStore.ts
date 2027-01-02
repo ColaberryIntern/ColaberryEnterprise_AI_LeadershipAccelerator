@@ -1,5 +1,6 @@
 import { QueryTypes, type Transaction } from 'sequelize';
 import { sequelize } from '../../config/database';
+import { loadPackFacts, type CommissionFact, type PackFact, type PartnerFact } from './cardPerformancePackStore';
 
 /**
  * The reads behind the card performance page, plus the one write it owns (a source's cost). Parameterized SQL only.
@@ -51,6 +52,8 @@ export interface ContactFact {
 export interface SourceFact {
   id: string; slug: string; name: string; kind: string; cost_cents: number | null;
   city: string | null; starts_on: string | null; ends_on: string | null;
+  /** SP2.3: the pack this code lands on (id and slug), and the referral partner it belongs to; null when neither. */
+  solution_pack_id: string | null; pack_slug: string | null; partner_profile_id: string | null;
 }
 /** One paid enrollment tied to a lead we know (see CUSTOMER_SQL). checkout_cents is null when no app checkout amount is recorded. */
 export interface CustomerFact { enrollment_id: string; lead_id: number | null; checkout_cents: number | null }
@@ -63,6 +66,10 @@ export interface RawCardReport {
   contacts: ContactFact[];
   sources: SourceFact[];
   customers: CustomerFact[];
+  /** SP2.3 (cardPerformancePackStore.ts): every Solution Pack, the partners behind partner sources, their commission rows. */
+  packs: PackFact[];
+  partners: PartnerFact[];
+  commissions: CommissionFact[];
   /** Internal sessions in the CURRENT window. */
   internalSessions: number;
   /** Scanner sessions in the CURRENT window that are not also internal (each excluded session is counted once). */
@@ -120,9 +127,17 @@ FROM connect_contacts c LEFT JOIN connect_cards k ON k.contact_id = c.id
 WHERE c.created_at >= :since AND ${SCOPE_CONTACTS}
 ORDER BY c.created_at DESC`;
 
-export const SOURCES_SQL = `SELECT id::text AS id, slug, name, kind, cost_cents, city,
-  to_char(starts_on, 'YYYY-MM-DD') AS starts_on, to_char(ends_on, 'YYYY-MM-DD') AS ends_on
-FROM field_lead_sources ORDER BY is_default DESC, created_at`;
+/**
+ * referral_profile_id is read through to_jsonb(f) rather than as a bare column: the partner builder adds that column
+ * (ALTER ... ADD COLUMN IF NOT EXISTS), and reading it this way keeps the report working on a database the ALTER has
+ * not reached yet (it reads null) instead of failing every load with "column does not exist".
+ */
+export const SOURCES_SQL = `SELECT f.id::text AS id, f.slug, f.name, f.kind, f.cost_cents, f.city,
+  to_char(f.starts_on, 'YYYY-MM-DD') AS starts_on, to_char(f.ends_on, 'YYYY-MM-DD') AS ends_on,
+  f.solution_pack_id::text AS solution_pack_id, p.slug AS pack_slug,
+  NULLIF(to_jsonb(f)->>'referral_profile_id', '') AS partner_profile_id
+FROM field_lead_sources f LEFT JOIN solution_packs p ON p.id = f.solution_pack_id
+ORDER BY f.is_default DESC, f.created_at`;
 
 /** Slug to id for the page's ?source= filter; null when no source has that slug. */
 export const SOURCE_BY_SLUG_SQL = `SELECT id::text AS id FROM field_lead_sources WHERE slug = :slug`;
@@ -190,8 +205,9 @@ export const sequelizeCardPerformanceStore: CardPerformanceStore = {
       const customers = keys
         ? (await select<CustomerFact>(CUSTOMER_SQL, keys, t)).map((c) => ({ ...c, lead_id: num(c.lead_id), checkout_cents: num(c.checkout_cents) }))
         : [];
+      const packFacts = await loadPackFacts(sources, t);
       return {
-        window: { previous_from: w.previous_from_day, from: w.from_day, today: w.today }, sessions, events, contacts, sources, customers,
+        window: { previous_from: w.previous_from_day, from: w.from_day, today: w.today }, sessions, events, contacts, sources, customers, ...packFacts,
         internalSessions: Number(internal[0]?.n ?? 0),
         scannerSessions: Number(scanner[0]?.n ?? 0),
       };

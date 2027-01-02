@@ -20,6 +20,8 @@ import { createConnectCardPerformanceRouter } from './connectCardPerformanceRout
 import type { CardPerformanceDeps } from '../../services/synapseConnect/cardPerformance';
 import { createConnectFlyerJobRouter, type FlyerAdminDeps } from './connectFlyerJobRoutes';
 import { createConnectSolutionPackRouter, type SolutionPackAdminDeps } from './connectSolutionPackRoutes';
+import { createConnectPartnerRouter } from './connectPartnerRoutes';
+import type { PartnerDeps } from '../../services/solutionPacks/partners/partnerView';
 import { landingUrlOf } from '../../services/solutionPacks/packUrls';
 import { sequelizePackStore } from '../../services/solutionPacks/packStore';
 
@@ -37,6 +39,7 @@ import { sequelizePackStore } from '../../services/solutionPacks/packStore';
  *   /api/admin/connect/contacts...                     SC5.4, see connectContactRoutes.ts
  *   GET /api/admin/connect/card-performance, PATCH /api/admin/connect/sources/:id/cost   see connectCardPerformanceRoutes.ts
  *   /api/admin/connect/flyer-jobs...                   FJ1, see connectFlyerJobRoutes.ts
+ *   /api/admin/connect/partners...                     SP2.2, see connectPartnerRoutes.ts
  */
 export const CONNECT_ADMIN_BASE = '/api/admin/connect';
 
@@ -84,7 +87,7 @@ function fail(res: Response, event: string, err: unknown): void {
 }
 
 export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps, captureDeps?: CaptureDeps, prepareStore?: PrepareStore, reviewStore?: ReviewStore,
-  performanceDeps?: CardPerformanceDeps, packDeps?: SolutionPackAdminDeps, flyerDeps?: FlyerAdminDeps): Router {
+  performanceDeps?: CardPerformanceDeps, packDeps?: SolutionPackAdminDeps, flyerDeps?: FlyerAdminDeps, partnerDeps?: PartnerDeps): Router {
   const packStore = packDeps?.packs?.store;
   const router = Router();
   // SC5.4: the contacts API, same guards, same flag-gated mount.
@@ -102,6 +105,8 @@ export function createConnectAdminRouter(deps?: Deps, contactDeps?: ContactDeps,
   router.use(createConnectSolutionPackRouter({ ...(deps?.store ? { sources: deps.store } : {}), ...packDeps }));
   // FJ1: flyer jobs (create, progress, drops, pins, photos, mark paid).
   router.use(createConnectFlyerJobRouter(flyerDeps));
+  // SP2.2: Solution Pack referral partners (codes, QR, customers, commission approve / paid), same guards.
+  router.use(createConnectPartnerRouter(partnerDeps));
   const guard = [withCorrelationId, requireAdmin, requireSection('synapse_connect'), requireConnectOperator];
 
   router.get(`${CONNECT_ADMIN_BASE}/sources`, ...guard, async (req: Request, res: Response) => {
