@@ -38,6 +38,7 @@ declare module 'pdfkit' {
     paragraphGap?: number;
     underline?: boolean;
     link?: string;
+    lineBreak?: boolean;
   }
 
   class PDFDocument extends Readable {
@@ -52,6 +53,7 @@ declare module 'pdfkit' {
     strokeColor(color: string, opacity?: number): this;
     text(text: string, options?: TextOptions): this;
     text(text: string, x?: number, y?: number, options?: TextOptions): this;
+    widthOfString(text: string, options?: TextOptions): number;
     moveDown(lines?: number): this;
     moveTo(x: number, y: number): this;
     lineTo(x: number, y: number): this;

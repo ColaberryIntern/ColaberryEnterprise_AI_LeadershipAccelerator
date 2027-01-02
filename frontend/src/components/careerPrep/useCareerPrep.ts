@@ -9,6 +9,7 @@ import { useReminder } from './useReminder';
 import { useAsk, usePickCard, type ConversationDeps, type PrepForm } from './useConversation';
 import { cora, me, useRoomLog } from './useRoomLog';
 import { useOfferNotice } from './useOfferNotice';
+import { asksHours } from './logic/planCards';
 
 /**
  * Career Prep v27 (CP3.3, CP3.4, CP4.1): the room's conversation, composed from small hooks:
@@ -42,6 +43,7 @@ export function useCareerPrep(initialAnchorId: string | null = null, hooks: Room
     push, skills: flow.dashboard?.skills ?? [], anchorId: flow.anchorId, setForm, offerPlans: flow.offerPlans, makePlan: planner.makePlan, anchorOn: flow.anchorOn,
     onTab: (t) => h.current.onTab?.(t), onSheet: (s) => h.current.onSheet?.(s), onStart: () => h.current.onStart?.(),
     remind: (kind) => { void remind(kind); },
+    asksHours: asksHours(flow.dashboard?.interviews.find((i) => i.id === flow.anchorId)),
   }), [push, flow.dashboard, flow.anchorId, flow.offerPlans, flow.anchorOn, planner.makePlan, remind]);
   const { ask, asking } = useAsk(deps);
   const pickCard = usePickCard(deps, ask);

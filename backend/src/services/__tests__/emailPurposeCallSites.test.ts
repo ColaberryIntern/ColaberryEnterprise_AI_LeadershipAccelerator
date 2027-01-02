@@ -110,11 +110,14 @@ const PINNED_NON_AUTOMATED: Record<string, string> = {
   'services/enrollmentService.ts::createExplorerEnrollment::sendPortalWelcome': "input.welcomePurpose ?? 'login'",
   'services/enterpriseIntake/enterpriseIntakeEmails.ts::send::guardedSendMail': 'purpose',
   'services/freeSignupService.ts::createFreeAccount::sendPortalWelcome': "'login'",
+  // Flyer jobs (FJ2): "ready for payment", to the fixed ALERT_TO (ali@) only, never a tasker or a lead.
+  'services/flyerJobs/flyerReadyAlert.ts::defaultSend::sendRawEmail': "'staff'",
   'services/govStudio/studioBugReport.ts::handleGovStudioBugReport::guardedSendMail': "'staff'",
   'services/incidentSubscriberBootstrap.ts::registerCognitiveIncidentSubscriber::sendRawEmail': "'staff'",
   'services/placement/clientAuth.ts::deliver::guardedSendMail': "'login'",
   'services/privateCohort/checkinAccountEmail.ts::sendCheckinAccountEmail::guardedSendMail': "'login'",
   'services/spark/datePicksService.ts::sendWeek::guardedSendMail': "'staff'", // Spark Date Night Picks: one weekly email to the household (Ali only in Phase 1), not a campaign.
+  'services/voice/postcall/jobRequestEmail.ts::productionJobRequestDeps::guardedSendMail': "'staff'",
   'services/weeklyLive/buzzWatch/buzzWatchJob.ts::sendAlert::guardedSendMail': "'staff'",
   // Nightly recap nudge to Ali (WEEKLY_LIVE_ALERT_TO, default ali@colaberry.com), like buzzWatchJob.
   'services/weeklyLive/recap/recapNudgeJob.ts::sendNudge::guardedSendMail': "'staff'",

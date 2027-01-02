@@ -5,6 +5,7 @@ import { useAlumniAuth } from '../../contexts/AlumniAuthContext';
 import AddReferralModal from '../../components/referrals/AddReferralModal';
 import ReferralTimeline from '../../components/referrals/ReferralTimeline';
 import MayaChatWidget from '../../components/MayaChatWidget';
+import SolutionPackLinksPanel from '../../components/referrals/SolutionPackLinksPanel';
 
 interface Referral {
   id: string;
@@ -237,6 +238,9 @@ function ReferralDashboardPage() {
             </div>
           ))}
         </div>
+
+        {/* SP2.2: the partner's own Solution Pack links and QR; renders nothing without pack codes */}
+        <SolutionPackLinksPanel />
 
         {/* Referrals Section */}
         <div className="card border-0 shadow-sm">

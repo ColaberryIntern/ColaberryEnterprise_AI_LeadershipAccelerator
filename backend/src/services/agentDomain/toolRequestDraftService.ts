@@ -39,6 +39,7 @@ import { datasetNames, loadDatasetCatalog } from './datasetCatalog';
 import { actorEmails, loadActorRoster } from './actorRoster';
 import {
   buildDraftMessages,
+  nameCataloguedReads,
   normalizeDraft,
   normalizePackageDraft,
   type DraftContext,
@@ -177,7 +178,7 @@ export async function draftToolRequest(
   const root = (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
     ? parsed as Record<string, unknown>
     : {};
-  const detail = normalizeDraft(root.tool_request ?? root);
+  const detail = nameCataloguedReads(normalizeDraft(root.tool_request ?? root), context.datasets);
   const decisionPackage = normalizePackageDraft(root.decision_package);
 
   return {

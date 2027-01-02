@@ -30,6 +30,21 @@
          indexes -- and it used to read https://www.colaberry.com/, telling search
          engines that every page of THIS site was a duplicate of another domain. -->
     <link rel="canonical" href="https://enterprise.colaberry.ai/" />
+    <!--
+      Public site theme, before the first paint (WS1.3). This file is shared with the admin and
+      the portal, so the script does NOTHING on /admin, /portal or /campus, and it never sets
+      data-theme (the admin's own theme attribute). On a public page with dark saved under
+      Aleem's key (ce-theme) or set on the device, it only marks <html> data-ce-boot="dark", and
+      the rule below paints the empty page dark until React's first render; after that the rule
+      no longer matches (#root is not empty) and useEnterpriseTheme has applied the real theme.
+      Storage blocked or no :has() support: the script and the rule do nothing.
+      Dark only on pages already ported to v6: R is a COPY of V6_PORTED_ROUTES in
+      src/components/publicV2/behavior/v6PortedRoutes.ts (exact paths or :param segments, a
+      trailing slash ignored); themeV6Gate.test.tsx fails if the two differ. On any other
+      page the script does nothing, so the page paints light whatever is saved.
+    -->
+    <script>try{if(!/^\/(admin|portal|campus)(\/|$)/.test(location.pathname)){var R=["/","/services","/services/build","/services/guide","/services/train","/how-it-works","/platform","/pricing","/free-workspace","/demo-pilot","/book"];var u=function(x){return x.length>1&&x.charAt(x.length-1)==="/"?x.slice(0,-1):x},s=u(location.pathname).split("/"),ok=false;for(var i=0;i<R.length&&!ok;i++){var a=u(R[i]).split("/");if(a.length===s.length){ok=true;for(var j=0;j<a.length;j++)if(a[j].charAt(0)===":"?s[j]==="":a[j]!==s[j]){ok=false;break}}}if(ok){var t=null;try{t=localStorage.getItem("ce-theme")}catch(e){}if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";if(t==="dark")document.documentElement.setAttribute("data-ce-boot","dark")}}}catch(e){}</script>
+    <style>html[data-ce-boot="dark"]:has(#root:empty),html[data-ce-boot="dark"] body:has(#root:empty){background:#0f0f0f;color-scheme:dark}</style>
     <title>Colaberry Enterprise AI Leadership Accelerator</title>
     <!-- RemixIcon: preconnect + <link> so it downloads in parallel with main.css.
          It used to be an @import inside colaberry/tokens/fonts.css, which put it

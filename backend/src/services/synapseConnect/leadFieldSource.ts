@@ -28,6 +28,7 @@ export const ARRIVAL_LABEL: Readonly<Record<string, string>> = {
   captured_card: 'Captured by Ali (card photo)',
   captured_voice: 'Captured by Ali (voice note)',
   card_handoff: 'Came through the card to the demo pilot',
+  pack_demo: 'Tried a Solution Pack demo',
 };
 export const MET_AGAIN_LABEL = 'Already a lead, met through the card';
 

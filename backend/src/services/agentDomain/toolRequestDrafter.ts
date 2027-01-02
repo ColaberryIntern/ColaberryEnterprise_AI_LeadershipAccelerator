@@ -80,8 +80,8 @@ const FIELD_GUIDE: Record<ToolRequestDetailField, string> = {
   agent_id: 'The agent asking. Supplied by the system; echo the value given and never invent one.',
   tool_name: 'Short lowercase identifier for the tool, words joined by underscores.',
   purpose: 'One or two sentences on what the tool is for, in the catalog\'s vocabulary.',
-  reads: 'What it reads, as prose in the catalog\'s vocabulary. May be a repository, a file tree, a vendor API, not only tables.',
-  produces: 'What it produces. May legitimately be empty for a read-only lookup.',
+  reads: 'What it reads, one entry per source, in the catalog\'s vocabulary. May be a repository, a file tree, a vendor API, not only tables.',
+  produces: 'What it produces, one entry per output. May legitimately be empty for a read-only lookup.',
   read_datasets: 'Catalogued dataset names it reads, chosen ONLY from the list supplied. Empty is a valid answer and is the right one when it reads nothing relational.',
   capability_id: 'The capability this serves, chosen ONLY from the list supplied.',
   task_unblocked: 'The specific task that becomes possible, stated concretely.',
@@ -90,13 +90,14 @@ const FIELD_GUIDE: Record<ToolRequestDetailField, string> = {
     + 'is three requests sharing one key.',
   manual_today: 'How this is done today by hand, including roughly how long it takes.',
   acts_on_output: 'The email of the person who acts on the output. Chosen ONLY from the actor list supplied.',
-  judged_threshold: 'The number that decides whether this worked.',
+  judged_threshold: 'The number that decides whether this worked, written as a phrase that says what it '
+    + 'counts, for example "correct in 9 of the next 10 runs". Never a bare number.',
   judged_measured_from: 'Where that number is read from.',
   tried_in_product: `One of: ${TOOL_PRODUCT_STATES.join(', ')}. Use not_built unless the product genuinely already does this.`,
   missing_from_product: 'What the product cannot do today that makes this necessary.',
   needed_by: 'An ISO date, YYYY-MM-DD.',
   run_frequency: `One of: ${TOOL_RUN_FREQUENCIES.join(', ')}.`,
-  touches: 'The blast radius: the systems or data a run could affect. This is the thing being approved.',
+  touches: 'The blast radius, one entry per system or dataset: the systems or data a run could affect. This is the thing being approved.',
   environment: `One of: ${TOOL_ENVIRONMENTS.join(', ')}. Prefer sandbox for a first request.`,
   inputs: 'Arguments a run takes. An empty list is a real answer for "read today\'s snapshot".',
   writes: 'true if a run changes anything at all, false if it only reads.',
@@ -135,9 +136,19 @@ export interface ChatMessage {
   readonly content: string;
 }
 
+/**
+ * The JSON type each field must come back as. Read from the same sets `normalizeDraft` coerces
+ * by, so the prompt cannot ask for one shape while the normalizer keeps only another.
+ */
+function jsonType(field: ToolRequestDetailField): string {
+  if (LIST_FIELDS.has(field)) return 'array of strings';
+  if (BOOL_FIELDS.has(field)) return 'boolean';
+  return 'string';
+}
+
 function fieldBlock(): string {
   return TOOL_REQUEST_DETAIL_FIELDS
-    .map((f) => `- ${f}: ${FIELD_GUIDE[f]}`)
+    .map((f) => `- ${f} (${jsonType(f)}): ${FIELD_GUIDE[f]}`)
     .join('\n');
 }
 
@@ -217,6 +228,13 @@ export function normalizeDraft(raw: unknown): ToolRequestDetailInput {
     const v = src[field];
 
     if (LIST_FIELDS.has(field)) {
+      // A model often writes a one-entry list as a bare string. Keep it as that one entry: dropping
+      // it told the builder to "list what this tool would read" about words they had just given.
+      // Not split on commas, because an entry is prose and may contain them.
+      if (typeof v === 'string' && v.trim().length > 0) {
+        out[field] = [v.trim()];
+        continue;
+      }
       // A declared-but-empty list is a real answer, so an empty array is kept.
       if (!Array.isArray(v)) continue;
       out[field] = v
@@ -232,14 +250,34 @@ export function normalizeDraft(raw: unknown): ToolRequestDetailInput {
     }
 
     if (STRING_FIELDS.has(field)) {
-      if (typeof v !== 'string') continue;
-      const t = v.trim();
+      // A bare number is kept as text, so the gate can judge the value instead of calling it missing.
+      if (typeof v !== 'string' && !(typeof v === 'number' && Number.isFinite(v))) continue;
+      const t = String(v).trim();
       if (t.length > 0) out[field] = t;
       continue;
     }
   }
 
   return out as ToolRequestDetailInput;
+}
+
+/**
+ * Name as a dataset every `reads` entry that IS a catalogued dataset. PURE.
+ *
+ * The model often writes a table under `reads` and leaves `read_datasets` empty. The gate then
+ * refuses a production request with `production_reads_unscoped`, and the board panel has no field
+ * to fix it in. Exact names only: a near match would be a guess about scope, and scope is what is
+ * being approved. Nothing is added that the draft does not already say it reads.
+ */
+export function nameCataloguedReads(
+  detail: ToolRequestDetailInput,
+  datasets: ReadonlyArray<string>,
+): ToolRequestDetailInput {
+  const catalogued = new Set(datasets);
+  const already = detail.read_datasets ?? [];
+  const missing = (detail.reads ?? []).filter((r) => catalogued.has(r) && !already.includes(r));
+  if (missing.length === 0) return detail;
+  return { ...detail, read_datasets: [...already, ...new Set(missing)] };
 }
 
 /**

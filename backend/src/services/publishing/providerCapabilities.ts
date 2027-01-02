@@ -242,25 +242,28 @@ export const PROVIDER_CAPABILITIES: Record<ProviderKey, ProviderCapabilities> = 
   tiktok: {
     provider: 'tiktok',
     displayName: 'TikTok',
-    version: '2026.09.1',
-    asOf: '2026-09-11',
+    version: '2026.12.1',
+    asOf: '2026-12-30',
     contentTypes: ['video', 'image', 'carousel'],
     text: { maxChars: 2200, maxHashtags: null, maxMentions: null },
     image: { maxSizeMb: 20, minWidthPx: 360, aspectRatios: ['9:16', '1:1'], maxPerPost: 35 },
     video: { maxSizeMb: 4096, maxDurationSec: 600, codecs: ['h264', 'h265'], aspectRatios: ['9:16'] },
     poll: null,
     document: null,
-    // Unaudited apps may only post as PRIVATE. That is not publishing in any useful sense, so
-    // publish is false until the audit passes rather than true with a footnote.
-    supports: { ...ALL_FALSE, analytics: false },
+    // Direct Post of one video is built (tiktokAdapter, 2026-12-30). Unaudited apps may only
+    // post SELF_ONLY (visible to the account owner alone), and the adapter REQUESTS SELF_ONLY until
+    // TIKTOK_API_AUDITED=true, recording `privacy_forced_private` on the receipt - so a post here
+    // is honest about its audience rather than "published" with a footnote. Photo posts are not
+    // built; validate() refuses them.
+    supports: { ...ALL_FALSE, publish: true },
     requiredScopes: ['video.publish', 'video.upload', 'user.info.basic'],
     accountType: 'TikTok account of the connected user',
     appReview: {
-      status: 'not_submitted',
+      status: 'self_serve',
       reviewedAt: null,
-      note: 'Content Posting API requires an app audit; unaudited apps are restricted to private-only posts. Enforced as unsupported, not as supported-with-caveat.',
+      note: 'Content Posting API works before the audit, but every post from an unaudited app is SELF_ONLY (private to the account owner). Posts stay SELF_ONLY until the TikTok audit passes and TIKTOK_API_AUDITED=true is set.',
     },
-    rateLimits: { postsPerDay: null, note: 'Per-user daily posting caps apply after audit.' },
+    rateLimits: { postsPerDay: null, note: 'Init: 6 requests per minute per user token; per-user daily API post caps (spam_risk_too_many_posts) are retried later.' },
     requirements: { altText: 'none', disclosureForPaid: true },
     linkBehavior: 'no_clickable_links',
   },
@@ -268,8 +271,8 @@ export const PROVIDER_CAPABILITIES: Record<ProviderKey, ProviderCapabilities> = 
   x: {
     provider: 'x',
     displayName: 'X',
-    version: '2026.09.2',
-    asOf: '2026-09-15',
+    version: '2026.12.1',
+    asOf: '2026-12-30',
     contentTypes: ['text', 'image', 'video', 'thread', 'link', 'poll'],
     text: { maxChars: 280, maxHashtags: null, maxMentions: null },
     image: { maxSizeMb: 5, minWidthPx: 0, aspectRatios: ['16:9', '1:1', '4:5'], maxPerPost: 4 },
@@ -277,17 +280,17 @@ export const PROVIDER_CAPABILITIES: Record<ProviderKey, ProviderCapabilities> = 
     // v2 tweets `poll`: 2-4 options of 25 characters, the tweet text is the question, 5 minutes to 7 days.
     poll: { minOptions: 2, maxOptions: 4, maxOptionChars: 25, maxQuestionChars: 280, durationsDays: [1, 2, 3, 4, 5, 6, 7] },
     document: null,
-    // Discovery first, per spec section 9 item 5. Nothing is supported until access and cost
-    // are approved - the paid API tiers are a cost decision, not an engineering one.
-    supports: { ...ALL_FALSE },
-    requiredScopes: ['tweet.write', 'tweet.read', 'users.read', 'offline.access'],
+    // Publishing is built (xAdapter, 2026-12-30): text, up to 4 images, or a poll. Video is not
+    // (X needs a chunked upload); validate() refuses it. Each post spends prepaid credits.
+    supports: { ...ALL_FALSE, publish: true },
+    requiredScopes: ['tweet.write', 'tweet.read', 'users.read', 'offline.access', 'media'],
     accountType: 'X account of the connected user',
     appReview: {
-      status: 'not_submitted',
+      status: 'self_serve',
       reviewedAt: null,
-      note: 'Paid API access tier required; cost approval outstanding. Discovery only.',
+      note: 'No app review: the X API is pay-per-use with prepaid credits bought in the developer console - about $0.015 per post, $0.20 per post with a link (checked 2026-09-18). When credits run out a post dead-letters as x_credits_exhausted.',
     },
-    rateLimits: { postsPerDay: null, note: 'Tier-dependent.' },
+    rateLimits: { postsPerDay: null, note: 'Bounded by prepaid credits and per-endpoint rate limits; 429 is retried later.' },
     requirements: { altText: 'recommended', disclosureForPaid: true },
     linkBehavior: 'inline',
   },
@@ -317,15 +320,15 @@ export type PublishMode =
  * adapterRegistry's LIVE_ADAPTERS; a test holds the two lists equal. Being implemented is not
  * being ON: see LIVE_CONNECTORS.
  */
-export const IMPLEMENTED_CONNECTORS: ReadonlySet<ProviderKey> = new Set<ProviderKey>(['linkedin_member', 'linkedin_organization', 'meta_facebook_page', 'meta_instagram', 'youtube']);
+export const IMPLEMENTED_CONNECTORS: ReadonlySet<ProviderKey> = new Set<ProviderKey>(['linkedin_member', 'linkedin_organization', 'meta_facebook_page', 'meta_instagram', 'youtube', 'x', 'tiktok']);
 
 /**
  * Implemented providers whose adapter RENEWS its own short-lived access token from a stored
- * refresh token (YouTube: marketing/youtubeToken). For these the access token's expiry says
+ * refresh token (YouTube: marketing/youtubeToken; X: marketing/xToken; TikTok: marketing/tiktokToken). For these the access token's expiry says
  * nothing about whether the account can publish - it is renewed on the next post - so health is
  * judged by the connection (the refresh token), like a network with no adapter at all.
  */
-export const SELF_REFRESHING_CONNECTORS: ReadonlySet<ProviderKey> = new Set<ProviderKey>(['youtube']);
+export const SELF_REFRESHING_CONNECTORS: ReadonlySet<ProviderKey> = new Set<ProviderKey>(['youtube', 'x', 'tiktok']);
 
 /** True when an account's health should be judged by its connection, not its access token. See overviewHealth. */
 export function judgedByConnection(provider: string): boolean {
@@ -343,7 +346,10 @@ export function judgedByConnection(provider: string): boolean {
  *     of handing off); a typo in a `.env` must not reproduce it.
  *   - Unset or empty means OFF. There is no default-on.
  */
-export function liveConnectorsFromEnv(env: NodeJS.ProcessEnv = process.env): ReadonlySet<ProviderKey> {
+export function liveConnectorsFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  implemented: ReadonlySet<ProviderKey> = IMPLEMENTED_CONNECTORS,
+): ReadonlySet<ProviderKey> {
   const raw = (env.LIVE_CONNECTORS ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '');
   const on = new Set<ProviderKey>();
   for (const key of raw) {
@@ -351,7 +357,7 @@ export function liveConnectorsFromEnv(env: NodeJS.ProcessEnv = process.env): Rea
       console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'publishing', event: 'live_connector_unknown', outcome: 'partial', context: { key } }));
       continue;
     }
-    if (!IMPLEMENTED_CONNECTORS.has(key as ProviderKey)) {
+    if (!implemented.has(key as ProviderKey)) {
       console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'publishing', event: 'live_connector_not_implemented', outcome: 'partial', context: { key } }));
       continue;
     }

@@ -28,7 +28,9 @@ describe('public pages use the model measure', () => {
   });
 
   it('wraps titles normally, as the model does, and never balances them in the shared layer', () => {
-    expect(flat).toContain('.cbv2-shell :is(h1, h2, h3) { text-wrap: wrap; }');
+    // Every V2 title still wraps normally; only a v6 page root (Aleem's markup, WS1.6) is left to
+    // his own rules, which balance some titles. :where() adds no weight, so V2 is unchanged.
+    expect(flat).toContain('.cbv2-shell :is(h1, h2, h3):where(:not(main [data-v6] *)) { text-wrap: wrap; }');
     expect(flat).not.toMatch(/text-wrap:\s*balance/);
   });
 });

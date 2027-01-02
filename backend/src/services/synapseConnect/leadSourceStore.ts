@@ -29,6 +29,10 @@ export interface FieldSourceRow {
   is_default: boolean;
   is_active: boolean;
   created_by: string | null;
+  /** SP1.3: the Solution Pack this code lands on (its try-it page, not the card). Absent or null: the card. */
+  solution_pack_id?: string | null;
+  /** SP2.2: the referral partner (alumni_referral_profiles.id) whose own pack code this is. Absent or null: nobody's. */
+  referral_profile_id?: string | null;
   created_at: Date;
 }
 

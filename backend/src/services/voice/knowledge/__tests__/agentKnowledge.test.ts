@@ -1,5 +1,5 @@
 import { agentKnowledgeTool, knowledgeToolsFor, renderSourceNotes } from '../agentKnowledgeTool';
-import { searchWords } from '../knowledgeStore';
+import { searchWords, singular } from '../knowledgeStore';
 import { NO_SOURCED_ANSWER } from '../../profiles/knowledgeTool';
 import { versionSession } from '../../testlab/versionSession';
 
@@ -31,7 +31,12 @@ describe('agent knowledge (AB3.2)', () => {
 
   it('search words: 3+ letters, lower case, unique, at most 8; no SQL text passes through', () => {
     expect(searchWords("What's the REFUND policy, refund?")).toEqual(['what', 'the', 'refund', 'policy']);
-    expect(searchWords("x'; DROP TABLE voice_calls; --")).toEqual(['drop', 'table', 'voice', 'calls']); // words only, bound as ILIKE values
+    expect(searchWords("x'; DROP TABLE voice_calls; --")).toEqual(['drop', 'table', 'voice', 'call']); // words only, bound as ILIKE values
+    // A caller's plural finds the answer's singular (2026-12-31: "Do you fix brakes?" found nothing).
+    expect(searchWords('Do you fix brakes or wheel alignments?')).toEqual(['you', 'fix', 'brake', 'wheel', 'alignment']);
+    expect(searchWords('Batteries, tires and hours')).toEqual(['battery', 'tire', 'and', 'hour']);
+    expect(searchWords('glass status this bus gas')).toEqual(['glass', 'status', 'this', 'bus', 'gas']); // not plurals
+    expect(['changes', 'services', 'ies', 'oil'].map(singular)).toEqual(['change', 'service', 'ies', 'oil']);
     expect(searchWords('a b c')).toEqual([]);
   });
 

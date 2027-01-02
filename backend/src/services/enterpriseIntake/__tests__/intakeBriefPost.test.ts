@@ -29,6 +29,7 @@ function file(over: Partial<Record<string, unknown>> = {}, rest: Partial<ClientF
     } as unknown as ClientFile['base'],
     clientResearch: null,
     build: { state: 'started', startedAt: null, reason: null, attempts: 1, failures: 0 },
+    buildPlan: { running: false, notes: { kickoff: '', decisions: [] }, attempts: 0, project: false, plan: null, outline: null, published: null, storiesOnBoard: 0, pages: null },
     portal: {
       enabled: true, stage: null, trainingSeats: null,
       sections: {

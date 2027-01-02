@@ -1,4 +1,6 @@
 import express from 'express';
+import jwt from 'jsonwebtoken';
+import { env } from '../../config/env';
 import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
@@ -8,6 +10,7 @@ import { mountSynapseConnect } from '../../services/synapseConnect/mount';
 import type { SessionDeps } from '../../services/synapseConnect/connectSessionService';
 import { DEFAULT_ID, memoryStore } from '../../services/synapseConnect/__tests__/memoryLeadSourceStore';
 import { memorySessionStore } from '../../services/synapseConnect/__tests__/memorySessionStore';
+import { memoryPackStore } from '../../services/solutionPacks/__tests__/memoryPackWorld';
 import { ALI_PUBLIC_BASE, CARD_READS_PER_MINUTE, createAliPublicRouter } from '../aliPublicRoutes';
 
 /**
@@ -25,7 +28,8 @@ function appWith(enabled = true) {
   const sessions = memorySessionStore();
   const deps: SessionDeps = { sessions, sources: { store: sources, now: () => new Date('2026-12-28T18:00:00Z'), code: () => 'unused' } };
   const app = express();
-  mountSynapseConnect(app, { publicRouter: createAliPublicRouter({ sessions: deps }) }, enabled);
+  // SP2.1: no packs, so the card is exactly the pre-pack card (the pack options have their own suite).
+  mountSynapseConnect(app, { publicRouter: createAliPublicRouter({ sessions: deps, solutionPacks: { packs: { store: memoryPackStore() } } }) }, enabled);
   app.use((_req, res) => { res.status(404).json({ error: 'Not found' }); });
   return { app, sessions, sources };
 }
@@ -129,6 +133,20 @@ describe('what the card asks of a visitor', () => {
     CARD_CONTENT.tiles.forEach((t) => expect(t.icon).toMatch(/^ri-[a-z0-9-]+$/));
     expect(JSON.stringify(CARD_CONTENT)).not.toMatch(/\p{Extended_Pictographic}/u);
   });
+
+  it('the portrait is a same-site path to a square JPEG of at least 300 px that ships in frontend/public', () => {
+    const url = CARD_CONTENT.identity.portrait_url;
+    expect(url).toMatch(/^\/[a-z0-9-]+\.jpg$/);
+    const file = path.join(__dirname, '../../../../frontend/public', String(url).slice(1));
+    const bytes = fs.readFileSync(file);
+    expect(bytes.subarray(0, 3).toString('hex')).toBe('ffd8ff');
+    // Find the first start-of-frame marker (SOF0 to SOF2) and read height then width.
+    let i = 2;
+    while (i < bytes.length && !(bytes[i] === 0xff && bytes[i + 1] >= 0xc0 && bytes[i + 1] <= 0xc2)) i += 2 + bytes.readUInt16BE(i + 2);
+    const [h, w] = [bytes.readUInt16BE(i + 5), bytes.readUInt16BE(i + 7)];
+    expect(w).toBe(h);
+    expect(w).toBeGreaterThanOrEqual(300);
+  });
 });
 
 describe('the examples row (SC4.1)', () => {
@@ -149,6 +167,111 @@ describe('the examples row (SC4.1)', () => {
     const res = await request(appWith().app).get(CARD);
     expect(res.status).toBe(200);
     expect(res.body.card.question.samples).toEqual(CARD_CONTENT.question.samples);
+  });
+});
+
+describe('card performance: internal visits (an admin signed in on the same browser)', () => {
+  const sign = (claims: object, secret = env.jwtSecret, opts: jwt.SignOptions = {}) =>
+    `Bearer ${jwt.sign({ sub: '11111111-1111-4111-8111-111111111111', email: 'ali@colaberry.com', role: 'super_admin', ...claims }, secret, opts)}`;
+
+  it.each([
+    ['no token', undefined],
+    ['a garbage token', 'Bearer not.a.jwt'],
+    ['a token signed with another secret', sign({}, 'some-other-secret')],
+    ['an expired admin token', sign({}, env.jwtSecret, { expiresIn: -10 })],
+    ['a participant token', sign({ role: 'participant' })],
+    ['a non-bearer scheme', 'Basic YWxpOnB3'],
+  ])('%s: 200, the card as before, and the visit is NOT internal', async (_label, auth) => {
+    const { app, sessions } = appWith();
+    const req = request(app).get(`${CARD}?s=card`);
+    const res = await (auth ? req.set('Authorization', auth) : req);
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.body).sort()).toEqual(['card', 'session_id', 'solution_packs']);
+    expect(res.body.solution_packs).toEqual([]);
+    expect(sessions.rows[0]).toMatchObject({ is_internal: false, visit_count: 1 });
+  });
+
+  it('a valid admin token marks the visit internal, and the token never reaches a log line', async () => {
+    const { app, sessions } = appWith();
+    const token = sign({});
+    const res = await request(app).get(`${CARD}?s=card`).set('Authorization', token);
+    expect(res.status).toBe(200);
+    expect(sessions.rows[0].is_internal).toBe(true);
+    expect(lines().find((l) => l.event === 'synapse_connect_session_started')?.context.internal).toBe(true);
+    const all = spies.flatMap((s) => s.mock.calls.map((c) => String(c[0]))).join('\n');
+    expect(all).not.toContain(token.slice(7));
+  });
+
+  it('a returning visit counts once more and stays internal after the admin signs out', async () => {
+    const { app, sessions } = appWith();
+    const first = await request(app).get(`${CARD}?s=card`).set('Authorization', sign({}));
+    await request(app).get(`${CARD}?s=card&session=${first.body.session_id}`);
+    expect(sessions.inserts).toBe(1);
+    expect(sessions.rows[0]).toMatchObject({ is_internal: true, visit_count: 2 });
+  });
+});
+
+describe('scanner visits (email link scanners and bots)', () => {
+  const LI_ID = '00000000-0000-4000-8000-0000000011a1';
+  function appWithLinkedIn() {
+    const world = appWith();
+    world.sources.rows.push({ ...world.sources.rows[0], id: LI_ID, slug: 'linkedin', code: 'li', name: 'LinkedIn', is_default: false, is_active: true, created_at: new Date(1) });
+    return world;
+  }
+  const from = (ip: string) => ({ 'X-Forwarded-For': `${ip}, 198.51.100.200` });
+
+  it('two different codes from one client within seconds: both sessions are marked scanner, the card still loads', async () => {
+    const { app, sessions } = appWithLinkedIn();
+    const a = await request(app).get(`${CARD}?s=card`).set(from('192.0.2.10'));
+    const b = await request(app).get(`${CARD}?s=li`).set(from('192.0.2.10'));
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(sessions.rows.map((r) => [r.field_lead_source_id, r.is_scanner])).toEqual([[DEFAULT_ID, true], [LI_ID, true]]);
+    expect(lines().find((l) => l.event === 'synapse_connect_scanner_burst_marked')?.context.marked).toBe(2);
+  });
+
+  it('the stored client key is an HMAC, and the IP appears in no row and no log line', async () => {
+    const { app, sessions } = appWithLinkedIn();
+    await request(app).get(`${CARD}?s=card`).set(from('192.0.2.10'));
+    await request(app).get(`${CARD}?s=li`).set(from('198.51.100.7'));
+    const [k1, k2] = sessions.rows.map((r) => r.client_key);
+    expect(k1).toMatch(/^[0-9a-f]{32}$/);
+    expect(k2).not.toBe(k1);
+    expect(sessions.rows.map((r) => r.is_scanner)).toEqual([false, false]);
+    const all = spies.flatMap((s) => s.mock.calls.map((c) => String(c[0]))).join('\n') + JSON.stringify(sessions.rows);
+    expect(all).not.toMatch(/192\.0\.2\.10|198\.51\.100\.7/);
+  });
+
+  it('the same code twice from one client is not a scanner', async () => {
+    const { app, sessions } = appWithLinkedIn();
+    await request(app).get(`${CARD}?s=li`).set(from('192.0.2.10'));
+    await request(app).get(`${CARD}?s=li`).set(from('192.0.2.10'));
+    expect(sessions.rows.map((r) => r.is_scanner)).toEqual([false, false]);
+  });
+
+  it('a known bot User-Agent is marked on its own, and the session log says scanner', async () => {
+    const { app, sessions } = appWith();
+    const res = await request(app).get(`${CARD}?s=card`).set('User-Agent', 'Mozilla/5.0 (compatible; Googlebot/2.1)');
+    expect(res.status).toBe(200);
+    expect(sessions.rows[0].is_scanner).toBe(true);
+    expect(lines().find((l) => l.event === 'synapse_connect_session_started')?.context.scanner).toBe(true);
+  });
+
+  it('a detection failure never reaches the visitor: 200, the card, and a logged warning with its class', async () => {
+    const { app, sessions } = appWith();
+    sessions.markScannerBurst = async () => { throw Object.assign(new Error('statement timeout'), { name: 'SequelizeDatabaseError' }); };
+    const res = await request(app).get(`${CARD}?s=card`).set(from('192.0.2.10'));
+    expect(res.status).toBe(200);
+    expect(res.body.session_id).toBe(sessions.rows[0].id);
+    expect(lines().find((l) => l.event === 'synapse_connect_scanner_detect_failed')).toMatchObject({ level: 'warn', error_class: 'SequelizeDatabaseError' });
+    expect(lines().find((l) => l.event === 'synapse_connect_card_served')).toBeDefined();
+  });
+
+  it('a resume with a bot User-Agent changes nothing', async () => {
+    const { app, sessions } = appWith();
+    const first = await request(app).get(`${CARD}?s=card`);
+    await request(app).get(`${CARD}?s=card&session=${first.body.session_id}`).set('User-Agent', 'curl/8.4.0');
+    expect(sessions.rows).toHaveLength(1);
+    expect(sessions.rows[0]).toMatchObject({ is_scanner: false, visit_count: 2 });
   });
 });
 

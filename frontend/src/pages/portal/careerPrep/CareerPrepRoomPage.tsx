@@ -18,6 +18,8 @@ import { SheetBody } from '../../../components/careerPrep/SheetBodies';
 import { JumpBar } from '../../../components/careerPrep/JumpBar';
 import { FeedbackPanel } from '../../../components/careerPrep/FeedbackPanel';
 import { RoomRail } from '../../../components/careerPrep/RoomRail';
+import { AssignmentView } from '../../../components/careerPrep/AssignmentView';
+import { useAssignments } from '../../../components/careerPrep/useAssignments';
 import type { PrepInterview } from '../../../components/careerPrep/careerPrepApi';
 import type { JumpItem } from '../../../components/careerPrep/logic/sheets';
 import { useCareerPrepFlag } from '../../../components/careerPrep/careerPrepFlag';
@@ -75,6 +77,17 @@ function Room({ tabs, onClose }: { tabs?: CareerPrepRoomPageProps['tabs']; onClo
     const t = window.setTimeout(() => setFocusKey(undefined), 2500);
     return () => window.clearTimeout(t);
   }, [focusKey]);
+  // JS R1: the job simulation assignment, when one fits this student (one per student in Release 1).
+  const asg = useAssignments();
+  // JS R2: a plan whose preparation hours earned the simulation shows the Assignment tab at once, not on the next visit.
+  const earned = room.plan?.assignment;
+  const { refresh: refreshAssignments } = asg;
+  useEffect(() => { if (earned) void refreshAssignments(); }, [earned, room.plan?.id, refreshAssignments]);
+  const assignment = asg.list?.[0] ?? null;
+  const assignmentTab = tabs?.assignment ?? (assignment ? (
+    <AssignmentView a={assignment} busy={asg.busy} problem={asg.problem} initials={initials}
+      onStart={() => { void asg.start(assignment.id); }} onChecks={(c) => { void asg.setChecks(assignment.id, c); }} onScored={() => { void asg.refresh(); }} />
+  ) : undefined);
   const showSkill = (key: string) => { setTab('progress'); setFocusKey(undefined); window.setTimeout(() => setFocusKey(key), 0); };
   return (
     <CareerPrepRoom
@@ -83,7 +96,7 @@ function Room({ tabs, onClose }: { tabs?: CareerPrepRoomPageProps['tabs']; onClo
       onClose={onClose}
       tab={tab}
       onTabChange={setTab}
-      rail={<RoomRail tab={tab} onTab={setTab} onSheet={sheets.open} dashboard={room.dashboard} anchor={anchor} onSkill={showSkill} />}
+      rail={<RoomRail tab={tab} onTab={setTab} onSheet={sheets.open} dashboard={room.dashboard} anchor={anchor} onSkill={showSkill} hasAssignment={assignmentTab !== undefined} />}
       cora={(
         <>
           {room.error && <p role="alert" className="cp-form-problem">{room.error}</p>}
@@ -98,6 +111,7 @@ function Room({ tabs, onClose }: { tabs?: CareerPrepRoomPageProps['tabs']; onClo
           : <Pending text="Loading your progress..." />),
         plan: tabs?.plan ?? <PlanView plan={room.plan?.plan ?? null} focusSkill={room.plan?.focusSkill} company={anchor?.company} skillLabels={Object.fromEntries((room.dashboard?.skills ?? []).map((s) => [s.key, s.label]))} onStart={() => setTab('session')} />,
         session: tabs?.session ?? <SessionRunner s={session} type={anchor?.type ?? 'recruiter'} questions={anchor?.questions} hasPlan={!!room.plan} onTab={setTab} initials={initials} interviewId={anchor?.id} onPostingSaved={() => { void room.reload(); }} />,
+        assignment: assignmentTab,
       }}
       overlay={(
         <>

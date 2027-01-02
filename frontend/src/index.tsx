@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { initGA } from './utils/analytics';
 import { applySavedPortalTheme } from './utils/portalTheme';
+import { preloadPublicFonts, waitAtMost, PUBLIC_FONT_WAIT_MS } from './components/publicV2/fontPreload';
 // Self-hosted faces. Must load before the design-system stylesheets so the
 // families are declared by the time anything asks for them.
 import './fonts/fonts.css';
@@ -36,14 +37,24 @@ initGA();
 // Portal pages only: the learner's saved light/dark choice, before the first paint (utils/portalTheme.ts).
 applySavedPortalTheme(window.location.pathname, (() => { try { return window.localStorage; } catch { return null; } })(), document.documentElement);
 
+// Public pages only: start the web fonts now and hold the first render until they are
+// decoded, for at most PUBLIC_FONT_WAIT_MS, so the first paint already has them and no swap
+// moves the page (WS1.5, components/publicV2/fontPreload.ts). App paths render at once, as before.
+const { ready: publicFontsReady } = preloadPublicFonts(document, window.location.pathname);
+
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement
 );
 
-root.render(
-  <React.StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
-  </React.StrictMode>
-);
+function renderApp(): void {
+  root.render(
+    <React.StrictMode>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </React.StrictMode>
+  );
+}
+
+if (publicFontsReady) waitAtMost(publicFontsReady, PUBLIC_FONT_WAIT_MS).then(renderApp);
+else renderApp();

@@ -6,6 +6,10 @@ import { makeMetaHttp } from './metaHttp';
 import { makeLinkedInHttp } from './linkedInHttp';
 import { YoutubeAdapter } from './youtubeAdapter';
 import { makeYoutubeHttp } from './youtubeHttp';
+import { XAdapter } from './xAdapter';
+import { TiktokAdapter } from './tiktokAdapter';
+import { makeSocialHttp } from './socialHttp';
+import { makeDbPublishLedger, type PublishLedger } from './publishLedger';
 import { decidePublishMode, getProviderCapabilities, PROVIDER_KEYS, type ProviderKey } from './providerCapabilities';
 import { ProviderPublishError, type SocialProviderAdapter } from './socialProviderAdapter';
 
@@ -78,6 +82,12 @@ export interface LiveAdapterDeps {
    * existing callers that inject deps keep compiling; absent, YouTube falls back to `getToken`.
    */
   getFreshToken?: (accountId: string) => Promise<string>;
+  /** X's refreshing getter (2-hour tokens, rotating refresh tokens). Absent, X falls back to `getToken`. */
+  getFreshXToken?: (accountId: string) => Promise<string>;
+  /** TikTok's refreshing getter (24-hour tokens). Absent, TikTok falls back to `getToken`. */
+  getFreshTiktokToken?: (accountId: string) => Promise<string>;
+  /** Where X and TikTok remember their own attempts per job (publishLedger). Absent, the database one. */
+  ledger?: PublishLedger;
 }
 
 /**
@@ -132,6 +142,18 @@ function defaultLiveDeps(): LiveAdapterDeps {
       return signedUrl(ref, base).url;
     },
     getFreshToken: youtubeTokenGetter(),
+    getFreshXToken: lazyGetter(async () => (await import('../marketing/xToken')).makeXTokenGetter()),
+    getFreshTiktokToken: lazyGetter(async () => (await import('../marketing/tiktokToken')).makeTiktokTokenGetter()),
+    ledger: makeDbPublishLedger(),
+  };
+}
+
+/** A getter built on first use, so a dry-run factory never loads the models or the vault. */
+function lazyGetter(load: () => Promise<(accountId: string) => Promise<string>>): (accountId: string) => Promise<string> {
+  let getter: ((accountId: string) => Promise<string>) | null = null;
+  return async (accountId) => {
+    if (!getter) getter = await load();
+    return getter(accountId);
   };
 }
 
@@ -172,6 +194,14 @@ const LIVE_ADAPTERS: Partial<Record<ProviderKey, (deps: LiveAdapterDeps, clock: 
   }),
   youtube: (deps, clock) => new YoutubeAdapter({
     getToken: deps.getFreshToken ?? deps.getToken, readMedia: deps.readMedia, http: makeYoutubeHttp(), clock,
+  }),
+  x: (deps, clock) => new XAdapter({
+    getToken: deps.getFreshXToken ?? deps.getToken, readMedia: deps.readMedia, http: makeSocialHttp('X'),
+    ledger: deps.ledger ?? makeDbPublishLedger(), clock,
+  }),
+  tiktok: (deps, clock) => new TiktokAdapter({
+    getToken: deps.getFreshTiktokToken ?? deps.getToken, readMedia: deps.readMedia, http: makeSocialHttp('TikTok'),
+    ledger: deps.ledger ?? makeDbPublishLedger(), clock,
   }),
 };
 

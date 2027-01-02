@@ -433,7 +433,12 @@ router.get('/api/portal/sbp/builds/:projectId/stories/:storyId/prompt', requireP
       // Null is a normal answer here (cohort with no start date) and the prompt
       // renders without dates rather than throwing, so a schedule lookup that
       // comes back empty must not cost the student their prompt.
-      const schedule = await scheduleForEnrollment(eid(req), stored.plan, null, stored.published_at);
+      // An Enterprise client is not in a class: their dates are the board's, or none (clientBuildGate.ts).
+      const { datesComeFromBoard } = await import('../services/sbp/clientBuildGate');
+      const { scheduleFromBoard } = await import('../services/sbp/scheduleFromBoard');
+      const schedule = await datesComeFromBoard(projectId)
+        ? await scheduleFromBoard(projectId)
+        : await scheduleForEnrollment(eid(req), stored.plan, null, stored.published_at);
       return res.json({
         story_id: COMMAND_CENTER_STORY_ID,
         prompt: commandCenterPrompt(stored.plan, schedule, { projectId }),

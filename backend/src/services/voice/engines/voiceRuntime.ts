@@ -43,6 +43,8 @@ import { buildStreamTwiml } from './realtime/streamProtocol';
 import { meterSinkFor } from '../metering/meterStore';
 import { onMockTranscript } from '../phoneMock/phoneMockCoach';
 import { sweepPhoneMocks } from '../phoneMock/phoneMockStore';
+import { sweepPackCalls } from '../../solutionPacks/packCall/packCallStore';
+import { onJobRequestTranscript, retryJobRequestEmails } from '../postcall/jobRequestEmail';
 
 const HANGUP = '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>';
 const log = (line: Record<string, unknown>): void => {
@@ -142,7 +144,7 @@ export function relayDeps(): RelayDeps {
     now: () => Date.now(),
     log,
     // VS3.2: the session hands its transcript to post-call, which records the completion exactly once.
-    onTranscript: (callId, transcript) => { rememberTranscript(callId, transcript); completeDirectCall(callId); void onMockTranscript(callId, transcript, undefined, log); },
+    onTranscript: (callId, transcript) => { rememberTranscript(callId, transcript); completeDirectCall(callId); void onMockTranscript(callId, transcript, undefined, log); void onJobRequestTranscript(callId, transcript); },
     meterSink: (callId) => meterSinkFor(callId, log),
     llmProvider: c.VOICE_ENGINE_A_PROVIDER,
   };
@@ -256,10 +258,15 @@ export async function sweepOnce(): Promise<boolean> {
     // Always, even with voice off: a stale phone mock's number is cleared and 30-day-old transcripts removed.
     await sweepPhoneMocks().then((r) => { if (r.stale || r.purged) log({ level: 'info', event: 'voice_phone_mock_sweep', outcome: 'success', stale: r.stale, purged: r.purged }); },
       (e: Error) => log({ level: 'error', event: 'voice_phone_mock_sweep_failed', outcome: 'failure', error_class: e.name || 'DatabaseError' }));
+    // Solution Pack "Call me now" (SP1.10): expire stale codes, end stale dials, and clear their numbers. Always, like the mock sweep.
+    await sweepPackCalls().then((n) => { if (n) log({ level: 'info', event: 'solution_pack_call_sweep', outcome: 'success', changed: n }); },
+      (e: Error) => log({ level: 'error', event: 'solution_pack_call_sweep_failed', outcome: 'failure', error_class: e.name || 'DatabaseError' }));
     if (!(await watching())) return false;
     await runOpsSweep(); // before the reconcilers, so it sees what they have not fixed yet; never throws
     await reconcileOptOuts().catch((e: Error) => log({ level: 'error', event: 'voice_opt_out_sweep_failed', outcome: 'failure', error_class: e.name || 'Error' }));
     await reconcileDirectCompletions().catch((e: Error) => log({ level: 'error', event: 'voice_postcall_sweep_failed', outcome: 'failure', error_class: e.name || 'Error' }));
+    // Auto-shop demo: retry a job-request email whose send failed, while the transcript is still held (3 tries, then dead).
+    await retryJobRequestEmails().catch((e: Error) => log({ level: 'error', event: 'job_request_email_sweep_failed', outcome: 'failure', error_class: e.name || 'Error' }));
     // AB3.3: post-call webhooks (enqueue once per hook and call, send due deliveries, dead-letter after 5 tries).
     await import('../webhooks/postCallHookStore').then((m) => m.runProductionPostCallHooks(log))
       .catch((e: Error) => log({ level: 'error', event: 'voice_post_call_hooks_failed', outcome: 'failure', error_class: e.name || 'Error' }));

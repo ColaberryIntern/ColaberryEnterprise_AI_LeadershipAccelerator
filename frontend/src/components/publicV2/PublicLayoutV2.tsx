@@ -13,6 +13,26 @@ import './cinematicV2.css';
 // The site model's shared layer (tokens, scale, cards, closing band). Last, and scoped
 // under .cbv2-shell, so it holds regardless of which page chunk's CSS loads after it.
 import './fidelityV5.css';
+// Enterprise site v6 (Aleem's redesign): scoped under html.ent6 by scripts/enterpriseV6/scopeCss.js,
+// loaded in Aleem's order. useEnterpriseShell adds the class only while this layout is mounted.
+import '../../styles/enterpriseV6/tokens.css';
+import '../../styles/enterpriseV6/components.css';
+import '../../styles/enterpriseV6/site.css';
+import '../../styles/enterpriseV6/showcase.css';
+import '../../styles/enterpriseV6/boxModel.css';
+// Hand written: forced-colors rules for the pieces the behavior layer drives (WS1.3).
+import '../../styles/enterpriseV6/behavior.css';
+// Hand written: the browser defaults and Aleem's base rules inside a v6 page root (WS1.6, Home).
+import '../../styles/enterpriseV6/pageBase.css';
+// Hand written: what Aleem's dist/ shows where his build's CSS purge drops a src/css rule (WS2.1).
+import '../../styles/enterpriseV6/distParity.css';
+import useEnterpriseShell from './useEnterpriseShell';
+import useEnterpriseTheme from './behavior/useEnterpriseTheme';
+import useHeaderMenus from './behavior/useHeaderMenus';
+import useScrollChrome from './behavior/useScrollChrome';
+import useShowcaseMotion from './motion/useShowcaseMotion';
+import EnterpriseSprite from './chrome/EnterpriseSprite';
+import { Ic } from './chrome/chromeParts';
 
 /**
  * PublicLayoutV2 — the shell every V2 public page renders inside.
@@ -59,7 +79,15 @@ import './fidelityV5.css';
 const MayaChatWidget = lazy(() => import('../MayaChatWidget'));
 function PublicLayoutV2(): React.ReactElement {
   const [started, setStarted] = useState(false);
+  useEnterpriseShell();
+  // Aleem's site.js behaviors (WS1.3): theme, header menus, the stuck bar and back to top.
+  useEnterpriseTheme();
+  useHeaderMenus();
+  useScrollChrome();
   useReveal();
+  // Aleem's showcase layer (WS1.4): GSAP, ScrollTrigger, SplitText, Lenis and his WebGL hero, in a
+  // lazy chunk fetched only on pages that carry his .lp-hero. Once per route; taken back on route change.
+  useShowcaseMotion();
 
   const startAttribution = useCallback(() => {
     if (started) return;
@@ -74,15 +102,32 @@ function PublicLayoutV2(): React.ReactElement {
   }, [startAttribution]);
 
   return (
-    <div className="cbv2-shell">
+    // lp-page: Aleem's page frame. His header rules target `.lp-page > header`, so the header
+    // stays a direct child.
+    <div className="cbv2-shell lp-page">
       <a className="cbv2-skip" href="#cbv2-main">
         Skip to main content
       </a>
+      {/* The v6 sprite (logo symbols and icons), once per page; header, footer and pages <use> it. */}
+      <EnterpriseSprite />
       <PublicHeaderV2 />
       <main id="cbv2-main" className="cbv2-main" tabIndex={-1}>
-        <Outlet />
+        {/* A lazy page suspends here, not at the app root, so the header (and the saved theme)
+            are on screen while its chunk loads instead of a blank light page. data-ent6-pending
+            tells useShowcaseMotion the page is not mounted yet (motion/motionGate.ts). */}
+        <Suspense fallback={<div style={{ minHeight: '100vh' }} data-ent6-pending="" />}>
+          <Outlet />
+        </Suspense>
       </main>
       <PublicFooterV2 />
+      {/* Back to top: shown after the first screen and its ring filled by useScrollChrome ([data-top]). */}
+      <a className="lp-top" href="#top" aria-label="Back to top" data-top="">
+        <svg className="lp-top__ring" viewBox="0 0 48 48" aria-hidden="true">
+          <circle cx="24" cy="24" r="22" />
+          <circle className="lp-top__read" cx="24" cy="24" r="22" pathLength={1} />
+        </svg>
+        <Ic name="i-arrow" />
+      </a>
       {/* Starts attribution on grant without requiring a reload; on decline the
           banner has already purged prior identifiers. */}
       <ConsentBanner onChoice={(granted) => granted && startAttribution()} />

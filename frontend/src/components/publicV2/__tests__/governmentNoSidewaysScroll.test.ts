@@ -35,8 +35,12 @@ describe('/government/ never scrolls sideways', () => {
     expect(html).toMatch(/data-l="'\+c\+'"/);
   });
 
+  /* Since WS1.2 the header is the v6 bar (ent6-chrome.css, generated from Aleem's sheets). It
+     responds to its own width: below 1090px of bar the links leave for the menu button. */
   it('the header switches to the menu button before its links run out of room', () => {
-    expect(css).toMatch(/@media \(max-width:1100px\)\{\s*\.nav__links,\.nav__r\{display:none\}\.burger\{display:block\}/);
+    const chrome = fs.readFileSync(path.join(path.dirname(FILE), 'ent6-chrome.css'), 'utf8');
+    expect(chrome).toMatch(/\.ent6-chrome \.b-nav \{[^}]*container: nav \/ inline-size;/);
+    expect(chrome).toMatch(/@container nav \(max-width:1089px\)\{\.ent6-chrome \.b-nav__links,[\s\S]*?\{display:none\}[\s\S]*?\.ent6-chrome \.b-nav__menu\{display:inline-flex\}\}/);
   });
 
   it('the hero grid column can shrink below its widest child', () => {

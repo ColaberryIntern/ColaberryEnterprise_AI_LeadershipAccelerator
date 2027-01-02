@@ -66,7 +66,7 @@ export const DEFAULT_TARGET_WEEKS = 8;
  * Dimensions that ARE the idea rather than answers about it. They become the opening
  * paragraph, in the order a person would say them.
  */
-const IDEA_DIMENSIONS: readonly UnderstandingDimension[] = ['problem', 'desired_outcome', 'pain_points'];
+export const IDEA_DIMENSIONS: readonly UnderstandingDimension[] = ['problem', 'desired_outcome', 'pain_points'];
 
 /**
  * Dimensions the decomposer should not treat as requirements at all. `assumptions` and

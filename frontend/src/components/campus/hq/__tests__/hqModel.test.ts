@@ -210,7 +210,10 @@ describe('every role gets the badge its sections give it', () => {
 
   it('marketing (Sarbjit today, one role): Marketing, Brands, Campaigns; Interns stays locked until H4', () => {
     const hq = hqFor('marketing');
-    for (const l of ['Marketing', 'Brands', 'Campaigns']) expect(floorOf(hq.floors, l).access).toBe('all');
+    for (const l of ['Marketing', 'Brands']) expect(floorOf(hq.floors, l).access).toBe('all');
+    // Campaigns holds the Card performance room, which needs synapse_connect (the API gates on it too), so a
+    // marketing-only role opens every Campaigns room but that one.
+    expect(floorOf(hq.floors, 'Campaigns').access).toBe('some');
     expect(floorOf(hq.floors, 'Interns').access).toBe('none');
   });
 

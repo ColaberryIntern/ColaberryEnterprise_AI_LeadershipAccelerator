@@ -134,7 +134,9 @@ beforeEach(() => {
   mockMaterialize.mockResolvedValue({ lists: 5, tasks: 12, preservedComplete: 0 });
   mockRepoFor.mockResolvedValue(REPO);
   // The cohort-schedule query, then the active-project UPDATE.
-  mockSequelizeQuery.mockResolvedValue([[], []]);
+  // And the client-build lookup (clientBuildGate.ts): none of these are client builds.
+  mockSequelizeQuery.mockImplementation(async (sql: string) =>
+    (String(sql).includes('AS is_client') ? [{ is_client: false, has_story_tasks: false, published_sha: null }] : [[], []]));
 });
 afterEach(() => jest.restoreAllMocks());
 

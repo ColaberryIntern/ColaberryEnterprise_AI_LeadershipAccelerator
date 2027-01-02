@@ -10,6 +10,8 @@ import { TrustSignal } from '../../../components/admin/shell/trust';
 import { deriveTabTrust, MarketingDataState } from './marketingTrust';
 import { formatMoneyOrUnavailable, formatRatioOrUnavailable, formatSpend } from './marketingFormat';
 import CampaignTableControls from './CampaignTableControls';
+import TrackedCampaignCreateModal from './TrackedCampaignCreateModal';
+import { CAMPAIGN_TYPES, CHANNELS } from './campaignFormOptions';
 import { defaultScope, scopeToQuery, type MarketingScope, type ScopeComparison } from './marketingScope';
 import { PERFORMANCE_TABS, PERFORMANCE_TAB_LABELS } from './performanceTabs';
 import PerformanceScopeBar from './PerformanceScopeBar';
@@ -146,26 +148,6 @@ const FUNNEL_COLORS = ['var(--chart-1)', 'var(--chart-3)', 'var(--chart-4)', 'va
 
 type BadgeTone = 'primary' | 'success' | 'danger' | 'warning' | 'info' | 'neutral';
 
-const CAMPAIGN_TYPES = [
-  { value: 'warm_nurture', label: 'Warm Nurture' },
-  { value: 'cold_outbound', label: 'Cold Outbound' },
-  { value: 're_engagement', label: 'Re-engagement' },
-  { value: 'behavioral_trigger', label: 'Behavioral Trigger' },
-  { value: 'alumni', label: 'Alumni' },
-  { value: 'alumni_re_engagement', label: 'Alumni Re-engagement' },
-];
-
-const CHANNELS = [
-  { value: 'email', label: 'Email' },
-  { value: 'sms', label: 'SMS' },
-  { value: 'social', label: 'Social' },
-  { value: 'paid_search', label: 'Paid Search' },
-  { value: 'paid_social', label: 'Paid Social' },
-  { value: 'direct_mail', label: 'Direct Mail' },
-  { value: 'referral', label: 'Referral' },
-  { value: 'organic', label: 'Organic' },
-];
-
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 function intentTone(pct: number): BadgeTone {
@@ -227,124 +209,6 @@ function fmt$(n: number) {
 }
 
 // ─── Landing Pages (loaded from API) ────────────────────────────────────────
-
-// ─── Create Campaign Modal ──────────────────────────────────────────────────
-
-function CreateCampaignModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const [form, setForm] = useState({
-    name: '', type: 'warm_nurture', channel: 'email', destination_path: '',
-    objective: '', budget_cap: '', cost_per_lead_target: '', expected_roi: '',
-  });
-  const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState('');
-  const [landingPages, setLandingPages] = useState<{ value: string; label: string }[]>([]);
-
-  useEffect(() => {
-    api.get('/api/admin/landing-pages?marketing=true')
-      .then(res => {
-        setLandingPages(
-          (res.data || []).map((p: any) => ({ value: p.path, label: p.name }))
-        );
-      })
-      .catch(() => {});
-  }, []);
-
-  const set = (k: string, v: string) => setForm(prev => ({ ...prev, [k]: v }));
-
-  const handleSubmit = async () => {
-    if (!form.name.trim()) { setErr('Name is required'); return; }
-    if (!form.destination_path.trim()) { setErr('Destination path is required'); return; }
-    setSaving(true);
-    setErr('');
-    try {
-      const payload: Record<string, any> = {
-        name: form.name, type: form.type, channel: form.channel,
-        destination_path: form.destination_path, objective: form.objective,
-      };
-      if (form.budget_cap) payload.budget_cap = Number(form.budget_cap);
-      if (form.cost_per_lead_target) payload.cost_per_lead_target = Number(form.cost_per_lead_target);
-      if (form.expected_roi) payload.expected_roi = Number(form.expected_roi);
-
-      const res = await api.post('/api/admin/campaigns', payload);
-      const id = res.data?.campaign?.id || res.data?.id;
-      if (id) {
-        await api.post(`/api/admin/campaigns/${id}/generate-link`).catch(() => {});
-      }
-      onCreated();
-      onClose();
-    } catch (e: any) {
-      setErr(e.response?.data?.error || 'Failed to create campaign');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <>
-      <div className="modal-backdrop show" style={{ zIndex: 1050 }} />
-      <div className="modal show d-block" style={{ zIndex: 1055 }} role="dialog" aria-modal="true">
-        <div className="modal-dialog modal-lg">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h5 className="modal-title fw-semibold">Create Tracked Campaign</h5>
-              <button type="button" className="btn-close" onClick={onClose} aria-label="Close" />
-            </div>
-            <div className="modal-body">
-              {err && <div className="alert alert-danger py-2 small">{err}</div>}
-              <div className="row g-3">
-                <div className="col-md-8">
-                  <label className="form-label small fw-medium">Campaign Name *</label>
-                  <input className="form-control form-control-sm" value={form.name} onChange={e => set('name', e.target.value)} />
-                </div>
-                <div className="col-md-4">
-                  <label className="form-label small fw-medium">Type</label>
-                  <select className="form-select form-select-sm" value={form.type} onChange={e => set('type', e.target.value)}>
-                    {CAMPAIGN_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-                  </select>
-                </div>
-                <div className="col-md-4">
-                  <label className="form-label small fw-medium">Channel *</label>
-                  <select className="form-select form-select-sm" value={form.channel} onChange={e => set('channel', e.target.value)}>
-                    {CHANNELS.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-                  </select>
-                </div>
-                <div className="col-md-8">
-                  <label className="form-label small fw-medium">Landing Page *</label>
-                  <select className="form-select form-select-sm" value={form.destination_path} onChange={e => set('destination_path', e.target.value)}>
-                    <option value="">Select a landing page...</option>
-                    {landingPages.map(p => <option key={p.value} value={p.value}>{p.label} ({p.value})</option>)}
-                  </select>
-                </div>
-                <div className="col-12">
-                  <label className="form-label small fw-medium">Objective</label>
-                  <textarea className="form-control form-control-sm" rows={2} value={form.objective} onChange={e => set('objective', e.target.value)} />
-                </div>
-                <div className="col-md-4">
-                  <label className="form-label small fw-medium">Budget Cap ($)</label>
-                  <input type="number" className="form-control form-control-sm" value={form.budget_cap} onChange={e => set('budget_cap', e.target.value)} />
-                </div>
-                <div className="col-md-4">
-                  <label className="form-label small fw-medium">Target CPL ($)</label>
-                  <input type="number" className="form-control form-control-sm" value={form.cost_per_lead_target} onChange={e => set('cost_per_lead_target', e.target.value)} />
-                </div>
-                <div className="col-md-4">
-                  <label className="form-label small fw-medium">Expected ROI (x)</label>
-                  <input type="number" step="0.1" className="form-control form-control-sm" value={form.expected_roi} onChange={e => set('expected_roi', e.target.value)} />
-                </div>
-              </div>
-            </div>
-            <div className="modal-footer">
-              <button className="btn btn-sm btn-outline-secondary" onClick={onClose}>Cancel</button>
-              <button className="btn btn-sm btn-primary" onClick={handleSubmit} disabled={saving}>
-                {saving ? 'Creating...' : 'Create Campaign'}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
 
 // ─── Edit Campaign Modal ────────────────────────────────────────────────────
 
@@ -840,7 +704,7 @@ function CampaignLinkRegistryTab({
 
   return (
     <div>
-      {showCreate && <CreateCampaignModal onClose={() => setShowCreate(false)} onCreated={fetchCampaigns} />}
+      {showCreate && <TrackedCampaignCreateModal onClose={() => setShowCreate(false)} onCreated={fetchCampaigns} />}
       {editingCampaign && <EditCampaignModal campaign={editingCampaign} onClose={() => setEditingCampaign(null)} onSaved={fetchCampaigns} />}
       {detailCampaign && (
         <CampaignDetailModal

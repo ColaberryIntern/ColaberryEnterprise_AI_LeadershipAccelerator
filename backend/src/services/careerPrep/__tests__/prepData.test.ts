@@ -12,6 +12,16 @@ const interviewsSql = () => String(mockQuery.mock.calls.map((c) => c[0]).find((s
 
 beforeEach(() => { mockQuery.mockReset(); });
 
+describe('loadPrepData: sessions', () => {
+  it('JS R1: practice stats read daily sessions only, never an assignment defense', async () => {
+    const m = fresh();
+    mockQuery.mockImplementation(async (sql: string) => (sql.includes('to_regclass') ? [[{ ok: true }], 1] : [[], 0]));
+    await m.loadPrepData('e1', new Date('2026-12-30T18:00:00Z'));
+    const sql = String(mockQuery.mock.calls.map((c) => c[0]).find((s) => String(s).includes('FROM prep_sessions')));
+    expect(sql).toContain("kind = 'daily'");
+  });
+});
+
 describe('loadPrepData: placement-linked prep rows', () => {
   it('with the placement tables: a linked row shows only while its interview is booked or done at the same time, for the same learner', async () => {
     const m = fresh();

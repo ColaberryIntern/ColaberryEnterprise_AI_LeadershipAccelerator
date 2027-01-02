@@ -40,6 +40,8 @@ import { admissionsOpsChildRoutes } from '../pages/admin/admissionsOps/admission
 const AdminPortalEnterPage = lazy(() => import('../pages/admin/AdminPortalEnterPage'));
 // D4 (P4-01) Colaberry Live. Both render outside AdminLayout; see the routes below.
 const StudioIndexPage = lazy(() => import('../pages/admin/live/StudioIndexPage'));
+// SP1.4: printable Solution Pack flyers, outside AdminLayout so the print carries no admin chrome.
+const SolutionPackFlyerPage = lazy(() => import('../pages/admin/solutionPacks/SolutionPackFlyerPage'));
 // WL4.3: the class workspace owns this route; the Studio setup form is its Setup tab.
 const StudioWorkspacePage = lazy(() => import('../pages/admin/live/workspace/StudioWorkspacePage'));
 // Refactored AI Delivery OS (Gates 10-11). Both surfaces sit under /admin for now because
@@ -93,6 +95,8 @@ const adminRoutes = (
           The index exists because a nav entry is a fixed string and cannot carry a session id. */}
       <Route path="/admin/live/studio" element={<StudioIndexPage />} />
       <Route path="/admin/live/studio/:sessionId" element={<StudioWorkspacePage />} />
+      {/* SP1.4: a print sheet (two half-page flyers per letter page); the API enforces the synapse_connect section. */}
+      <Route path="/admin/card-performance/packs/:slug/flyer" element={<SolutionPackFlyerPage />} />
       <Route element={<AdminLayout />}>
         {/* AN2.2 to AN2.4: Home and every framed hub (Grow: Marketing, Communications, Gov Contracts; Students:
             Students, Placement, Program, Interns; Team & AI: AI Workforce, Intelligence; Settings: System) live in

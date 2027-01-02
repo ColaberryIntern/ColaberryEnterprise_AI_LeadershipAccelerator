@@ -32,6 +32,7 @@ import StoriesV2 from '../../../pages/publicV2/StoriesV2';
 import StoryDetailV2 from '../../../pages/publicV2/StoryDetailV2';
 import PublicHeaderV2, { V2_NAV } from '../PublicHeaderV2';
 import PublicFooterV2 from '../PublicFooterV2';
+import { ChromeLink, isRouterHref } from '../chrome/chromeParts';
 import { readySegments } from '../../../config/v2Segments';
 import { SERVICE_DETAILS } from '../../../config/v2Services';
 import { SERVICE_PAGES, LEGACY_SERVICE_REDIRECTS } from '../../../config/v2ServicePages';
@@ -246,40 +247,51 @@ describe('link integrity — every service drill-through', () => {
 
 describe('link integrity — the specific paths that were broken', () => {
   it('primary nav points into the V2 tree, not at root paths', () => {
-    V2_NAV.filter((item) => !item.external).forEach((item) => {
+    V2_NAV.forEach((item) => {
       expect(item.to.startsWith('/')).toBe(true);
       expect(ALL_ROUTES).toContain(item.to);
     });
   });
 
   /*
-      An `external` nav item is deliberately NOT a route, so the assertion above
-      cannot cover it -- and "not covered" is how a broken nav link ships. It is
-      held to the stronger version of the same promise instead: the file it
-      names must exist on disk in the build input. A <Link> to it would be
-      handled by the router, match no <Route>, and render the 404 for a page
-      that is really there, so the anchor is checked too.
+      A link to a page served as a static file (the government page) is
+      deliberately NOT a route, so the walk above cannot cover it -- and "not
+      covered" is how a broken nav link ships. It is held to the stronger
+      version of the same promise instead: the file it names must exist on disk
+      in the build input. A <Link> to it would be handled by the router, match
+      no <Route>, and render the 404 for a page that is really there, so the
+      anchor is checked too.
   */
-  it('every external nav item resolves to a real file under public/', () => {
-    const externals = V2_NAV.filter((item) => item.external);
-    expect(externals.length).toBeGreaterThan(0);
-    externals.forEach((item) => {
-      expect(item.to.startsWith('/')).toBe(true);
-      const rel = item.to.replace(/^\//, '').replace(/\/$/, '');
-      const file = path.join(PUBLIC_DIR, rel, 'index.html');
-      expect(fs.existsSync(file)).toBe(true);
+  const chromeHtml = (): string =>
+    renderToStaticMarkup(
+      <MemoryRouter initialEntries={['/']}>
+        <PublicHeaderV2 />
+        <PublicFooterV2 />
+      </MemoryRouter>,
+    );
+  const staticHrefs = (): string[] =>
+    Array.from(new Set((chromeHtml().match(/href="([^"]+)"/g) || []).map((h) => h.slice(6, -1))))
+      .filter((h) => h.startsWith('/') && !isRouterHref(h));
+
+  it('every static-file link in the header and footer resolves to a real file under public/', () => {
+    const hrefs = staticHrefs();
+    expect(hrefs).toContain('/government/');
+    hrefs.forEach((h) => {
+      const rel = h.split(/[?#]/)[0].replace(/^\//, '').replace(/\/$/, '');
+      expect(fs.existsSync(path.join(PUBLIC_DIR, rel, 'index.html'))).toBe(true);
     });
   });
 
-  it('renders an external nav item as an anchor, never as a router Link', () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter initialEntries={['/']}>
-        <PublicHeaderV2 />
-      </MemoryRouter>,
-    );
-    V2_NAV.filter((item) => item.external).forEach((item) => {
-      expect(html).toContain(`href="${item.to}"`);
+  it('renders a static-file link as an anchor, never as a router Link', () => {
+    // Outside any router: a <Link> here would throw, a plain anchor renders.
+    staticHrefs().forEach((h) => {
+      expect(isRouterHref(h)).toBe(false);
+      expect(renderToStaticMarkup(<ChromeLink href={h}>x</ChromeLink>)).toBe(`<a href="${h.replace(/&/g, '&amp;')}">x</a>`);
     });
+  });
+
+  it('carries no flat .html file name from the design kit in the header or footer', () => {
+    expect(chromeHtml()).not.toMatch(/href="[^"]*\.html[^"]*"/);
   });
 
   it('drops the Solutions nav item, which had no page', () => {
@@ -296,7 +308,7 @@ describe('link integrity — the specific paths that were broken', () => {
     expect(html).toContain('href="/platform"');
     expect(html).toContain('href="/"');
     // The brand used to send visitors to the LIVE homepage from inside V2.
-    expect(html).not.toMatch(/class="cbv2-brand" href="\/"/);
+    expect(html).toMatch(/<a class="b-lockup b-brand" aria-label="Colaberry Enterprise, home" href="\/">/);
   });
 
   /**

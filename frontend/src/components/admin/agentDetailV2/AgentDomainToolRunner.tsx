@@ -5,6 +5,8 @@ import {
 } from '../../../services/domainToolRunApi';
 import { timeAgo } from '../shell/trust';
 import TimerRegistryCard, { isTimerRecord, timerSummary } from './TimerRegistryCard';
+import ToolRunBatchPanel from './ToolRunBatchPanel';
+import { BATCH_TOOLS } from '../../../services/toolRunBatchApi';
 
 // CC-20261203-q7dn. Ali, 2026-12-03: "should be a tool and then attached to the button and we should
 // be able to tell the difference between a human and machine running it."
@@ -173,6 +175,7 @@ function ToolRunnerCard({ agentId, tool }: { agentId: string; tool: DomainToolSt
       </div>
       <p className="adv2-muted" style={{ margin: '6px 0 0', fontSize: 12.5 }}>{tool.description}</p>
       {error && <p className="adv2-gap" role="alert" style={{ margin: '8px 0 0' }}>{error}</p>}
+      {BATCH_TOOLS.includes(tool.tool_name) && <ToolRunBatchPanel agentId={agentId} toolName={tool.tool_name} runnable={tool.runnable} />}
 
       {latest && (
         <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--adv2-rule)' }} data-testid="latest-run">

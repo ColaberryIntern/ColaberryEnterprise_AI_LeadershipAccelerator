@@ -1,0 +1,48 @@
+/* Flyer job tasker page (FJ1). Mobile-first, scoped to .flyer-job so nothing leaks into the rest of the app. Colors are
+   the Colaberry palette the admin pages use (#17566D teal, #14212b ink); text meets WCAG AA on its background. Tap
+   targets are at least 44 px tall. */
+.flyer-job { --fj-ink: #14212b; --fj-muted: #4a5d6b; --fj-teal: #17566D; --fj-line: #dde3e8; --fj-ok: #2d7a43; --fj-warn: #9a5b00; --fj-bad: #b3261e;
+  max-width: 560px; margin: 0 auto; padding: 16px 14px 48px; color: var(--fj-ink); background: #f6f8fa; min-height: 100vh;
+  font: 16px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
+.flyer-job *, .flyer-job *::before, .flyer-job *::after { box-sizing: border-box; }
+.flyer-job h1 { font-family: Georgia, serif; font-weight: normal; font-size: 24px; margin: 2px 0 6px; color: var(--fj-ink); }
+.flyer-job h2 { font-size: 15px; margin: 0 0 6px; color: var(--fj-ink); }
+.flyer-job .fj-eyebrow { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--fj-teal); margin: 0; }
+.flyer-job .fj-head { background: #fff; border: 1px solid var(--fj-line); border-radius: 12px; padding: 14px; }
+.flyer-job .fj-progress { font-size: 20px; font-weight: 700; margin: 4px 0 8px; }
+.flyer-job .fj-bar { height: 10px; background: #e6ecf0; border-radius: 6px; overflow: hidden; }
+.flyer-job .fj-bar span { display: block; height: 100%; background: var(--fj-teal); }
+.flyer-job .fj-done { margin: 10px 0 0; color: var(--fj-ok); font-weight: 600; }
+.flyer-job .fj-pickup { margin-top: 12px; background: #fff; border: 1px solid var(--fj-line); border-left: 5px solid var(--fj-teal); border-radius: 12px; padding: 12px 14px; }
+.flyer-job .fj-pickup dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+.flyer-job .fj-pickup dt { color: var(--fj-muted); font-size: 14px; }
+.flyer-job .fj-pickup dd { margin: 0; word-break: break-word; }
+.flyer-job .fj-h2 { margin-top: 18px; }
+.flyer-job .fj-hint { color: var(--fj-muted); font-size: 14px; margin: 6px 0; }
+.flyer-job .fj-cards { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.flyer-job .fj-card { background: #fff; border: 1px solid var(--fj-line); border-radius: 12px; overflow: hidden; }
+.flyer-job .fj-card.fj-verified { border-left: 5px solid var(--fj-ok); }
+.flyer-job .fj-card.fj-skipped { border-left: 5px solid #9fb2bf; }
+.flyer-job .fj-card-head { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: none;
+  text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.flyer-job .fj-card-head:disabled { cursor: default; }
+.flyer-job .fj-num { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #e6ecf0; display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+.flyer-job .fj-name { flex: 1; font-weight: 600; font-size: 15px; }
+.flyer-job .fj-name small { display: block; font-weight: normal; color: var(--fj-muted); font-size: 13px; }
+.flyer-job .fj-badge { flex: none; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 10px; background: #fff4e0; color: var(--fj-warn); }
+.flyer-job .fj-verified .fj-badge { background: #e3f3e7; color: var(--fj-ok); }
+.flyer-job .fj-skipped .fj-badge { background: #eef2f5; color: var(--fj-muted); }
+.flyer-job .fj-body { padding: 4px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.flyer-job .fj-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--fj-muted); margin: 0; }
+.flyer-job .fj-field input, .flyer-job .fj-field select { font: inherit; color: var(--fj-ink); min-height: 44px; padding: 8px 10px; border: 1px solid #b8c4cc;
+  border-radius: 8px; background: #fff; }
+.flyer-job .fj-btn { min-height: 48px; font: inherit; font-weight: 600; border-radius: 10px; border: 1px solid var(--fj-teal); background: #fff; color: var(--fj-teal); cursor: pointer; }
+.flyer-job .fj-btn.fj-primary { background: var(--fj-teal); color: #fff; }
+.flyer-job .fj-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.flyer-job .fj-link { min-height: 44px; background: none; border: 0; color: var(--fj-muted); text-decoration: underline; font: inherit; cursor: pointer; }
+.flyer-job .fj-skip { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--fj-line); padding-top: 10px; }
+.flyer-job .fj-reject { margin: 0 12px 10px; padding: 8px 10px; background: #fff4e0; border-radius: 8px; color: #6e4100; font-size: 14px; }
+.flyer-job .fj-body .fj-reject { margin: 0; }
+.flyer-job .fj-error { margin: 0; color: var(--fj-bad); font-size: 14px; font-weight: 600; }
+.flyer-job .fj-state { text-align: center; padding: 40px 10px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.flyer-job :focus-visible { outline: 3px solid #5db4d8; outline-offset: 2px; }

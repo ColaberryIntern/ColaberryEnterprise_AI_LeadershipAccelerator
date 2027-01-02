@@ -3,7 +3,7 @@
  * ensureSynapseConnectSchema at every boot, after the tables exist:
  *
  * - one registry lead_sources row, slug `synapse-connect` (domain enterprise.colaberry.ai, no API key, source_type field);
- * - five entry_points under it, one per arrival method;
+ * - seven entry_points under it, one per arrival method plus the demo-pilot hand-off (pack_demo is SP1.2);
  *   both seeded INACTIVE (SC2.5 audit): they exist only as provenance ids for connectLeadBridge, which never checks
  *   is_active. Active, they would open the public registry ingest (POST /api/leads/ingest?source=synapse-connect)
  *   around the bridge, with the hyphenated source outside EXTERNAL_SOURCES, so a lead posted there could reach warm
@@ -11,7 +11,9 @@
  * - the standing field_lead_sources row "Printed business card" (slug printed-card, is_default), linked to the registry
  *   row. The printed QR opens /ali with no code, so this row is the fallback attribution (kit 06_EXPERIENCE_SPEC.md:211);
  * - the standing field_lead_sources row "Email signature" (slug email-signature, code sig, ACTIVE, created_by NULL; SC8.4),
- *   behind Ali's signature link /ali?s=sig. The postcondition checks that slug, code and is_active all hold.
+ *   behind Ali's signature link /ali?s=sig. The postcondition checks that slug, code and is_active all hold;
+ * - the standing field_lead_sources row "LinkedIn" (slug linkedin, code li, ACTIVE, created_by NULL; card performance),
+ *   behind /ali?s=li, checked the same way.
  *
  * Idempotency: every insert is keyed on a natural key with ON CONFLICT DO NOTHING (lead_sources.slug,
  * entry_points (source_id, slug), field_lead_sources slug / code / one-default). A second boot, or two boots racing,
@@ -43,6 +45,8 @@ export const ENTRY_POINTS = [
   { slug: 'card_handoff', name: 'Card: demo-pilot hand-off', entry_type: 'cta' },
   { slug: 'captured_card', name: 'Card: captured by Ali', entry_type: 'intake' },
   { slug: 'captured_voice', name: 'Voice: captured by Ali', entry_type: 'intake' },
+  // SP1.2: "send me this" after a Solution Pack try-it demo (connectLeadBridge arrival method pack_demo).
+  { slug: 'pack_demo', name: 'Solution pack: try-it demo', entry_type: 'form' },
 ] as const;
 
 export const DEFAULT_FIELD_SOURCE = {
@@ -54,7 +58,7 @@ export const DEFAULT_FIELD_SOURCE = {
 
 /**
  * SC8.4 (R5_DESIGN_NOTE.md D8): the standing "Email signature" source behind Ali's signature link /ali?s=sig.
- * Seeded ACTIVE so resolveCode matches it (an inactive non-default code falls back to the printed card), with
+ * Seeded ACTIVE (resolveCode also matches any live code, but active keeps it matched whatever its dates), with
  * created_by NULL: every activate/stop write and the one-active index are scoped to a created_by, so this row is
  * never switched off by Ali starting an event. The 3-letter code cannot collide with admin codes (6 characters).
  */
@@ -64,6 +68,21 @@ export const SIGNATURE_FIELD_SOURCE = {
   name: 'Email signature',
   kind: 'standing',
 } as const;
+
+/**
+ * Card performance (Ali 2026-12-30): the standing "LinkedIn" source behind /ali?s=li, so a visit from a LinkedIn post
+ * or profile link no longer lands in the printed-card bucket. Same rules as the signature source: ACTIVE, standing,
+ * created_by NULL, inserted with ON CONFLICT DO NOTHING and checked by slug + code + active.
+ */
+export const LINKEDIN_FIELD_SOURCE = {
+  slug: 'linkedin',
+  code: 'li',
+  name: 'LinkedIn',
+  kind: 'standing',
+} as const;
+
+/** The active standing sources seeded with the signature statement (each checked after seeding). */
+export const ACTIVE_STANDING_SOURCES = [SIGNATURE_FIELD_SOURCE, LINKEDIN_FIELD_SOURCE] as const;
 
 export const SEED_SQL = {
   registry: `INSERT INTO lead_sources (id, slug, name, domain, source_type, is_active, created_at, updated_at)
@@ -105,21 +124,26 @@ export async function seedSynapseConnect(query: Query, correlationId: string = r
   await attempt(query, log, 'registry', SEED_SQL.registry, { ...REGISTRY_SOURCE });
   const sourceId = rows<{ id: string }>(await attempt(query, log, 'registry_id', SEED_SQL.registryId, { slug: REGISTRY_SOURCE.slug }))[0]?.id;
   if (!sourceId) {
-    const missing = [`lead_sources:${REGISTRY_SOURCE.slug}`, ...ENTRY_POINTS.map((e) => `entry_points:${e.slug}`), `field_lead_sources:${DEFAULT_FIELD_SOURCE.slug}`, `field_lead_sources:${SIGNATURE_FIELD_SOURCE.slug}`];
+    const missing = [`lead_sources:${REGISTRY_SOURCE.slug}`, ...ENTRY_POINTS.map((e) => `entry_points:${e.slug}`), `field_lead_sources:${DEFAULT_FIELD_SOURCE.slug}`,
+      ...ACTIVE_STANDING_SOURCES.map((s) => `field_lead_sources:${s.slug}`)];
     log('error', 'SchemaInvariantViolation', { missing_seeds: missing }, 'SchemaInvariantViolation');
     return missing;
   }
   for (const ep of ENTRY_POINTS) await attempt(query, log, `entry_point:${ep.slug}`, SEED_SQL.entryPoint, { source_id: sourceId, ...ep });
   await attempt(query, log, 'default_source', SEED_SQL.defaultSource, { ...DEFAULT_FIELD_SOURCE, lead_source_id: sourceId });
   await attempt(query, log, 'signature_source', SEED_SQL.signatureSource, { ...SIGNATURE_FIELD_SOURCE, lead_source_id: sourceId });
+  await attempt(query, log, 'linkedin_source', SEED_SQL.signatureSource, { ...LINKEDIN_FIELD_SOURCE, lead_source_id: sourceId });
 
   const present = new Set(rows<{ slug: string }>(await attempt(query, log, 'verify_entry_points', SEED_SQL.entrySlugs, { source_id: sourceId })).map((r) => r.slug));
   const missing = ENTRY_POINTS.filter((e) => !present.has(e.slug)).map((e) => `entry_points:${e.slug}`);
   const defaults = rows<{ n: number }>(await attempt(query, log, 'verify_default', SEED_SQL.defaultCount, {}))[0]?.n ?? 0;
   if (defaults !== 1) missing.push(`field_lead_sources:${DEFAULT_FIELD_SOURCE.slug}`);
   // The signature link only works if THIS slug carries THIS code and is active (a same-slug row an operator made does not count).
-  const signature = rows<{ id: string }>(await attempt(query, log, 'verify_signature', SEED_SQL.signatureCheck, { slug: SIGNATURE_FIELD_SOURCE.slug, code: SIGNATURE_FIELD_SOURCE.code }));
-  if (signature.length !== 1) missing.push(`field_lead_sources:${SIGNATURE_FIELD_SOURCE.slug}`);
+  // Same for the LinkedIn link (/ali?s=li).
+  for (const s of ACTIVE_STANDING_SOURCES) {
+    const found = rows<{ id: string }>(await attempt(query, log, `verify_${s.slug}`, SEED_SQL.signatureCheck, { slug: s.slug, code: s.code }));
+    if (found.length !== 1) missing.push(`field_lead_sources:${s.slug}`);
+  }
   if (missing.length > 0) log('error', 'SchemaInvariantViolation', { missing_seeds: missing }, 'SchemaInvariantViolation');
   return missing;
 }

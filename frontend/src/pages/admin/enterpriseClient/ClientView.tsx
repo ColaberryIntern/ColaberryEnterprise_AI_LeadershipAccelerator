@@ -9,6 +9,7 @@ import ClientOptions from './ClientOptions';
 import ClientFacts from './ClientFacts';
 import ClientPortalTab from './ClientPortalTab';
 import EngagementCard from './EngagementCard';
+import ClientPlanCard from './ClientPlanCard';
 import StaffBuildsPanel from './StaffBuildsPanel';
 import { isClientTab, type ClientTab } from './clientStages';
 import { errorOf, type ClientDetail } from './clientTypes';
@@ -29,6 +30,7 @@ function DemoTab({ c, reload }: { c: ClientDetail; reload: () => Promise<void> }
       <div className="col-lg-5">
         <EngagementCard clientId={c.id} engagement={c.engagement} override={c.engagementOverride} service={c.service} reload={reload} />
       </div>
+      {c.engagement === 'build' ? <div className="col-12"><ClientPlanCard clientId={c.id} /></div> : null}
     </div>
   );
 }

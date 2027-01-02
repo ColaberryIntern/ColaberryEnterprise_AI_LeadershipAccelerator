@@ -3,12 +3,14 @@
  *
  * The load-bearing assertion here is that NO price renders. Services pricing is
  * "scoped on a call", and independent review found a competitor's speed claim
- * had previously been restated as ours — so the tests police numbers, not layout.
+ * had previously been restated as ours, so the tests police numbers, not layout.
  *
- * Rewritten when /services went from five engagements to three services. The
- * number guards are unchanged and are the reason this file exists; what changed
- * is the shape being guarded. New here: every retired slug must redirect rather
- * than 404, because the five old URLs have been live and indexed.
+ * Since WS2.1 both pages are Aleem's v6 Services pages (kit src/pages/services*.html). New
+ * here: his bands in his order with his section backgrounds (held to his dist/ class lists,
+ * copied below), the live data still feeding every word, an unknown slug rendering the app's
+ * 404 page, every live slug in the v6 route list, and the same markup on every render.
+ * Pixels, overflow at 280 px and motion need a browser; they live in the WS2.1 Playwright
+ * evidence scripts (ws21-*.js in the run directory).
  */
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -20,6 +22,10 @@ import {
 } from '../../../config/v2ServicePages';
 import { SERVICE_SHAPES, COMPARE_ROWS } from '../../../config/v2Pricing';
 import { SERVICE_DETAILS } from '../../../config/v2Services';
+import { isV6Ported } from '../../../components/publicV2/behavior/v6PortedRoutes';
+import { cellText } from '../servicesV6/ServicesCompareBand';
+import { HOME_WORDED_TERMS } from '../servicesV6/ServicesProgramsBand';
+import ServicesBand from '../homeV6/ServicesBand';
 
 const indexHtml = (): string =>
   renderToStaticMarkup(
@@ -123,7 +129,7 @@ describe('ServicesV2 index', () => {
    * band the model does not have. Exact in both directions, so adding or
    * dropping a band is a decision made on purpose.
    */
-  it('renders exactly the model’s five bands', () => {
+  it('renders exactly Aleem’s five bands', () => {
     expect((indexHtml().match(/<section/g) || []).length).toBe(5);
   });
 
@@ -167,8 +173,11 @@ describe('ServiceDetailV2', () => {
     });
   });
 
-  it('degrades gracefully for an unknown slug instead of crashing', () => {
-    expect(textOf(detailHtml('no-such-service'))).toContain('Service not found');
+  it('renders the app 404 page for an unknown slug, outside the v6 page root', () => {
+    const h = detailHtml('no-such-service');
+    expect(textOf(h)).toContain('Page Not Found');
+    expect(h).not.toContain('data-v6');
+    expect(isV6Ported('/services/no-such-service')).toBe(false);
   });
 
   it('shows the commercial terms, read from the same source as /pricing', () => {
@@ -200,7 +209,7 @@ describe('the five retired service URLs', () => {
 
   it('redirects each one instead of rendering "not found"', () => {
     Object.keys(LEGACY_SERVICE_REDIRECTS).forEach((slug) => {
-      expect(textOf(detailHtml(slug))).not.toContain('Service not found');
+      expect(textOf(detailHtml(slug))).not.toContain('Page Not Found');
     });
   });
 
@@ -208,5 +217,118 @@ describe('the five retired service URLs', () => {
     Object.values(LEGACY_SERVICE_REDIRECTS).forEach((target) => {
       expect(SERVICE_PAGES.map((s) => s.slug)).toContain(target);
     });
+  });
+});
+
+/* Section classes in Aleem's dist/ (python http.server on kit dist/, `main section` in order). */
+const DIST_SECTIONS: Readonly<Record<string, readonly string[]>> = {
+  services: [
+    'b-section lp-sec lp-hero',
+    'b-section b-section--alt lp-sec lp-sf--dots',
+    'b-section lp-sec',
+    'b-section lp-sec lp-sf--berries',
+    'b-section lp-sec',
+  ],
+  build: [
+    'b-section lp-sec lp-hero c-heroSec',
+    'b-section b-section--alt lp-sec lp-sf--dots',
+    'b-section lp-sec lp-sf--berries',
+    'b-section lp-sec lp-island',
+    'b-section lp-sec lp-sf--grid',
+    'b-section lp-sec lp-sf--floor',
+    'b-section lp-sec',
+  ],
+  guide: [
+    'b-section lp-sec lp-hero c-heroSec',
+    'b-section b-section--alt lp-sec lp-sf--dots',
+    'b-section lp-sec lp-sf--berries',
+    'b-section lp-sec lp-island',
+    'b-section lp-sec lp-sf--grid',
+    'b-section lp-sec lp-sf--floor',
+    'b-section lp-sec',
+  ],
+  train: [
+    'b-section lp-sec lp-hero c-heroSec',
+    'b-section b-section--alt lp-sec lp-sf--dots',
+    'b-section lp-sec lp-sf--berries',
+    'b-section b-section--alt lp-sec lp-sf--grid',
+    'b-section b-section--alt lp-sec lp-sf--floor',
+    'b-section lp-sec',
+  ],
+};
+
+const sectionClasses = (h: string): string[] =>
+  Array.from(h.matchAll(/<section class="([^"]*)"/g)).map((m) => m[1]);
+const ids = (h: string): string[] =>
+  Array.from(h.matchAll(/<section [^>]*?id="([^"]*)"/g)).map((m) => m[1]);
+
+describe('WS2.1: Aleem’s v6 Services pages', () => {
+  it('carries his section backgrounds, exactly as his dist/ does, on all four pages', () => {
+    expect(sectionClasses(indexHtml())).toEqual(DIST_SECTIONS.services);
+    SERVICE_PAGES.forEach((s) =>
+      expect([s.slug, sectionClasses(detailHtml(s.slug))]).toEqual([s.slug, DIST_SECTIONS[s.slug]]));
+  });
+
+  it('keeps his band order: process before the contrast pair, questions only where the data has them', () => {
+    expect(ids(indexHtml())).toEqual(['compare', 'start']);
+    expect(ids(detailHtml('build'))).toEqual(['what', 'process', 'questions', 'start']);
+    expect(ids(detailHtml('guide'))).toEqual(['what', 'process', 'questions', 'start']);
+    expect(ids(detailHtml('train'))).toEqual(['what', 'process', 'start']);
+  });
+
+  it('wraps each page in a v6 page root and keeps every live slug in the v6 route list', () => {
+    expect(indexHtml()).toContain('<div data-v6="">');
+    expect(isV6Ported('/services')).toBe(true);
+    SERVICE_PAGES.forEach((s) => {
+      expect(detailHtml(s.slug)).toContain('<div data-v6="">');
+      expect([s.slug, isV6Ported(`/services/${s.slug}`)]).toEqual([s.slug, true]);
+    });
+  });
+
+  it('fills every detail page from the live data: hero, inclusions, steps and questions', () => {
+    SERVICE_PAGES.forEach((s) => {
+      const text = textOf(detailHtml(s.slug));
+      [s.heroLede, s.termsNote, ...s.heroList, ...s.includes.map((i) => i.title),
+        ...s.steps.map((x) => x.title), ...s.faqs.map((f) => f.q), s.ctaLabel, s.secondaryLabel]
+        .forEach((t) => expect([s.slug, text.includes(t)]).toEqual([s.slug, true]));
+    });
+  });
+
+  it('keeps the live destinations on every detail button', () => {
+    SERVICE_PAGES.forEach((s) => {
+      const h = detailHtml(s.slug);
+      expect(h).toContain(`href="${s.ctaRoute}"`);
+      expect(h).toContain(`href="${s.secondaryRoute}"`);
+      expect(h).not.toMatch(/href="[^"]*\.html/);
+    });
+    expect(indexHtml()).not.toMatch(/href="[^"]*\.html/);
+  });
+
+  it('shows each comparison cell without a leading pictograph, the row data untouched', () => {
+    expect(cellText('\u{1F4B0} Every workflow we build')).toBe('Every workflow we build');
+    expect(cellText('\u{1F331} Yes, if you choose')).toBe('Yes, if you choose');
+    expect(cellText('Not applicable')).toBe('Not applicable');
+    const text = textOf(indexHtml());
+    COMPARE_ROWS.forEach((r) => (['build', 'guide', 'train'] as const)
+      .forEach((c) => expect(text).toContain(cellText(r[c]))));
+    expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+
+  it('words the two overview terms lines exactly as the live Home cards do, all others from SERVICE_SHAPES', () => {
+    const home = textOf(renderToStaticMarkup(<MemoryRouter><ServicesBand /></MemoryRouter>));
+    const text = textOf(indexHtml());
+    Object.values(HOME_WORDED_TERMS).forEach((o) => Object.values(o).forEach((t) => {
+      expect(home).toContain(t);
+      expect(text).toContain(t);
+    }));
+    SERVICE_SHAPES.forEach((sh) => {
+      if (!HOME_WORDED_TERMS[sh.key]?.terms) expect(text).toContain(sh.terms);
+      if (!HOME_WORDED_TERMS[sh.key]?.termsLabel) expect(text).toContain(sh.termsLabel);
+    });
+  });
+
+  it('gives the same markup on every render (idempotent)', () => {
+    expect(indexHtml()).toBe(indexHtml());
+    SERVICE_PAGES.forEach((s) => expect(detailHtml(s.slug)).toBe(detailHtml(s.slug)));
   });
 });

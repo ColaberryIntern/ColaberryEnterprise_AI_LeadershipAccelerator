@@ -25,6 +25,8 @@ export interface AgentDomainToolRunAttributes {
   review_note?: string | null;
   reviewed_by?: string | null;
   reviewed_at?: Date | null;
+  /** The batch this run is part of (AgentDomainToolRunBatch); null for a run made on its own. */
+  batch_id?: string | null;
   created_at?: Date;
 }
 
@@ -42,6 +44,7 @@ class AgentDomainToolRun extends Model<AgentDomainToolRunAttributes> implements 
   declare review_note: string | null;
   declare reviewed_by: string | null;
   declare reviewed_at: Date | null;
+  declare batch_id: string | null;
   declare created_at: Date;
 }
 
@@ -60,6 +63,7 @@ AgentDomainToolRun.init(
     review_note: { type: DataTypes.TEXT, allowNull: true },
     reviewed_by: { type: DataTypes.TEXT, allowNull: true },
     reviewed_at: { type: DataTypes.DATE, allowNull: true },
+    batch_id: { type: DataTypes.UUID, allowNull: true },
     created_at: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
   },
   { sequelize, tableName: 'agent_domain_tool_runs', timestamps: false, indexes: [{ fields: ['agent_id', 'tool_name', 'created_at'] }] },

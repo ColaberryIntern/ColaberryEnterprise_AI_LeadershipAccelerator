@@ -79,8 +79,10 @@
 
 /* Line breaks: the model never balances a title. Page sheets (heroV8, platform, demo pilot)
    set `text-wrap: balance`, which moved breaks ("Three services. / One question each."). At
-   .cbv2-shell + element weight this outranks a page's one-class rule; a two-class rule still wins. */
-.cbv2-shell :is(h1, h2, h3) { text-wrap: wrap; }
+   .cbv2-shell + element weight this outranks a page's one-class rule; a two-class rule still wins.
+   Not inside a v6 page root (WS1.6): Aleem's titles do balance (.b-hero__title, .b-cta__title),
+   and this rule would outrank his one-class rules. :where() keeps the weight unchanged elsewhere. */
+.cbv2-shell :is(h1, h2, h3):where(:not(main [data-v6] *)) { text-wrap: wrap; }
 
 /* Section titles (S2): the model's scale, tight tracking, one weight. */
 .cbv2-shell .cbv2-section__head h2,
@@ -770,8 +772,8 @@
 /* =========================================================================
    14. INNER PAGES (2026-11-16, page group 1: /services and the three service
    pages). Shared by every inner page, so it lives here, not in a page chunk.
-   Suffix-5 names: servicesV2.css, pricingV2.css and platformV2.css already own
-   .cbv2-svc, .cbv2-split, .cbv2-faq and .cbv2-compare.
+   Suffix-5 names: servicesV2.css already owns (platformV2.css and pricingV2.css,
+   the others, were removed in WS2.3 and WS2.4) .cbv2-svc, .cbv2-split, .cbv2-faq and .cbv2-compare.
    ========================================================================= */
 
 /* Labels the model writes as `.k`: mono 12px, tracked .14em. The accent opener
@@ -1446,9 +1448,10 @@
 }
 
 /* =========================================================================
-   15. HOW IT WORKS AND PLATFORM (2026-11-16, page group 2). Suffix-5 names:
-   howItWorksV2.css, platformV2.css and platformV2Surfaces.css already own
-   .cbv2-paths, .cbv2-path, .cbv2-surf, .cbv2-rollout and .cbv2-repo.
+   15. HOW IT WORKS AND PLATFORM (2026-11-16, page group 2). Suffix-5 names, chosen
+   when platformV2.css, platformV2Surfaces.css and howItWorksV2.css owned .cbv2-paths,
+   .cbv2-path, .cbv2-surf, .cbv2-rollout and .cbv2-repo (all three removed, WS2.2 and WS2.3;
+   both pages are v6 now).
    ========================================================================= */
 
 /* How it works: the positioning line, quiet, under the hero buttons. */

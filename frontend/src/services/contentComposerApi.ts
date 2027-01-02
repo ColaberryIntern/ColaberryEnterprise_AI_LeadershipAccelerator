@@ -1,4 +1,5 @@
 import api from '../utils/api';
+import type { BrandSlotSummary } from './brandSlotSummary';
 
 /**
  * contentComposerApi — the client for /api/admin/content (the marketing composer).
@@ -69,6 +70,8 @@ export interface ContentItem {
   human_approved: boolean;
   metadata: Record<string, unknown>;
   updated_at: string;
+  /** On the list read, for a brand-engine post only. */
+  brand_slot?: BrandSlotSummary;
 }
 
 export interface ContentVariant {
@@ -275,7 +278,8 @@ export async function runAction(id: string, action: ComposerAction, scheduledFor
  * back with a null slug and the picker's existing 'no UTM slug' warning does its job.
  */
 export async function createMarketingCampaign(
-  input: { name: string; brand_id: string | null },
+  // Required: the admin create API answers 400 for a campaign with no brand.
+  input: { name: string; brand_id: string },
 ): Promise<{ id: string; name: string; brand_id: string | null; utm_campaign_slug: string | null }> {
   const created = await api.post('/api/admin/campaigns', {
     name: input.name,
@@ -397,8 +401,9 @@ export async function detachMedia(id: string, mediaAssetId: string): Promise<Ite
 
 export type ApprovalDecision = 'approved' | 'changes_requested' | 'rejected';
 
-export async function decideApproval(id: string, decision: ApprovalDecision, note: string | null): Promise<{ item: ContentItem }> {
-  const res = await api.post(`/api/admin/content/${id}/approval`, { decision, note });
+/** `revision`: the one the reviewer sees. A brand-engine post uses it as the brand engine page does; others ignore it. */
+export async function decideApproval(id: string, decision: ApprovalDecision, note: string | null, revision?: number): Promise<{ item: ContentItem }> {
+  const res = await api.post(`/api/admin/content/${id}/approval`, { decision, note, ...(revision ? { revision } : {}) });
   return { item: res.data.item };
 }
 

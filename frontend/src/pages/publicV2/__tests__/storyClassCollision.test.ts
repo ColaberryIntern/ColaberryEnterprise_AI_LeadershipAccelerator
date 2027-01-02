@@ -14,7 +14,7 @@ const stylesheets = fs.readdirSync(DIR).filter((f) => f.endsWith('.css'));
 
 describe('the case study article class belongs to the story stylesheets', () => {
   it('finds the stylesheets', () => {
-    expect(stylesheets).toEqual(expect.arrayContaining(['growth.css', 'storyDetailV2.css']));
+    expect(stylesheets).toEqual(expect.arrayContaining(['servicesV2.css', 'storyDetailV2.css']));
   });
 
   it.each(stylesheets.filter((f) => !f.startsWith('story')))('%s does not style .cbv2-story', (file) => {

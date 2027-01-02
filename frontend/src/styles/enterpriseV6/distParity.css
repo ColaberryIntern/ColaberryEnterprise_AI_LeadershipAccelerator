@@ -1,0 +1,21 @@
+/*
+ * Hand written (not generated), WS2.1. Where Aleem's dist/ (the design source of truth and the
+ * reference every pixel check runs against) differs from his src/css because of his own build,
+ * this file puts back what dist/ shows. site.css stays the converter's output of src/css.
+ *
+ * WHY THEY DIFFER. tools/build.py purge() keeps a selector only if EVERY class it names is used
+ * on some page, including classes inside :not(). A rule that excludes a class no page carries is
+ * therefore dropped from dist/ although it is in src/css.
+ *
+ *   .c-mock__nav:not(.c-mock__nav--solo) { display: none }  inside @container (max-width:520px)
+ *     No page carries c-mock__nav--solo, so dist/ has no such rule and the sketched app on
+ *     /services/build keeps its side list on a phone (his capture and dist/ at 390 px). Without
+ *     this override the list vanished here and the page came out 188 px shorter than his.
+ *
+ * Weight: main [data-v6] adds (0,1,1) over his (0,2,0) rule, so this wins inside a v6 page root
+ * only. Delete an entry when his build stops dropping the rule (or he removes it from src/css).
+ */
+
+@container (max-width: 520px) {
+  :where(html.ent6) main [data-v6] .c-mock__nav:not(.c-mock__nav--solo) { display: grid; }
+}

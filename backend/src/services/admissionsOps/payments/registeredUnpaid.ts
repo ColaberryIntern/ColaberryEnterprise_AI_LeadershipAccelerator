@@ -13,6 +13,11 @@
  *   enrollment_type standard with tier guest until the T207 backfill runs; conversionState.ts never counts guest as paid),
  *   or a granted comp seat (subscriptions.plan = comp). It answers "Yes, free account" even when PaySimple shows a payment (the admissions lead's call on Person 6);
  *   that payment is reported as a mismatch for a person to look at.
+ *   An active paid plan beats a $0 label (Ali, 29 Dec 2026, after the 10-person test): a no-charge account that also has an active or
+ *   past-due monthly/annual subscription in app.colaberry, or an active PaySimple payment plan, is being charged, so it is judged as a
+ *   paid track. A one-off PaySimple payment alone does not override the label (that is still the Person 6 call above).
+ *   Several accounts on one email: withdrawn accounts are set aside, and if exactly one account is left it is the one judged (Ali,
+ *   29 Dec 2026). Two or more live accounts, or none, is still "Can't tell".
  *
  * Failure modes handled: no account, more than one account on the email, PaySimple unreadable, no PaySimple customer,
  * only part of the payment history readable. Every one of those that leaves the answer unknown is "Can't tell", never a
@@ -36,6 +41,8 @@ export interface EnrollmentRecord {
   tier: string | null;
   /** A granted $0 seat: an active or past-due subscription on plan comp. */
   comp_seat: boolean;
+  /** A paid plan in app.colaberry: an active or past-due subscription on plan monthly or annual. */
+  paid_plan: boolean;
   /** The platform's own field ('paid' | 'pending' | 'pending_invoice' | 'failed'). Compared, never trusted. */
   payment_status: string | null;
   registered_at: string | null;
@@ -93,6 +100,18 @@ function noChargeReason(e: EnrollmentRecord): string {
 export const isNoChargeAccount = (e: EnrollmentRecord): boolean =>
   e.enrollment_type === 'explorer' || e.tier === 'guest' || e.comp_seat;
 
+/** Being charged right now: a paid plan in app.colaberry, or a PaySimple plan that will draw again. */
+export const hasActivePaidPlan = (e: EnrollmentRecord, ps: PaySimpleView): boolean =>
+  e.paid_plan || (ps.kind === 'read' && ps.schedules.some((s) => s.state === 'active'));
+
+/** Why a $0-labeled account is still judged as paid. */
+function labelOverridden(e: EnrollmentRecord): string {
+  const label = e.enrollment_type === 'explorer' ? 'Marked as an Explorer account'
+    : e.comp_seat ? 'Has a granted $0 seat' : 'Marked as a guest-tier account';
+  const where = e.paid_plan ? 'an active paid plan in app.colaberry' : 'an active PaySimple payment plan';
+  return `${label}, but it also has ${where}, so it is judged as a paid account.`;
+}
+
 function freeAccount(e: EnrollmentRecord, ps: PaySimpleView, on: string | null): Verdict {
   const reasons = [noChargeReason(e)];
   const mismatches: string[] = [];
@@ -106,9 +125,9 @@ function freeAccount(e: EnrollmentRecord, ps: PaySimpleView, on: string | null):
   return verdict('free_account', on, reasons, mismatches);
 }
 
-function paidTrack(e: EnrollmentRecord, ps: PaySimpleView, on: string | null): Verdict {
+function paidTrack(e: EnrollmentRecord, ps: PaySimpleView, on: string | null, lead: string[] = []): Verdict {
   const showsPaid = e.payment_status === 'paid';
-  const reasons = ['Enrolled on a paid track in app.colaberry.'];
+  const reasons = [...lead, isNoChargeAccount(e) ? labelOverridden(e) : 'Enrolled on a paid track in app.colaberry.'];
   if (e.status === 'withdrawn') reasons.push('The account is marked withdrawn, and app.colaberry records no withdrawal date.');
 
   if (ps.kind === 'unavailable') {
@@ -147,10 +166,23 @@ export function classifyRegisteredUnpaid(enrollments: EnrollmentRecord[], ps: Pa
   if (enrollments.length === 0) {
     return verdict('no', null, ['No app.colaberry account for this email, so not registered. An Open House signup alone does not count.'], []);
   }
+  let lead: string[] = [];
+  let e = enrollments[0];
   if (enrollments.length > 1) {
-    return verdict('cant_tell', null, [`${enrollments.length} app.colaberry accounts share this email. A person has to pick the right one.`], []);
+    const live = enrollments.filter((x) => x.status !== 'withdrawn');
+    if (live.length !== 1) {
+      return verdict('cant_tell', null, [
+        `${enrollments.length} app.colaberry accounts share this email and ${live.length} of them ${live.length === 1 ? 'is' : 'are'} not withdrawn. A person has to pick the right one.`,
+      ], []);
+    }
+    e = live[0];
+    const other = enrollments.length - 1;
+    lead = [`${other} other withdrawn app.colaberry account${other === 1 ? '' : 's'} on this email ${other === 1 ? 'was' : 'were'} set aside; the one live account is judged.`];
   }
-  const e = enrollments[0];
   const on = dateOnly(e.registered_at);
-  return isNoChargeAccount(e) ? freeAccount(e, ps, on) : paidTrack(e, ps, on);
+  if (isNoChargeAccount(e) && !hasActivePaidPlan(e, ps)) {
+    const v = freeAccount(e, ps, on);
+    return { ...v, reasons: [...lead, ...v.reasons] };
+  }
+  return paidTrack(e, ps, on, lead);
 }

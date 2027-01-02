@@ -18,7 +18,7 @@ import { act } from 'react-dom/test-utils';
 import { EMPTY_CASE_STUDY_FILTERS, parseCaseStudyFilters, serializeCaseStudyFilters } from '../caseStudyApi';
 import { CASE_STUDY_DEPARTMENTS, departmentLabel } from '../caseStudyDepartments';
 import { filterGroupsFrom } from '../../pages/publicV2/storiesV2Model';
-import { buildProofMenu } from '../../components/publicV2/navMenus';
+import { buildProofMega } from '../../components/publicV2/navMenus';
 import CaseStudyDepartmentPicker from '../../components/admin/caseStudy/CaseStudyDepartmentPicker';
 import type { PublicCaseStudyTaxonomyFacets } from '../caseStudyPublicTypes';
 /* eslint-enable import/first */
@@ -64,18 +64,18 @@ describe('W10: the /proof Department filter', () => {
 
 describe('W10: the header Proof menu', () => {
   it('lists counted department links in the site words', () => {
-    const menu = buildProofMenu({ facets: facets([{ slug: 'it-data', count: 3 }, { slug: 'customer-service', count: 1 }]) });
-    const group = menu.groups.find((g) => g.heading === 'By department')!;
-    expect(group.pending).toBeUndefined();
-    expect(group.links.map((l) => [l.label, l.to])).toEqual([
+    const menu = buildProofMega({ facets: facets([{ slug: 'it-data', count: 3 }, { slug: 'customer-service', count: 1 }]) });
+    const column = menu.columns.find((c) => c.title === 'By department')!;
+    expect(column.links.map((l) => [l.label, l.href])).toEqual([
       ['IT & Data', '/proof?department=it-data'],
       ['Customer service', '/proof?department=customer-service'],
     ]);
   });
 
-  it('keeps "tagging in progress" while no study is tagged', () => {
-    const group = buildProofMenu({ facets: facets([]) }).groups.find((g) => g.heading === 'By department')!;
-    expect(group.pending).toBeDefined();
+  /* v6 (Aleem's header): no placeholder column of non-links while nothing is tagged;
+     the column appears the day a study carries a department. */
+  it('shows no department column while no study is tagged', () => {
+    expect(buildProofMega({ facets: facets([]) }).columns.find((c) => c.title === 'By department')).toBeUndefined();
   });
 
   it('labels every department of the vocabulary', () => {

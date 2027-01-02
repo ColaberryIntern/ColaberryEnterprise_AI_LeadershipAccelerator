@@ -5,7 +5,7 @@ import { getInstrumentedOpenAI } from '../openaiInstrumented';
  * The one wiring every Synapse Connect model call goes through (express answer, card photo, voice contact, research).
  *
  * Each call is: the instrumented client (so ai_events records it under the caller's workflow_id and prompt_version),
- * a JSON reply, temperature 0, the caller's own timeout, the caller's abort signal, and NO client retries (every
+ * a JSON reply, temperature 0 unless the caller names one (only the Solution Pack demo does), the caller's own timeout, the caller's abort signal, and NO client retries (every
  * caller already has a deterministic fallback, and a retry would spend twice against the daily cap). The reply text
  * is returned as is (or null when the model sent none); each caller validates it against its own schema.
  *
@@ -26,8 +26,12 @@ export function visionModel(raw: string | undefined = process.env.SYNAPSE_CONNEC
 
 export interface ModelTag { workflow_id: string; prompt_version: string }
 
+/** The sampling temperature when a caller names none: every existing Connect call stays deterministic. */
+export const DEFAULT_TEMPERATURE = 0;
+
 export type JsonCall = (
-  request: { model: string; maxTokens: number; messages: ChatCompletionMessageParam[] },
+  /** temperature is optional and defaults to DEFAULT_TEMPERATURE; only the Solution Pack demo sets one (no scripts). */
+  request: { model: string; maxTokens: number; messages: ChatCompletionMessageParam[]; temperature?: number },
   signal: AbortSignal,
 ) => Promise<string | null>;
 
@@ -41,7 +45,7 @@ export function jsonCall(tag: ModelTag, timeoutMs: number): JsonCall {
   const client = getInstrumentedOpenAI({ workflow_id: tag.workflow_id, prompt_version: tag.prompt_version });
   return async (req, signal) => {
     const resp = await client.chat.completions.create({
-      model: req.model, max_tokens: req.maxTokens, temperature: 0, response_format: { type: 'json_object' },
+      model: req.model, max_tokens: req.maxTokens, temperature: req.temperature ?? DEFAULT_TEMPERATURE, response_format: { type: 'json_object' },
       messages: req.messages,
     }, { signal, timeout: timeoutMs, maxRetries: 0 });
     return resp.choices[0]?.message?.content ?? null;

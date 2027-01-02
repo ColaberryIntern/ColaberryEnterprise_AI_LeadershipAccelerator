@@ -1,7 +1,9 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../utils/api';
-import Modal from '../../components/ui/Modal';
+import CreateCampaignModal from '../../components/admin/campaigns/CreateCampaignModal';
+import { useAssignableBrands } from '../../hooks/useAssignableBrands';
+import { UNBRANDED_FILTER, type CampaignBrand } from '../../services/campaignBrandApi';
 import OutreachJourneyFlow from '../../components/admin/campaigns/journey/OutreachJourneyFlow';
 import { PageHeader, StatCard, StatusBadge, SectionCard } from '../../components/admin/shell';
 import { TrustSignal, TrustLevel } from '../../components/admin/shell/trust';
@@ -23,11 +25,9 @@ interface Campaign {
   campaign_mode?: string;
   ramp_state?: any;
   evolution_config?: any;
-}
-
-interface Sequence {
-  id: string;
-  name: string;
+  brand_id?: string | null;
+  /** Attached by the list API; null when the campaign has no brand. */
+  brand?: CampaignBrand | null;
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -63,104 +63,53 @@ const TYPE_BORDER_COLORS: Record<string, string> = {
 
 type CampaignTab = 'intelligence' | 'campaigns';
 
+interface BrandPillProps {
+  brand: CampaignBrand | null;
+  brandId: string | null;
+}
+
+/** Which brand a campaign sends as. An unbranded campaign says so, in a warning tone. */
+function BrandPill({ brand, brandId }: BrandPillProps) {
+  if (brand) {
+    return <span className="badge rounded-pill bg-primary-subtle text-primary-emphasis border" title={`Brand: ${brand.name}`}>{brand.name}</span>;
+  }
+  return (
+    <span className="badge rounded-pill bg-warning-subtle text-warning-emphasis border" title="This campaign has no brand">
+      {brandId ? 'Unknown brand' : 'No brand'}
+    </span>
+  );
+}
+
 function AdminCampaignsPage() {
   const [activeTab, setActiveTab] = useState<CampaignTab>('intelligence');
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [sequences, setSequences] = useState<Sequence[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [form, setForm] = useState({
-    name: '',
-    description: '',
-    type: 'cold_outbound',
-    sequence_id: '',
-    budget_total: '',
-    ai_system_prompt: '',
-    brand_id: '',
-  });
   /**
-   * Brands a campaign can be created under.
-   *
-   * Chosen at creation because it cannot be inferred later: nothing else on a
-   * campaign says which identity it belongs to, which is why every campaign made
-   * before this shipped is either the August tenancy backfill's default or
-   * unattributed, and why the brand filter on the journey chart had nothing to
-   * separate.
+   * Brands a campaign can be assigned to: the create modal's picker and the list's Brand
+   * filter read the same source (/api/admin/campaigns/assignable-brands).
    */
-  const [brands, setBrands] = useState<Array<{ id: string; name: string }>>([]);
-  const [triggerRules, setTriggerRules] = useState<{ signal_type: string; min_count: number }[]>([]);
-  const [triggerSettings, setTriggerSettings] = useState({
-    min_intent_score: 45,
-    require_all_rules: true,
-    cooldown_hours: 72,
-    auto_start_chat: false,
-    exclude_identified: false,
-  });
+  const { brands, failed: brandsFailed } = useAssignableBrands();
   const [filterType, setFilterType] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
+  const [filterBrand, setFilterBrand] = useState('');
 
   const fetchCampaigns = useCallback(async () => {
     try {
       const params: Record<string, string> = {};
       if (filterType) params.type = filterType;
       if (filterStatus) params.status = filterStatus;
+      if (filterBrand) params.brand = filterBrand;
       const res = await api.get('/api/admin/campaigns', { params });
       setCampaigns(res.data.campaigns || []);
     } catch (err) {
       console.error('Failed to fetch campaigns:', err);
     }
-  }, [filterType, filterStatus]);
-
-  const fetchSequences = useCallback(async () => {
-    try {
-      const res = await api.get('/api/admin/sequences');
-      setSequences(Array.isArray(res.data) ? res.data : []);
-    } catch (err) {
-      console.error('Failed to fetch sequences:', err);
-    }
-  }, []);
+  }, [filterType, filterStatus, filterBrand]);
 
   useEffect(() => {
-    Promise.all([fetchCampaigns(), fetchSequences()]).finally(() => setLoading(false));
-    // Non-blocking: a brand list that fails to load leaves the selector empty and
-    // the campaign unattributed, which is the pre-existing behaviour rather than a
-    // broken form.
-    api
-      .get('/api/admin/campaigns/assignable-brands')
-      .then((res) => setBrands(res.data?.brands ?? []))
-      .catch((err) => console.error('Failed to load assignable brands:', err));
-  }, [fetchCampaigns, fetchSequences]);
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const payload: any = {
-        ...form,
-        budget_total: form.budget_total ? parseFloat(form.budget_total) : null,
-        sequence_id: form.sequence_id || null,
-        // Omitted rather than sent empty: the server treats a blank id as "no
-        // brand", and sending '' would look like a caller naming a brand that
-        // does not exist.
-        brand_id: form.brand_id || null,
-      };
-
-      if (form.type === 'behavioral_trigger') {
-        payload.targeting_criteria = {
-          trigger_rules: triggerRules.filter(r => r.signal_type),
-          ...triggerSettings,
-        };
-      }
-
-      await api.post('/api/admin/campaigns', payload);
-      setShowModal(false);
-      setForm({ name: '', description: '', type: 'cold_outbound', sequence_id: '', budget_total: '', ai_system_prompt: '', brand_id: '' });
-      setTriggerRules([]);
-      setTriggerSettings({ min_intent_score: 45, require_all_rules: true, cooldown_hours: 72, auto_start_chat: false, exclude_identified: false });
-      fetchCampaigns();
-    } catch (err) {
-      console.error('Failed to create campaign:', err);
-    }
-  };
+    fetchCampaigns().finally(() => setLoading(false));
+  }, [fetchCampaigns]);
 
   // Deterministic KPI roll-up from the loaded campaign list.
   const kpis = useMemo(() => {
@@ -312,12 +261,26 @@ function AdminCampaignsPage() {
                 <option value="completed">Completed</option>
               </select>
             </div>
+            <div className="col-auto">
+              <select
+                className="form-select form-select-sm"
+                value={filterBrand}
+                onChange={(e) => setFilterBrand(e.target.value)}
+                aria-label="Filter by brand"
+              >
+                <option value="">All Brands</option>
+                {brands.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+                <option value={UNBRANDED_FILTER}>No brand</option>
+              </select>
+            </div>
           </div>
 
           {campaigns.length === 0 ? (
             <SectionCard>
               <div className="text-center py-5 text-muted">
-                <p className="mb-2">No campaigns yet.</p>
+                <p className="mb-2">{filterType || filterStatus || filterBrand ? 'No campaigns match these filters.' : 'No campaigns yet.'}</p>
                 <button className="btn btn-outline-primary btn-sm" onClick={() => setShowModal(true)}>
                   Create your first campaign
                 </button>
@@ -335,6 +298,7 @@ function AdminCampaignsPage() {
                           <StatusBadge label={c.status} tone={STATUS_TONE[c.status]} />
                         </div>
                         <div className="d-flex gap-1 mb-2 flex-wrap">
+                          <BrandPill brand={c.brand ?? null} brandId={c.brand_id ?? null} />
                           <span className="badge bg-light text-dark border">
                             {TYPE_LABELS[c.type] || c.type}
                           </span>
@@ -369,247 +333,13 @@ function AdminCampaignsPage() {
         </>
       )}
 
-      {/* Create Campaign Modal */}
-      <Modal
+      <CreateCampaignModal
         show={showModal}
+        brands={brands}
+        brandsFailed={brandsFailed}
         onClose={() => setShowModal(false)}
-        title="New Campaign"
-        size="lg"
-        footer={
-          <>
-            <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>
-              Cancel
-            </button>
-            <button type="submit" form="create-campaign-form" className="btn btn-primary" disabled={!form.name}>
-              Create Campaign
-            </button>
-          </>
-        }
-      >
-        <form id="create-campaign-form" onSubmit={handleCreate}>
-          <div className="mb-3">
-            <label htmlFor="camp-name" className="form-label">Campaign Name *</label>
-            <input
-              id="camp-name"
-              className="form-control"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              required
-            />
-          </div>
-          <div className="mb-3">
-            <label htmlFor="camp-desc" className="form-label">Description</label>
-            <textarea
-              id="camp-desc"
-              className="form-control"
-              rows={2}
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-            />
-          </div>
-          <div className="mb-3">
-            <label htmlFor="camp-brand" className="form-label">Brand</label>
-            <select
-              id="camp-brand"
-              className="form-select"
-              value={form.brand_id}
-              onChange={(e) => setForm({ ...form, brand_id: e.target.value })}
-              disabled={brands.length === 0}
-            >
-              <option value="">Unattributed</option>
-              {brands.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
-            <div className="form-text">
-              {brands.length === 0
-                ? 'No brands are configured, so this campaign will be unattributed.'
-                : 'Who this campaign sends as. Drives the brand filter on the Outreach Journey Flow.'}
-            </div>
-          </div>
-          <div className="row">
-            <div className="col-md-6 mb-3">
-              <label htmlFor="camp-type" className="form-label">Campaign Type *</label>
-              <select
-                id="camp-type"
-                className="form-select"
-                value={form.type}
-                onChange={(e) => setForm({ ...form, type: e.target.value })}
-              >
-                <option value="cold_outbound">Cold Outbound</option>
-                <option value="warm_nurture">Warm Nurture</option>
-                <option value="re_engagement">Re-Engagement</option>
-                <option value="behavioral_trigger">Behavioral Trigger</option>
-                <option value="executive_outreach">Executive Outreach</option>
-              </select>
-            </div>
-            <div className="col-md-6 mb-3">
-              <label htmlFor="camp-seq" className="form-label">Sequence</label>
-              <select
-                id="camp-seq"
-                className="form-select"
-                value={form.sequence_id}
-                onChange={(e) => setForm({ ...form, sequence_id: e.target.value })}
-              >
-                <option value="">-- Select Sequence --</option>
-                {sequences.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="mb-3">
-            <label htmlFor="camp-budget" className="form-label">Budget ($)</label>
-            <input
-              id="camp-budget"
-              type="number"
-              className="form-control"
-              value={form.budget_total}
-              onChange={(e) => setForm({ ...form, budget_total: e.target.value })}
-              placeholder="Optional"
-            />
-          </div>
-          <div className="mb-3">
-            <label htmlFor="camp-prompt" className="form-label">AI System Prompt (Campaign Persona)</label>
-            <textarea
-              id="camp-prompt"
-              className="form-control"
-              rows={3}
-              value={form.ai_system_prompt}
-              onChange={(e) => setForm({ ...form, ai_system_prompt: e.target.value })}
-              placeholder="Define the AI's persona and brand voice for this campaign. Leave blank to use the default system prompt."
-            />
-          </div>
-
-          {/* Behavioral Trigger Rules — shown when type is behavioral_trigger */}
-          {form.type === 'behavioral_trigger' && (
-            <div className="card border-0 bg-light mb-3">
-              <div className="card-body">
-                <h6 className="card-title fw-semibold mb-3">Trigger Rules</h6>
-
-                <div className="row mb-3">
-                  <div className="col-md-6">
-                    <label className="form-label small fw-medium">Min Intent Score (0-100)</label>
-                    <input
-                      type="range"
-                      className="form-range"
-                      min={0}
-                      max={100}
-                      value={triggerSettings.min_intent_score}
-                      onChange={(e) => setTriggerSettings({ ...triggerSettings, min_intent_score: Number(e.target.value) })}
-                    />
-                    <small className="text-muted">{triggerSettings.min_intent_score}</small>
-                  </div>
-                  <div className="col-md-6">
-                    <label className="form-label small fw-medium">Cooldown Hours</label>
-                    <input
-                      type="number"
-                      className="form-control form-control-sm"
-                      value={triggerSettings.cooldown_hours}
-                      onChange={(e) => setTriggerSettings({ ...triggerSettings, cooldown_hours: Number(e.target.value) })}
-                      min={0}
-                    />
-                  </div>
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label small fw-medium">Signal Rules</label>
-                  {triggerRules.map((rule, idx) => (
-                    <div key={idx} className="d-flex gap-2 mb-2 align-items-center">
-                      <select
-                        className="form-select form-select-sm"
-                        value={rule.signal_type}
-                        onChange={(e) => {
-                          const updated = [...triggerRules];
-                          updated[idx] = { ...updated[idx], signal_type: e.target.value };
-                          setTriggerRules(updated);
-                        }}
-                      >
-                        <option value="">Select signal...</option>
-                        <option value="pricing_visit">Pricing Visit</option>
-                        <option value="enroll_page_visit">Enroll Page Visit</option>
-                        <option value="contact_page_visit">Contact Page Visit</option>
-                        <option value="strategy_call_visit">Strategy Call Visit</option>
-                        <option value="cta_click_enroll">CTA Click - Enroll</option>
-                        <option value="cta_click_strategy">CTA Click - Strategy</option>
-                        <option value="form_started">Form Started</option>
-                        <option value="form_submitted">Form Submitted</option>
-                        <option value="return_visit">Return Visit</option>
-                        <option value="deep_scroll_pricing">Deep Scroll - Pricing</option>
-                        <option value="deep_scroll_program">Deep Scroll - Program</option>
-                        <option value="evaluation_pattern">Evaluation Pattern</option>
-                        <option value="research_pattern">Research Pattern</option>
-                        <option value="long_session">Long Session</option>
-                        <option value="multi_page_session">Multi-Page Session</option>
-                      </select>
-                      <input
-                        type="number"
-                        className="form-control form-control-sm"
-                        style={{ width: '80px' }}
-                        value={rule.min_count}
-                        onChange={(e) => {
-                          const updated = [...triggerRules];
-                          updated[idx] = { ...updated[idx], min_count: Number(e.target.value) };
-                          setTriggerRules(updated);
-                        }}
-                        min={1}
-                        placeholder="Min"
-                      />
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-danger"
-                        onClick={() => setTriggerRules(triggerRules.filter((_, i) => i !== idx))}
-                      >
-                        &times;
-                      </button>
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-secondary"
-                    onClick={() => setTriggerRules([...triggerRules, { signal_type: '', min_count: 1 }])}
-                  >
-                    + Add Signal Rule
-                  </button>
-                </div>
-
-                <div className="d-flex flex-wrap gap-3">
-                  <div className="form-check">
-                    <input
-                      type="checkbox"
-                      className="form-check-input"
-                      id="trigger-all"
-                      checked={triggerSettings.require_all_rules}
-                      onChange={(e) => setTriggerSettings({ ...triggerSettings, require_all_rules: e.target.checked })}
-                    />
-                    <label className="form-check-label small" htmlFor="trigger-all">Require all rules (AND)</label>
-                  </div>
-                  <div className="form-check">
-                    <input
-                      type="checkbox"
-                      className="form-check-input"
-                      id="trigger-chat"
-                      checked={triggerSettings.auto_start_chat}
-                      onChange={(e) => setTriggerSettings({ ...triggerSettings, auto_start_chat: e.target.checked })}
-                    />
-                    <label className="form-check-label small" htmlFor="trigger-chat">Auto-start proactive chat</label>
-                  </div>
-                  <div className="form-check">
-                    <input
-                      type="checkbox"
-                      className="form-check-input"
-                      id="trigger-exclude"
-                      checked={triggerSettings.exclude_identified}
-                      onChange={(e) => setTriggerSettings({ ...triggerSettings, exclude_identified: e.target.checked })}
-                    />
-                    <label className="form-check-label small" htmlFor="trigger-exclude">Exclude identified leads</label>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </form>
-      </Modal>
+        onCreated={fetchCampaigns}
+      />
     </>
   );
 }

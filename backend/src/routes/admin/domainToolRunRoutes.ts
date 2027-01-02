@@ -26,7 +26,7 @@ import {
  * `requireAgentManagerOrDomainBuilder` is NOT reused, on purpose: it admits a builder on GET only,
  * and its roster test pins that. Running a tool records a row, so it is a POST. Rather than
  * loosening that gate for every route that uses it, this module has a gate of its own that is
- * reachable only from these four routes, and the only things it lets a builder do are: run a
+ * reachable only from these four routes and the four batch routes in domainToolRunBatchRoutes.ts, and the only things it lets a builder do are: run a
  * tool that is already registered, granted and enabled for the agent (all read-only today), and
  * record a verdict on a run. It cannot grant, enable, or change the agent.
  *
@@ -60,6 +60,7 @@ const listQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).opti
 const STATUS: Record<DomainToolRunErrorClass, number> = {
   AgentNotFound: 404, RunNotFound: 404, ToolNotRegistered: 404,
   ToolNotGranted: 409, AgentDisabled: 409, AlreadyReviewed: 409, ValidationError: 400, NotApprover: 403,
+  NoBatchTask: 404, BatchNotFound: 404, BatchNotReviewable: 409, PartOfBatch: 409, SourceCommitUnknown: 409,
 };
 
 /** Super admin, manager, or verified domain builder of THIS agent. Fails closed and logs. */
@@ -83,12 +84,13 @@ export function requireAgentToolRunner() {
   };
 }
 
-function fail(res: Response, err: unknown, event: string): void {
+/** One refusal or failure as an HTTP answer. Shared with domainToolRunBatchRoutes. */
+export function fail(res: Response, err: unknown, event: string): void {
   if (err instanceof DomainToolRunError) { res.status(STATUS[err.errorClass]).json({ error: err.message, error_class: err.errorClass }); return; }
   const error_class = err instanceof Error ? err.constructor.name : 'UnknownError';
   console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'backend', event, outcome: 'failure', error_class }));
   // 503 when the run table is missing (boot could not create it); 500 otherwise. Never the raw error.
-  const missing = err instanceof Error && /agent_domain_tool_runs/.test(err.message) && /does not exist/.test(err.message);
+  const missing = err instanceof Error && /agent_domain_tool_run/.test(err.message) && /does not exist/.test(err.message);
   res.status(missing ? 503 : 500).json({ error: missing ? 'Tool runs are not available yet.' : 'Could not complete that.', error_class });
 }
 

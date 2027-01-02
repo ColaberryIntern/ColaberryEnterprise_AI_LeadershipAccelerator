@@ -16,7 +16,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import ConsentBanner from '../ConsentBanner';
-import { FOOTER_LINKS } from '../PublicFooterV2';
+import { FOOTER_LINKS, FOOTER_STATIC_LINKS } from '../PublicFooterV2';
 import { SEGMENTS, readySegments } from '../../../config/v2Segments';
 import { PREVIEW_NOINDEX } from '../SeoV2';
 import {
@@ -212,6 +212,16 @@ describe('footer — every link resolves', () => {
   it('points at no route that does not exist', () => {
     const dead = FOOTER_LINKS.filter((href) => !DECLARED_ROUTES.includes(href));
     expect(dead).toEqual([]);
+  });
+
+  /* The v6 footer links the government page, a static file beside the app rather than a
+     route. It is held to the file existing on disk, so a typo still fails. */
+  it('points every static-page link at a file that exists under public/', () => {
+    expect(FOOTER_STATIC_LINKS).toEqual(['/government/']);
+    const publicDir = path.join(__dirname, '..', '..', '..', '..', 'public');
+    FOOTER_STATIC_LINKS.forEach((href) => {
+      expect(fs.existsSync(path.join(publicDir, href.replace(/^\/|\/$/g, ''), 'index.html'))).toBe(true);
+    });
   });
 
   it('links V2 pages by root path, which is what they are now', () => {

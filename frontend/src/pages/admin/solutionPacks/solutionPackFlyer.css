@@ -1,0 +1,29 @@
+/* SP1.4: two 5.5 x 8.5 in flyers per US letter sheet (letter landscape is 11 x 8.5 in). */
+@page { size: letter landscape; margin: 0; }
+.spf-root { background: #e9edf0; padding: 16px 0; }
+.spf-screen { max-width: 11in; margin: 0 auto 12px; padding: 0 12px; }
+.spf-warn { color: #8a4b00; }
+.spf-sheet { width: 11in; height: 8.5in; margin: 0 auto 16px; display: flex; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15); page-break-after: always; break-after: page; }
+.spf-flyer { width: 5.5in; height: 8.5in; box-sizing: border-box; padding: 0.4in 0.4in 0.3in; display: flex; flex-direction: column; color: #0b1a26; font-family: inherit; border-right: 1px dashed #c9d3db; overflow: hidden; }
+.spf-flyer:last-child { border-right: 0; }
+.spf-kicker { font-size: 9pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #17566d; margin: 0 0 4pt; }
+.spf-headline { font-size: 22pt; line-height: 1.1; font-weight: 800; margin: 0 0 10pt; }
+.spf-steps { font-size: 10.5pt; padding-left: 14pt; margin: 0 0 8pt; }
+.spf-steps li { margin-bottom: 3pt; }
+.spf-get { font-size: 9.5pt; padding-left: 12pt; margin: 0 0 6pt; color: #3c4b57; }
+.spf-price { font-size: 11pt; font-weight: 700; margin: 0 0 6pt; }
+.spf-qr { margin-top: auto; display: flex; flex-direction: column; align-items: center; }
+.spf-qr img { width: 2.4in; height: 2.4in; }
+.spf-cta { font-size: 11pt; font-weight: 700; margin: 4pt 0 0; text-align: center; }
+.spf-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4pt 10pt; border-top: 1px solid #e3e8ec; margin-top: 10pt; padding-top: 6pt; font-size: 8.5pt; color: #3c4b57; }
+.spf-who { display: inline-flex; align-items: center; gap: 6pt; color: #0b1a26; }
+.spf-photo, .spf-initials { width: 0.4in; height: 0.4in; border-radius: 50%; object-fit: cover; }
+.spf-initials { display: inline-flex; align-items: center; justify-content: center; background: #17566d; color: #fff; font-weight: 700; font-size: 9pt; }
+.spf-fine { flex-basis: 100%; font-size: 7pt; color: #5b6b78; }
+.spf-code { margin-left: auto; font-size: 7pt; color: #8a98a3; }
+
+@media print {
+  .spf-noprint { display: none; }
+  .spf-root { background: none; padding: 0; }
+  .spf-sheet { margin: 0; box-shadow: none; }
+}

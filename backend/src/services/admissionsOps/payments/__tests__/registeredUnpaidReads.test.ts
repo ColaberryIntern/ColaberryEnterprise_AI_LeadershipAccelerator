@@ -8,9 +8,11 @@ jest.mock('../../../paysimpleService', () => {
   return { apiRequest: (...a: unknown[]) => apiRequest(...a), PaySimpleError: actual.PaySimpleError };
 });
 jest.mock('../../../../models/Enrollment', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
-jest.mock('../../../../models/Subscription', () => ({ __esModule: true, default: { findOne: jest.fn() } }));
+jest.mock('../../../../models/Subscription', () => ({ __esModule: true, default: { findAll: jest.fn() } }));
 jest.mock('../../../../config/env', () => ({ env: { paysimpleApiUser: 'configured' } }));
 
+import EnrollmentModel from '../../../../models/Enrollment';
+import SubscriptionModel from '../../../../models/Subscription';
 import { PaySimpleError } from '../../../paysimpleErrors';
 import { readPaySimple, readPerson, liveReadDeps, type PaySimpleGet, type ReadDeps } from '../registeredUnpaidReads';
 
@@ -103,10 +105,32 @@ describe('readPerson', () => {
   });
 
   it('lower-cases the email and drops the PaySimple id from what it returns', async () => {
-    const d = deps([{ status: 'active', enrollment_type: 'standard', tier: 'member', comp_seat: false, payment_status: 'paid', registered_at: null, paysimple_customer_id: '42' }]);
+    const d = deps([{ status: 'active', enrollment_type: 'standard', tier: 'member', comp_seat: false, paid_plan: false, payment_status: 'paid', registered_at: null, paysimple_customer_id: '42' }]);
     const r = await readPerson('  A@B.co ', d);
     expect(d.findEnrollments).toHaveBeenCalledWith('a@b.co');
     expect(r.enrollments[0]).not.toHaveProperty('paysimple_customer_id');
+  });
+});
+
+describe('the live enrollment read', () => {
+  const Enrollment = EnrollmentModel as unknown as { findAll: jest.Mock };
+  const Subscription = SubscriptionModel as unknown as { findAll: jest.Mock };
+  const row = (v: Record<string, unknown>) => ({ get: (k: string) => v[k] });
+  const enrollment = row({ id: 'e1', status: 'active', enrollment_type: 'explorer', tier: 'member', payment_status: 'paid', paysimple_customer_id: null, created_at: '2026-11-09T12:00:00Z' });
+
+  it('marks a live monthly or annual subscription as a paid plan, and a live comp row as a $0 seat', async () => {
+    Enrollment.findAll.mockResolvedValue([enrollment]);
+    Subscription.findAll.mockResolvedValue([row({ plan: 'monthly' }), row({ plan: 'comp' })]);
+    const [e] = await liveReadDeps.findEnrollments('a@b.co');
+    expect(e).toMatchObject({ paid_plan: true, comp_seat: true, registered_at: '2026-11-09T12:00:00.000Z' });
+    expect(Subscription.findAll.mock.calls[0][0].where.enrollment_id).toBe('e1');
+  });
+
+  it('no live subscription: neither a paid plan nor a $0 seat', async () => {
+    Enrollment.findAll.mockResolvedValue([enrollment]);
+    Subscription.findAll.mockResolvedValue([]);
+    const [e] = await liveReadDeps.findEnrollments('a@b.co');
+    expect(e).toMatchObject({ paid_plan: false, comp_seat: false });
   });
 });
 

@@ -93,8 +93,8 @@ describe('the hub sidebar (AN1.3)', () => {
     }
   });
 
-  it('checks all 51 in-app old paths (54 minus the two live lists and the external My Day)', () => {
-    expect(OLD_PATHS).toHaveLength(51);
+  it('checks all 53 in-app old paths (56 minus the two live lists and the external My Day)', () => {
+    expect(OLD_PATHS).toHaveLength(53);
   });
 
   it('Settings starts collapsed, the rest open; the group holding the page opens itself', async () => {

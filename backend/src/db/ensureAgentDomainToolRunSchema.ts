@@ -15,6 +15,13 @@
  * needs the opposite: who ran it, what it answered, and whether a person judged the answer right.
  * That is a record, not telemetry, so it gets a table. The telemetry still fires as well.
  *
+ * ## Batches (Ali, 2026-12-29, change request 65be66d8)
+ *
+ * `agent_domain_tool_run_batches` is one task's worth of runs, made by the agent's own software in one
+ * go and signed off ONCE by an approver. A run points at its batch through `batch_id`. Two CHECKs carry
+ * the rule: a batch cannot be reviewed before it is complete, and a review always says who and when.
+ * The partial unique index allows one running batch per agent and tool, so a double click cannot start two.
+ *
  * ## What it deliberately cannot hold
  *
  * No grant, no status for the agent, no autonomy level. A row here cannot make a tool usable; it
@@ -34,8 +41,9 @@ import { sequelize } from '../config/database';
 import { normalizeNameRows } from './ensureAgentDomainProjectSchema';
 
 const T = 'agent_domain_tool_runs';
+const B = 'agent_domain_tool_run_batches';
 
-export const REQUIRED_TABLES: ReadonlyArray<string> = [T];
+export const REQUIRED_TABLES: ReadonlyArray<string> = [T, B];
 
 export const REQUIRED_COLUMNS: ReadonlyArray<string> = [
   `${T}.id`,
@@ -54,16 +62,23 @@ export const REQUIRED_COLUMNS: ReadonlyArray<string> = [
   `${T}.review_note`,
   `${T}.reviewed_by`,
   `${T}.reviewed_at`,
+  `${T}.batch_id`,
   `${T}.created_at`,
+  ...['id', 'agent_id', 'tool_name', 'task_id', 'source_commit', 'status', 'started_by', 'planned_runs', 'report',
+    'failure_class', 'review_verdict', 'review_note', 'reviewed_by', 'reviewed_at', 'created_at', 'finished_at'].map((c) => `${B}.${c}`),
 ];
 
-export const REQUIRED_INDEXES: ReadonlyArray<string> = ['idx_adtr_agent_tool_created'];
+export const REQUIRED_INDEXES: ReadonlyArray<string> = ['idx_adtr_agent_tool_created', 'idx_adtr_batch', 'uq_adtrb_one_running'];
 
 export const REQUIRED_CHECKS: ReadonlyArray<string> = [
   'chk_adtr_run_by_kind_is_known',
   'chk_adtr_run_by_identity_not_blank',
   'chk_adtr_review_verdict_is_known',
   'chk_adtr_review_is_whole',
+  'chk_adtrb_status_is_known',
+  'chk_adtrb_started_by_not_blank',
+  'chk_adtrb_review_is_whole',
+  'chk_adtrb_review_only_when_complete',
 ];
 
 const STATEMENTS: ReadonlyArray<string> = [
@@ -94,10 +109,39 @@ const STATEMENTS: ReadonlyArray<string> = [
    )`,
   // "The recent runs of this tool on this agent" is the only question asked of it.
   `CREATE INDEX IF NOT EXISTS idx_adtr_agent_tool_created ON ${T} (agent_id, tool_name, created_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS ${B} (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     agent_id UUID NOT NULL REFERENCES ai_agents (id) ON DELETE CASCADE,
+     tool_name TEXT NOT NULL,
+     task_id TEXT NOT NULL,
+     source_commit TEXT NOT NULL,
+     status TEXT NOT NULL,
+     started_by TEXT NOT NULL,
+     planned_runs INTEGER NOT NULL,
+     report JSONB,
+     failure_class TEXT,
+     review_verdict TEXT,
+     review_note TEXT,
+     reviewed_by TEXT,
+     reviewed_at TIMESTAMPTZ,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     finished_at TIMESTAMPTZ,
+     CONSTRAINT chk_adtrb_status_is_known CHECK (status IN ('running', 'complete', 'failed')),
+     CONSTRAINT chk_adtrb_started_by_not_blank CHECK (length(btrim(started_by)) > 0),
+     CONSTRAINT chk_adtrb_review_is_whole CHECK (
+       (review_verdict IS NULL AND reviewed_by IS NULL AND reviewed_at IS NULL)
+       OR (review_verdict IN ('matches', 'does_not_match') AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)
+     ),
+     CONSTRAINT chk_adtrb_review_only_when_complete CHECK (review_verdict IS NULL OR status = 'complete')
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_adtrb_one_running ON ${B} (agent_id, tool_name) WHERE status = 'running'`,
+  // Existing rows stay NULL: every run made before batches was made on its own.
+  `ALTER TABLE ${T} ADD COLUMN IF NOT EXISTS batch_id UUID REFERENCES ${B} (id)`,
+  `CREATE INDEX IF NOT EXISTS idx_adtr_batch ON ${T} (batch_id) WHERE batch_id IS NOT NULL`,
 ];
 
-/** Net-new, so it reverts whole. */
-export const ROLLBACK_STATEMENTS: ReadonlyArray<string> = [`DROP TABLE IF EXISTS ${T}`];
+/** Net-new, so it reverts whole. Runs first: they point at batches. */
+export const ROLLBACK_STATEMENTS: ReadonlyArray<string> = [`DROP TABLE IF EXISTS ${T}`, `DROP TABLE IF EXISTS ${B}`];
 
 export async function ensureAgentDomainToolRunSchema(): Promise<void> {
   for (const statement of STATEMENTS) {

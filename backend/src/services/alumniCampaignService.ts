@@ -1,5 +1,6 @@
 import { Campaign, CampaignLead, Lead, FollowUpSequence } from '../models';
 import { createCampaign } from './campaignService';
+import { CAMPAIGN_BRAND_SLUGS, resolveBrandBySlug } from './campaignBrandDefaults';
 import { createSequence } from './sequenceService';
 import { enrollLeadsInCampaign } from './campaignService';
 import { importAlumniAsLeads } from './alumniDataService';
@@ -241,10 +242,14 @@ export async function seedAlumniCampaigns(createdBy: string): Promise<SeedResult
     });
   }
 
-  // 3. Create AI Champion campaign (idempotent — skip if exists)
+  // 3. Create AI Champion campaign (idempotent: skip if exists). Alumni outreach is B2C,
+  //    so new alumni campaigns send as Colaberry Training. Existing rows are not touched.
   let championCampaign = await Campaign.findOne({ where: { name: 'Colaberry Alumni AI Champion Campaign' } });
   if (!championCampaign) {
+    const brand = await resolveBrandBySlug(CAMPAIGN_BRAND_SLUGS.B2C);
     championCampaign = await createCampaign({
+      brand_id: brand.brand_id,
+      tenant_id: brand.tenant_id,
       name: 'Colaberry Alumni AI Champion Campaign',
       description: 'Primary alumni outreach: AI Agents training (alumni discount) + $250 referral commission. Multi-channel email+SMS over 10 days.',
       type: 'alumni',
@@ -273,7 +278,10 @@ export async function seedAlumniCampaigns(createdBy: string): Promise<SeedResult
   // 4. Create Re-Engagement campaign (idempotent — skip if exists)
   let reengageCampaign = await Campaign.findOne({ where: { name: 'Colaberry Alumni Re-Engagement Campaign' } });
   if (!reengageCampaign) {
+    const brand = await resolveBrandBySlug(CAMPAIGN_BRAND_SLUGS.B2C);
     reengageCampaign = await createCampaign({
+      brand_id: brand.brand_id,
+      tenant_id: brand.tenant_id,
       name: 'Colaberry Alumni Re-Engagement Campaign',
       description: 'Auto-triggered when alumni go inactive for 30 days after completing champion campaign. 4-step re-engagement over 6 days.',
       type: 'alumni_re_engagement',

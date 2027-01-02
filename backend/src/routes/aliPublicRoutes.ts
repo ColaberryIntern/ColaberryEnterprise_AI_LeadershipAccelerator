@@ -3,7 +3,15 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { CARD_CONTENT, type CardContent } from '../services/synapseConnect/cardContent';
 import { correlationIdOf, logConnect, withCorrelationId } from '../services/synapseConnect/connectLog';
-import { startOrResume, type SessionDeps } from '../services/synapseConnect/connectSessionService';
+import { sequelizeSessionStore, startOrResume, type SessionDeps } from '../services/synapseConnect/connectSessionService';
+import { sequelizeLeadSourceStore } from '../services/synapseConnect/leadSourceStore';
+import { createSolutionPackPublicRouter, type SolutionPackPublicDeps } from './solutionPackPublicRoutes';
+import { packRedirectFor } from '../services/solutionPacks/packUrls';
+import { sequelizePackStore } from '../services/solutionPacks/packStore';
+import { CardPackOption, MAX_CARD_PACKS, readCardPackOptions } from '../services/solutionPacks/packCardOptions';
+import { isAdminBearer } from '../middlewares/optionalAdminBearer';
+import { clientKeyOf } from '../services/synapseConnect/connectScanner';
+import { clientIpFrom } from '../services/marketing/clickClassification';
 import { nextOpenHouse, type OpenHouseDeps } from '../services/synapseConnect/cardOpenHouse';
 import { listCardStories, type StoryDeps } from '../services/synapseConnect/cardStories';
 import { buildVCard, vcardConfigFromEnv, VCARD_CONTENT_TYPE, VCARD_FILENAME, type VCardConfig } from '../services/synapseConnect/cardVCard';
@@ -22,6 +30,7 @@ import { createAliEventRouter } from './aliEventRoutes';
 import type { EventDeps } from '../services/synapseConnect/connectEvents';
 import { createAliSignupRouter } from './aliSignupRoutes';
 import type { SignupDeps } from '../services/synapseConnect/cardSignup';
+import { createFlyerPublicRouter, type FlyerPublicDeps } from './flyerPublicRoutes';
 
 /**
  * Public Synapse Connect routes under /api/ali (SC2.1, R0_DESIGN_NOTE.md section 12). Mounted through
@@ -31,6 +40,8 @@ import type { SignupDeps } from '../services/synapseConnect/cardSignup';
  * GET /api/ali/card?s=<code>&session=<id>: the card's content plus the visitor's session. A known session id resumes;
  * otherwise a session opens on the code's source (unknown, switched off or missing: the printed-card default).
  * The response carries no source name or internal ids beyond the visitor's own session id.
+ * SP2.1: it also carries solution_packs, the live Solution Packs in pack order (services/solutionPacks/packCardOptions.ts);
+ * a failed or slow pack read answers [] with one synapse_connect_card_packs_failed warning, never a failed card.
  *
  * SC2.1a, the card's live content (each panel reads its own so the first screen never waits on them):
  * GET /api/ali/vcard: "Save", a vCard 3.0 built from the card identity plus config.
@@ -43,6 +54,7 @@ import type { SignupDeps } from '../services/synapseConnect/cardSignup';
  * SC3.5: POST /api/ali/session/:id/answer and /select (routes/aliSessionRoutes.ts), three opportunities and the figures.
  * SC4.4: POST /api/ali/session/:id/blueprint and GET /api/ali/b/:token (routes/aliBlueprintRoutes.ts), the saved link.
  * SC8.3: POST /api/ali/session/:id/signup (routes/aliSignupRoutes.ts), name and email to an account and one sign-in email.
+ * FJ1: GET /api/flyer/:token and POST .../cards/:cardId/drop|skip (routes/flyerPublicRoutes.ts), the flyer tasker's job link.
  */
 export const ALI_PUBLIC_BASE = '/api/ali';
 
@@ -85,8 +97,12 @@ const CardResponse = z.object({
       samples: z.array(z.object({ label: z.string().min(1), text: z.string().min(1) }).strict()), button: z.string() }).strict(),
     powered_by: z.string(),
   }).strict(),
+  /** SP2.1: live Solution Packs, in pack order, shown as gold-star options above the opportunities. [] hides them. */
+  solution_packs: z.array(CardPackOption).max(MAX_CARD_PACKS),
 }).strict();
-export type CardResponseBody = { session_id: string; card: CardContent };
+export type CardResponseBody = { session_id: string; card: CardContent; solution_packs: CardPackOption[] };
+/** SP1.3: the code lands on a Solution Pack; the card page navigates there instead of rendering. */
+const RedirectResponse = z.object({ redirect_to: z.string().regex(/^\/solutions\/[a-z0-9-]+(\?s=[a-z0-9]+)?$/) }).strict();
 
 const storiesQuery = z.object({
   industry: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_-]{0,59}$/).optional(),
@@ -116,12 +132,14 @@ const qrQuery = z.object({ for: z.literal('share').optional() }).strict();
 export interface AliPublicDeps {
   sessions?: SessionDeps; content?: CardContent; stories?: StoryDeps; openHouse?: OpenHouseDeps; vcard?: VCardConfig;
   exchange?: ExchangeDeps; cardPhoto?: CardPhotoDeps; answers?: AnswerDeps; blueprint?: BlueprintDeps; events?: EventDeps; signup?: SignupDeps;
-  personal?: PersonalCardDeps;
+  personal?: PersonalCardDeps; solutionPacks?: SolutionPackPublicDeps; flyer?: FlyerPublicDeps;
 }
 
 export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
   const router = Router();
   const content = deps.content ?? CARD_CONTENT;
+  const sessionDeps: SessionDeps = deps.sessions ?? { sessions: sequelizeSessionStore, sources: { store: sequelizeLeadSourceStore, now: () => new Date(), code: () => '' } };
+  const packStore = deps.solutionPacks?.packs?.store ?? sequelizePackStore;
 
   router.get(`${ALI_PUBLIC_BASE}/card`, cardReadLimiter(), withCorrelationId, async (req: Request, res: Response) => {
     const started = Date.now();
@@ -129,16 +147,39 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
     const q = cardQuery.safeParse(req.query);
     if (!q.success) { res.status(400).json({ error: 'Invalid card link.' }); return; }
     try {
-      const { session, resumed, matched } = await startOrResume({ code: q.data.s, sessionId: q.data.session, correlationId }, deps.sessions);
+      // An admin signed in on this browser (the shared api client sends the bearer) marks the visit internal. Any other
+      // token, or none, is an outside visit: never a 401 here, and the token is never logged.
+      const internal = isAdminBearer(req.headers.authorization);
+      // SP1.3: a code that belongs to a Solution Pack lands on the pack's try-it page. No card session is opened here:
+      // the pack page opens its own, on the same code, so the visit is counted once.
+      const redirect = await packRedirectFor(q.data.s, sessionDeps.sources, packStore, internal);
+      if (redirect) {
+        res.setHeader('Cache-Control', 'private, no-store');
+        sendValidated(res, RedirectResponse, { redirect_to: redirect }, 'synapse_connect_card_redirect');
+        logConnect({ level: 'info', event: 'synapse_connect_card_redirected', correlationId, outcome: 'success', durationMs: Date.now() - started, context: { to: redirect } });
+        return;
+      }
+      // Scanner detection (connectScanner.ts): the real client is the leftmost X-Forwarded-For entry (Cloudflare ->
+      // nginx -> Express, trust proxy 1), HMAC'd at once so the IP itself goes no further than this line.
+      const clientKey = clientKeyOf(clientIpFrom(req.headers as Record<string, unknown>, req.ip));
+      const userAgent = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null;
+      // SP2.1: the live packs are read alongside the session; a failed read hides them and the card loads as before.
+      const [{ session, resumed, matched }, packs] = await Promise.all([
+        startOrResume({ code: q.data.s, sessionId: q.data.session, correlationId, internal, clientKey, userAgent }, sessionDeps),
+        readCardPackOptions(packStore),
+      ]);
       if (!resumed) {
         logConnect({
           level: 'info', event: 'synapse_connect_session_started', correlationId, outcome: 'success',
-          context: { session_id: session.id, field_lead_source_id: session.field_lead_source_id, code_matched: matched },
+          context: { session_id: session.id, field_lead_source_id: session.field_lead_source_id, code_matched: matched, internal, scanner: session.is_scanner },
         });
       }
+      if (!packs.ok) {
+        logConnect({ level: 'warn', event: 'synapse_connect_card_packs_failed', correlationId, outcome: 'partial', errorClass: packs.errorClass, context: { session_id: session.id } });
+      }
       res.setHeader('Cache-Control', 'private, no-store');
-      sendValidated(res, CardResponse, { session_id: session.id, card: content }, 'synapse_connect_card');
-      logConnect({ level: 'info', event: 'synapse_connect_card_served', correlationId, outcome: 'success', durationMs: Date.now() - started, context: { resumed } });
+      sendValidated(res, CardResponse, { session_id: session.id, card: content, solution_packs: packs.options }, 'synapse_connect_card');
+      logConnect({ level: 'info', event: 'synapse_connect_card_served', correlationId, outcome: 'success', durationMs: Date.now() - started, context: { resumed, internal, packs: packs.options.length } });
     } catch (err) {
       logConnect({
         level: 'error', event: 'synapse_connect_card_failed', correlationId, outcome: 'failure', durationMs: Date.now() - started,
@@ -215,6 +256,10 @@ export function createAliPublicRouter(deps: AliPublicDeps = {}): Router {
   router.use(createAliPersonalCardRouter(ALI_PUBLIC_BASE, deps.personal));
   router.use(createAliEventRouter(ALI_PUBLIC_BASE, deps.events));
   router.use(createAliSignupRouter(ALI_PUBLIC_BASE, deps.signup));
+  // SP1.2: the Solution Pack try-it pages (/api/solutions/...), behind the same flag-gated mount.
+  router.use(createSolutionPackPublicRouter({ sessions: sessionDeps, ...deps.solutionPacks }));
+  // FJ1: the flyer tasker's job link (/api/flyer/:token...), behind the same Synapse Connect flag.
+  router.use(createFlyerPublicRouter(deps.flyer));
 
   return router;
 }

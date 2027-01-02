@@ -96,7 +96,8 @@ describeIfDb('card signup and claim against real Postgres', () => {
     // Tables as the sibling suites build them; the ConnectSession model now carries signup_email and enrollment_id.
     for (const m of [Lead, Activity, FieldLeadSource, ConnectSession]) await createFromModel(m as unknown as ModelStatic<Model>);
     // The SC8.3 ALTER statements from the real ensure, run twice: on an existing column they must be no-ops.
-    alters = SYNAPSE_CONNECT_SCHEMA_STATEMENTS.filter((q) => /^ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS/.test(q));
+    // Only the two SC8.3 signup columns; later ALTERs (card performance) are covered by their own suites.
+    alters = SYNAPSE_CONNECT_SCHEMA_STATEMENTS.filter((q) => /^ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS (signup_email|enrollment_id) /.test(q));
     for (let i = 0; i < 2; i += 1) for (const q of alters) await explain('SC8.3 ALTER', () => sequelize.query(q));
     await explain('creating lead_sources', () => sequelize.query(
       'CREATE TABLE IF NOT EXISTS lead_sources (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), slug VARCHAR(100) UNIQUE NOT NULL)'));

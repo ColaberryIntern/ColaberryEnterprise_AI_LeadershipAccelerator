@@ -138,6 +138,12 @@ export interface EnterpriseIntakeAttributes {
   client_sees_command_center?: boolean;
   train_answers?: unknown | null;
   train_answered_at?: Date | null;
+  /** 2026-12-29: the full build plan held for Ali (services/enterpriseIntake/clientPlan): its state, his notes, one run's claim. */
+  client_plan?: unknown | null;
+  client_plan_notes?: unknown | null;
+  client_plan_claimed_at?: Date | null;
+  client_plan_claim_token?: string | null;
+  client_plan_attempts?: number;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -238,6 +244,11 @@ class EnterpriseIntake extends Model<EnterpriseIntakeAttributes> implements Ente
   /** Train questionnaire (2026-12-05): the answers, or { skipped: true }. See enterpriseIntakeTraining.ts. */
   declare train_answers: unknown | null;
   declare train_answered_at: Date | null;
+  declare client_plan: unknown | null;
+  declare client_plan_notes: unknown | null;
+  declare client_plan_claimed_at: Date | null;
+  declare client_plan_claim_token: string | null;
+  declare client_plan_attempts: number;
   declare createdAt: Date;
   declare updatedAt: Date;
 }
@@ -326,6 +337,11 @@ EnterpriseIntake.init(
     client_sees_command_center: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     train_answers: { type: DataTypes.JSONB, allowNull: true },
     train_answered_at: { type: DataTypes.DATE, allowNull: true },
+    client_plan: { type: DataTypes.JSONB, allowNull: true },
+    client_plan_notes: { type: DataTypes.JSONB, allowNull: true },
+    client_plan_claimed_at: { type: DataTypes.DATE, allowNull: true },
+    client_plan_claim_token: { type: DataTypes.UUID, allowNull: true },
+    client_plan_attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   },
   {
     sequelize,

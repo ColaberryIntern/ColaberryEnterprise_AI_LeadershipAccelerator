@@ -65,7 +65,7 @@ export function world(opts: { failFirstSends?: number; throwOnSend?: Error; skip
   let n = 0;
   const deps: BlueprintDeps = {
     answers,
-    sessions: { sessions: { insert: async () => { throw new Error('unused'); }, findById: async (id) => (rows.has(id) ? { id, field_lead_source_id: SOURCE.id, visitor_id: null, correlation_id: 'c', created_at: NOW } : null) }, sources: {} as never },
+    sessions: { sessions: { insert: async () => { throw new Error('unused'); }, findById: async (id) => (rows.has(id) ? { id, field_lead_source_id: SOURCE.id, visitor_id: null, correlation_id: 'c', created_at: NOW, is_internal: false, is_scanner: false, visit_count: 1 } : null), resume: async () => { throw new Error('unused'); }, markScannerBurst: async () => { throw new Error('unused'); } }, sources: {} as never },
     sourceById: async (id) => (id === SOURCE.id ? SOURCE as never : null),
     store,
     bridge: bridge as unknown as BridgeDeps,

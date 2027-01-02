@@ -85,6 +85,9 @@ const MULTER_FILES_WITHOUT_ROUTES: Record<string, string> = {
   // Synapse Connect (SC5.1): the capture route POST /api/admin/connect/captures mounts in Release 3 (SC5.4/SC5.5); its
   // exact nginx location is already raised to 26m (multer cap 25 MB), pinned by config/__tests__/connectUpload.nginx.test.ts.
   'backend/src/config/connectUpload.ts': 'middleware definition only (Synapse Connect captures, SC5.1)',
+  // Flyer jobs (FJ1): the drop photo route POST /api/flyer/:token/cards/:cardId/drop is read from flyerPublicRoutes.ts and raised
+  // to 9m (multer cap 8 MB) by an anchored nginx regex, pinned by routes/__tests__/flyerJob.nginx.test.ts.
+  'backend/src/config/flyerUpload.ts': 'middleware definition only (flyer drop photos, FJ1)',
   // Synapse Connect, Release 3. POST /api/admin/connect/captures (SC5.5) is read by this detector from connectCaptureRoutes.ts;
   // the files that mount that router carry its taint up the chain without a route of their own. The public card photo
   // (SC5.5a), POST ${base}/session/:id/card-photo, takes its base as a parameter, so its path is unreadable here; it is

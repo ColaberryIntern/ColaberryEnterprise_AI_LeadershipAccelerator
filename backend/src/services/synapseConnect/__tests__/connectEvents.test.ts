@@ -59,6 +59,18 @@ describe('EVENTS_BODY', () => {
     expect(EVENTS_BODY.safeParse({ taps: [{ seq: 1, name: 'qr_share_open' }] }).success).toBe(true);
     expect(tapLabel('qr_share_open')).toBe('Opened the QR code to share the card');
   });
+
+  it('website_open (the logo opens the company website) is accepted without a target and labelled', () => {
+    expect(EVENTS_BODY.safeParse({ taps: [{ seq: 1, name: 'website_open' }] }).success).toBe(true);
+    expect(EVENTS_BODY.safeParse({ taps: [{ seq: 1, name: 'website_opened' }] }).success).toBe(false);
+    expect(tapLabel('website_open')).toBe('Opened the company website from the logo');
+  });
+
+  it('pack_option_open (SP2.1, a Solution Pack opened from the card) takes the pack slug as its target and is labelled', () => {
+    expect(EVENTS_BODY.safeParse({ taps: [{ seq: 1, name: 'pack_option_open', target: 'insurance-agencies' }] }).success).toBe(true);
+    expect(EVENTS_BODY.safeParse({ taps: [{ seq: 1, name: 'pack_option_open', target: 'not a slug' }] }).success).toBe(false);
+    expect(tapLabel('pack_option_open')).toBe('Opened a Solution Pack demo');
+  });
 });
 
 describe('dedupeTaps', () => {

@@ -1,0 +1,103 @@
+/*
+ * Hand written (not generated), WS1.6. The ground Aleem's markup stands on inside a v6 PAGE ROOT
+ * (`main [data-v6]`, Home first). His CSS was written for a static site whose only other
+ * stylesheet is the browser's own. Here the same elements also meet the app's global element
+ * rules, which his class rules beat but his ELEMENT defaults do not:
+ *
+ *   bootstrap reboot    p/ul/ol/figure margins, ul/ol padding 2rem, h1-h6 weight 500 and color,
+ *                       img/svg vertical-align middle, and its `.h4` class (same weight as his
+ *                       `.h4`, loaded later, so it wins: 24px weight 500 instead of 20px 700)
+ *   styles/global.css   `* { margin: 0; padding: 0 }`, h1-h6 color and family, a { no underline }
+ *   colaberry base.css  body 18px / line-height, p and li `text-wrap: pretty`, img/svg max-width
+ *   brand-bridge.css    h1-h6 color and family
+ *
+ * Measured, not guessed: ws16-styles.js compares every element's computed style against
+ * Aleem's dist/ in document order; this file is what made that list empty.
+ *
+ * HOW IT WINS WITHOUT OUTRANKING HIM. Every rule below is an element selector plus one
+ * `:not(v6-none)` (a type that never exists), i.e. weight (0,0,2): above the app's element rules
+ * (0,0,1) and below every rule of his that carries a class (0,1,0) or an inline style. So his
+ * components still override these defaults exactly as they override the browser's. The scope
+ * sits inside :where() so it adds no weight. The values are the browser defaults (Chromium
+ * html.css) or, for h1-h4 and a, his own base rules (kit src/css/components.css, "Base").
+ *
+ * The page root itself takes his body: font, color, smoothing. The shell and body around it are
+ * the app's (18px, line-height 1.65) and inherited properties would otherwise flow in.
+ *
+ * Not here: the four pseudo-class rules of the app that outrank (0,0,2) (a:hover underline,
+ * :focus-visible rings, ::selection, the h1-h3 `text-wrap: wrap`); they are kept off v6 page
+ * roots in their own files with `:where(:not(main [data-v6] *))`, which changes nothing anywhere
+ * else because :where() adds no weight. The header and footer (also data-v6) are not page roots
+ * and are not touched by this file.
+ */
+
+:where(html.ent6 main) [data-v6] {
+  font: 400 16px/1.55 var(--font-body);
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+  text-wrap: wrap;
+  letter-spacing: normal;
+  /* In dist/ his `[data-theme] { overflow-wrap: anywhere }` matches <html> and is inherited by the
+     whole page. scopeCss.js keeps that bare rule off <html> (it would reach every V2 page), so the
+     page root carries it. */
+  overflow-wrap: anywhere;
+}
+/* His hover and press shades are derived from --accent (components.css); the shell sets the
+   app's fixed shades, which differ slightly, so the page root derives his again. */
+:where(html.ent6:not([data-theme="dark"]) main) [data-v6] {
+  --accent-hover: color-mix(in srgb, var(--accent) 88%, #000);
+  --accent-press: color-mix(in srgb, var(--accent) 78%, #000);
+}
+
+/*
+ * DARK ACCENT. enterprise-brand.css sets --accent, --accent-contrast, --accent-soft, --accent-hover
+ * and --accent-press on .cbv2-shell to the LIGHT enterprise values. In light they equal his (bar
+ * the two derived shades), but under the dark theme they shadowed his dark accent (#6f9db6) for
+ * everything inside the shell that is not itself a data-theme island: the hero, headings' accent
+ * phrases, buttons. `inherit` hands his values (set on <html>) back through the shell. Dark only
+ * applies on ported routes (v6PortedRoutes.ts), so a V2 page body never sees this.
+ */
+html.ent6[data-theme="dark"] .cbv2-shell {
+  --accent: inherit;
+  --accent-contrast: inherit;
+  --accent-soft: inherit;
+  --accent-hover: inherit;
+  --accent-press: inherit;
+}
+
+:where(html.ent6 main [data-v6]) p:not(v6-none) { margin: 1em 0; text-wrap: wrap; }
+:where(html.ent6 main [data-v6]) li:not(v6-none) { text-wrap: wrap; }
+:where(html.ent6 main [data-v6]) ul:not(v6-none),
+:where(html.ent6 main [data-v6]) ol:not(v6-none) { margin: 1em 0; padding: 0 0 0 40px; }
+/* A list inside a list has no block margin in the browser (weight 0,0,3 to beat the rule above). */
+:where(html.ent6 main [data-v6]) :is(ul, ol) :is(ul, ol):not(v6-none) { margin-top: 0; margin-bottom: 0; }
+:where(html.ent6 main [data-v6]) figure:not(v6-none) { margin: 1em 40px; }
+:where(html.ent6 main [data-v6]) img:not(v6-none),
+:where(html.ent6 main [data-v6]) svg:not(v6-none) { vertical-align: baseline; max-width: none; }
+
+/* His base headings (components.css Base), colored by their surface, never the app's ink. */
+:where(html.ent6 main [data-v6]) :is(h1, h2, h3, h4):not(v6-none) {
+  font-family: var(--font-heading); font-weight: 700; line-height: 1.2; margin: 0 0 0.5em;
+  letter-spacing: -0.005em; color: inherit; text-wrap: wrap;
+}
+:where(html.ent6 main [data-v6]) h1:not(v6-none) { font-size: 39px; }
+:where(html.ent6 main [data-v6]) h2:not(v6-none) { font-size: 31px; }
+:where(html.ent6 main [data-v6]) h3:not(v6-none) { font-size: 25px; }
+:where(html.ent6 main [data-v6]) h4:not(v6-none) { font-size: 20px; }
+
+/* His `.h4` (tokens.css) over bootstrap's `.h4`: one class plus one type, (0,1,1). Only the
+   properties where bootstrap's differs: its line-height is his 1.2 too, and leaving it out lets
+   his own `.b-card h3 { line-height: 1.25 }` (also 0,1,1, earlier) apply as it does in dist/. */
+:where(html.ent6 main [data-v6]) .h4:not(v6-none) {
+  font-family: var(--font-heading); font-size: 20px; font-weight: 700; color: inherit;
+}
+
+/* The same for his `.h3` over bootstrap's (WS2.4, first used on Pricing's "Not sure which service
+   fits?"): bootstrap's 28px weight 500 made that band 3.6 px taller than dist/ and moved every
+   band under it. */
+:where(html.ent6 main [data-v6]) .h3:not(v6-none) {
+  font-family: var(--font-heading); font-size: 25px; font-weight: 700; color: inherit;
+}
+
+/* His base link: accent, underlined as the browser underlines it. */
+:where(html.ent6 main [data-v6]) a:not(v6-none) { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }

@@ -23,7 +23,13 @@ const MayaAvatar: React.FC<MayaAvatarProps> = ({ expression = 'greeting', size =
       alt="Maya"
       width={size}
       height={size}
+      // Explicit size in the style too, not only the attributes: the app's global
+      // `img { height: auto }` beats the height attribute, and the photo is not square
+      // (676 x 750), so on load the 60 px launcher image grew to 66.6 px and shifted
+      // up 3.3 px, a layout shift on every public page (WS1.5). object-fit crops it.
       style={{
+        width: size,
+        height: size,
         borderRadius: '50%',
         flexShrink: 0,
         objectFit: 'cover',

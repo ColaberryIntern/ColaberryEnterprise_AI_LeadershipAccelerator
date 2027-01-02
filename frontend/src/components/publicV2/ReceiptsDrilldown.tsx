@@ -28,11 +28,13 @@ import { SampleBadge } from './Claim';
  *
  * WHAT THE PROTOTYPE GOT EXACTLY RIGHT, kept verbatim because it checks out:
  * the Engineer gate really does require 22 evidence, 7 artifacts, 10 GitHub,
- * 3 evaluations and 5 attendance, and it really is an AI approval step --
+ * and 3 evaluations, and it really is an AI approval step. Attendance is NOT a
+ * gate (min_attendance is 0 at every rank since #4892, 2026-12-12), so the page
+ * never lists it as one --
  * seeders.ts line 42, `requires_ai_approval: true`.
  */
 
-interface Level {
+export interface Level {
   k: string;
   who: string;
   v: string;
@@ -41,7 +43,7 @@ interface Level {
   foot: string;
 }
 
-const LEVELS: Level[] = [
+export const LEVELS: readonly Level[] = [
   {
     k: 'Organization',
     who: 'Northwind Logistics',
@@ -82,7 +84,6 @@ const LEVELS: Level[] = [
       { l: 'Reviewed artifacts', r: '5 of 7' },
       { l: 'GitHub evidence', r: '9 of 10' },
       { l: 'Evaluations passed', r: '4 of 3', note: 'met' },
-      { l: 'Attendance', r: '5 of 5', note: 'met' },
       { l: 'Approval step', r: 'pending', note: 'automated' },
     ],
     foot: 'The gate never passes on points alone.',
@@ -113,8 +114,9 @@ export default function ReceiptsDrilldown(): React.ReactElement {
 /**
  * The drill-down and its boundary note, without the band chrome around them.
  *
- * /platform renders this as the figure for its "for your people" surface, where
- * the heading above it belongs to the surface rather than to this component.
+ * Unrouted since WS2.3 (2026-12-30): /platform now draws Aleem's v6 readiness
+ * card (pages/publicV2/platformV6/ReadinessArt.tsx), which reads LEVELS above,
+ * so the thresholds these guards pin are still the ones the page shows.
  *
  * It is defined BELOW `export default` on purpose. Two guards in
  * `architectExperience.test.tsx` slice this file from `export default` onwards
@@ -184,7 +186,7 @@ export function ReceiptsPanel(): React.ReactElement {
           open the commit itself. Managers see that the repository verified the work; reading the code
           is the reviewer&rsquo;s job, in the repository, where it belongs.
           The Engineer thresholds above are the real ones: 22 evidence records, 7 reviewed artifacts,
-          10 GitHub items, 3 evaluations, 5 attendance, and an approval step beyond all of them.
+          10 GitHub items, 3 evaluations, and an approval step beyond all of them.
         </p>
     </>
   );

@@ -5,6 +5,7 @@ import settingsRoutes from './admin/settingsRoutes';
 import acceleratorRoutes from './admin/acceleratorRoutes';
 import flotationIntakeRoutes from './admin/flotationIntakeRoutes';
 import enterpriseClientsRoutes from './admin/enterpriseClientsRoutes';
+import enterpriseClientPlanRoutes from './admin/enterpriseClientPlanRoutes';
 import revenueHubRoutes from './admin/revenueHubRoutes';
 import revenueHubTodayRoutes from './admin/revenueHubTodayRoutes';
 import needsYouRoutes from './admin/needsYouRoutes';
@@ -63,6 +64,8 @@ router.use(acceleratorRoutes);
 router.use(flotationIntakeRoutes);
 // W32: Enterprise clients, from Book a demo pilot to signed.
 router.use(enterpriseClientsRoutes);
+// 2026-12-29: a client's build plan: review, notes, build again, approve, rebuild the pages.
+router.use(enterpriseClientPlanRoutes);
 // RV2.1: the Revenue workspace summary (requireAdmin, then requireAnyRevenueSection; AGNOSTIC in the gate).
 router.use(revenueHubRoutes);
 router.use(revenueHubTodayRoutes);

@@ -11,6 +11,7 @@
  *   3b. Dossier backfill (12-22)   - a public dossier the first run could not get, tried again
  *   4. Client accounts (W39)       - business accounts the form could not make
  *   5. Client demos (L13.7)        - start the Command Center and demo the interview could not
+ *   5b. Client plans (12-29)      - the full build plan, held for Ali's approval; runs on after the step returns
  *   6. Comms (W31)                 - copy emails and calls onto the list, rename by stage
  *   7. Interview reminders (v2)    - "later" interviews whose time has come
  *   8. Meeting posts (v2)          - booked meetings onto the list
@@ -32,6 +33,8 @@ export const STEPS: Step[] = [
   { name: 'dossier_backfill', run: async () => (await import('./dossierBackfill')).syncDossierBackfill() },
   { name: 'client_accounts', run: async () => (await import('./enterpriseClientAccount')).syncClientAccounts() },
   { name: 'client_demos', run: async () => (await import('./enterpriseIntakeDemo')).syncClientDemos() },
+  // 2026-12-29: the full build plan, written from every source and held for Ali. Starts one and returns at once.
+  { name: 'client_plans', run: async () => (await import('./clientPlan/clientPlanGenerate')).syncClientPlans() },
   { name: 'ready_emails', run: async () => (await import('./enterpriseIntakeReadyEmail')).syncDemoReadyEmails() },
   { name: 'comms', run: async () => (await import('./enterpriseIntakeSync')).syncEnterpriseComms() },
   { name: 'reminders', run: async () => (await import('./enterpriseIntakeReminders')).syncInterviewReminders() },

@@ -248,7 +248,8 @@ export async function cancelBrowserTest(callId: string): Promise<void> {
 
 /* -- Knowledge base (AB3.2) ---------------------------------------------------- */
 
-export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number }
+/** read_by: agents whose LIVE version lists this source; only they can look it up on a call. */
+export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number; read_by?: Array<{ id?: string; name: string; version: number }> }
 export interface KnowledgeEntry { id: string; source_key: string; title: string; content: string; status: 'active' | 'retired'; updated_at: string }
 const KB = '/api/admin/voice-studio/knowledge/sources';
 export async function listKnowledgeSources(): Promise<KnowledgeSource[]> { return (await api.get<{ sources: KnowledgeSource[] }>(KB)).data.sources; }
@@ -257,6 +258,38 @@ export async function listKnowledgeEntries(key: string): Promise<KnowledgeEntry[
 export async function addKnowledgeEntry(key: string, title: string, content: string): Promise<void> { await api.post(`${KB}/${encodeURIComponent(key)}/entries`, { title, content }); }
 export async function changeKnowledgeEntry(key: string, id: string, change: { title?: string; content?: string; status?: 'active' | 'retired' }): Promise<void> {
   await api.post(`${KB}/${encodeURIComponent(key)}/entries/${encodeURIComponent(id)}`, change);
+}
+
+/** Website import: a run that reads a site into DRAFT answers; nothing reaches a call until applied. */
+/* -- Practice chat: text with an agent's published version (nothing acts, nothing is stored) ---------- */
+export interface PracticeLine { role: 'caller' | 'agent'; text: string }
+export interface PracticeToolUse { tool: string; question: string | null; ran: boolean; result: string }
+export interface PracticeReply { ok: boolean; reply: string; errorClass?: string; tools: PracticeToolUse[]; blockedPrices?: number; agent: string; version: number; greeting: string }
+export async function practiceTurn(profileId: string, lines: PracticeLine[]): Promise<PracticeReply> {
+  return (await api.post<PracticeReply>(`/api/admin/voice-studio/agents/${encodeURIComponent(profileId)}/practice`, { lines })).data;
+}
+export async function finishPractice(profileId: string, lines: PracticeLine[]): Promise<{ email: { to: string; subject: string; text: string } | null; sent: false }> {
+  return (await api.post(`/api/admin/voice-studio/agents/${encodeURIComponent(profileId)}/practice/finish`, { lines })).data;
+}
+
+/** What the agent's knowledge lookup finds in this source for a caller's question (the same search a call runs). */
+export async function tryKnowledgeQuestion(key: string, q: string): Promise<Array<{ id: string; title: string; content: string }>> {
+  return (await api.get<{ matches: Array<{ id: string; title: string; content: string }> }>(`${KB}/${encodeURIComponent(key)}/try`, { params: { q } })).data.matches;
+}
+/** flags: why to read this draft before approving it (a number not on its page, a dropped "up to"). */
+export interface ImportDraft { id: string; title: string; content: string; url: string; state: 'new' | 'changed' | 'same'; entryId: string | null; applied: boolean; flags?: string[] }
+export interface KnowledgeImport {
+  id: string; url: string; state: 'running' | 'ready' | 'failed'; errorClass: string | null;
+  pages: Array<{ url: string; title: string }>; failedPages: number; dropped: number; drafts: ImportDraft[]; createdAt: string;
+}
+export async function startKnowledgeImport(key: string, url: string): Promise<{ importId: string; started: boolean }> {
+  return (await api.post(`${KB}/${encodeURIComponent(key)}/imports`, { url })).data;
+}
+export async function latestKnowledgeImport(key: string): Promise<KnowledgeImport | null> {
+  return (await api.get<{ import: KnowledgeImport | null }>(`${KB}/${encodeURIComponent(key)}/imports/latest`)).data.import;
+}
+export async function applyKnowledgeImport(key: string, importId: string, draftIds: string[]): Promise<{ added: number; changed: number; unchanged: number }> {
+  return (await api.post(`${KB}/${encodeURIComponent(key)}/imports/${encodeURIComponent(importId)}/apply`, { draftIds })).data;
 }
 
 /* -- Custom tools (AB3.1) ---------------------------------------------------- */

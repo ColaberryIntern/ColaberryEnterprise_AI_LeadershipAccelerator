@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS field_lead_sources (
      is_default BOOLEAN NOT NULL DEFAULT false,
      is_active BOOLEAN NOT NULL DEFAULT false,
      created_by UUID,
+     cost_cents INTEGER,
+     solution_pack_id UUID,
+     referral_profile_id UUID,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      CONSTRAINT field_lead_sources_dates_check CHECK (ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on)
@@ -58,6 +61,11 @@ CREATE TABLE IF NOT EXISTS connect_sessions (
      handoff_expires_at TIMESTAMPTZ,
      signup_email VARCHAR(255),
      enrollment_id UUID,
+     is_internal BOOLEAN NOT NULL DEFAULT false,
+     visit_count INTEGER NOT NULL DEFAULT 1,
+     last_seen_at TIMESTAMPTZ,
+     is_scanner BOOLEAN NOT NULL DEFAULT false,
+     client_key TEXT,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    );
@@ -182,5 +190,90 @@ ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS enrollment_id UUID;
 ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS recipient JSONB;
 
 ALTER TABLE connect_cards ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64);
+
+-- Card performance: internal visits, repeat visits, and what each source cost (add-only; constant defaults).
+ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS is_internal BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS visit_count INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS ix_connect_sessions_created ON connect_sessions (created_at);
+
+ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS cost_cents INTEGER;
+
+-- Scanner visits: email link scanners and bots, and the HMAC client key that groups a scanner's burst (add-only).
+ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS is_scanner BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE connect_sessions ADD COLUMN IF NOT EXISTS client_key TEXT;
+
+CREATE INDEX IF NOT EXISTS ix_connect_sessions_client_key_created ON connect_sessions (client_key, created_at) WHERE client_key IS NOT NULL;
+
+-- Solution Packs (SP1.1): one industry's AI front-desk blueprint, and the code column that lands a source on one (SP1.3).
+CREATE TABLE IF NOT EXISTS solution_packs (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     slug VARCHAR(80) NOT NULL,
+     industry VARCHAR(80) NOT NULL,
+     status VARCHAR(8) NOT NULL DEFAULT 'draft' CONSTRAINT solution_packs_status_check CHECK (status IN ('draft', 'live')),
+     content JSONB NOT NULL DEFAULT '{}'::jsonb,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_solution_packs_slug ON solution_packs (slug);
+
+CREATE TABLE IF NOT EXISTS solution_pack_demos (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     session_id UUID NOT NULL REFERENCES connect_sessions(id) ON DELETE CASCADE,
+     pack_slug VARCHAR(80) NOT NULL,
+     settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+     site_key VARCHAR(255),
+     site_text TEXT,
+     site_status VARCHAR(16) NOT NULL DEFAULT 'none' CONSTRAINT solution_pack_demos_site_status_check CHECK (site_status IN ('read', 'cached', 'failed', 'skipped', 'none')),
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_solution_pack_demos_session ON solution_pack_demos (session_id);
+
+CREATE INDEX IF NOT EXISTS ix_solution_pack_demos_site ON solution_pack_demos (site_key, created_at);
+
+CREATE INDEX IF NOT EXISTS ix_solution_pack_demos_created ON solution_pack_demos (created_at);
+
+CREATE TABLE IF NOT EXISTS solution_pack_calls (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     ref_no BIGSERIAL,
+     session_id UUID NOT NULL REFERENCES connect_sessions(id) ON DELETE CASCADE,
+     pack_slug VARCHAR(80) NOT NULL,
+     phone_hash VARCHAR(64) NOT NULL,
+     phone_restricted VARCHAR(16),
+     ip_hash VARCHAR(64),
+     status VARCHAR(16) NOT NULL DEFAULT 'code_sent' CONSTRAINT solution_pack_calls_status_check CHECK (status IN ('code_sent', 'verified', 'dialing', 'ended', 'failed', 'refused', 'expired')),
+     consent_at TIMESTAMPTZ NOT NULL,
+     verified_at TIMESTAMPTZ,
+     verify_attempts INTEGER NOT NULL DEFAULT 0,
+     call_id UUID,
+     dialed_at TIMESTAMPTZ,
+     error_class VARCHAR(100),
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_solution_pack_calls_ref ON solution_pack_calls (ref_no);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_solution_pack_calls_call ON solution_pack_calls (call_id) WHERE call_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS ix_solution_pack_calls_session ON solution_pack_calls (session_id, created_at);
+
+CREATE INDEX IF NOT EXISTS ix_solution_pack_calls_phone ON solution_pack_calls (phone_hash, created_at);
+
+CREATE INDEX IF NOT EXISTS ix_solution_pack_calls_created ON solution_pack_calls (created_at);
+
+ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS solution_pack_id UUID;
+
+-- SP2.2: a referral partner's own code for one pack; alumni_referral_profiles.id by value, no foreign key.
+ALTER TABLE field_lead_sources ADD COLUMN IF NOT EXISTS referral_profile_id UUID;
+
+CREATE INDEX IF NOT EXISTS ix_field_lead_sources_referral_profile ON field_lead_sources (referral_profile_id) WHERE referral_profile_id IS NOT NULL;
 
 COMMIT;

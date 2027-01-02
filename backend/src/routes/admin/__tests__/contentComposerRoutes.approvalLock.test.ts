@@ -18,6 +18,8 @@ const mockFindByPk = jest.fn();
 jest.mock('../../../models', () => ({
   ContentItem: { findByPk: (...a: unknown[]) => mockFindByPk(...a) },
   Brand: { findByPk: jest.fn() },
+  // No brand slot: the post is decided exactly as before (the brand path is brandSharedApproval.test.ts).
+  ContentPlanSlot: { findOne: jest.fn(async () => null) },
 }));
 jest.mock('../../../models/ContentItem', () => ({
   CONTENT_ITEM_STATUSES: ['idea', 'draft', 'ready_for_review', 'changes_requested', 'approved', 'scheduled', 'publishing', 'published', 'validation_failed', 'publish_failed', 'partially_published', 'archived'],
@@ -69,7 +71,7 @@ describe('POST /api/admin/content/:id/approval', () => {
     expect(mockLock).toHaveBeenCalledTimes(1);
     expect(mockLock.mock.calls[0][0]).toBe(ITEM_ID);
     expect(trace).toEqual(['lock', 'decide', 'unlock']);
-    expect(mockDecide).toHaveBeenCalledWith(ITEM_ID, 'approved', expect.anything(), null);
+    expect(mockDecide).toHaveBeenCalledWith(ITEM_ID, 'approved', expect.anything(), null, expect.any(Date));
   });
 
   it('a refused decision still reaches the caller with its status, and the lock is released', async () => {

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import './demoPilotTrust.css';
+import { Ic } from '../../components/publicV2/chrome/chromeParts';
 
 /**
  * DemoPilotTrust - what /demo-pilot shows before it asks for anything (W50).
@@ -63,6 +63,14 @@ export const PRIVACY_POINTS: readonly string[] = [
   'Uploading your own documents is optional.',
 ];
 
+const FIGURE_STYLE = { margin: 0 } as const;
+
+/**
+ * WS2.7: drawn as Aleem's "What you get back" figure (kit demo-pilot.html): his eyebrow, a window
+ * panel where his line drawing was, his caption with its "Sample data" badge. The panel holds the
+ * real slides as a small presentation viewer: window dots that pick a slide, Back and Next.
+ * Styles: demoPilotV6/demoPilotV6.css.
+ */
 export function SampleBuild({ onOpen }: { onOpen?: (which: 'demo') => void }): React.ReactElement {
   const [i, setI] = useState(0);
   const go = (n: number): void => {
@@ -71,53 +79,52 @@ export function SampleBuild({ onOpen }: { onOpen?: (which: 'demo') => void }): R
   };
   const slide = SAMPLE_SLIDES[i];
   return (
-    <div className="cbv2-dpx-sample" aria-labelledby="cbv2-dpx-sample-k">
-      <p className="cbv2-dpx-sample__k" id="cbv2-dpx-sample-k">What you get back</p>
-      <figure>
-        <div className="cbv2-dpx-viewer">
-          <p className="cbv2-dpx-viewer__bar">
-            <span>Presentation view</span>
-            <span aria-live="polite">{`Slide ${i + 1} of ${SAMPLE_SLIDES.length}`}</span>
-          </p>
-          <div className="cbv2-dpx-sample__img">
-            <img src={slide.src} width={1440} height={900} loading="lazy" alt={slide.alt} />
-          </div>
-          <div className="cbv2-dpx-viewer__ctl">
-            <button type="button" onClick={() => go(i - 1)} aria-label="Previous slide">‹ Back</button>
-            <div className="cbv2-dpx-viewer__thumbs">
-              {SAMPLE_SLIDES.map((s, k) => (
-                <button
-                  type="button"
-                  key={s.src}
-                  onClick={() => go(k)}
-                  aria-label={`Show slide ${k + 1}`}
-                  aria-current={k === i ? 'true' : undefined}
-                >
-                  <img src={s.src} width={96} height={60} loading="lazy" alt="" />
-                </button>
-              ))}
-            </div>
-            <button type="button" onClick={() => go(i + 1)} aria-label="Next slide">Next ›</button>
-          </div>
+    <figure className="dp6-sample" style={FIGURE_STYLE}>
+      <p className="b-eyebrow" id="cbv2-dpx-sample-k">What you get back</p>
+      <div className="dp6-viewer">
+        <div className="dp6-viewer__bar">
+          <span className="dp6-viewer__dots">
+            {SAMPLE_SLIDES.map((s, k) => (
+              <button
+                type="button"
+                key={s.src}
+                className="dp6-dot"
+                onClick={() => go(k)}
+                aria-label={`Show slide ${k + 1}`}
+                aria-current={k === i ? 'true' : undefined}
+              />
+            ))}
+          </span>
+          <span className="dp6-viewer__k">Presentation view</span>
+          <span className="dp6-viewer__n" aria-live="polite">{`Slide ${i + 1} of ${SAMPLE_SLIDES.length}`}</span>
         </div>
-        <figcaption>
-          <strong>Your demo: the product we&apos;d build for you.</strong> A walkthrough of your finished
-          application, slide by slide, built from your AI interview around the process you describe. It names what
-          the product is, who on your team opens each workspace, and which jobs run with no screen at all. You see it
-          by signing in to your AI project page, and it opens in presentation view. Sample from a real build for a
-          commercial HVAC contractor, made from public information. Sample data, not a client&apos;s.
-        </figcaption>
-      </figure>
-    </div>
+        <img className="dp6-viewer__img" src={slide.src} width={1440} height={900} loading="lazy" alt={slide.alt} />
+        <div className="dp6-viewer__ctl">
+          <button type="button" className="b-btn b-btn--secondary b-btn--sm" onClick={() => go(i - 1)} aria-label="Previous slide">‹ Back</button>
+          <button type="button" className="b-btn b-btn--secondary b-btn--sm" onClick={() => go(i + 1)} aria-label="Next slide">Next ›</button>
+        </div>
+      </div>
+      <figcaption className="body-sm dp6-sample__cap">
+        <strong>Your demo: the product we’d build for you.</strong> A walkthrough of your finished
+        application, slide by slide, built from your AI interview around the process you describe. It names what
+        the product is, who on your team opens each workspace, and which jobs run with no screen at all. You see it
+        by signing in to your AI project page, and it opens in presentation view. Sample from a real build for a
+        commercial HVAC contractor, made from public information. <span className="b-badge b-badge--neutral">Sample data, not a client’s</span>
+      </figcaption>
+    </figure>
   );
 }
 
+/** Aleem's checked list (lp-list) by the button. Same three points, same name for assistive tech. */
 export function PrivacyNote(): React.ReactElement {
   return (
-    <div className="cbv2-dpx-privacy" role="note" aria-label="What the interview needs">
-      <ul>
+    <div role="note" aria-label="What the interview needs">
+      <ul className="lp-list dp6-privacy">
         {PRIVACY_POINTS.map((p) => (
-          <li key={p}>{p}</li>
+          <li key={p}>
+            <Ic name="i-ok" />
+            {p}
+          </li>
         ))}
       </ul>
     </div>

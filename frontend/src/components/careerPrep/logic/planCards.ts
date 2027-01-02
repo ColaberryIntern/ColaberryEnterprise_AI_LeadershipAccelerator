@@ -37,3 +37,22 @@ export function focusCards(skills: PrepSkill[]): OptionCard[] {
   return skills.filter((s) => s.score !== undefined).slice(0, 5)
     .map((s) => ({ id: `focus:${s.key}`, icon: 'focus-2-line', title: s.label, line: `${s.score} now`, bar: { value: s.score as number } }));
 }
+
+/**
+ * JS R2 (Ali 2026-12-30): asked before a day-by-day plan for an interview more than 3 days out. The card id carries the
+ * hours the server stores (the lower bound of each range); the server alone decides what those hours earn.
+ */
+export const HOURS_ASK = 'Before I build it: about how many hours in total can you put into preparing between now and the interview?';
+export function hoursCards(): OptionCard[] {
+  return [
+    { id: 'hours:1', icon: 'time-line', title: 'Less than 3 hours', line: 'Short daily sessions.' },
+    { id: 'hours:3', icon: 'time-line', title: '3 to 4 hours', line: 'Daily sessions and a full rehearsal.' },
+    { id: 'hours:5', icon: 'briefcase-4-line', title: '5 to 9 hours', line: 'Adds a job simulation with a short defense.' },
+    { id: 'hours:10', icon: 'briefcase-4-line', title: '10 hours or more', line: 'Adds the full job simulation and defense.' },
+  ];
+}
+
+/** Whether a day-by-day plan for this interview asks the hours first: a dated interview more than 3 Central days away. */
+export function asksHours(iv: PrepInterview | undefined, now = new Date()): boolean {
+  return !!iv && iv.source !== 'practice' && !!iv.startsAt && daysUntil(iv.startsAt, now) > 3;
+}

@@ -33,7 +33,11 @@ describe('ensureAgentDomainToolRunSchema', () => {
     expect(ddl).toMatch(/run_by_kind IN \('human', 'machine'\)/);
     expect(ddl).toMatch(/CREATE INDEX IF NOT EXISTS idx_adtr_agent_tool_created/);
     for (const c of REQUIRED_CHECKS) expect(ddl).toContain(c);
-    expect(ROLLBACK_STATEMENTS).toEqual(['DROP TABLE IF EXISTS agent_domain_tool_runs']);
+    expect(ROLLBACK_STATEMENTS).toEqual(['DROP TABLE IF EXISTS agent_domain_tool_runs', 'DROP TABLE IF EXISTS agent_domain_tool_run_batches']);
+    // A batch is signed off once, only when complete, and only one runs at a time.
+    expect(ddl).toMatch(/CHECK \(review_verdict IS NULL OR status = 'complete'\)/);
+    expect(ddl).toMatch(/UNIQUE INDEX IF NOT EXISTS uq_adtrb_one_running[^`]*WHERE status = 'running'/);
+    expect(ddl.indexOf('CREATE TABLE IF NOT EXISTS agent_domain_tool_run_batches')).toBeLessThan(ddl.indexOf('ADD COLUMN IF NOT EXISTS batch_id'));
   });
 
   it('a failing statement is logged, not thrown', async () => {

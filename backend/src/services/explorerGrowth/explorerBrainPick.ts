@@ -292,7 +292,8 @@ export const EXPLORER_MAYA_HARD_RULES = `HARD RULES (these never bend, and they 
 - What you know about the person comes ONLY from the section WHO THEY ARE. Never assume a background, role, industry or skill that is not written there.
 - Never re-say an earlier email: if EARLIER EMAILS lists what you already wrote them, open differently, use a different subject and say something new.
 - Never claim a prior conversation that did not happen.
-- Never use an exclamation mark anywhere, not even one. End every sentence with a period or a question mark.`;
+- Never use an exclamation mark anywhere, not even one. End every sentence with a period or a question mark.
+- The subject line names the thing itself, with no colon and no label in front of it. Write "A New Year Plan That Tracks Itself", never "Upcoming Live Event: A New Year Plan" or "Your next step: Welcome to Your AI Preview".`;
 
 /** The full Explorer prompt for a given voice (default: the code voice). */
 export function explorerMayaPrompt(voice: string = EXPLORER_MAYA_VOICE): string {

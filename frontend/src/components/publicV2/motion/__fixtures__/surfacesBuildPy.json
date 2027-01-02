@@ -1,0 +1,12 @@
+{
+ "body": "<section class=\"b-section lp-hero\" id=\"top\"><div class=\"b-section__inner\"><h1>x</h1></div></section><section class=\"b-section\"><div class=\"b-section__inner\">a</div></section><section class=\"b-section b-section--alt\" aria-label=\"b\"><div class=\"b-section__inner\">b</div></section><section class=\"b-section\"><div class=\"c-toc\">toc</div></section><section class=\"b-section b-section--alt\"><div>c</div></section><section class=\"b-section lp-island\" data-theme=\"dark\"><div>island</div></section><section class=\"b-section\"><div>d</div></section><section class=\"b-section lp-sf--none\"><div>plain</div></section><section class=\"b-section\" id=\"start\"><div>closing</div></section><section class=\"b-section\"><div>e</div></section><section class=\"b-section b-section--alt\"><div>f</div></section><section class=\"b-section\"><div class=\"b-table-wrap\">t</div></section><section class=\"other\"><div>g</div></section>",
+ "out": "<section class=\"b-section lp-hero\" id=\"top\"><div class=\"b-section__inner\"><h1>x</h1></div></section><section class=\"b-section lp-sf--dots\"><div class=\"b-section__inner\">a</div></section><section class=\"b-section lp-sf--berries\" aria-label=\"b\"><div class=\"b-section__inner\">b</div></section><section class=\"b-section\"><div class=\"c-toc\">toc</div></section><section class=\"b-section b-section--alt lp-sf--grid\"><div>c</div></section><section class=\"b-section lp-island\" data-theme=\"dark\"><div>island</div></section><section class=\"b-section lp-sf--floor\"><div>d</div></section><section class=\"b-section lp-sf--none\"><div>plain</div></section><section class=\"b-section\" id=\"start\"><div>closing</div></section><section class=\"b-section lp-sf--rings\"><div>e</div></section><section class=\"b-section b-section--alt lp-sf--dots\"><div>f</div></section><section class=\"b-section\"><div class=\"b-table-wrap\">t</div></section><section class=\"other\"><div>g</div></section>",
+ "SURFACES": [
+  "dots",
+  "berries",
+  "grid",
+  "floor",
+  "rings"
+ ],
+ "source": "Output of surfaces() in C:/kit/ces/colaberry-enterprise-site/tools/build.py on this body, captured 2026-12-29 (WS1.4)."
+}

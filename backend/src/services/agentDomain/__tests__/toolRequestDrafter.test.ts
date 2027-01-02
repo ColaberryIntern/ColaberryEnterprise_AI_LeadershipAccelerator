@@ -13,11 +13,12 @@ import {
   BLOCKS_THE_DRAFTER_MUST_NOT_WRITE,
   buildDraftMessages,
   draftTitle,
+  nameCataloguedReads,
   normalizeDraft,
   normalizePackageDraft,
   type DraftContext,
 } from '../toolRequestDrafter';
-import { TOOL_REQUEST_DETAIL_FIELDS } from '../toolRequestContract';
+import { readsAsAThreshold, TOOL_REQUEST_DETAIL_FIELDS } from '../toolRequestContract';
 
 const CONTEXT: DraftContext = {
   domainKey: 'marketing',
@@ -50,6 +51,23 @@ describe('the prompt is built FROM the contract', () => {
     const text = userText({ mode: 'suggest', context: CONTEXT }).toLowerCase();
     expect(text).not.toContain('required field');
     expect(text).not.toContain('mandatory');
+  });
+
+  it('asks for each field in the shape the normalizer keeps', () => {
+    const text = userText({ mode: 'suggest', context: CONTEXT });
+    for (const f of ['reads', 'produces', 'read_datasets', 'touches', 'inputs']) {
+      expect(text).toContain(`- ${f} (array of strings):`);
+    }
+    expect(text).toContain('- writes (boolean):');
+    expect(text).toContain('- judged_threshold (string):');
+    expect(text).not.toContain('What it reads, as prose');
+  });
+
+  it('gives an example threshold the gate itself accepts', () => {
+    const text = userText({ mode: 'suggest', context: CONTEXT });
+    const example = text.match(/- judged_threshold .*?"([^"]+)"/)?.[1] ?? '';
+    expect(readsAsAThreshold(example)).toBe(true);
+    expect(readsAsAThreshold('10')).toBe(false);
   });
 
   it('offers only the capabilities, datasets and people it was given', () => {
@@ -135,6 +153,32 @@ describe('normalizeDraft can only ever produce a shape the contract can read', (
   it('strips non-strings out of a list instead of failing', () => {
     const out = normalizeDraft({ reads: ['calls', 42, null, '  leads  ', ''] });
     expect(out.reads).toEqual(['calls', 'leads']);
+  });
+
+  it('keeps a list field written as one string, as a single entry', () => {
+    // Board request 36d39b8c: "reads" came back as prose, was dropped, and the gate then told the
+    // builder to list what the tool reads.
+    const out = normalizeDraft({
+      reads: ' timeline_cards, for one week ',
+      produces: 'Cards with titles and links',
+    });
+    expect(out.reads).toEqual(['timeline_cards, for one week']);
+    expect(out.produces).toEqual(['Cards with titles and links']);
+  });
+
+  it('still omits a list field that is blank or not a list at all', () => {
+    // An empty array would claim "it reads nothing", which nobody said.
+    expect(normalizeDraft({ reads: '   ', produces: null, touches: { a: 1 }, inputs: 4 })).toEqual({});
+  });
+
+  it('keeps a number in a text field as text, and drops one that is not finite', () => {
+    expect(normalizeDraft({ judged_threshold: 10 })).toEqual({ judged_threshold: '10' });
+    expect(normalizeDraft({ judged_threshold: NaN })).toEqual({});
+  });
+
+  it('gives the same answer when run on its own output', () => {
+    const once = normalizeDraft({ reads: 'timeline_cards', judged_threshold: 10, writes: false });
+    expect(normalizeDraft(once)).toEqual(once);
   });
 
   it('survives rubbish', () => {
@@ -242,5 +286,32 @@ describe('AF11.13 the decision package', () => {
     expect(normalizePackageDraft(null)).toEqual({});
     expect(normalizePackageDraft('a string')).toEqual({});
     expect(normalizePackageDraft([1, 2])).toEqual({});
+  });
+});
+
+describe('a catalogued table named under reads is also named as a dataset', () => {
+  const DATASETS = ['leads', 'timeline_cards'];
+
+  it('adds it when the model left the dataset list empty or out', () => {
+    const reads = ['timeline_cards', 'class slide text in the platform code'];
+    expect(nameCataloguedReads({ reads, read_datasets: [] }, DATASETS).read_datasets).toEqual(['timeline_cards']);
+    expect(nameCataloguedReads({ reads }, DATASETS).read_datasets).toEqual(['timeline_cards']);
+  });
+
+  it('adds nothing on a near match, so the scope is never a guess', () => {
+    const detail = { reads: ['timeline_cards table', 'timeline', 'Leads'], read_datasets: [] };
+    expect(nameCataloguedReads(detail, DATASETS)).toEqual(detail);
+  });
+
+  it('keeps what the model chose and does not repeat it', () => {
+    const detail = { reads: ['timeline_cards', 'timeline_cards', 'leads'], read_datasets: ['leads'] };
+    const once = nameCataloguedReads(detail, DATASETS);
+    expect(once.read_datasets).toEqual(['leads', 'timeline_cards']);
+    expect(nameCataloguedReads(once, DATASETS)).toEqual(once);
+  });
+
+  it('leaves a draft alone when there are no reads or no catalog', () => {
+    expect(nameCataloguedReads({}, DATASETS)).toEqual({});
+    expect(nameCataloguedReads({ reads: ['leads'] }, [])).toEqual({ reads: ['leads'] });
   });
 });

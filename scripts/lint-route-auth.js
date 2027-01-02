@@ -31,6 +31,11 @@
  * happened not to mention a guard name reported the truth, which is the substring weakness noted
  * above doing real damage rather than hypothetical damage.
  *
+ * 2026-12-29: added requireAgentToolRunner (domainToolRunRoutes.ts), the gate on running a domain agent's
+ * tool: requireAdmin first, then a super admin, the agent's manager, or the verified builder of its domain.
+ * domainToolRunBatchRoutes.ts imports it and failed here, correctly, because the name was not known; its
+ * own test pins the gate on every route in the file, and 401/403 for a caller who may not use them.
+ *
  * Run: `node scripts/lint-route-auth.js`
  */
 const fs = require('fs');
@@ -45,6 +50,7 @@ const GUARDS = [
   'requireSalesOrAdmin',
   'requireAgentManagerOrAdmin',
   'requireAgentManagerOrDomainBuilder',
+  'requireAgentToolRunner',
 ];
 
 let files;

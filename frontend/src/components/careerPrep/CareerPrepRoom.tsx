@@ -15,17 +15,19 @@ import './careerPrepRoom.css';
  * Colaberry campus, drawn LIGHT as in the design (shots L3-1..L3-7) whatever the OS theme: its palette is defined
  * on .cp-room in careerPrepRoom.css, not taken from the page theme.
  */
-export type RoomTab = 'progress' | 'plan' | 'session';
+export type RoomTab = 'progress' | 'plan' | 'session' | 'assignment';
+/** JS R1: Assignment is shown only when the room is given an assignment panel (a student with a job simulation). */
 const TABS: ReadonlyArray<{ key: RoomTab; label: string }> = [
-  { key: 'progress', label: 'Your progress' }, { key: 'plan', label: 'Your plan' }, { key: 'session', label: 'Session' },
+  { key: 'progress', label: 'Your progress' }, { key: 'plan', label: 'Your plan' }, { key: 'session', label: 'Session' }, { key: 'assignment', label: 'Assignment' },
 ];
+export type RoomTabs = Record<Exclude<RoomTab, 'assignment'>, React.ReactNode> & { assignment?: React.ReactNode };
 
 export interface CareerPrepRoomProps {
   anchor: PrepInterview | null | undefined;
   onChangeAnchor: () => void;
   onClose: () => void;
   cora: React.ReactNode;
-  tabs: Record<RoomTab, React.ReactNode>;
+  tabs: RoomTabs;
   initialTab?: RoomTab;
   /** Controlled tab (the conversation can switch it, e.g. "show my progress"). */
   tab?: RoomTab;
@@ -40,7 +42,9 @@ const isTextField = (t: EventTarget | null) => t instanceof HTMLElement && (t.ta
 
 export function CareerPrepRoom({ anchor, onChangeAnchor, onClose, cora, tabs, initialTab = 'progress', tab: controlled, onTabChange, overlay, rail }: CareerPrepRoomProps): React.ReactElement {
   const [own, setOwn] = useState<RoomTab>(initialTab);
-  const tab = controlled ?? own;
+  const asked = controlled ?? own;
+  const tab: RoomTab = asked === 'assignment' && tabs.assignment === undefined ? 'progress' : asked;
+  const shown = TABS.filter((t) => t.key !== 'assignment' || tabs.assignment !== undefined);
   const setTab = (t: RoomTab) => { setOwn(t); onTabChange?.(t); };
   const opener = useRef<Element | null>(typeof document !== 'undefined' ? document.activeElement : null);
   const coraRef = useRef<HTMLElement>(null);
@@ -74,7 +78,7 @@ export function CareerPrepRoom({ anchor, onChangeAnchor, onClose, cora, tabs, in
         {rail && <nav className="cp-rail-col" aria-label="Career Prep: pages and your scores" data-testid="cp-rail">{rail}</nav>}
         <section className="cp-tabs-col">
           <div className="cp-tabs" role="tablist" aria-label="Career Prep">
-            {TABS.map((t) => (
+            {shown.map((t) => (
               <button key={t.key} type="button" role="tab" id={`cp-tab-${t.key}`} aria-selected={tab === t.key} aria-controls={`cp-panel-${t.key}`}
                 tabIndex={tab === t.key ? 0 : -1} className={`cp-tab${tab === t.key ? ' active' : ''}`} onClick={() => setTab(t.key)}>{t.label}</button>
             ))}

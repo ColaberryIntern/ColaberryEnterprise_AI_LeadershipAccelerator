@@ -393,6 +393,59 @@
    "section": "program"
   },
   {
+   "path": "/admin/card-performance",
+   "element": "lazy:pages/admin/AdminCardPerformancePage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "synapse_connect"
+  },
+  {
+   "path": "/admin/card-performance/packs",
+   "element": "lazy:pages/admin/solutionPacks/AdminSolutionPacksPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "synapse_connect"
+  },
+  {
+   "path": "/admin/card-performance/packs/:slug",
+   "element": "lazy:pages/admin/solutionPacks/AdminSolutionPacksPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "synapse_connect"
+  },
+  {
+   "path": "/admin/card-performance/packs/:slug/flyer",
+   "element": "lazy:pages/admin/solutionPacks/SolutionPackFlyerPage",
+   "guards": [
+    "ProtectedRoute"
+   ],
+   "section": "synapse_connect"
+  },
+  {
+   "path": "/admin/card-performance/partners",
+   "element": "lazy:pages/admin/solutionPacks/AdminPackPartnersPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "synapse_connect"
+  },
+  {
+   "path": "/admin/card-performance/partners/:profileId",
+   "element": "lazy:pages/admin/solutionPacks/AdminPackPartnersPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "synapse_connect"
+  },
+  {
    "path": "/admin/career-review",
    "element": "lazy:pages/admin/CareerReviewPage",
    "guards": [
@@ -640,6 +693,15 @@
     "AdminLayout"
    ],
    "section": "program"
+  },
+  {
+   "path": "/admin/flyer-jobs",
+   "element": "lazy:pages/admin/AdminFlyerJobsPage",
+   "guards": [
+    "ProtectedRoute",
+    "AdminLayout"
+   ],
+   "section": "synapse_connect"
   },
   {
    "path": "/admin/funnel",

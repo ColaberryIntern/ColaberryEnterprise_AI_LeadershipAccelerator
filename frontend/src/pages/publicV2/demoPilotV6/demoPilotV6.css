@@ -1,0 +1,166 @@
+/*
+ * /demo-pilot (WS2.7). Only what Aleem's site.css does not already draw. Scoped under html.ent6
+ * like his CSS; :where() keeps the weight low, so his rules still apply wherever both match.
+ */
+
+/* W50: on one column the sample demo stays before the form (his page puts the form first there).
+   The document order is intro, demo, form, so screen order and reading order agree. */
+@container section (max-width: 900px) {
+  :where(html.ent6) .lp-demo.dp6-demo { grid-template-areas: "intro" "more" "form"; }
+}
+
+/* The process label and its live count on one line. His form has no count, so the count must never add height. */
+:where(html.ent6) .dp6-procbox { display: flex; flex-direction: column; gap: 6px; position: relative; container: dp6proc / inline-size; }
+:where(html.ent6) .dp6-labelrow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--space-3); }
+
+/* Where the label (208 px) and the count (115 px) cannot share a line (a phone: 273 px at 390), the count sits in the
+   box's bottom corner, on the box's own fill, and the box keeps room under the text for it. The box stays 104 px tall
+   (its min-height), so nothing below moves. Over the limit the count stays in the flow, red, under the label, beside
+   the field's error, so the warning is never covered. */
+@container dp6proc (max-width: 340px) {
+  :where(html.ent6) .dp6-procbox #dp-process-count.b-help {
+    position: absolute; right: 18px; bottom: 7px; z-index: 1; padding: 0 4px;
+    background: var(--bg-elevated); border-radius: 4px; pointer-events: none;
+  }
+  :where(html.ent6) .dp6-procbox:has(#dp-process-count.b-help) .b-textarea { padding-bottom: 32px; }
+}
+
+/* "What you get back": his window panel (the line drawing's frame: elevated fill, 1.5px strong line,
+   14px corners, a bar with window dots) holding the real slides. */
+:where(html.ent6) .dp6-viewer {
+  border: 1.5px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+:where(html.ent6) .dp6-viewer__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-3);
+  min-height: 44px;
+  padding: 0 var(--space-3) 0 4px;
+  border-bottom: 1.5px solid var(--line-strong);
+  font: 600 12px/1.4 var(--font-body);
+  color: var(--fg-muted);
+}
+:where(html.ent6) .dp6-viewer__dots { display: inline-flex; }
+:where(html.ent6) .dp6-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: var(--touch-target, 44px);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+:where(html.ent6) .dp6-dot::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+:where(html.ent6) .dp6-dot[aria-current="true"]::before { background: var(--accent); }
+:where(html.ent6) .dp6-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 6px; }
+@media (forced-colors: active) {
+  :where(html.ent6) .dp6-dot { border: 1px solid ButtonText; border-radius: 6px; }
+  :where(html.ent6) .dp6-dot::before { forced-color-adjust: none; background: ButtonText; }
+  :where(html.ent6) .dp6-dot[aria-current="true"]::before { background: Highlight; }
+}
+:where(html.ent6) .dp6-viewer__k { flex: 1 1 auto; }
+:where(html.ent6) .dp6-viewer__img { display: block; width: 100%; height: auto; background: #fff; }
+:where(html.ent6) .dp6-viewer__ctl {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-top: 1.5px solid var(--line-strong);
+}
+:where(html.ent6) .dp6-viewer__ctl .b-btn { white-space: normal; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+:where(html.ent6) .dp6-sample__cap { margin: var(--space-4) 0 0; color: var(--fg-muted); }
+:where(html.ent6) .dp6-sample__cap strong { color: var(--fg); }
+
+/* The privacy points by the button: his inline style on the list. */
+:where(html.ent6) .lp-list.dp6-privacy {
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+/* A server or summary line is a sentence, not a title: let it wrap anywhere on a narrow phone. */
+:where(html.ent6) .lp-form-fail .b-alert__body,
+:where(html.ent6) .lp-demo__form .b-error-text span { overflow-wrap: anywhere; }
+
+/* The two after-send views (DemoPilotDoneViews.tsx) keep their V2 bodies until the intake itself is
+   ported. /demo-pilot is a v6 route, so <html> can be dark, and a V2 body under dark is unreadable
+   (v6PortedRoutes.ts). data-theme="light" on the section re-lights his tokens; this rule restores
+   the rest to exactly what the section inherits in light, in both themes:
+     - the enterprise accent family enterprise-brand.css sets on .cbv2-shell (pageBase.css hands the
+       shell his dark accent under dark, and the shell's derived names are computed from it);
+     - the platform tokens of colaberry/tokens/colors.css's [data-theme="dark"] block (it has no light
+       counterpart), at their :root values, minus the six the shell remaps.
+   Weight (0,3,1) beats html.ent6 [data-theme="light"] (0,2,1). ws27-island.js compares the view with
+   dark saved against light. */
+html.ent6 .dp6-light-island[data-theme="light"] {
+  --accent: var(--blue-600);
+  --accent-contrast: var(--neutral-0);
+  --accent-soft: var(--blue-50);
+  --accent-hover: var(--blue-700);
+  --accent-press: var(--blue-800);
+  --brand-primary: var(--accent);
+  --brand-accent: var(--accent);
+  --surface-brand: var(--accent);
+  --surface-brand-subtle: var(--accent-soft);
+  --border-brand: var(--accent);
+  --text-on-accent: var(--accent-contrast);
+  --accent-strong: var(--accent-press);
+  --action-bg: var(--accent);
+  --action-bg-hover: var(--accent-hover);
+  --action-bg-press: var(--accent-press);
+  --action-fg: var(--accent-contrast);
+  --cherry: var(--accent);
+  --cherry-deep: var(--accent-press);
+  --cherry-text: var(--accent);
+  --cherry-bg: var(--accent-soft);
+  --cbv2-accent: var(--accent);
+  --cbv2-accent-deep: var(--accent-press);
+  --shadow-brand: 0 6px 18px color-mix(in srgb, var(--accent) 20%, transparent);
+  --accent-soft-on-dark: color-mix(in srgb, var(--accent) 24%, transparent);
+  --surface-page:    var(--neutral-0);
+  --surface-subtle:  var(--neutral-50);
+  --surface-card:    var(--neutral-0);
+  --surface-sunken:  var(--neutral-100);
+  --surface-inverse: var(--neutral-900);
+  --surface-green-subtle: var(--green-50);
+  --surface-blue-subtle:  var(--blue-50);
+  --text-strong:    var(--neutral-900);
+  --text-body:      var(--neutral-800);
+  --text-muted:     var(--neutral-600);
+  --text-subtle:    var(--neutral-600);
+  --text-on-inverse:var(--neutral-0);
+  --text-link:      var(--blue-600);
+  --text-link-hover:var(--blue-700);
+  --border-subtle:  var(--neutral-200);
+  --border-default: var(--neutral-300);
+  --border-strong:  var(--neutral-400);
+  --action-green-bg:       var(--green-600);
+  --action-green-bg-hover: var(--green-700);
+  --status-success:    var(--green-600);
+  --status-success-bg: var(--green-50);
+  --status-danger:     var(--red-600);
+  --status-danger-bg:  var(--red-50);
+  --status-info:       var(--blue-500);
+  --status-info-bg:    var(--blue-50);
+  --status-warning:    var(--amber-500);
+  --status-warning-bg: var(--amber-50);
+  --chart-1: #367895;
+  --chart-5: #7A5AF0;
+  --seq-1: #EAF2F6; --seq-2: #C2DAE6; --seq-3: #8FBBCF;
+  --seq-4: #5A97B4; --seq-5: #367895; --seq-6: #244F62;
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--blue-500) 45%, transparent);
+}

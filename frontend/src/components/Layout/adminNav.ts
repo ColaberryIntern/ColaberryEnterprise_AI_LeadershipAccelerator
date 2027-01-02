@@ -130,6 +130,10 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/admin/campaigns', label: 'Campaigns', icon: 'megaphone-line' },
     { path: '/admin/communications', label: 'Communications', icon: 'chat-3-line' },
     { path: '/admin/visitors', label: 'Visitors', icon: 'eye-line' },
+    // Card performance reads Synapse Connect data, so it carries that section (the API gates on it too), not campaigns.
+    { path: '/admin/card-performance', label: 'Card performance', icon: 'qr-code-line', section: 'synapse_connect' },
+    // Flyer jobs (FJ1): the tasker links behind the flyer QR cards. Synapse Connect data, so the same section.
+    { path: '/admin/flyer-jobs', label: 'Flyer jobs', icon: 'map-pin-line', section: 'synapse_connect' },
     // Explorer Growth's own nav entry was REMOVED here (Ali, 2026-12-01: "Explorer
     // growth and growth journey should be 1 and broken down by brand"). The two pages
     // had already been merged - `/admin/explorer-growth` renders

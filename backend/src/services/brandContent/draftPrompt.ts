@@ -13,6 +13,23 @@ export const DRAFT_PROMPT_VERSION = 'brand-draft-v1';
 /** Video slots (BE5.4, BCE-14): the same contract plus the four framing parts. */
 export const VIDEO_DRAFT_PROMPT_VERSION = 'brand-video-draft-v1';
 
+/** A hashtag the post may carry: a letter first, then letters, digits, "_" or "-". */
+export const HASHTAG_RE = /^#?[A-Za-z][\w-]{1,40}$/;
+
+/**
+ * Drops hashtags that cannot be used (for example "#2027Goals", which starts with a digit) before the
+ * contract check. A bad hashtag used to fail the whole draft twice and leave the slot empty (Dec 30, Jan 3
+ * slot: MalformedDraft on "hashtags.0"). Hashtags are decoration, so an unusable one is removed, not fatal.
+ * Everything else about the reply, including the three-hashtag cap, is still checked by the schema.
+ */
+export function dropUnusableHashtags(json: unknown): unknown {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return json;
+  const tags = (json as { hashtags?: unknown }).hashtags;
+  if (!Array.isArray(tags)) return json;
+  const usable = tags.filter((t) => typeof t === 'string' && HASHTAG_RE.test(t.trim()));
+  return usable.length === tags.length ? json : { ...(json as object), hashtags: usable };
+}
+
 export const framingOutSchema = z.object({
   business_problem: z.string().trim().min(8).max(300),
   who_has_it: z.string().trim().min(4).max(200),
@@ -23,7 +40,7 @@ export const framingOutSchema = z.object({
 export const draftOutSchema = z.object({
   title: z.string().trim().min(1).max(120),
   body: z.string().trim().min(20).max(3000),
-  hashtags: z.array(z.string().trim().regex(/^#?[A-Za-z][\w-]{1,40}$/)).max(3),
+  hashtags: z.array(z.string().trim().regex(HASHTAG_RE)).max(3),
   sources: z.array(z.object({ sentence: z.string().trim().min(1), source_line: z.string().trim() })).max(40),
   media_plan: z.string().trim().max(500).optional().default(''),
   framing: framingOutSchema.optional(),
@@ -104,7 +121,7 @@ export type ParseResult = { ok: true; draft: DraftOut } | { ok: false; problems:
 export function parseDraft(raw: string, opts: { video?: boolean } = {}): ParseResult {
   let json: unknown;
   try { json = JSON.parse(raw); } catch { return { ok: false, problems: ['The reply was not valid JSON.'] }; }
-  const r = draftOutSchema.safeParse(json);
+  const r = draftOutSchema.safeParse(dropUnusableHashtags(json));
   if (r.success && opts.video && !r.data.framing) return { ok: false, problems: ['framing: required for a video post (business_problem, who_has_it, agent_does, person_keeps)'] };
   if (r.success) return { ok: true, draft: r.data };
   return { ok: false, problems: r.error.issues.slice(0, 8).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`) };
