@@ -82,10 +82,14 @@ async function recentTitles(week: string): Promise<string[]> {
 /** Timed events on the shared family calendar, as Central busy blocks. Ali's work calendar is NOT used:
  *  its free/busy reports him busy around the clock (year-long room bookings), and date windows are
  *  evenings and weekends anyway. */
+/** Full 'calendar' scope, NOT calendar.readonly: the domain-wide delegation allowlist has only the full
+ *  string, and readonly fails with unauthorized_client (seen in prod 2027-01-02). We still only list events. */
+export const FAMILY_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar';
+
 async function familyBusy(week: string): Promise<Busy[]> {
   if (!env.googleFamilyCalendarId || !env.googleServiceAccountEmail) return [];
   try {
-    const auth = new google.auth.JWT({ email: env.googleServiceAccountEmail, key: env.googlePrivateKey, scopes: ['https://www.googleapis.com/auth/calendar.readonly'], subject: env.googleCalendarOwnerEmail });
+    const auth = new google.auth.JWT({ email: env.googleServiceAccountEmail, key: env.googlePrivateKey, scopes: [FAMILY_CALENDAR_SCOPE], subject: env.googleCalendarOwnerEmail });
     const cal = google.calendar({ version: 'v3', auth });
     const ev = await cal.events.list({ calendarId: env.googleFamilyCalendarId, timeMin: `${week}T00:00:00-06:00`, timeMax: `${addDays(week, 7)}T06:00:00Z`, singleEvents: true, maxResults: 250 }, { timeout: 20_000 });
     const out: Busy[] = [];

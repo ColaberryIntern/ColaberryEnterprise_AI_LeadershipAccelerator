@@ -43,7 +43,7 @@ jest.mock('../sparkService', () => ({
 jest.mock('../../aiEventService', () => ({ emitAiEvent: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../../../config/env', () => ({ env: { jwtSecret: 'test-secret', frontendUrl: 'https://site.example/', emailFrom: 'x@example.com', googleFamilyCalendarId: '' } }));
 
-import { generateWeek, sendWeek, castVote, readVote, voteUrl, VOTERS, MIN_TO_SEND } from '../datePicksService';
+import { generateWeek, sendWeek, castVote, readVote, voteUrl, VOTERS, MIN_TO_SEND, FAMILY_CALENDAR_SCOPE } from '../datePicksService';
 import { dateWindows } from '../datePicksLogic';
 import { mondayOf, ctNow, addDays } from '../sparkLogic';
 
@@ -169,5 +169,11 @@ describe('votes', () => {
     expect(await castVote(tokenOf(voteUrl({ week: WEEK, option: 'o99', person: 'ali', vote: 'love' })))).toEqual({ ok: false, reason: 'unknown option' });
     expect(await castVote(tokenOf(voteUrl({ week: WEEK, option: g.picks.options[0].id, person: 'addie', vote: 'love' })))).toEqual({ ok: false, reason: 'not a voter' });
     expect(table.filter((x) => x.kind === 'datevote')).toHaveLength(0);
+  });
+});
+
+describe('family calendar scope', () => {
+  it('asks for the full calendar scope, the only one domain-wide delegation allows (readonly fails in prod)', () => {
+    expect(FAMILY_CALENDAR_SCOPE).toBe('https://www.googleapis.com/auth/calendar');
   });
 });
