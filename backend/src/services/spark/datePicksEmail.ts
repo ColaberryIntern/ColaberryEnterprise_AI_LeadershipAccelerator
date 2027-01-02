@@ -16,7 +16,7 @@ const ICON: Record<string, string> = { movie: '🎬', massage: '💆', treat: '�
 export const VOTE_LABEL: Record<Vote, string> = { love: '❤ Love it', sure: '👍 Sure', no: '✕ Not this week' };
 const FONT = "-apple-system,Segoe UI,Helvetica,Arial,sans-serif";
 
-const money = (n: number): string => (n === 0 ? 'free' : `about $${n}`);
+const money = (n: number): string => (n === 0 ? 'no cost' : `about $${n}`);
 
 function optionRow(o: DateOption, link: (option: string, vote: Vote) => string): string {
   const btn = (v: Vote, bg: string, border: string) =>

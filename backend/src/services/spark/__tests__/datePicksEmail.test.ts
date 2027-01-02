@@ -18,8 +18,8 @@ describe('renderPicksEmail', () => {
     expect(html).toContain('B&amp;B Theatres');
     expect(html).toContain('&quot;both&quot;');
   });
-  it('shows a zero cost as free and says it is a trial for one person', () => {
-    expect(html).toContain('free for two');
+  it('shows a zero cost as no cost and says it is a trial for one person', () => {
+    expect(html).toContain('no cost for two');
     expect(html).toContain('only you are getting these');
   });
 });

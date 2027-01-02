@@ -59,7 +59,7 @@ describe('searchDateOptions', () => {
     expect(await searchDateOptions(windows, [], jest.fn().mockRejectedValue(new Error('429 rate limited')))).toEqual({ ok: false, reason: expect.stringContaining('429') });
     expect(await searchDateOptions(windows, [], jest.fn().mockResolvedValue({ output: [], output_text: 'sorry' }))).toEqual({ ok: false, reason: expect.stringContaining('no readable') });
     const never = jest.fn();
-    expect(await searchDateOptions([], [], never)).toEqual({ ok: false, reason: 'no free windows this week' });
+    expect(await searchDateOptions([], [], never)).toEqual({ ok: false, reason: 'no open windows this week' });
     expect(never).not.toHaveBeenCalled();
   });
 });

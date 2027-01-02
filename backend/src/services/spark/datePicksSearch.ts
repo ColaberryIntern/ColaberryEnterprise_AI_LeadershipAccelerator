@@ -39,10 +39,10 @@ export type ResponseLike = { output?: Array<Record<string, any>>; output_text?: 
 export type Create = (body: Record<string, unknown>) => Promise<ResponseLike>;
 
 export function searchPrompt(windows: DateWindow[], avoid: string[]): string {
-  const lines = windows.map((w) => `${w.id}: ${prettyDay(w.date)}, free ${prettyTime(w.start)} to ${prettyTime(w.end)} (${w.band})`);
+  const lines = windows.map((w) => `${w.id}: ${prettyDay(w.date)}, open ${prettyTime(w.start)} to ${prettyTime(w.end)} (${w.band})`);
   return `Find real date-night options for a married couple with children who live in ${HOME_AREA}.
 
-Use web search. Every option must be something they can really do in one of these free windows:
+Use web search. Every option must be something they can really do in one of these open windows:
 ${lines.join('\n')}
 
 Propose 9 to 12 options, best first, spread across the windows, mostly on the weekend. Include:
@@ -89,7 +89,7 @@ export type SearchOutcome = { ok: true; candidates: DateOption[]; sourced: Set<s
 
 /** One web search for the week. `create` is injectable so tests never reach OpenAI. */
 export async function searchDateOptions(windows: DateWindow[], avoid: string[], create?: Create): Promise<SearchOutcome> {
-  if (!windows.length) return { ok: false, reason: 'no free windows this week' };
+  if (!windows.length) return { ok: false, reason: 'no open windows this week' };
   const { emitAiEvent } = await import('../aiEventService');
   const { ensureTraceId } = await import('../../utils/requestContext');
   const { classifyError } = await import('../../utils/errorClassifier');
