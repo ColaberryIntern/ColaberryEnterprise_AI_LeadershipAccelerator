@@ -1,4 +1,4 @@
-import { commissionHomes, funnelOver, packRows, partnerRows, type PackInputs } from '../cardPerformancePacks';
+import { commissionHomes, funnelOver, ledgerCustomers, packRows, partnerRows, type PackInputs } from '../cardPerformancePacks';
 import { leadBook, tapsBySession } from '../cardPerformanceShape';
 import { shapeCardPerformance } from '../cardPerformanceReport';
 import type { ContactFact, EventFact, RawCardReport, SessionFact, SourceFact } from '../cardPerformanceStore';
@@ -106,7 +106,28 @@ describe('packRows', () => {
 });
 
 describe('commission owed', () => {
-  const c = (over: Partial<CommissionFact>): CommissionFact => ({ profile_id: P1, amount_cents: 1000, payment_status: 'pending', source_id: null, ...over });
+  const c = (over: Partial<CommissionFact>): CommissionFact => ({ profile_id: P1, referral_id: null, amount_cents: 1000, payment_status: 'pending', source_id: null, ...over });
+
+  it('a ledger-recorded customer (no lead) shows as a customer on its home source; many billed months count once', () => {
+    const rows = partnerRows(SOURCES, SOURCES, [], [
+      c({ referral_id: 'r1', source_id: P1_B.id }), c({ referral_id: 'r1', source_id: P1_B.id, payment_status: 'paid' }),
+      c({ referral_id: 'r2' }),
+    ], inputs([], []));
+    expect(rows.find((r) => r.source_slug === P1_B.slug)?.customers).toBe(1);
+    expect(rows.find((r) => r.source_slug === P1_A.slug)?.customers).toBe(1);
+    expect(rows.find((r) => r.profile_id === P2)?.customers).toBe(0);
+  });
+
+  it('boundary: rows with no referral, or for a partner with no source, add no customers', () => {
+    expect([...ledgerCustomers([c({}), c({ profile_id: 'nobody', referral_id: 'r9' })], SOURCES).values()]).toEqual([]);
+  });
+
+  it('a ledger customer who also came in as a paying lead is not double counted (larger count wins)', () => {
+    const s = session({ source_id: P1_A.id, lead_id: 9 });
+    const x = inputs([s], [], [], new Map<number, number | null>([[9, 4990]]));
+    const rows = partnerRows([P1_A], SOURCES, [], [c({ referral_id: 'r1', source_id: P1_A.id })], x);
+    expect(rows[0].customers).toBe(1);
+  });
 
   it('credits a row to the source its lead came in on, otherwise to the partner first source by slug; counted once', () => {
     const homes = commissionHomes([c({ source_id: P1_B.id, amount_cents: 300 }), c({ amount_cents: 700 })], SOURCES);

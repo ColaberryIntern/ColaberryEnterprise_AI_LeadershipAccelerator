@@ -189,7 +189,7 @@ describeIfDb('card performance against real Postgres', () => {
         const r = await report(7);
         expect(r.sources.find((s) => s.source_id === CODE)).toMatchObject({ pack_slug: 'sample-pack-two', partner_profile_id: PROFILE, visits: 1 });
         expect(r.partners).toEqual([expect.objectContaining({
-          profile_id: PROFILE, name: 'Sample Partner', pack_slug: 'sample-pack-two', visits: 1, demos_tried: 1, customers: expect.any(Number), commission_owed_cents: 9980,
+          profile_id: PROFILE, name: 'Sample Partner', pack_slug: 'sample-pack-two', visits: 1, demos_tried: 1, customers: 1, commission_owed_cents: 9980,
         })]);
       } finally {
         await q('TRUNCATE connect_events, connect_sessions CASCADE');

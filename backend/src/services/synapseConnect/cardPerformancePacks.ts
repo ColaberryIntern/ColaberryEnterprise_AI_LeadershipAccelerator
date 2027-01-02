@@ -78,17 +78,36 @@ export function packRows(packs: readonly PackFact[], scopedSources: readonly Sou
  * so a row's home never changes with the filter, and a partner's total is credited exactly once.
  */
 export function commissionHomes(commissions: readonly CommissionFact[], allSources: readonly SourceFact[]): Map<string, number | null> {
-  const byProfile = new Map<string, SourceFact[]>();
-  for (const s of allSources) if (s.partner_profile_id) byProfile.set(s.partner_profile_id, [...(byProfile.get(s.partner_profile_id) ?? []), s]);
   const owed = new Map<string, number | null>();
-  for (const c of commissions) {
-    const mine = (byProfile.get(c.profile_id) ?? []).slice().sort((a, b) => a.slug.localeCompare(b.slug));
-    const home = mine.find((s) => s.id === c.source_id) ?? mine[0];
-    if (!home) continue;
+  for (const { c, home } of homed(commissions, allSources)) {
     const add = NOT_OWED.includes(String(c.payment_status).toLowerCase()) ? 0 : Math.max(0, c.amount_cents);
     owed.set(home.id, (owed.get(home.id) ?? 0) + add);
   }
   return owed;
+}
+
+/**
+ * Partner-recorded customers per home source: DISTINCT referrals with a commission row credited there (one customer,
+ * many billed months, counts once). A paid or cancelled month still marks a customer. Rows with no referral are skipped.
+ */
+export function ledgerCustomers(commissions: readonly CommissionFact[], allSources: readonly SourceFact[]): Map<string, number> {
+  const seen = new Map<string, Set<string>>();
+  for (const { c, home } of homed(commissions, allSources)) {
+    if (!c.referral_id) continue;
+    seen.set(home.id, (seen.get(home.id) ?? new Set<string>()).add(c.referral_id));
+  }
+  return new Map([...seen].map(([id, refs]) => [id, refs.size]));
+}
+
+/** Each commission row with its home source (see commissionHomes); rows whose partner has no source are dropped. */
+function homed(commissions: readonly CommissionFact[], allSources: readonly SourceFact[]): { c: CommissionFact; home: SourceFact }[] {
+  const byProfile = new Map<string, SourceFact[]>();
+  for (const s of allSources) if (s.partner_profile_id) byProfile.set(s.partner_profile_id, [...(byProfile.get(s.partner_profile_id) ?? []), s]);
+  return commissions.flatMap((c) => {
+    const mine = (byProfile.get(c.profile_id) ?? []).slice().sort((a, b) => a.slug.localeCompare(b.slug));
+    const home = mine.find((s) => s.id === c.source_id) ?? mine[0];
+    return home ? [{ c, home }] : [];
+  });
 }
 
 /** One row per partner source in scope that lands on a pack, ordered by leads, then visits, then name. */
@@ -96,11 +115,15 @@ export function partnerRows(scopedSources: readonly SourceFact[], allSources: re
   commissions: readonly CommissionFact[], x: PackInputs): PartnerRow[] {
   const nameOf = new Map(partners.map((p) => [p.profile_id, p.name]));
   const owed = commissionHomes(commissions, allSources);
+  const recorded = ledgerCustomers(commissions, allSources);
   return scopedSources.filter((s) => s.partner_profile_id && s.pack_slug).map((s) => {
     const f = funnelOver(new Set([s.id]), null, x);
+    // A customer the partner ledger recorded has no lead, so the lead funnel misses it. Take the larger of the two
+    // counts: a ledger customer who ALSO came in as a paying lead would be double counted by a sum.
+    const customers = Math.max(f.customers, recorded.get(s.id) ?? 0);
     return {
       profile_id: s.partner_profile_id as string, name: nameOf.get(s.partner_profile_id as string) ?? s.name, pack_slug: s.pack_slug as string,
-      source_slug: s.slug, visits: f.visits, demos_tried: f.demos_tried, contacts: f.contacts, leads: f.leads, customers: f.customers,
+      source_slug: s.slug, visits: f.visits, demos_tried: f.demos_tried, contacts: f.contacts, leads: f.leads, customers,
       commission_owed_cents: owed.has(s.id) ? owed.get(s.id) ?? null : null,
     };
   }).sort((a, b) => b.leads - a.leads || b.visits - a.visits || a.name.localeCompare(b.name) || a.source_slug.localeCompare(b.source_slug));
