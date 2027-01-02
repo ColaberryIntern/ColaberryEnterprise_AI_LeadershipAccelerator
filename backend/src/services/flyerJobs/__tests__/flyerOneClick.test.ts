@@ -79,7 +79,7 @@ describe('OneClickBody', () => {
 });
 
 describe('the print file', () => {
-  const cards = (n: number) => Array.from({ length: n }, (_v, i) => ({ card_id: `${i}`, source_id: `${i}`, source_name: `Flyer JAB12CD-${i + 1} - Gym - Plano`, code: `code${i}`, position: i }));
+  const cards = (n: number) => Array.from({ length: n }, (_v, i) => ({ card_id: `${i}`, source_id: `${i}`, source_name: `Flyer JAB12CD-${i + 1} - Gym - Plano`, code: `code${i}`, position: i, stop: null }));
   it.each([[0, 0], [1, 4], [3, 4], [4, 8], [30, 40], [100, 136]])('%i cards print as %i flyers', (n, total) => {
     const all = withSpares(cards(n));
     expect(all).toHaveLength(total);

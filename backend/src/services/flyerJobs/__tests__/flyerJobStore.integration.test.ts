@@ -62,6 +62,29 @@ describeIfDb('flyer jobs against real Postgres', () => {
   afterEach(() => { spies.forEach((s) => s.mockRestore()); });
   afterAll(async () => { await sequelize?.close(); });
 
+  it('planned stops: written with the job, replaced in card order, all or nothing, and closed once paid', async () => {
+    await ensure();
+    const stop = (n: number) => ({ name: `Stop ${n}`, address: `${n} Sample St` });
+    const ids = [await source(1), await source(2), await source(3)];
+    const out = await svc.createFlyerJob({ name: 'IT stops', source_ids: ids, pickup: PICKUP, stops: [stop(1), stop(2)] }, null, { store, baseUrl: 'https://example.test' });
+    const plan = async () => (await store.cards(out.job.id)).map((c) => c.stop);
+    expect(await plan()).toEqual([stop(1), stop(2), null]);
+    expect(await store.setStops(out.job.id, [1, 2, 3, 4].map(stop))).toBe('too_many');
+    expect(await plan()).toEqual([stop(1), stop(2), null]);
+    expect(await store.setStops(out.job.id, [stop(9)])).toBe('saved');
+    expect(await plan()).toEqual([stop(9), null, null]);
+    // Two saves at once: one whole list wins, never a mix of both.
+    await Promise.all([store.setStops(out.job.id, [1, 2, 3].map(stop)), store.setStops(out.job.id, [4, 5, 6].map(stop))]);
+    expect([[1, 2, 3].map(stop), [4, 5, 6].map(stop)]).toContainEqual(await plan());
+    // A failure half way (address over the column limit) leaves the old plan.
+    const before = await plan();
+    await expect(store.setStops(out.job.id, [stop(7), { name: 'x', address: 'y'.repeat(301) }])).rejects.toThrow();
+    expect(await plan()).toEqual(before);
+    await store.markPaid(out.job.id);
+    expect(await store.setStops(out.job.id, [])).toBe('paid');
+    expect(await store.setStops('0f1e0000-0000-4000-8000-00000000ffff', [])).toBe('no_job');
+  });
+
   it('the ensure creates the three tables and every unique index; a second run and two racing runs change nothing', async () => {
     expect(await ensure()).toEqual({ ok: true, missing: [], missingIndexes: [] });
     const before = await snapshot();
@@ -172,7 +195,7 @@ describeIfDb('flyer jobs against real Postgres', () => {
   it('FJ2: one click twice at the same moment makes ONE job and one source per board, with real walk sources', async () => {
     const { createOneClickJob } = await import('../flyerOneClick');
     const { randomUUID } = await import('crypto');
-    const input = { request_id: randomUUID(), town: 'Plano', mix: [{ place_type: 'auto_parts' as const, count: 2 }, { place_type: 'library' as const, count: 1 }], budget_cents: 7500, pickup_name: 'Sample Person' };
+    const input = { request_id: randomUUID(), town: 'Plano', mix: [{ place_type: 'auto_parts' as const, count: 2 }, { place_type: 'library' as const, count: 1 }], stops: [], budget_cents: 7500, pickup_name: 'Sample Person' };
     const deps = { store, baseUrl: 'https://example.test' };
     const [a, b] = await Promise.all([createOneClickJob(input, null, deps), createOneClickJob(input, null, deps)]);
     expect(a.job.id).toBe(b.job.id);

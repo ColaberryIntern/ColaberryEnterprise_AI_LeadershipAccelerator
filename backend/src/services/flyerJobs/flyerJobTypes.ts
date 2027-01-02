@@ -31,12 +31,16 @@ export interface JobSummary extends JobRow {
   skipped: number;
 }
 
+/** FJ4: where a flyer is meant to go. A plan, not proof: the drop's GPS point says where it went. */
+export interface PlannedStop { name: string; address: string }
+
 export interface CardRow {
   card_id: string;
   source_id: string;
   source_name: string;
   code: string;
   position: number;
+  stop: PlannedStop | null;
 }
 
 export interface DropRow {
@@ -81,7 +85,11 @@ export interface NewJob {
   budgetCents?: number | null;
   /** One-click idempotency key: a second insert with the same id throws DuplicateRequestError. */
   requestId?: string | null;
+  /** FJ4: stops in card order. Cards past the end of the list have no planned stop. */
+  stops?: PlannedStop[];
 }
+
+export type SetStopsResult = 'saved' | 'paid' | 'too_many' | 'no_job';
 
 export class DuplicateRequestError extends Error {
   readonly errorClass = 'DuplicateRequest';
@@ -98,6 +106,8 @@ export interface FlyerStore {
   getJob(id: string): Promise<JobRow | null>;
   listJobs(limit: number): Promise<JobSummary[]>;
   cards(jobId: string): Promise<CardRow[]>;
+  /** Replaces the whole plan, in card order, in one transaction under the job row lock. An empty list clears it. */
+  setStops(jobId: string, stops: PlannedStop[]): Promise<SetStopsResult>;
   drops(jobId: string): Promise<DropRow[]>;
   updatePickup(id: string, pickup: Pickup): Promise<JobRow | null>;
   /** Sets status paid and paid_at once; a repeat returns the row as it is. */

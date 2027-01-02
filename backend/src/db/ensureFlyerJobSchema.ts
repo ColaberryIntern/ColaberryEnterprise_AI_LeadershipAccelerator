@@ -57,6 +57,9 @@ export const FLYER_JOB_SCHEMA_STATEMENTS: readonly string[] = [
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_flyer_job_cards_job_source ON flyer_job_cards (job_id, field_lead_source_id)`,
+  // FJ4, the planned stop: where this flyer is meant to go. Both set or both null (a card without a plan).
+  `ALTER TABLE flyer_job_cards ADD COLUMN IF NOT EXISTS stop_name VARCHAR(120)`,
+  `ALTER TABLE flyer_job_cards ADD COLUMN IF NOT EXISTS stop_address VARCHAR(300)`,
 
   `CREATE TABLE IF NOT EXISTS flyer_drops (
      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -82,7 +85,7 @@ export const FLYER_JOB_SCHEMA_STATEMENTS: readonly string[] = [
 /** Columns every boot checks are present (the postcondition). */
 export const FLYER_REQUIRED_COLUMNS: Record<string, string[]> = {
   flyer_jobs: ['id', 'name', 'token_hash', 'status', 'paid_at', 'created_by', 'area', 'budget_cents', 'pickup_name', 'request_id'],
-  flyer_job_cards: ['id', 'job_id', 'field_lead_source_id', 'position'],
+  flyer_job_cards: ['id', 'job_id', 'field_lead_source_id', 'position', 'stop_name', 'stop_address'],
   flyer_drops: ['id', 'job_id', 'card_id', 'field_lead_source_id', 'outcome', 'lat', 'lng', 'accuracy_m', 'place_type', 'photo_ref',
     'photo_purged_at', 'reject_reason', 'skip_reason'],
 };

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { errorOf, postDrop, postSkip, type DropReply, type PlaceType, type TaskerCard } from '../../services/flyerJobApi';
-import { accuracyLabel, locationError, missingForSave, type Fix } from './flyerView';
+import { accuracyLabel, flyerLabel, locationError, missingForSave, type Fix } from './flyerView';
 
 /**
  * One card on the tasker page (FJ1): "I'm here" (GPS, high accuracy), a live photo, the place type, Save; or
@@ -64,13 +64,17 @@ export default function FlyerCard({ token, card, index, placeTypes, onReply }: P
     <li className={`fj-card fj-${card.state}`}>
       <button type="button" className="fj-card-head" aria-expanded={open} disabled={done} onClick={() => setOpen(!open)}>
         <span className="fj-num">{index + 1}</span>
-        <span className="fj-name">{card.source_name}<small>Code {card.code}</small></span>
+        {card.stop
+          ? <span className="fj-name">{card.stop.name}{card.stop.address !== card.stop.name && <small>{card.stop.address}</small>}<small>Flyer {flyerLabel(card)}</small></span>
+          : <span className="fj-name">{card.source_name}<small>Code {card.code}</small></span>}
         <span className="fj-badge">{card.state === 'verified' ? `Placed${label ? `: ${label}` : ''}` : card.state === 'skipped' ? 'Skipped' : 'To do'}</span>
       </button>
       {!done && card.last_reject && !open && <p className="fj-reject" role="status">{card.last_reject}</p>}
       {open && !done && (
         <div className="fj-body">
           {card.last_reject && <p className="fj-reject" role="status">{card.last_reject}</p>}
+          {card.stop && <a className="fj-btn fj-go" href={card.stop.directions_url} target="_blank" rel="noopener noreferrer">Take me there</a>}
+          {card.stop && <p className="fj-hint">If this place says no, post the flyer somewhere nearby and save it there, or tap Refused / skip.</p>}
           <button type="button" className="fj-btn" onClick={locate} disabled={locating || busy}>
             {locating ? 'Finding you...' : fix ? 'Location saved. Tap to update' : "I'm here"}
           </button>

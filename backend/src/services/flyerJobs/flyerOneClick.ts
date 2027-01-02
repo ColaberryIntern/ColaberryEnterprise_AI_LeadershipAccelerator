@@ -3,6 +3,7 @@ import type { OneClickBody } from '../../schemas/flyerJobSchemas';
 import { createSource } from '../synapseConnect/leadSourceService';
 import { placeLabel } from './flyerDropRules';
 import { createFlyerJob, type CreatedJob, type FlyerDeps } from './flyerJobService';
+import { stopLabel } from './flyerStops';
 import { DuplicateRequestError, type JobRow } from './flyerJobTypes';
 
 /**
@@ -23,9 +24,9 @@ export interface OneClickDeps extends FlyerDeps { mintSource?: MintSource }
 
 export const jobTag = (requestId: string): string => `J${requestId.slice(0, 6).toUpperCase()}`;
 
-/** Every board of the job, in route order: the mix's place types in the order given. */
-export function boardNames(input: Pick<OneClickInput, 'request_id' | 'town' | 'mix'>): Array<{ name: string; area: string }> {
-  const labels = input.mix.flatMap((m) => Array.from({ length: m.count }, () => placeLabel(m.place_type)));
+/** Every board of the job, in route order: the pasted stops (FJ4), or the mix's place types in the order given. */
+export function boardNames(input: Pick<OneClickInput, 'request_id' | 'town' | 'mix' | 'stops'>): Array<{ name: string; area: string }> {
+  const labels = input.stops.length > 0 ? input.stops.map(stopLabel) : input.mix.flatMap((m) => Array.from({ length: m.count }, () => placeLabel(m.place_type)));
   return labels.map((area, i) => ({ area, name: `Flyer ${jobTag(input.request_id)}-${String(i + 1).padStart(2, '0')} - ${area} - ${input.town}` }));
 }
 
@@ -41,7 +42,7 @@ export async function createOneClickJob(input: OneClickInput, adminId: string | 
   try {
     return await createFlyerJob({
       name: `${input.town}, ${ids.length} boards (${jobTag(input.request_id)})`, source_ids: ids, area: input.town, budget_cents: input.budget_cents,
-      request_id: input.request_id, pickup: { name: input.pickup_name, store: null, address: null, order_ref: null, notes: null },
+      request_id: input.request_id, stops: input.stops, pickup: { name: input.pickup_name, store: null, address: null, order_ref: null, notes: null },
     }, adminId, deps);
   } catch (err) {
     const first = err instanceof DuplicateRequestError ? await deps.store.findJobByRequestId(input.request_id) : null;

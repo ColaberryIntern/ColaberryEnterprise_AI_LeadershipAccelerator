@@ -22,7 +22,7 @@ export function memoryFlyerStore(sources: MemorySource[] = []) {
   const store: FlyerStore = {
     async findSources(ids) { return sources.filter((s) => ids.includes(s.id)); },
     async findSourcesBySlugPrefix(prefix, limit) { return sources.filter((s) => s.slug.startsWith(prefix)).sort((a, b) => a.slug.localeCompare(b.slug)).slice(0, limit); },
-    async createJob({ name, tokenHash, pickup, sourceIds, area = null, budgetCents = null, requestId = null }) {
+    async createJob({ name, tokenHash, pickup, sourceIds, area = null, budgetCents = null, requestId = null, stops = [] }) {
       if (requestId && requests.has(requestId)) throw new DuplicateRequestError('This job was already created.');
       const job = { id: randomUUID(), name, status: 'open' as const, paid_at: null, created_at: new Date().toISOString(), area, budget_cents: budgetCents, pickup: { ...pickup }, tokenHash };
       if (requestId) requests.set(requestId, job.id);
@@ -30,7 +30,7 @@ export function memoryFlyerStore(sources: MemorySource[] = []) {
       sourceIds.forEach((sid, i) => {
         const s = sources.find((x) => x.id === sid)!;
         const id = randomUUID();
-        cards.set(id, { card_id: id, job_id: job.id, source_id: sid, source_name: s.name, code: s.code, position: i });
+        cards.set(id, { card_id: id, job_id: job.id, source_id: sid, source_name: s.name, code: s.code, position: i, stop: stops[i] ?? null });
       });
       return strip(job);
     },
@@ -45,6 +45,15 @@ export function memoryFlyerStore(sources: MemorySource[] = []) {
       });
     },
     async cards(jobId) { return jobCards(jobId).map(({ job_id: _j, ...c }) => c); },
+    async setStops(jobId, stops) {
+      const j = jobs.get(jobId);
+      if (!j) return 'no_job';
+      if (j.status === 'paid') return 'paid';
+      const list = jobCards(jobId);
+      if (stops.length > list.length) return 'too_many';
+      list.forEach((c, i) => { c.stop = stops[i] ?? null; });
+      return 'saved';
+    },
     async drops(jobId) { return drops.filter((d) => d.job_id === jobId).map((d) => ({ ...d })); },
     async updatePickup(id, pickup) { const j = jobs.get(id); if (!j) return null; j.pickup = { ...pickup }; return strip(j); },
     async markPaid(id) {
