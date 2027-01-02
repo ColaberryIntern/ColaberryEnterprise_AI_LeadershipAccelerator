@@ -70,8 +70,9 @@ describe('the draft content', () => {
   });
   it('the prompt carries the demo rules: five details, read-back, listed prices only with the caveat, honest about being an AI, callback for a person', () => {
     const p = demoDraftContent().prompt;
-    for (const s of ['name', 'callback number', 'year, make and model', 'read all five back', 'Quote ONLY a price that is listed', 'The final price is confirmed', 'Never estimate', 'Never promise', 'are you a robot', 'call you back']) expect(p).toContain(s);
-    expect(p).not.toMatch(/\$\d/); // no price lives in the script: prices come from knowledge, so a shop swap needs no new version
+    for (const s of ['name', 'callback number', 'year, make and model', 'read all five back', 'Quote ONLY a dollar amount listed', 'The final price is confirmed', 'Never estimate', 'Never promise', 'are you a robot', 'call you back']) expect(p).toContain(s);
+    // the one dollar figure allowed is the worked example of a discount offer (tested wording, Jan 2)
+    expect(p.replace(/^ *A "save \$20" or "\$20 off" offer is a discount[^\n]*$/m, '')).not.toMatch(/\$\d/); // no price lives in the script: prices come from knowledge, so a shop swap needs no new version
   });
 });
 
@@ -160,6 +161,19 @@ describe('new draft (script changed after the first publish)', () => {
     expect(f.writes.length).toBe(n);
   });
 
+  it('never brings back an entry that was retired on purpose (the placeholders after a real shop import, Jan 2)', async () => {
+    const f = fake();
+    await run([], f);
+    for (const e of f.entries.filter((x) => x.title !== ENTRY.services)) (e as { status: string }).status = 'retired';
+    (f.versions[0] as { content: unknown }).content = { old: true };
+    const before = f.writes.length;
+    const r = await run(['--new-draft'], f);
+    expect(r).toMatchObject({ code: 0, out: { action: 'new_draft', draftCreated: true, knowledge: { added: [] } } });
+    expect(f.writes.slice(before).filter((w) => w.startsWith('add:'))).toEqual([]);
+    expect((await run([], f)).out).toMatchObject({ knowledge: { added: [] } }); // a plain seed neither
+    expect((await run(['--hours', 'Mon-Fri 9-5'], f)).out).toMatchObject({ action: 'swap', added: [ENTRY.hours] }); // an explicit swap still adds
+  });
+
   it('refused before the agent exists, and when the key belongs to a different agent, writing nothing', async () => {
     const none = fake();
     expect((await run(['--new-draft'], none)).out.refused).toBe('agent_not_found');
@@ -227,4 +241,17 @@ it('a caller who asks something first gets an answer, not only a greeting (pract
   expect(PROMPT).not.toMatch(/Before you say anything else/);
   expect(PROMPT).toMatch(/greet AND answer their question in that one reply/);
   expect(PROMPT).toMatch(/Never answer a question with only a greeting/);
+});
+
+it('the Jan 2 test battery fixes stay in the prompt (name, AI honesty, discounts, unknowns, spoken read-back)', () => {
+  expect(PROMPT).toMatch(/Never say a placeholder such as "\[Shop Name\]"/);
+  expect(PROMPT).toMatch(/"shop name" lookup is required in your first turn/);
+  expect(PROMPT).toMatch(/Greet only in that first reply/);
+  expect(PROMPT).toMatch(/say no, you're not a person, you're the shop's AI assistant/);
+  expect(PROMPT).not.toMatch(/say yes, you're the shop's AI assistant/);
+  expect(PROMPT).toMatch(/is a discount, not the price/);
+  expect(PROMPT).not.toMatch(/starts at <the listed price>/);
+  expect(PROMPT).toMatch(/I don't have that detail, but someone from the shop can follow up/);
+  expect(PROMPT).toMatch(/Only after they confirm, finish with/);
+  expect(PROMPT).toMatch(/never use lists, numbering/);
 });
