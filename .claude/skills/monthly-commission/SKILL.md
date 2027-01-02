@@ -55,7 +55,9 @@ export ALI_SIG_DIR="$REPO/.claude/skills/inbox-zero/assets"
 node "$REPO/scripts/commission/send_commission_email.js" --dir "$DIR"
 node "$REPO/scripts/commission/send_commission_email.js" --dir "$DIR" --send
 #    then CONFIRM IN GMAIL (one signature block, the QR code, the two figures). The SMTP 250 is
-#    a signal, not the thing. Then archive Jackie's email AND the BCC copy: both are addressed.
+#    a signal, not the thing. Then archive Jackie's email. LEAVE the BCC copy in Ali's inbox:
+#    the sender puts it there itself (prints `inbox : {"inbox":"added"}`) because Gmail files a
+#    self-bcc under Sent only (Ali, 2026-12-31: "bcc should be in my inbox if it's coming from me").
 # 8. close the loop, then archive
 python "$REPO/scripts/commission/preflight.py" --month $YM --dir "$DIR" --record
 cp "$DIR/${YR}_${MM}_SMI Commisions.xlsx" "$DIR/IPBC Group $MON $YR.xlsx" "$ARCHIVE/"
