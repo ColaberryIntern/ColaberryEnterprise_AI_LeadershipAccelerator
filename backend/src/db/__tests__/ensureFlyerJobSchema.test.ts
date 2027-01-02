@@ -29,7 +29,7 @@ describe('flyer job DDL', () => {
   it('declares exactly the agreed columns', () => {
     expect(ddlColumns('flyer_jobs')).toEqual(['area', 'budget_cents', 'created_at', 'created_by', 'id', 'name', 'paid_at', 'pickup_address', 'pickup_name', 'pickup_notes', 'pickup_order_ref',
       'pickup_store', 'request_id', 'status', 'token_hash', 'updated_at']);
-    expect(ddlColumns('flyer_job_cards')).toEqual(['created_at', 'field_lead_source_id', 'id', 'job_id', 'position']);
+    expect(ddlColumns('flyer_job_cards')).toEqual(['created_at', 'field_lead_source_id', 'id', 'job_id', 'position', 'stop_address', 'stop_name']);
     expect(ddlColumns('flyer_drops')).toEqual(['accuracy_m', 'card_id', 'correlation_id', 'created_at', 'field_lead_source_id', 'id', 'job_id', 'lat', 'lng',
       'outcome', 'photo_purged_at', 'photo_ref', 'place_type', 'reject_reason', 'skip_reason']);
   });
@@ -37,7 +37,7 @@ describe('flyer job DDL', () => {
   it('every statement creates, or adds a nullable column, IF NOT EXISTS on its own tables; nothing drops or writes', () => {
     for (const sql of FLYER_JOB_SCHEMA_STATEMENTS) {
       const column = /^ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS \w+ (VARCHAR\(\d+\)|INTEGER|UUID)$/.exec(sql);
-      if (column) { expect(column[1]).toBe('flyer_jobs'); continue; }
+      if (column) { expect(['flyer_jobs', 'flyer_job_cards']).toContain(column[1]); continue; }
       expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
       expect(sql.replace(/ON DELETE CASCADE/g, '')).not.toMatch(/\b(ALTER|DROP|TRUNCATE|DELETE|UPDATE|INSERT)\b/);
       const target = /^CREATE TABLE IF NOT EXISTS (\w+)/.exec(sql)?.[1] ?? /\bON (\w+)\s*\(/.exec(sql)?.[1];

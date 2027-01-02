@@ -4,14 +4,14 @@ import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { MemoryRouter } from 'react-router-dom';
 import AdminFlyerJobsPage from '../AdminFlyerJobsPage';
-import { createFlyerJob, createOneClickJob, flyerPdfUrl, getFlyerJob, getFlyerOptions, listFlyerJobs, newJobLink, updatePickup } from '../../../services/flyerJobApi';
+import { createFlyerJob, createOneClickJob, flyerPdfUrl, getFlyerJob, getFlyerOptions, listFlyerJobs, newJobLink, saveStops, updatePickup } from '../../../services/flyerJobApi';
 import { PRINTING_CLASS, printHandoff } from '../flyerJobs/HandoffSheet';
 
 // No @testing-library in this repo: react-dom/client + act, as AdminCardPerformancePage.test.tsx does.
 jest.mock('../../../services/flyerJobApi', () => ({
   ...jest.requireActual('../../../services/flyerJobApi'),
   listFlyerJobs: jest.fn(), createFlyerJob: jest.fn(), getFlyerJob: jest.fn(), purgeExpiredPhotos: jest.fn(),
-  createOneClickJob: jest.fn(), getFlyerOptions: jest.fn(), newJobLink: jest.fn(), flyerPdfUrl: jest.fn(), updatePickup: jest.fn(),
+  createOneClickJob: jest.fn(), getFlyerOptions: jest.fn(), newJobLink: jest.fn(), flyerPdfUrl: jest.fn(), updatePickup: jest.fn(), saveStops: jest.fn(),
 }));
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -40,7 +40,7 @@ const button = (label: string) => Array.from(container.querySelectorAll('button'
 async function type(sel: string, value: string) {
   const el = container.querySelector(sel) as HTMLInputElement;
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+    Object.getOwnPropertyDescriptor(el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value')!.set!.call(el, value);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
@@ -122,9 +122,59 @@ describe('AdminFlyerJobsPage', () => {
       await submit();
       const [[first], [second]] = (createOneClickJob as jest.Mock).mock.calls;
       expect(first).toEqual({ request_id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/), town: 'Plano',
-        mix: [{ place_type: 'auto_parts', count: 8 }, { place_type: 'library', count: 2 }], budget_cents: 7550, pickup_name: 'Sample Person' });
+        mix: [{ place_type: 'auto_parts', count: 8 }, { place_type: 'library', count: 2 }], stops: [], budget_cents: 7550, pickup_name: 'Sample Person' });
       expect(second.request_id).toBe(first.request_id);
       expect(container.querySelector('.fjh-sheet')).not.toBeNull();
+    });
+
+    it('pasted stops replace the kinds of place: one flyer each, sent in order, and shown on the sheet', async () => {
+      const stops = [{ name: 'Sample Coffee', address: '100 Sample St, Plano' }, { name: 'Example Library', address: '200 Example Ave, Plano' }];
+      (createOneClickJob as jest.Mock).mockResolvedValue({ ...CREATED, card_list: stops.map((stop, i) => ({ source_name: `Flyer JX-0${i + 1} - ${stop.name} - Plano`, code: `c${i}`, stop })) });
+      await renderPage();
+      await type('#fjo-stops', 'Sample Coffee, 100 Sample St, Plano\nExample Library, 200 Example Ave, Plano');
+      expect(container.querySelector('#fjo-library')).toBeNull();
+      expect(container.querySelectorAll('.fja-stop-preview li')).toHaveLength(2);
+      expect(button('Create job with 2 boards').disabled).toBe(false);
+      await submit();
+      expect(createOneClickJob).toHaveBeenCalledWith(expect.objectContaining({ stops, mix: [] }));
+      expect(container.querySelector('.fjh-sheet')?.textContent).toContain('Sample Coffee, 100 Sample St, Plano');
+      expect(container.querySelector('.fjh-sheet')?.textContent).toContain('Follow the stops in order');
+      expect(container.querySelector('.fjh-sheet tbody tr')?.textContent).toContain('JX-01');
+    });
+
+    it('a login this page does not accept is told which one to use, in both places', async () => {
+      const refused = { response: { status: 403 } };
+      (listFlyerJobs as jest.Mock).mockRejectedValue(refused);
+      (getFlyerOptions as jest.Mock).mockRejectedValue(refused);
+      await renderPage();
+      expect(text().split('sign in as ali@colaberry.com')).toHaveLength(3);
+      expect(text()).not.toContain('Refresh the page');
+    });
+
+    it('the job view sets planned against placed, and edits the plan; too many stops cannot be saved', async () => {
+      const ids = ['1', '2'].map((n) => `0f1e0000-0000-4000-8000-00000000c00${n}`);
+      const stop = { name: 'Sample Coffee', address: '100 Sample St, Plano', directions_url: 'https://www.google.com/maps/dir/?api=1&destination=x' };
+      (getFlyerJob as jest.Mock).mockResolvedValue({ job: JOB, progress: { verified: 1, skipped: 0, total: 2 }, nearby_stores: [], box: { minLat: 32, maxLat: 33, minLng: -97, maxLng: -96 },
+        cards: ids.map((card_id, i) => ({ card_id, source_id: card_id, source_name: 'F', code: `c${i}`, state: i ? 'open' : 'verified', stop: i ? null : stop })),
+        drops: [{ id: 'd1', card_id: ids[0], source_name: 'F', code: 'c0', outcome: 'verified', lat: 32.9, lng: -96.8, accuracy_m: 5, place_type: 'library', reject_reason: null, skip_reason: null, has_photo: false, created_at: JOB.created_at }] });
+      (saveStops as jest.Mock).mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce(undefined);
+      await renderPage(`/admin/flyer-jobs?job=${JOB.id}`);
+      expect(text()).toContain('Tasker chooses');
+      expect((Array.from(container.querySelectorAll('a')).find((a) => a.textContent === 'See where') as HTMLAnchorElement).href).toContain('mlat=32.90000');
+      await act(async () => { button('Edit stops').click(); });
+      expect((container.querySelector('#fjs-edit') as HTMLTextAreaElement).value).toBe('Sample Coffee\t100 Sample St, Plano');
+      await type('#fjs-edit', 'A, 1 A St\nB, 2 B St\nC, 3 C St');
+      expect(button('Save 3 stops').disabled).toBe(true);
+      expect(text()).toContain('There are 3 stops, and this job can hold 2.');
+      await type('#fjs-edit', 'A, 1 A St\nB, 2 B St');
+      await act(async () => { button('Save 2 stops').click(); });
+      await flush();
+      expect(text()).toContain('The stops could not be saved');
+      expect((container.querySelector('#fjs-edit') as HTMLTextAreaElement).value).toContain('2 B St');
+      await act(async () => { button('Save 2 stops').click(); });
+      await flush();
+      expect(saveStops).toHaveBeenLastCalledWith(JOB.id, [{ name: 'A', address: '1 A St' }, { name: 'B', address: '2 B St' }]);
+      expect(container.querySelector('#fjs-edit')).toBeNull();
     });
 
     it('a job this request already made is opened, and an oversized mix cannot be sent', async () => {

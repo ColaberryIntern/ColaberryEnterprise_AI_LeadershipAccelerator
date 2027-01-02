@@ -92,7 +92,7 @@ export const sequelizeFlyerStore: FlyerStore = {
   async findSourcesBySlugPrefix(prefix, limit) {
     return select<SourceLite>(`SELECT id, slug, name, code FROM field_lead_sources WHERE slug LIKE :p ORDER BY slug LIMIT :limit`, { p: `${prefix}%`, limit });
   },
-  async createJob({ name, tokenHash, pickup, createdBy, sourceIds, area = null, budgetCents = null, requestId = null }) {
+  async createJob({ name, tokenHash, pickup, createdBy, sourceIds, area = null, budgetCents = null, requestId = null, stops = [] }) {
     return sequelize.transaction(async (t) => {
       const [job] = await select(
         `INSERT INTO flyer_jobs (name, token_hash, area, budget_cents, request_id, pickup_name, pickup_store, pickup_address, pickup_order_ref, pickup_notes, created_by)
@@ -100,8 +100,8 @@ export const sequelizeFlyerStore: FlyerStore = {
         { name, tokenHash, createdBy, area, budgetCents, requestId, ...pickupRepl(pickup) }, t);
       for (const [i, sid] of sourceIds.entries()) {
         await sequelize.query(
-          `INSERT INTO flyer_job_cards (job_id, field_lead_source_id, position) VALUES (:jobId, :sid, :pos) ON CONFLICT DO NOTHING`,
-          { replacements: { jobId: job.id, sid, pos: i }, transaction: t });
+          `INSERT INTO flyer_job_cards (job_id, field_lead_source_id, position, stop_name, stop_address) VALUES (:jobId, :sid, :pos, :stopName, :stopAddress) ON CONFLICT DO NOTHING`,
+          { replacements: { jobId: job.id, sid, pos: i, stopName: stops[i]?.name ?? null, stopAddress: stops[i]?.address ?? null }, transaction: t });
       }
       return jobOf(job);
     }).catch((err: unknown) => {
@@ -139,9 +139,27 @@ export const sequelizeFlyerStore: FlyerStore = {
   },
   async cards(jobId) {
     const rows = await select(
-      `SELECT c.id AS card_id, s.id AS source_id, s.name AS source_name, s.code, c.position
+      `SELECT c.id AS card_id, s.id AS source_id, s.name AS source_name, s.code, c.position, c.stop_name, c.stop_address
        FROM flyer_job_cards c JOIN field_lead_sources s ON s.id = c.field_lead_source_id WHERE c.job_id = :jobId ORDER BY c.position, s.slug`, { jobId });
-    return rows.map((r): CardRow => ({ card_id: String(r.card_id), source_id: String(r.source_id), source_name: String(r.source_name), code: String(r.code), position: Number(r.position) }));
+    return rows.map((r): CardRow => ({ card_id: String(r.card_id), source_id: String(r.source_id), source_name: String(r.source_name), code: String(r.code), position: Number(r.position),
+      stop: r.stop_name && r.stop_address ? { name: String(r.stop_name), address: String(r.stop_address) } : null }));
+  },
+  async setStops(jobId, stops) {
+    return sequelize.transaction(async (t) => {
+      await sequelize.query(`SET LOCAL statement_timeout = ${STORE_TIMEOUT_MS}`, { transaction: t });
+      const [job] = await select<{ status: string }>(`SELECT status FROM flyer_jobs WHERE id = :jobId FOR UPDATE`, { jobId }, t);
+      if (!job) return 'no_job' as const;
+      if (job.status === 'paid') return 'paid' as const;
+      // The same order cards() shows, so stop 1 is the first card on the sheet and on the phone.
+      const rows = await select<{ id: string }>(
+        `SELECT c.id FROM flyer_job_cards c JOIN field_lead_sources s ON s.id = c.field_lead_source_id WHERE c.job_id = :jobId ORDER BY c.position, s.slug`, { jobId }, t);
+      if (stops.length > rows.length) return 'too_many' as const;
+      for (const [i, c] of rows.entries()) {
+        await sequelize.query(`UPDATE flyer_job_cards SET stop_name = :name, stop_address = :address WHERE id = :id`,
+          { replacements: { id: c.id, name: stops[i]?.name ?? null, address: stops[i]?.address ?? null }, transaction: t });
+      }
+      return 'saved' as const;
+    });
   },
   async drops(jobId) {
     return (await select(`SELECT ${DROP_COLS} FROM flyer_drops WHERE job_id = :jobId ORDER BY created_at, id`, { jobId })).map(dropOf);

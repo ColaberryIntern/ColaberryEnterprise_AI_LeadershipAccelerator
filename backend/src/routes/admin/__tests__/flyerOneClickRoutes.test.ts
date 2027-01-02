@@ -36,7 +36,7 @@ function world() {
   const app = express();
   app.use(express.json());
   mountSynapseConnect(app, { adminRouter: admin }, true);
-  const call = (m: 'get' | 'post', p: string, auth: string | null = ALI) => { const r = request(app)[m](`${BASE}${p}`); return auth ? r.set('Authorization', auth) : r; };
+  const call = (m: 'get' | 'post' | 'put', p: string, auth: string | null = ALI) => { const r = request(app)[m](`${BASE}${p}`); return auth ? r.set('Authorization', auth) : r; };
   return { store, renderPdf, call };
 }
 let spies: jest.SpyInstance[] = [];
@@ -46,7 +46,7 @@ beforeEach(() => {
 });
 afterEach(() => { spies.forEach((s) => s.mockRestore()); });
 
-it.each([['get', '/options'], ['post', '/one-click'], ['post', `/${NONE}/new-link`], ['get', `/${NONE}/flyers.pdf`]] as const)(
+it.each([['get', '/options'], ['post', '/one-click'], ['post', `/${NONE}/new-link`], ['get', `/${NONE}/flyers.pdf`], ['put', `/${NONE}/stops`]] as const)(
   '%s %s: 401 without a token, 403 for an admin who is not the operator', async (m, p) => {
     const w = world();
     expect((await w.call(m, p, null).send(BODY)).status).toBe(401);
@@ -85,6 +85,32 @@ it('a new link replaces the old one; 409 when paid, 404 when unknown', async () 
   await w.store.markPaid(body.job.id);
   expect((await w.call('post', `/${body.job.id}/new-link`)).status).toBe(409);
   expect((await w.call('post', `/${NONE}/new-link`)).status).toBe(404);
+});
+
+it('planned stops: made with the job, replaced as a whole, the same save twice changes nothing, and every bad case is refused', async () => {
+  const w = world();
+  const A = { name: 'Sample Coffee', address: '100 Sample St, Plano, TX 75075' };
+  const B = { name: 'Example Library', address: '200 Example Ave, Plano, TX 75074' };
+  const { mix: _mix, ...rest } = BODY;
+  const made = await w.call('post', '/one-click').send({ ...rest, stops: [A, B] });
+  expect(made.status).toBe(201);
+  expect(made.body.card_list.map((c: { stop: unknown }) => c.stop)).toEqual([A, B]);
+  const id = made.body.job.id;
+  const planned = async () => (await w.call('get', `/${id}`)).body.cards.map((c: { stop: { name: string } | null }) => c.stop?.name ?? null);
+  for (let i = 0; i < 2; i += 1) {
+    const res = await w.call('put', `/${id}/stops`).send({ stops: [B] });
+    expect([res.status, res.body]).toEqual([200, { saved: 1 }]);
+    expect(await planned()).toEqual(['Example Library', null]);
+  }
+  const many = await w.call('put', `/${id}/stops`).send({ stops: [A, B, { name: 'C', address: '3 C St' }] });
+  expect([many.status, many.body.error]).toEqual([400, 'There are more stops than cards in this job.']);
+  const twice = await w.call('put', `/${id}/stops`).send({ stops: [A, A] });
+  expect([twice.status, twice.body.error]).toEqual([400, `This address is listed twice: ${A.address}`]);
+  expect((await w.call('put', `/${NONE}/stops`).send({ stops: [] })).status).toBe(404);
+  expect((await w.call('put', '/nope/stops').send({ stops: [] })).status).toBe(400);
+  expect(await planned()).toEqual(['Example Library', null]);
+  await w.store.markPaid(id);
+  expect((await w.call('put', `/${id}/stops`).send({ stops: [] })).status).toBe(409);
 });
 
 it('the PDF is private; unknown is 404, malformed 400, and a render failure 500 with a plain message', async () => {

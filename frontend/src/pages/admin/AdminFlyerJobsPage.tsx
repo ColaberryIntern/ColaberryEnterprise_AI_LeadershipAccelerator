@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { errorOf, listFlyerJobs, purgeExpiredPhotos, statusOf, type CreatedJob, type JobSummary } from '../../services/flyerJobApi';
+import { errorOf, listFlyerJobs, purgeExpiredPhotos, statusOf, WRONG_LOGIN, type CreatedJob, type JobSummary } from '../../services/flyerJobApi';
 import CreateFlyerJobForm from './flyerJobs/CreateFlyerJobForm';
 import FlyerJobDetail from './flyerJobs/FlyerJobDetail';
 import HandoffSheet from './flyerJobs/HandoffSheet';
@@ -14,7 +14,7 @@ import './flyerJobs/flyerJobs.css';
  */
 function loadError(err: unknown): string {
   if (statusOf(err) === 401) return 'Sign in again to see flyer jobs.';
-  if (statusOf(err) === 403) return 'Your account does not have access to Synapse Connect.';
+  if (statusOf(err) === 403) return WRONG_LOGIN;
   return errorOf(err) ?? 'Flyer jobs could not load. Try again.';
 }
 

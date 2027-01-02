@@ -20,8 +20,8 @@ import { addFlyerOneClickRoutes, type OneClickRouteDeps } from './flyerOneClickR
  * ENABLE_SYNAPSE_CONNECT off every path is a 404.
  *
  *   GET   /api/admin/connect/flyer-jobs                         jobs with progress
- *   POST  /api/admin/connect/flyer-jobs                         { name, source_ids | slug_prefix, pickup? } -> 201, link ONCE
- *   (FJ2: options, one-click, :id/new-link and :id/flyers.pdf are in flyerOneClickRoutes.ts)
+ *   POST  /api/admin/connect/flyer-jobs                         { name, source_ids | slug_prefix, pickup?, stops? } -> 201, link ONCE
+ *   (FJ2 and FJ4: options, one-click, :id/new-link, :id/stops and :id/flyers.pdf are in flyerOneClickRoutes.ts)
  *   GET   /api/admin/connect/flyer-jobs/:id                     progress, cards, drops, the pin box
  *   PATCH /api/admin/connect/flyer-jobs/:id/pickup              { store, address, order_ref, notes }
  *   POST  /api/admin/connect/flyer-jobs/:id/mark-paid           sets paid_at once (idempotent)
@@ -61,7 +61,7 @@ export function createConnectFlyerJobRouter(deps?: FlyerAdminDeps): Router {
 
   router.post(FLYER_ADMIN_BASE, ...guard, async (req: Request, res: Response) => {
     const body = CreateJobBody.safeParse(req.body);
-    if (!body.success) { res.status(400).json({ error: 'Give a name, and source ids or a slug prefix (one of them).' }); return; }
+    if (!body.success) { res.status(400).json({ error: body.error.issues.find((i) => i.path[0] === 'stops')?.message ?? 'Give a name, and source ids or a slug prefix (one of them).' }); return; }
     try {
       const pickup = body.data.pickup ?? { name: null, store: null, address: null, order_ref: null, notes: null };
       const out = await createFlyerJob({ ...body.data, pickup }, adminIdOf(req), d);

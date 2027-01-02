@@ -9,7 +9,7 @@ import { newJobLink, type FlyerDeps } from '../../services/flyerJobs/flyerJobSer
 import type { CardRow } from '../../services/flyerJobs/flyerJobTypes';
 import { createOneClickJob, type MintSource } from '../../services/flyerJobs/flyerOneClick';
 import { renderFlyerPdf } from '../../services/flyerJobs/flyerPrint';
-import { CreateJobResponse, MAX_BOARDS, OneClickBody, OneClickResponse, OptionsResponse } from '../../schemas/flyerJobSchemas';
+import { CreateJobResponse, MAX_BOARDS, OneClickBody, OneClickResponse, OptionsResponse, StopsBody } from '../../schemas/flyerJobSchemas';
 import { sendValidated } from '../campusRoutes';
 
 /**
@@ -17,9 +17,10 @@ import { sendValidated } from '../campusRoutes';
  * same guard chain.
  *
  *   GET  <base>/options           towns, place types and the board limit for the form
- *   POST <base>/one-click         { request_id, town, mix, budget_cents, pickup_name } -> 201 with the link once;
+ *   POST <base>/one-click         { request_id, town, mix | stops, budget_cents, pickup_name } -> 201 with the link once;
  *                                 200 { job, existing: true } when this request_id already made its job
  *   POST <base>/:id/new-link      replaces the tasker link (the old one stops working); 409 when paid
+ *   PUT  <base>/:id/stops         { stops: [{ name, address }] } (FJ4) replaces the plan in card order; 409 when paid
  *   GET  <base>/:id/flyers.pdf    the 4-up print file
  */
 export interface OneClickRouteDeps { mintSource?: MintSource; renderPdf?: (cards: CardRow[], baseUrl?: string) => Promise<Buffer> }
@@ -63,6 +64,22 @@ export function addFlyerOneClickRoutes(router: Router, base: string, d: FlyerDep
       sendValidated(res, CreateJobResponse, out, 'flyer_job_new_link');
       logConnect({ level: 'info', event: 'flyer_job_link_replaced', correlationId: correlationIdOf(res), outcome: 'success', context: { job_id: out.job.id } });
     } catch (err) { h.fail(res, 'flyer_job_new_link_failed', err, 'The new link could not be made. Try again.'); }
+  });
+
+  router.put(`${base}/:id/stops`, ...guard, async (req: Request, res: Response) => {
+    const p = idParam.safeParse(req.params);
+    if (!p.success) { res.status(400).json({ error: 'Invalid job id.' }); return; }
+    const body = StopsBody.safeParse(req.body);
+    if (!body.success) { res.status(400).json({ error: body.error.issues[0]?.message || 'Check the stops.' }); return; }
+    try {
+      const out = await d.store.setStops(p.data.id, body.data.stops);
+      if (out === 'no_job') { res.status(404).json({ error: 'That job does not exist.' }); return; }
+      if (out === 'paid') { res.status(409).json({ error: 'This job is paid, so its stops cannot change.' }); return; }
+      if (out === 'too_many') { res.status(400).json({ error: 'There are more stops than cards in this job.' }); return; }
+      h.noStore(res);
+      res.json({ saved: body.data.stops.length });
+      logConnect({ level: 'info', event: 'flyer_job_stops_saved', correlationId: correlationIdOf(res), outcome: 'success', context: { job_id: p.data.id, stops: body.data.stops.length } });
+    } catch (err) { h.fail(res, 'flyer_job_stops_failed', err, 'The stops could not be saved. Try again.'); }
   });
 
   router.get(`${base}/:id/flyers.pdf`, ...guard, async (req: Request, res: Response) => {
