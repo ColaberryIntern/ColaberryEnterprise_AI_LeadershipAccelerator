@@ -57,11 +57,11 @@ describe('loadBrandSummaries', () => {
     expect(findAll).not.toHaveBeenCalled();
   });
 
-  it('looks up each distinct brand once and returns {id, slug, name}', async () => {
-    findAll.mockResolvedValue([{ id: 'b1', slug: 'colaberry-training', name: 'Colaberry Training', tenant_id: 't' }]);
+  it('looks up each distinct brand once and returns {id, slug, name, default_theme_key}', async () => {
+    findAll.mockResolvedValue([{ id: 'b1', slug: 'colaberry-training', name: 'Colaberry Training', default_theme_key: 'training', tenant_id: 't' }]);
     const out = await loadBrandSummaries(['b1', 'b1', null]);
     expect(findAll).toHaveBeenCalledTimes(1);
     expect(findAll.mock.calls[0][0].where.id[Op.in]).toEqual(['b1']);
-    expect(out.get('b1')).toEqual({ id: 'b1', slug: 'colaberry-training', name: 'Colaberry Training' });
+    expect(out.get('b1')).toEqual({ id: 'b1', slug: 'colaberry-training', name: 'Colaberry Training', default_theme_key: 'training' });
   });
 });

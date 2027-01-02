@@ -11,6 +11,8 @@ export interface CampaignBrand {
   id: string;
   slug: string;
   name: string;
+  /** Picks the brand's tag colors. Optional: the assignable-brands list does not send it. */
+  default_theme_key?: string | null;
 }
 
 /** The literal the list endpoint accepts for "campaigns with no brand". */

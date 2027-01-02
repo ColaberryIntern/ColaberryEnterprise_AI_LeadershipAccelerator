@@ -9,6 +9,8 @@ export interface CampaignBrandSummary {
   id: string;
   slug: string;
   name: string;
+  /** The brand's theme key (`brands.default_theme_key`), which picks its tag colors. */
+  default_theme_key: string | null;
 }
 
 /**
@@ -28,9 +30,9 @@ export async function loadBrandSummaries(
   const ids = [...new Set(brandIds.filter((id): id is string => typeof id === 'string' && id.length > 0))];
   if (ids.length === 0) return new Map();
   const rows = (await Brand.findAll({
-    attributes: ['id', 'slug', 'name'],
+    attributes: ['id', 'slug', 'name', 'default_theme_key'],
     where: { id: { [Op.in]: ids } },
     raw: true,
   })) as unknown as CampaignBrandSummary[];
-  return new Map(rows.map((b) => [b.id, { id: b.id, slug: b.slug, name: b.name }]));
+  return new Map(rows.map((b) => [b.id, { id: b.id, slug: b.slug, name: b.name, default_theme_key: b.default_theme_key ?? null }]));
 }
